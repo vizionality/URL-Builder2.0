@@ -45,9 +45,10 @@ export type SignalsPayload = {
   notes?: string[];
 };
 
-// Enabled metrics plus the cost metrics we deliberately show disabled: the
-// Google Ads dev token is pending, so cost per acquisition / ROAS are surfaced
-// with a reason rather than hidden, matching the spec.
+// Enabled metrics plus the cost metrics we deliberately show disabled: Google
+// Ads spend now syncs (see the Google Ads tab), but Signals doesn't chart it
+// yet, so cost per acquisition / ROAS are surfaced with a reason rather than
+// hidden, matching the spec.
 export const SIGNAL_METRICS: {
   id: SignalMetricId;
   label: string;
@@ -59,8 +60,8 @@ export const SIGNAL_METRICS: {
 ];
 
 export const DISABLED_METRICS: { label: string; reason: string }[] = [
-  { label: "Cost per acquisition", reason: "Needs Google Ads (token pending)" },
-  { label: "ROAS", reason: "Needs Google Ads (token pending)" },
+  { label: "Cost per acquisition", reason: "Coming soon. Google Ads spend is on the Google Ads tab for now." },
+  { label: "ROAS", reason: "Coming soon. Google Ads ROAS is on the Google Ads tab for now." },
 ];
 
 // Optional deep-link filter to chart one dimension value instead of the whole

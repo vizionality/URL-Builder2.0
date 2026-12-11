@@ -492,6 +492,7 @@ describe("account status", () => {
     }
     expect(adsStatusMessage("needs_reconnect", "ads@example.com")).toContain("ads@example.com");
     expect(adsStatusMessage("missing_scope", null)).toContain("This Google login");
+    expect(adsStatusMessage("needs_reconnect", null)).toContain("Google access for this Google login");
     expect(adsStatusMessage("something_new")).toBe(adsStatusMessage("error"));
   });
 });

@@ -503,7 +503,7 @@ export function adsStatusMessage(status: string, email?: string | null): string 
     case "ok":
       return "Up to date.";
     case "needs_reconnect":
-      return `Google access for ${who} expired or was revoked. An admin needs to reconnect it on Integrations > Google Ads.`;
+      return `Google access for ${email || "this Google login"} expired or was revoked. An admin needs to reconnect it on Integrations > Google Ads.`;
     case "missing_scope":
       return `${who} hasn't allowed Google Ads access yet. An admin can add it on Integrations > Google Ads.`;
     case "no_access":

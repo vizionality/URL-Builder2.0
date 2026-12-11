@@ -17,9 +17,9 @@ const DATA_API = "https://analyticsdata.googleapis.com/v1beta";
 // while staying inside GA4's standard retention.
 const LOOKBACK_DAYS = 400;
 
-// Metrics the UI can request. Cost-based metrics are intentionally absent: the
-// Google Ads dev token is pending, so the UI shows them disabled-with-reason
-// rather than the route pretending to support them.
+// Metrics the UI can request. Cost-based metrics are intentionally absent:
+// Signals doesn't read the synced Google Ads data yet, so the UI shows them
+// disabled-with-reason rather than the route pretending to support them.
 const METRICS = {
   sessions: { kind: "count" as MetricKind, label: "Sessions" },
   conversions: { kind: "count" as MetricKind, label: "Conversions" },
