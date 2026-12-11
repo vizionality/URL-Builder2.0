@@ -77,6 +77,14 @@ function formatUpdated(iso: string): string {
   return new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
+// A link can open the tab on one account (?account=<customer ID>), e.g. from
+// an anomaly alert. Read once on the client.
+function initialAccount(): string {
+  if (typeof window === "undefined") return "";
+  const id = new URLSearchParams(window.location.search).get("account") ?? "";
+  return /^\d{10}$/.test(id) ? id : "";
+}
+
 // Google Ads tab: spend, clicks, conversions and ROAS from the campaign data
 // the nightly sync stores (read from the database, never live from Google Ads).
 export function GoogleAdsReport() {
@@ -84,7 +92,7 @@ export function GoogleAdsReport() {
   const [today] = useState(localToday);
   const [dates, setDates] = useState<DateValue>(() => ({ preset: "last28", includeToday: false, custom: presetRange("last28", today)! }));
   // "" (the server's default: the currency most accounts use), "cur:<code>" or one customer ID.
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useState(initialAccount);
   const [metric, setMetric] = useState<AdsMetricId>("spend");
   const [grain, setGrain] = useState<TimeGrain>("day");
   const range = resolveRange(dates, today);

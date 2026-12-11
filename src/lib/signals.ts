@@ -68,10 +68,12 @@ export const DISABLED_METRICS: { label: string; reason: string }[] = [
 // property.
 export type SignalFilter = { dimension: string; value: string };
 
+// enabled false: hold off (the page is showing its Anomalies tab instead).
 export function useSignals(
   propertyId: string,
   metric: SignalMetricId,
-  filter?: SignalFilter | null
+  filter?: SignalFilter | null,
+  enabled = true
 ) {
   const [state, setState] = useState<{
     loading: boolean;
@@ -114,10 +116,11 @@ export function useSignals(
   }, [propertyId, metric, dimension, value]);
 
   useEffect(() => {
+    if (!enabled) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load() marks loading before its async fetch
     const cleanup = load();
     return cleanup;
-  }, [load]);
+  }, [load, enabled]);
 
   return { ...state, reload: load };
 }

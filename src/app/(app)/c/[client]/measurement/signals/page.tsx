@@ -1,9 +1,9 @@
 "use client";
 
 import { useClientPath } from "@/lib/client-scope";
-import { useState } from "react";
+import { use, useState } from "react";
 import dynamic from "next/dynamic";
-import { Loader2, Check, TrendingUp, TrendingDown, RefreshCw } from "lucide-react";
+import { Loader2, Check, TrendingUp, TrendingDown, RefreshCw, Radar } from "lucide-react";
 import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
 import { useGa4PropertyId } from "@/lib/storage";
@@ -15,6 +15,8 @@ import {
   type SignalMetricId,
   type UiSignal,
 } from "@/lib/signals";
+import { AnomalyFeed, useAnomalies } from "@/components/signals/AnomalyFeed";
+import { activeCount } from "@/lib/anomalies";
 
 // The chart depends on the container width, so it renders client only to avoid
 // a server/client size mismatch.
@@ -127,25 +129,50 @@ const DIMENSION_LABELS: Record<string, string> = {
   landingPage: "Landing page",
 };
 
-// Read an optional deep-link filter and starting metric from the URL, once, on
-// the client (avoids a Suspense boundary for useSearchParams).
-function initialFromUrl(): { filter: { dimension: string; value: string } | null; metric: SignalMetricId } {
-  if (typeof window === "undefined") return { filter: null, metric: "sessions" };
-  const p = new URLSearchParams(window.location.search);
-  const dim = p.get("dimension");
-  const val = p.get("value");
-  const m = p.get("metric") ?? "";
+type SearchParams = Record<string, string | string[] | undefined>;
+
+// Read an optional deep-link filter, starting metric and tab (?view=anomalies)
+// from the page's search params, once. The server render sees the same params
+// as the browser, so the first client render matches the server's HTML.
+function initialFromParams(p: SearchParams): { filter: { dimension: string; value: string } | null; metric: SignalMetricId; anomalies: boolean } {
+  const one = (key: string): string => {
+    const v = p[key];
+    return (Array.isArray(v) ? v[0] : v) ?? "";
+  };
+  const dim = one("dimension");
+  const val = one("value");
+  const m = one("metric");
   const metric = SIGNAL_METRICS.some((x) => x.id === m) ? (m as SignalMetricId) : "sessions";
-  return { filter: dim && val ? { dimension: dim, value: val } : null, metric };
+  return { filter: dim && val ? { dimension: dim, value: val } : null, metric, anomalies: one("view") === "anomalies" };
 }
 
-export default function SignalsPage() {
+// Keep the open tab in the URL, so a reload or a shared link lands on it.
+function rememberTab(metric: SignalMetricId, anomalies: boolean): void {
+  const url = new URL(window.location.href);
+  url.searchParams.set("metric", metric);
+  if (anomalies) url.searchParams.set("view", "anomalies");
+  else url.searchParams.delete("view");
+  window.history.replaceState(window.history.state, "", url);
+}
+
+export default function SignalsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const to = useClientPath();
   const [propertyId] = useGa4PropertyId();
-  const [initial] = useState(initialFromUrl);
+  const params = use(searchParams);
+  const [initial] = useState(() => initialFromParams(params));
   const filter = initial.filter;
   const [metric, setMetric] = useState<SignalMetricId>(initial.metric);
-  const { loading, error, data, reload } = useSignals(propertyId, metric, filter);
+  const [showAnomalies, setShowAnomalies] = useState(initial.anomalies);
+  const { loading, error, data, reload } = useSignals(propertyId, metric, filter, !showAnomalies);
+  const anomalies = useAnomalies(showAnomalies);
+  const openAlerts = anomalies.data ? activeCount(anomalies.data.anomalies) : 0;
+
+  function openTab(next: SignalMetricId | "anomalies") {
+    const isFeed = next === "anomalies";
+    if (!isFeed) setMetric(next);
+    setShowAnomalies(isFeed);
+    rememberTab(isFeed ? metric : next, isFeed);
+  }
 
   const flags = data?.flags;
   const emptyReason = !flags
@@ -168,10 +195,10 @@ export default function SignalsPage() {
     <>
       <Header
         title="Signals"
-        subtitle="Trend and change-point detection on your GA4 metrics"
+        subtitle="Trend and change-point detection on your GA4 metrics, plus anomaly alerts"
       />
       <div className="space-y-6 p-4 sm:p-6">
-        {filter && (
+        {filter && !showAnomalies && (
           <div className="flex flex-wrap items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-sm">
             <span className="text-green-800">
               Filtered to{" "}
@@ -194,9 +221,9 @@ export default function SignalsPage() {
             <button
               key={m.id}
               type="button"
-              onClick={() => setMetric(m.id)}
+              onClick={() => openTab(m.id)}
               className={`rounded-md px-3 py-1.5 text-sm font-medium ${
-                metric === m.id
+                !showAnomalies && metric === m.id
                   ? "bg-green-600 text-white"
                   : "border border-zinc-200 text-zinc-700 hover:bg-zinc-50"
               }`}
@@ -204,6 +231,23 @@ export default function SignalsPage() {
               {m.label}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => openTab("anomalies")}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium ${
+              showAnomalies ? "bg-green-600 text-white" : "border border-zinc-200 text-zinc-700 hover:bg-zinc-50"
+            }`}
+          >
+            <Radar size={14} />
+            Anomalies
+            {openAlerts > 0 && (
+              <span
+                className={`rounded-full px-1.5 text-[11px] font-semibold ${showAnomalies ? "bg-white text-green-700" : "bg-red-500 text-white"}`}
+              >
+                {openAlerts}
+              </span>
+            )}
+          </button>
           {DISABLED_METRICS.map((m) => (
             <span
               key={m.label}
@@ -215,16 +259,24 @@ export default function SignalsPage() {
           ))}
           <button
             type="button"
-            onClick={reload}
-            disabled={!propertyId || loading}
+            onClick={showAnomalies ? anomalies.reload : reload}
+            disabled={showAnomalies ? anomalies.loading : !propertyId || loading}
             className="ml-auto inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
           >
-            <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+            <RefreshCw size={14} className={(showAnomalies ? anomalies.loading : loading) ? "animate-spin" : ""} />
             Refresh
           </button>
         </div>
 
-        {!propertyId ? (
+        {showAnomalies ? (
+          <AnomalyFeed
+            {...anomalies}
+            onViewMetric={(m) => {
+              openTab(m);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+          />
+        ) : !propertyId ? (
           <Card>
             <EmptyState
               title="Google Analytics not connected"

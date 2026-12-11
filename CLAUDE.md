@@ -175,7 +175,7 @@ with real GA4 reporting.
   replaced. The nightly run stops 480 operations short of the daily limit, setup screens 80 short. Rate limits and
   outages retry with backoff (3 tries); quota, project-not-approved and API-disabled stop the run. Errors become
   statuses with plain-language messages (`adsStatusMessage`).
-- Google Ads tab (/dashboard/ads, after Attribution; `components/dashboard/GoogleAdsReport.tsx`): `GET /api/google-ads/report`
+- Google Ads tab (/dashboard/ads, after Attribution, `?account=<customer ID>` opens one account; `components/dashboard/GoogleAdsReport.tsx`): `GET /api/google-ads/report`
   reads the synced rows only (never Google Ads; `reportRows` pages through them). Scorecards (spend, impressions, clicks,
   CTR, avg. CPC, conversions, cost per conversion, ROAS) with %Δ vs the previous period, a Day/Week/Month/Quarter trend
   with a metric picker, a sortable campaigns table, an account filter and Export (campaigns CSV). Totals never add up
@@ -335,6 +335,20 @@ surfaced on `/measurement/signals` under the `(app)` shell.
   baseline and a count-volume guardrail; rate metrics use Wilson score
   intervals. No RSI / MACD / oscillators. The two most recent days are excluded
   from signal generation (GA4 restates recent days) and rendered as provisional.
+- Anomalies tab (after Conversion rate; `?view=anomalies`, `components/signals/AnomalyFeed.tsx`): one feed of unusual
+  changes, computed on read by `GET /api/anomalies` (detectors in `lib/anomaly-detect.ts`, shared types and helpers in
+  `lib/anomalies.ts`, both unit-tested; GA4 reads shared with the Signals route in `lib/signals-ga4.ts`). GA4 (same
+  400 days, bot filter and engine as the charts): level shifts in sessions, conversions and conversion rate (settled
+  CUSUM signals grouped into episodes, stored in `indicator_signals` like the Signals tab does), conversions at zero
+  while sessions come in, and days with no data (both against the same weekdays of the 4 weeks before, up to the
+  property's last complete day). Google Ads (synced rows only, never a Google Ads request): a campaign's day well above
+  the same weekday's median of 6 weeks, a campaign or the whole account that stops spending (paused ones excluded),
+  CTR / cost per click / cost per conversion over the last 7 days against the 4 weeks before (CPA ends 2 days early),
+  and conversions at zero for 3+ days while clicks continue. Connections: Google logins to reconnect, lost GA4 access
+  (403), Ads accounts that can't sync, Ads data older than 36 hours. Alerts resolve on their own once the numbers are
+  back to normal. Acknowledge / Reopen (analyst+, not for connection alerts): `POST/DELETE /api/anomalies/ack` saves
+  in `anomaly_acks` (migration `20261006_anomaly_acks.sql`, RLS-no-policies, rows kept 180 days); a GA4 shift also
+  marks its `indicator_signals` rows. Nothing is ever changed in an Ads account.
 
 ## Screener (indicator scan)
 `/screener` runs the indicator engine across many GA4 dimension values (campaign,
