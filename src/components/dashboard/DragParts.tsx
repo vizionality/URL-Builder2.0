@@ -4,7 +4,7 @@ import { createContext, useContext, useRef, useState } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical, X } from "lucide-react";
+import { GripVertical, Sparkles, X } from "lucide-react";
 import { DASHBOARD_DROP, NEW_PREFIX, SIDEBAR_DROP, snapSpan, SPANS, type Span } from "@/lib/dashboard-widgets";
 
 // Read-only dashboards (client portal): no drag handles, resizing or slot boxes.
@@ -19,6 +19,8 @@ export function SortableWidget({
   className = "",
   span,
   onResize,
+  onAsk,
+  askAt = "top",
   children,
 }: {
   id: string;
@@ -27,6 +29,10 @@ export function SortableWidget({
   // Width in 12ths of the row (wide screens); omitted for scorecards.
   span?: number;
   onResize?: (span: Span) => void;
+  // Ask AI about this card (team members; never on a client share link).
+  onAsk?: () => void;
+  // Scorecards have narrow labels, so their button sits at the bottom.
+  askAt?: "top" | "bottom";
   children: React.ReactNode;
 }) {
   const readOnly = useContext(ReadOnlyContext);
@@ -114,6 +120,19 @@ export function SortableWidget({
       >
         <GripVertical className="h-4 w-4" />
       </button>}
+      {onAsk && (
+        <button
+          type="button"
+          onClick={onAsk}
+          aria-label={`Ask AI about ${title}`}
+          title="Ask AI about this card"
+          className={`absolute z-10 rounded p-1 text-green-600/50 hover:bg-green-50 hover:text-green-700 focus-visible:text-green-700 group-hover:text-green-600 ${
+            askAt === "bottom" ? "bottom-2 right-2" : readOnly ? "right-2 top-2" : "right-9 top-2"
+          }`}
+        >
+          <Sparkles className="h-4 w-4" />
+        </button>
+      )}
       {/* Fills the grid cell so cards in a row share the tallest height. */}
       <div className="h-full">{children}</div>
     </div>

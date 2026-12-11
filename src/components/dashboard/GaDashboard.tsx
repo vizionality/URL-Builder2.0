@@ -83,6 +83,8 @@ import { MultiSelect, type FilterOption } from "@/components/dashboard/MultiSele
 import { Breakdowns, type BreakdownPart } from "@/components/dashboard/Breakdowns";
 import { getCached, setCached } from "@/lib/response-cache";
 import { GeoMap } from "@/components/dashboard/GeoMap";
+import { AskAiPanel } from "@/components/dashboard/AskAiPanel";
+import { askMetricFor, type ExplainMetricId } from "@/lib/explain";
 
 const GREEN = "#12b795";
 const GREEN_LIGHT = "#a4ecd9";
@@ -528,6 +530,27 @@ export function GaDashboard({
     },
     [chartMetrics, chartGrains]
   );
+  // Ask AI: the card whose panel is open. Signed-in team members only; a client
+  // share link (readOnly) never shows the button.
+  const [ask, setAsk] = useState<{ id: string; title: string; metric: ExplainMetricId } | null>(null);
+  const canAsk = !readOnly && me != null;
+  const openAsk = useCallback(
+    (id: string) => {
+      setCustomizing(false);
+      setAsk({
+        id,
+        title: WIDGET_BY_ID.get(id)?.title ?? id,
+        metric: askMetricFor(id, { monthlyMetric, channelMetric, geoMetric, chartMetric: chartMetrics[id] }),
+      });
+    },
+    [monthlyMetric, channelMetric, geoMetric, chartMetrics]
+  );
+  const closeAsk = useCallback(() => setAsk(null), []);
+  // Customize and Ask AI share the right edge: opening one closes the other.
+  const openCustomize = useCallback(() => {
+    setAsk(null);
+    setCustomizing(true);
+  }, []);
   const extras = useExtraWidgets(
     layout ? extraParts(layout).map(chartRequestId) : [],
     extraQuery,
@@ -654,7 +677,8 @@ export function GaDashboard({
   return (
     <>
       {!readOnly && (
-        <>
+        // On wide screens the Ask AI panel covers the right edge: keep the header's buttons clear of it.
+        <div className={ask ? "lg:pr-[28rem]" : undefined}>
       <Header
         title="Dashboard"
         subtitle={aiOnly ? "Traffic from AI assistants (ChatGPT, Perplexity, Gemini, Copilot, Claude, ...)" : "GA4 performance overview"}
@@ -692,7 +716,7 @@ export function GaDashboard({
             {/* Primary action, top right. */}
             <button
               type="button"
-              onClick={() => setCustomizing(true)}
+              onClick={openCustomize}
               className="inline-flex items-center gap-1.5 rounded-md bg-green-600 px-3 py-1.5 text-sm font-medium text-white shadow-sm hover:bg-green-700"
             >
               <LayoutGrid className="h-4 w-4" /> Customize
@@ -703,7 +727,7 @@ export function GaDashboard({
         }
       />
       <DashboardTabs />
-        </>
+        </div>
       )}
       <DndContext
         sensors={dndSensors}
@@ -719,7 +743,7 @@ export function GaDashboard({
       >
       <ReadOnlyContext.Provider value={!canEdit}>
       {/* Leave room for the Customize panel on wide screens so both stay usable while dragging. */}
-      <main className={`flex-1 px-4 py-6 sm:px-6 ${customizing ? "lg:pr-[25rem]" : ""}`}>
+      <main className={`flex-1 px-4 py-6 sm:px-6 ${customizing ? "lg:pr-[25rem]" : ask ? "lg:pr-[29rem]" : ""}`}>
         {/* Filters */}
         <div className="mb-6 flex flex-wrap items-center gap-2">
           <MultiSelect label="Session medium" options={mediums} selected={medium} onChange={setMedium} />
@@ -995,7 +1019,7 @@ export function GaDashboard({
                       <p className="text-sm text-zinc-500">Your dashboard is empty.</p>
                       <button
                         type="button"
-                        onClick={() => setCustomizing(true)}
+                        onClick={openCustomize}
                         className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-green-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-green-700"
                       >
                         <LayoutGrid className="h-4 w-4" /> Add widgets
@@ -1015,7 +1039,13 @@ export function GaDashboard({
                         <Card title="Summary">
                           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
                             {block.ids.map((id) => (
-                              <SortableWidget key={id} id={id} title={WIDGET_BY_ID.get(id)?.title ?? id}>
+                              <SortableWidget
+                                key={id}
+                                id={id}
+                                title={WIDGET_BY_ID.get(id)?.title ?? id}
+                                onAsk={canAsk ? () => openAsk(id) : undefined}
+                                askAt="bottom"
+                              >
                                 {s && <ScorecardFor id={id} s={s} extras={extras.data} />}
                               </SortableWidget>
                             ))}
@@ -1027,7 +1057,7 @@ export function GaDashboard({
                         key={block.id}
                         id={block.id}
                         span={spanOf(block.id, spans)}
-                        onAdd={() => setCustomizing(true)}
+                        onAdd={openCustomize}
                         onRemove={
                           // A slot at the end of its row is just the row's free space.
                           rowLast.has(block.id) ? undefined : () => dropGap(block.id)
@@ -1041,6 +1071,8 @@ export function GaDashboard({
                         className="min-w-0"
                         span={spanOf(block.id, spans)}
                         onResize={(sp) => resizeWidget(block.id, sp)}
+                        onAsk={canAsk ? () => openAsk(block.id) : undefined}
+                        askAt={cards[block.id] ? "top" : "bottom"}
                       >
                         {cards[block.id] ??
                           // A scorecard placed on its own in a row.
@@ -1067,6 +1099,19 @@ export function GaDashboard({
         savedLayout={serializeLayout(layout ?? DEFAULT_LAYOUT, spans)}
         onRestore={restoreVersion}
       />
+      {ask && !customizing && (
+        <AskAiPanel
+          key={`${ask.id}:${ask.metric}`}
+          widgetId={ask.id}
+          title={ask.title}
+          initialMetric={ask.metric}
+          startDate={startDate}
+          endDate={endDate}
+          filterQs={filterQs}
+          isAdmin={isAdmin}
+          onClose={closeAsk}
+        />
+      )}
       <DragOverlay>
         {dragging && (
           <div className="rounded-lg border border-green-300 bg-white px-3 py-2 text-sm font-medium text-zinc-800 shadow-lg">
