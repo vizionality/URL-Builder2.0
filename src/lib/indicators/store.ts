@@ -63,6 +63,36 @@ export async function loadSignals(
   return (data as StoredSignal[]) ?? [];
 }
 
+/**
+ * Mark (or with `on` false, clear) every signal of one metric and direction
+ * fired in [from, to] acknowledged: an Anomalies episode groups several.
+ */
+export async function setSignalsAcknowledged(
+  userId: string,
+  propertyId: string,
+  metric: string,
+  direction: string,
+  from: string,
+  to: string,
+  on: boolean
+): Promise<void> {
+  const admin = createAdminClient();
+  const query = admin
+    .from("indicator_signals")
+    .update({ acknowledged_at: on ? new Date().toISOString() : null })
+    .eq("user_id", userId)
+    .eq("property_id", propertyId)
+    .eq("metric", metric)
+    .eq("scope", SCOPE)
+    .eq("scope_key", SCOPE_KEY)
+    .eq("direction", direction)
+    .gte("fired_on", from)
+    .lte("fired_on", to);
+  // Signals acknowledged earlier keep their original time.
+  const { error } = await (on ? query.is("acknowledged_at", null) : query);
+  if (error) throw error;
+}
+
 /** Mark one signal acknowledged. Scoped by user+property so it is un-spoofable. */
 export async function acknowledgeSignal(
   userId: string,

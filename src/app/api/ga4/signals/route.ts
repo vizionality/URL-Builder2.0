@@ -6,16 +6,10 @@ import { NextResponse } from "next/server";
 import { getGa4Connection } from "@/lib/ga4-connection";
 import { getAccessToken } from "@/lib/google-oauth";
 import { runIndicators, type RunInput } from "@/lib/indicators";
-import type { MetricKind, Point, RateSample, Signal } from "@/lib/indicators/types";
+import type { MetricKind, Signal } from "@/lib/indicators/types";
 import { parseGa4Date, addDays } from "@/lib/indicators/dates";
+import { LOOKBACK_DAYS, densify, detectKeyMetric, runReport, todayUtcIso } from "@/lib/signals-ga4";
 import { persistSignals, loadSignals } from "@/lib/indicators/store";
-
-const DATA_API = "https://analyticsdata.googleapis.com/v1beta";
-
-// How many days of history to pull. The engine needs at least 56 days for
-// seasonal factors; 400 gives room for slow moving averages and long baselines
-// while staying inside GA4's standard retention.
-const LOOKBACK_DAYS = 400;
 
 // Metrics the UI can request. Cost-based metrics are intentionally absent:
 // Signals doesn't read the synced Google Ads data yet, so the UI shows them
@@ -44,68 +38,6 @@ type DimensionId = keyof typeof DIMENSIONS;
 
 function isDimensionId(value: string): value is DimensionId {
   return value in DIMENSIONS;
-}
-
-function todayUtcIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-type RawRow = { dimensionValues?: { value: string }[]; metricValues?: { value: string }[] };
-
-async function runReport(
-  propertyId: string,
-  token: string,
-  body: unknown
-): Promise<RawRow[]> {
-  const res = await fetch(`${DATA_API}/properties/${propertyId}:runReport`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    throw new Error(`GA4 runReport ${res.status}: ${await res.text()}`);
-  }
-  const data = await res.json();
-  return (data.rows ?? []) as RawRow[];
-}
-
-// GA4 renamed `conversions` to `keyEvents`; probe which the property accepts.
-async function detectKeyMetric(propertyId: string, token: string): Promise<string> {
-  for (const name of ["keyEvents", "conversions"]) {
-    try {
-      const res = await fetch(`${DATA_API}/properties/${propertyId}:runReport`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
-        body: JSON.stringify({
-          dateRanges: [{ startDate: "7daysAgo", endDate: "yesterday" }],
-          metrics: [{ name }],
-        }),
-      });
-      if (res.ok) return name;
-    } catch {
-      // try next
-    }
-  }
-  return "keyEvents";
-}
-
-// Fill every day in [start, end] so the engine sees a dense series (GA4 omits
-// zero-traffic days). Missing days become value 0 / zero samples.
-function densify(
-  start: string,
-  end: string,
-  byDate: Map<string, { value: number; successes: number; trials: number }>
-): { series: Point[]; samples: RateSample[] } {
-  const series: Point[] = [];
-  const samples: RateSample[] = [];
-  let d = start;
-  while (d <= end) {
-    const hit = byDate.get(d) ?? { value: 0, successes: 0, trials: 0 };
-    series.push({ date: d, value: hit.value });
-    samples.push({ date: d, successes: hit.successes, trials: hit.trials });
-    d = addDays(d, 1);
-  }
-  return { series, samples };
 }
 
 export async function GET(request: Request) {

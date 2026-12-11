@@ -18,6 +18,8 @@ export type AdsAccountRow = {
   backfilled_at: string | null;
   deep_synced_at: string | null;
   last_synced_at: string | null;
+  // When it was first linked (read with select *).
+  created_at?: string | null;
 };
 
 // An Ads account picked on the setup page, as the picker listed it.
