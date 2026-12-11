@@ -26,6 +26,16 @@ export function SearchConsoleIcon({ className = "h-10 w-10" }: { className?: str
   );
 }
 
+export function GoogleAdsIcon({ className = "h-10 w-10" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 48 48" className={className} aria-hidden>
+      <rect x="18" y="4" width="12" height="38" rx="6" transform="rotate(-25 24 10)" fill="#4285F4" />
+      <rect x="18" y="4" width="12" height="38" rx="6" transform="rotate(25 24 10)" fill="#FBBC04" />
+      <circle cx="11" cy="37" r="6" fill="#34A853" />
+    </svg>
+  );
+}
+
 export function AttributionIcon({ className = "h-10 w-10" }: { className?: string }) {
   return (
     <svg viewBox="0 0 48 48" className={className} aria-hidden>
