@@ -106,23 +106,31 @@ with real GA4 reporting.
   `GET /api/ga4/key-events` (events + suggestions), `POST` creates the key event via the Admin API
   (needs the analytics.edit scope and Editor access).
 - Ask AI: a sparkle button on each Google Analytics dashboard card (beside the drag handle; bottom right on
-  scorecards) opens `components/dashboard/AskAiPanel.tsx` for that card's metric (`askMetricFor`; the card's own
-  breakdown first, `focusFor`). The app does the digging, not the AI. `GET /api/ga4/explain?mode=periods` suggests
-  periods from the card's daily series (spike / drop days against the same weekday, the 7 days that moved most,
-  last 7 days, whole range). `GET /api/ga4/explain` compares the picked period with its baseline (up to 7 days:
-  the same days of the 3 weeks before, leaving out a week far from the others; longer: the period before), split
-  by up to 12 breakdowns, ranks what moved (rates split mix-aware so the parts add up), flags bot-like segments,
-  and adds synced Google Ads totals and UTM links saved around then. That "What changed" box is free. Pure logic
-  in `lib/explain.ts` (unit-tested), GA4 reads in `lib/explain-ga4.ts`.
-  AI only on request: `POST /api/ai/explain` sends just that compact summary (`aiDataText`, a few thousand tokens)
-  to Claude (the route's `MODEL`, `@anthropic-ai/sdk`, server-side fallbacks on, effort low) for an explanation
-  or a follow-up question about the same dates. Answers save per client in `ai_answers` (migration
-  `20261007_ai_answers.sql`, RLS-no-policies, only `lib/ai-answers-store.ts` queries it); the same card, dates,
-  filters and question reuse a saved answer at no cost (a period ending in the last 3 days is redone after 6
-  hours, as GA4 fills those days in).
+  scorecards) opens a chat bubble next to it (`components/dashboard/AskAiChat.tsx`: right of the button, else
+  left, below or above; a sheet from the bottom on phones; grows with the messages; Esc, a click outside or the
+  button again closes it) about that card's metric (`askMetricFor`; the card's own breakdown first, `focusFor`).
+  The app does the digging, not the AI. `GET /api/ga4/explain?mode=periods` suggests periods from the card's daily
+  series (spike / drop days against the same weekday, the 7 days that moved most, last 7 days, whole range), shown
+  as suggested questions. `GET /api/ga4/explain` compares a period with its baseline (up to 7 days: the same days
+  of the 3 weeks before, leaving out a week far from the others; longer: the period before), split by up to 12
+  breakdowns, ranks what moved (rates split mix-aware so the parts add up), flags bot-like segments, and adds
+  synced Google Ads totals and UTM links saved around then (each answer's free "Numbers from GA4" fold). Pure
+  logic in `lib/explain.ts` (unit-tested), GA4 reads in `lib/explain-ga4.ts`.
+  Typed questions name their own dates and metric ("in October", "last week", "Q3", "leads"), read by
+  `lib/ask-question.ts` (no AI, unit-tested); otherwise the chat's last dates, else the dashboard's. A line above
+  the input shows the dates it will use, with Change.
+  Each question is one Claude call: `POST /api/ai/explain` (explain mode for a suggested question, or a typed
+  question that follows on from the chat's last answer, `parentId`) sends just that compact summary
+  (`aiDataText`, a few thousand tokens) to Claude (the route's `MODEL`, `@anthropic-ai/sdk`, server-side
+  fallbacks on, effort low) and streams JSON lines back: `numbers`, `text` pieces, then `done` or `error`. The
+  answer still finishes and saves if the chat closes (`after`). Answers save per client in `ai_answers`
+  (migrations `20261007_ai_answers.sql` and `20261008_ai_answers_card.sql` for the card, `widget_id`;
+  RLS-no-policies, only `lib/ai-answers-store.ts` queries it); `GET /api/ai/explain?widget=` lists a card's chat
+  (same filters) when it reopens. The same metric, dates, filters, bot rules, question and earlier answer reuse a
+  saved answer at no cost (a period ending in the last 3 days is redone after 6 hours, as GA4 fills those days in).
   Monthly cap per account (`AI_MONTHLY_BUDGET_USD`, default $20) and 10 asks a minute per person; admins see the
-  month's spend and each answer's cost. Any signed-in team member (viewers too), never share links. No Search
-  Console data yet.
+  month's spend in the bubble's header and each answer's cost; nobody else sees costs. Any signed-in team member
+  (viewers too), never share links. No Search Console data yet.
 - AI Overview (/dashboard/ai): the same GA4 report (`components/dashboard/GaDashboard.tsx`, `aiOnly`)
   limited to sessions from AI assistants: every request carries `ai=1`, which `lib/ga4-filters.ts` turns
   into a case-insensitive regex on sessionSource (`AI_SOURCE_PATTERNS`: chatgpt, openai, perplexity,

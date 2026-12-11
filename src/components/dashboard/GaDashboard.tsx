@@ -83,7 +83,7 @@ import { MultiSelect, type FilterOption } from "@/components/dashboard/MultiSele
 import { Breakdowns, type BreakdownPart } from "@/components/dashboard/Breakdowns";
 import { getCached, setCached } from "@/lib/response-cache";
 import { GeoMap } from "@/components/dashboard/GeoMap";
-import { AskAiPanel } from "@/components/dashboard/AskAiPanel";
+import { AskAiChat } from "@/components/dashboard/AskAiChat";
 import { askMetricFor, type ExplainMetricId } from "@/lib/explain";
 
 const GREEN = "#12b795";
@@ -530,23 +530,27 @@ export function GaDashboard({
     },
     [chartMetrics, chartGrains]
   );
-  // Ask AI: the card whose panel is open. Signed-in team members only; a client
-  // share link (readOnly) never shows the button.
+  // Ask AI: the card whose chat is open. Signed-in team members only; a client
+  // share link (readOnly) never shows the button. The card's sparkle toggles it.
   const [ask, setAsk] = useState<{ id: string; title: string; metric: ExplainMetricId } | null>(null);
   const canAsk = !readOnly && me != null;
   const openAsk = useCallback(
     (id: string) => {
       setCustomizing(false);
-      setAsk({
-        id,
-        title: WIDGET_BY_ID.get(id)?.title ?? id,
-        metric: askMetricFor(id, { monthlyMetric, channelMetric, geoMetric, chartMetric: chartMetrics[id] }),
-      });
+      setAsk((cur) =>
+        cur?.id === id
+          ? null
+          : {
+              id,
+              title: WIDGET_BY_ID.get(id)?.title ?? id,
+              metric: askMetricFor(id, { monthlyMetric, channelMetric, geoMetric, chartMetric: chartMetrics[id] }),
+            }
+      );
     },
     [monthlyMetric, channelMetric, geoMetric, chartMetrics]
   );
   const closeAsk = useCallback(() => setAsk(null), []);
-  // Customize and Ask AI share the right edge: opening one closes the other.
+  // The Customize panel and the chat don't open together.
   const openCustomize = useCallback(() => {
     setAsk(null);
     setCustomizing(true);
@@ -677,8 +681,7 @@ export function GaDashboard({
   return (
     <>
       {!readOnly && (
-        // On wide screens the Ask AI panel covers the right edge: keep the header's buttons clear of it.
-        <div className={ask ? "lg:pr-[28rem]" : undefined}>
+        <>
       <Header
         title="Dashboard"
         subtitle={aiOnly ? "Traffic from AI assistants (ChatGPT, Perplexity, Gemini, Copilot, Claude, ...)" : "GA4 performance overview"}
@@ -727,7 +730,7 @@ export function GaDashboard({
         }
       />
       <DashboardTabs />
-        </div>
+        </>
       )}
       <DndContext
         sensors={dndSensors}
@@ -743,7 +746,7 @@ export function GaDashboard({
       >
       <ReadOnlyContext.Provider value={!canEdit}>
       {/* Leave room for the Customize panel on wide screens so both stay usable while dragging. */}
-      <main className={`flex-1 px-4 py-6 sm:px-6 ${customizing ? "lg:pr-[25rem]" : ask ? "lg:pr-[29rem]" : ""}`}>
+      <main className={`flex-1 px-4 py-6 sm:px-6 ${customizing ? "lg:pr-[25rem]" : ""}`}>
         {/* Filters */}
         <div className="mb-6 flex flex-wrap items-center gap-2">
           <MultiSelect label="Session medium" options={mediums} selected={medium} onChange={setMedium} />
@@ -1044,6 +1047,7 @@ export function GaDashboard({
                                 id={id}
                                 title={WIDGET_BY_ID.get(id)?.title ?? id}
                                 onAsk={canAsk ? () => openAsk(id) : undefined}
+                                askOpen={ask?.id === id}
                                 askAt="bottom"
                               >
                                 {s && <ScorecardFor id={id} s={s} extras={extras.data} />}
@@ -1072,6 +1076,7 @@ export function GaDashboard({
                         span={spanOf(block.id, spans)}
                         onResize={(sp) => resizeWidget(block.id, sp)}
                         onAsk={canAsk ? () => openAsk(block.id) : undefined}
+                        askOpen={ask?.id === block.id}
                         askAt={cards[block.id] ? "top" : "bottom"}
                       >
                         {cards[block.id] ??
@@ -1100,15 +1105,17 @@ export function GaDashboard({
         onRestore={restoreVersion}
       />
       {ask && !customizing && (
-        <AskAiPanel
+        <AskAiChat
           key={`${ask.id}:${ask.metric}`}
           widgetId={ask.id}
           title={ask.title}
           initialMetric={ask.metric}
           startDate={startDate}
           endDate={endDate}
+          today={today}
           filterQs={filterQs}
           isAdmin={isAdmin}
+          myEmail={me?.email ?? null}
           onClose={closeAsk}
         />
       )}
