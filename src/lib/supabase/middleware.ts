@@ -19,6 +19,8 @@ const PUBLIC_PATHS = [
   // One-line tracking snippet: the script and its collector are public.
   "/t.js",
   "/api/collect",
+  // Vercel Cron jobs (each route checks CRON_SECRET itself).
+  "/api/cron",
 ];
 
 function isPublicPath(pathname: string): boolean {

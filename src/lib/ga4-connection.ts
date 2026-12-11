@@ -1,6 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getClientBySlug, updateClient } from "@/lib/clients";
 import { getGoogleAccount, listGoogleAccounts, upsertGoogleAccount } from "@/lib/google-accounts";
+import { ANALYTICS_SCOPE } from "@/lib/google-oauth";
 
 export type Ga4Connection = {
   user_id: string;
@@ -62,9 +63,13 @@ async function readConnection(userId: string): Promise<Ga4Connection | null> {
 export async function saveGa4Token(
   userId: string,
   refreshToken: string,
-  email: string | null
+  email: string | null,
+  scopes?: string[]
 ): Promise<void> {
-  if (email) await upsertGoogleAccount(userId, email, refreshToken).catch((e) => console.error("google_accounts upsert:", e));
+  if (email) await upsertGoogleAccount(userId, email, refreshToken, scopes).catch((e) => console.error("google_accounts upsert:", e));
+  // A login that only allowed Google Ads (connected from the Google Ads page)
+  // can't read Analytics, so it never becomes the default GA4 connection.
+  if (scopes?.length && !scopes.includes(ANALYTICS_SCOPE)) return;
   const admin = createAdminClient();
   // Another Google login than the default one: it is only added to
   // google_accounts, so existing clients keep reading with their own login.

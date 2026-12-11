@@ -4,6 +4,7 @@ import {
   exchangeCode,
   fetchUserEmail,
   oauthRedirectUri,
+  parseScopes,
 } from "@/lib/google-oauth";
 import { saveGa4Token } from "@/lib/ga4-connection";
 import { getPlan, listGoogleAccounts } from "@/lib/google-accounts";
@@ -20,7 +21,7 @@ export async function GET(req: NextRequest) {
   const back = new URL(
     returnCookie === "clients-new"
       ? "/clients/new"
-      : `/integrations/${returnCookie === "search-console" ? "search-console" : "google-analytics"}`,
+      : `/integrations/${returnCookie === "search-console" || returnCookie === "google-ads" ? returnCookie : "google-analytics"}`,
     origin
   );
   const user = await getAppUser();
@@ -55,8 +56,15 @@ export async function GET(req: NextRequest) {
       back.searchParams.set("ga4", "plan_limit");
       return redirectBack();
     }
-    await saveGa4Token(user.id, tokens.refresh_token, email);
+    // Records which scopes the login granted (with include_granted_scopes,
+    // all of them, not just the ones asked for this time).
+    await saveGa4Token(user.id, tokens.refresh_token, email, parseScopes(tokens.scope));
     back.searchParams.set("ga4", "connected");
+    // The Google Ads page opens the login that was just connected.
+    if (returnCookie === "google-ads" && email) {
+      const saved = (await listGoogleAccounts(user.id).catch(() => [])).find((a) => a.email === email);
+      if (saved) back.searchParams.set("login", saved.id);
+    }
   } catch {
     back.searchParams.set("ga4", "error");
   }

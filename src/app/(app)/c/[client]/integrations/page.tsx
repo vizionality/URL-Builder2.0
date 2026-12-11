@@ -6,19 +6,25 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { Header } from "@/components/Header";
-import { AttributionIcon, GoogleAnalyticsIcon, SearchConsoleIcon } from "@/components/integrations/IntegrationIcons";
+import { AttributionIcon, GoogleAdsIcon, GoogleAnalyticsIcon, SearchConsoleIcon } from "@/components/integrations/IntegrationIcons";
 
 type Connection = { connected: boolean; propertyId?: string; gscSiteUrl?: string | null };
+type AdsStatus = { accounts: { status: string; pending: boolean }[] };
 
 // Integrations: one tile per platform; each opens its setup page.
 export default function IntegrationsPage() {
   const to = useClientPath();
   const [conn, setConn] = useState<Connection | null>(null);
+  const [ads, setAds] = useState<AdsStatus | null>(null);
   useEffect(() => {
     fetch(api("/api/ga4/connection"))
       .then((r) => r.json())
       .then(setConn)
       .catch(() => setConn({ connected: false }));
+    fetch(api("/api/google-ads/status"))
+      .then((r) => r.json())
+      .then((d) => setAds({ accounts: Array.isArray(d.accounts) ? d.accounts : [] }))
+      .catch(() => setAds({ accounts: [] }));
   }, []);
 
   const tiles = [
@@ -35,6 +41,21 @@ export default function IntegrationsPage() {
       description: "Clicks, impressions, CTR and position for the SEO Dashboard.",
       Icon: SearchConsoleIcon,
       status: !conn ? null : conn.gscSiteUrl ? "Connected" : conn.connected ? "Pick a site" : "Not connected",
+    },
+    {
+      href: to("/integrations/google-ads"),
+      name: "Google Ads",
+      description: "Campaign cost, clicks and conversions, synced every night. Read-only.",
+      Icon: GoogleAdsIcon,
+      status: !ads
+        ? null
+        : ads.accounts.length === 0
+          ? "Not connected"
+          : ads.accounts.some((a) => a.status !== "ok")
+            ? "Needs attention"
+            : ads.accounts.some((a) => a.pending)
+              ? "Syncing"
+              : "Connected",
     },
     {
       href: to("/integrations/attribution"),

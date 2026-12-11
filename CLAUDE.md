@@ -146,8 +146,36 @@ with real GA4 reporting.
 
 ### Integrations (/integrations)
 - A tile per platform (icon, name, status) linking to its setup page: /integrations/google-analytics
-  (GA4 connect, property, BigQuery link test, Reconnect) and /integrations/search-console. OAuth start takes
-  `?return=` to land back on the right page.
+  (GA4 connect, property, BigQuery link test, Reconnect), /integrations/search-console and
+  /integrations/google-ads. OAuth start takes `?return=` to land back on the right page.
+
+### Google Ads (read-only reporting)
+- Direct Google Ads API v26 over REST (`lib/google-ads.ts`; pure helpers in `lib/google-ads-core.ts`, unit-tested).
+  Read-only: only listAccessibleCustomers and searchStream, nothing is ever created or changed in Google Ads.
+  No developer token (Google retired them on 2026-09-09): access comes from the Cloud project that owns the OAuth
+  client (Explorer access: 2,880 operations a day; `GOOGLE_ADS_DAILY_OPS` raises the app's budget after an upgrade).
+- OAuth: the adwords scope is asked for only from the Google Ads page (`/api/ga4/oauth/start?ads=1`, incremental via
+  include_granted_scopes; `ads=all` reconnects a revoked login; `login_hint` preselects the login).
+  `google_accounts.scopes` records the granted scopes (callback and each token refresh); `needs_reconnect_at` is set
+  when Google answers invalid_grant. A login that only granted Ads never becomes the default GA4 connection.
+- Setup page (`/c/<slug>/integrations/google-ads`): each linked account's status (Up to date / Waiting for first sync /
+  Needs attention with the reason), Sync now, requests used in the last 24 hours; admins pick the Google login and
+  Load Ads accounts (walks manager accounts through the top manager as `login-customer-id`, at most 40 reads), grouped
+  by manager, with the accounts linked to the client's GA4 property pre-ticked; up to 25 per client.
+  `GET/PUT /api/google-ads/accounts` (admin), `GET /api/google-ads/status`, `POST /api/google-ads/sync` (admin).
+- Data (migration `20261005_google_ads.sql`, RLS-no-policies): `google_ads_accounts` (one row per owner + customer ID,
+  shared by every client that shows it: login, manager, currency, time zone, status, sync times),
+  `google_ads_client_links`, `google_ads_campaign_daily` (campaign x day: cost_micros, impressions, clicks,
+  conversions, conversions_value, in the account's own time zone and currency), `google_ads_api_calls` (one row per
+  request, never tokens; the budget counts the last 24 hours, the nightly cron deletes rows older than 30 days).
+  Only `lib/google-ads-store.ts` queries these tables, always with the service role. updated_at has no trigger:
+  every write that changes a row sets it.
+- Sync: Vercel Cron (`vercel.json`, 10:00 UTC) calls `/api/cron/google-ads` with `CRON_SECRET`. One searchStream per
+  account: 90 days the first time, 30 days once a week (late conversions), otherwise the last 3 days; those days are
+  replaced. The nightly run stops 480 operations short of the daily limit, setup screens 80 short. Rate limits and
+  outages retry with backoff (3 tries); quota, project-not-approved and API-disabled stop the run. Errors become
+  statuses with plain-language messages (`adsStatusMessage`).
+- Local check: `node --env-file=.env.local scripts/google-ads-check.mjs you@example.com [customer-id]`.
 - Google Analytics 4 card: GA4 Property ID input (numeric, e.g. 123456789).
   Display the service account email with instructions: "Add this email as a Viewer in
   GA4 Admin > Property Access Management." Save Settings and Clear. Store Property ID.
@@ -184,6 +212,8 @@ with real GA4 reporting.
 
 ## Env vars (Vercel, server-only)
 - GA4_SA_KEY: service account JSON. ANTHROPIC_API_KEY: Campaign Creator AI.
+- CRON_SECRET: Vercel sends it to cron routes (Google Ads nightly sync). GOOGLE_ADS_DAILY_OPS: optional, the
+  Cloud project's Google Ads operations a day (default 2880, Explorer).
 
 ## Rules
 - Next.js App Router, Tailwind, recharts, @google-analytics/data. Keep other deps light;
