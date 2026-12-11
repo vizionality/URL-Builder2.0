@@ -143,7 +143,7 @@ function Score({ label, value, delta, invert }: { label: string; value: string; 
       <p className="text-xs text-zinc-500">{label}</p>
       <p className="mt-1 text-2xl font-semibold text-zinc-900">{value}</p>
       <p className={`mt-1 text-xs ${delta === null || delta === 0 ? "text-zinc-400" : good ? "text-green-600" : "text-red-600"}`}>
-        {delta === null ? "No prior data" : `${delta > 0 ? "▲" : delta < 0 ? "▼" : ""} ${Math.abs(delta * 100).toFixed(1)}% vs previous period`}
+        {delta === null ? "No prior data" : `${delta > 0 ? "▲" : delta < 0 ? "▼" : ""} ${Math.abs(delta).toFixed(1)}% vs previous period`}
       </p>
     </div>
   );
