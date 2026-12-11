@@ -3,6 +3,7 @@
 // every write that changes a row sets it here.
 import { createAdminClient } from "@/lib/supabase/admin";
 import { adsCallsCutoff, type DailyRow } from "@/lib/google-ads-core";
+import type { AdsStoredRow } from "@/lib/google-ads-report";
 
 export type AdsAccountRow = {
   owner_id: string;
@@ -154,6 +155,59 @@ export async function replaceDailyRows(ownerId: string, customerId: string, star
       .upsert(chunk, { onConflict: "owner_id,customer_id,date,campaign_id" });
     check(e2);
   }
+}
+
+// ---------- Reading for the Google Ads tab ----------
+
+const REPORT_COLUMNS =
+  "customer_id, date, campaign_id, campaign_name, campaign_status, channel_type, cost_micros, impressions, clicks, conversions, conversions_value";
+// Far more than a client's accounts normally hold for any range (rows only
+// exist for campaigns with activity that day).
+export const MAX_REPORT_ROWS = 100_000;
+
+export class AdsReportTooLargeError extends Error {
+  constructor() {
+    super("This range has too much Google Ads data to show at once. Pick a shorter range or one account.");
+    this.name = "AdsReportTooLargeError";
+  }
+}
+
+// Daily campaign rows of some of an owner's accounts in [start, end]. Supabase
+// returns a limited number of rows per request, so this reads every page (a
+// few at a time) in a fixed order.
+export async function reportRows(ownerId: string, customerIds: string[], start: string, end: string): Promise<AdsStoredRow[]> {
+  if (!customerIds.length || start > end) return [];
+  const admin = createAdminClient();
+  const page = (from: number, to: number, withCount = false) =>
+    admin
+      .from("google_ads_campaign_daily")
+      .select(REPORT_COLUMNS, withCount ? { count: "exact" } : undefined)
+      .eq("owner_id", ownerId)
+      .in("customer_id", customerIds)
+      .gte("date", start)
+      .lte("date", end)
+      .order("customer_id")
+      .order("date")
+      .order("campaign_id")
+      .range(from, to);
+
+  const first = await page(0, 999, true);
+  check(first.error);
+  const rows = (first.data ?? []) as AdsStoredRow[];
+  const total = first.count ?? rows.length;
+  if (total > MAX_REPORT_ROWS) throw new AdsReportTooLargeError();
+  const size = rows.length;
+  if (!size || size >= total) return rows;
+  const offsets: number[] = [];
+  for (let from = size; from < total; from += size) offsets.push(from);
+  for (let i = 0; i < offsets.length; i += 4) {
+    const pages = await Promise.all(offsets.slice(i, i + 4).map((from) => page(from, from + size - 1)));
+    for (const p of pages) {
+      check(p.error);
+      rows.push(...((p.data ?? []) as AdsStoredRow[]));
+    }
+  }
+  return rows;
 }
 
 // ---------- API call log (the daily operation limit) ----------

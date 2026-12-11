@@ -175,6 +175,14 @@ with real GA4 reporting.
   replaced. The nightly run stops 480 operations short of the daily limit, setup screens 80 short. Rate limits and
   outages retry with backoff (3 tries); quota, project-not-approved and API-disabled stop the run. Errors become
   statuses with plain-language messages (`adsStatusMessage`).
+- Google Ads tab (/dashboard/ads, after Attribution; `components/dashboard/GoogleAdsReport.tsx`): `GET /api/google-ads/report`
+  reads the synced rows only (never Google Ads; `reportRows` pages through them). Scorecards (spend, impressions, clicks,
+  CTR, avg. CPC, conversions, cost per conversion, ROAS) with %Δ vs the previous period, a Day/Week/Month/Quarter trend
+  with a metric picker, a sortable campaigns table, an account filter and Export (campaigns CSV). Totals never add up
+  different currencies: one account, or all accounts in one currency (default: the currency most accounts use). Days
+  before the first sync's 90-day window are left out and a previous period that reaches before it isn't compared.
+  Sums, derived metrics (ratios from sums, cost in micros until then), buckets, sorting and formats live in
+  `lib/google-ads-report.ts` (unit-tested).
 - Local check: `node --env-file=.env.local scripts/google-ads-check.mjs you@example.com [customer-id]`.
 - Google Analytics 4 card: GA4 Property ID input (numeric, e.g. 123456789).
   Display the service account email with instructions: "Add this email as a Viewer in
@@ -320,8 +328,8 @@ surfaced on `/measurement/signals` under the `(app)` shell.
   and never persisted, so alerts fire once instead of repeating. RLS is enabled
   with no policies: server-only access via the service role.
 - Metrics: sessions, conversions (GA4 keyEvents), conversion rate
-  (keyEvents / sessions). Cost-based metrics are blocked on a future Google Ads
-  connector and shown disabled, not hidden.
+  (keyEvents / sessions). Cost-based metrics (cost per acquisition, ROAS) aren't
+  charted here yet (Google Ads data is on the Google Ads tab) and are shown disabled, not hidden.
 - `lib/indicators/` is pure TypeScript with unit tests. Count metrics use
   classical multiplicative deseasonalization + two-sided CUSUM with a lagged
   baseline and a count-volume guardrail; rate metrics use Wilson score
