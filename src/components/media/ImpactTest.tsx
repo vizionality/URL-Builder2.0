@@ -232,51 +232,48 @@ function TestList() {
         }
       />
       <main className="flex-1 px-4 py-6 sm:px-6">
-        {/* A plain wrapper, so the card fits its content instead of the page height. */}
-        <div>
-          {tests.length === 0 ? (
-            <Card>
-              <div className="flex flex-col items-center gap-3 py-10 text-center">
-                <FlaskConical size={32} className="text-zinc-300" aria-hidden />
-                <div>
-                  <h2 className="text-base font-semibold text-zinc-900">No saved tests yet</h2>
-                  <p className="mt-1 max-w-md text-sm text-zinc-500">
-                    Pick 2 to 6 images in the Media Library that ran over the same dates, then click Compare.
-                    {canEdit ? " Save a test to come back to it as results come in." : ""}
-                  </p>
-                </div>
-                <Link href={newTest} className={primaryButton}>
-                  Pick images to compare
-                </Link>
+        {tests.length === 0 ? (
+          <Card>
+            <div className="flex flex-col items-center gap-3 py-10 text-center">
+              <FlaskConical size={32} className="text-zinc-300" aria-hidden />
+              <div>
+                <h2 className="text-base font-semibold text-zinc-900">No saved tests yet</h2>
+                <p className="mt-1 max-w-md text-sm text-zinc-500">
+                  Pick 2 to 6 images in the Media Library that ran over the same dates, then click Compare.
+                  {canEdit ? " Save a test to come back to it as results come in." : ""}
+                </p>
               </div>
-            </Card>
-          ) : (
-            <Card
-              title="Saved tests"
-              description="Where each test stands with the latest results. Everyone on the team who can see this client sees them."
-            >
-              <ul className="divide-y divide-zinc-100">
-                {tests.map((t, i) => {
-                  const { url, long } = plans[i];
-                  return (
-                    <TestRow
-                      key={t.id}
-                      test={t}
-                      href={`${to("/impact-test")}?${testQuery({ items: t.items, start: t.start, end: t.end, test: t.id })}`}
-                      loaded={url ? results[url] : null}
-                      long={long}
-                      canEdit={canEdit}
-                      onDelete={() => remove(t)}
-                    />
-                  );
-                })}
-              </ul>
-              {tests.length > LIST_RESULTS && (
-                <p className="mt-3 text-xs text-zinc-500">{`Results show for the ${LIST_RESULTS} newest tests. Open an older one to see where it stands.`}</p>
-              )}
-            </Card>
-          )}
-        </div>
+              <Link href={newTest} className={primaryButton}>
+                Pick images to compare
+              </Link>
+            </div>
+          </Card>
+        ) : (
+          <Card
+            title="Saved tests"
+            description="Where each test stands with the latest results. Everyone on the team who can see this client sees them."
+          >
+            <ul className="divide-y divide-zinc-100">
+              {tests.map((t, i) => {
+                const { url, long } = plans[i];
+                return (
+                  <TestRow
+                    key={t.id}
+                    test={t}
+                    href={`${to("/impact-test")}?${testQuery({ items: t.items, start: t.start, end: t.end, test: t.id })}`}
+                    loaded={url ? results[url] : null}
+                    long={long}
+                    canEdit={canEdit}
+                    onDelete={() => remove(t)}
+                  />
+                );
+              })}
+            </ul>
+            {tests.length > LIST_RESULTS && (
+              <p className="mt-3 text-xs text-zinc-500">{`Results show for the ${LIST_RESULTS} newest tests. Open an older one to see where it stands.`}</p>
+            )}
+          </Card>
+        )}
       </main>
     </>
   );

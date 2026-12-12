@@ -143,8 +143,8 @@ export function SortableWidget({
           <Sparkles className="h-4 w-4" />
         </button>
       )}
-      {/* Fills the grid cell so cards in a row share the tallest height. */}
-      <div className="h-full">{children}</div>
+      {/* Fills the grid cell, and so do the cards in it, so cards in a row share the tallest height. */}
+      <div className="h-full [&_[data-card]]:h-full">{children}</div>
     </div>
   );
 }
