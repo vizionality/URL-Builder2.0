@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Check, Clock, Copy, ExternalLink, ImageOff, Images, LayoutGrid, List, Loader2, Search, Trash2, Upload, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Check, Clock, Copy, ExternalLink, FlaskConical, ImageOff, Images, LayoutGrid, List, Loader2, Search, Trash2, Upload, X } from "lucide-react";
 import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
 import { Notice, accountName } from "@/components/dashboard/GoogleAdsReport";
@@ -46,6 +47,7 @@ import {
   type UploadImage,
   type UploadStatus,
 } from "@/lib/media-library";
+import { MAX_IMAGES, TEST_LETTERS, compareProblem, testKindOf, testQuery } from "@/lib/impact-test";
 
 type Account = {
   customerId: string;
@@ -126,7 +128,7 @@ const fullOf = (item: MediaItem) => (item.kind === "google" ? item.url : item.fu
 
 // An image that fills its (relative) box: Google's resized through the app,
 // then Google's own URL if that fails, then a placeholder.
-function Picture({ src, alt, sizes, google }: { src: string | null; alt: string; sizes: string; google: boolean }) {
+export function Picture({ src, alt, sizes, google }: { src: string | null; alt: string; sizes: string; google: boolean }) {
   const [step, setStep] = useState(0);
   if (!src || step >= 2) {
     return (
@@ -176,7 +178,7 @@ const STATUS_TONE: Record<MediaStatus, string> = {
   unknown: "bg-zinc-100 text-zinc-500",
 };
 
-function StatusChip({ status }: { status: MediaStatus }) {
+export function StatusChip({ status }: { status: MediaStatus }) {
   return <span className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${STATUS_TONE[status]}`}>{STATUS_LABEL[status]}</span>;
 }
 
@@ -239,12 +241,27 @@ async function sendJson(method: "POST" | "PATCH" | "DELETE", path: string, body:
 
 const PAGE_SIZE = 60;
 
+// Select mode: what a card shows and whether it can be picked.
+type PickState = { letter: string | null; disabled: boolean; why: string | null };
+
+// A test compares up to MAX_IMAGES images of one kind (Google Ads or uploads).
+function pickOf(selected: string[], key: string): PickState {
+  const i = selected.indexOf(key);
+  if (i >= 0) return { letter: TEST_LETTERS[i], disabled: false, why: null };
+  if (selected.length >= MAX_IMAGES) return { letter: null, disabled: true, why: `A test compares up to ${MAX_IMAGES} images.` };
+  if (selected.length && testKindOf(selected[0]) !== testKindOf(key)) {
+    return { letter: null, disabled: true, why: "Compare Google Ads images with each other, or uploads with uploads." };
+  }
+  return { letter: null, disabled: false, why: null };
+}
+
 // Media Library: every image in the client's Google Ads accounts (from the
 // nightly sync, never live from Google Ads) and the images uploaded here for
 // other channels, each with its results in the range and a 0-100 score from
 // real results against similar images.
 export function MediaLibrary() {
   const to = useClientPath();
+  const router = useRouter();
   const [today] = useState(localToday);
   const [dates, setDates] = useState<DateValue>(() => ({ preset: "last30", includeToday: false, custom: presetRange("last30", today)! }));
   const range = resolveRange(dates, today);
@@ -261,6 +278,9 @@ export function MediaLibrary() {
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [banner, setBanner] = useState<{ tone: "ok" | "warn"; text: string } | null>(null);
+  // Select mode: the images picked for an Impact Test, in order (A, B, ...).
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
 
   useEffect(() => {
     const cached = getCached<Data>(url);
@@ -305,6 +325,18 @@ export function MediaLibrary() {
     setShownCount(PAGE_SIZE);
   }
 
+  function toggleSelected(item: MediaItem) {
+    setSelected((list) => {
+      if (list.includes(item.key)) return list.filter((k) => k !== item.key);
+      return pickOf(list, item.key).disabled ? list : [...list, item.key];
+    });
+  }
+
+  function compare() {
+    if (!ok || compareProblem(selected)) return;
+    router.push(`${to("/media/test")}?${testQuery({ items: selected, start: ok.startDate, end: ok.endDate })}`);
+  }
+
   function exportCsv() {
     if (!ok) return;
     downloadCsv(
@@ -346,7 +378,15 @@ export function MediaLibrary() {
         onSort={setSort}
         view={view}
         onView={setView}
-        onOpen={(item) => setOpenKey(item.key)}
+        onOpen={(item) => (selecting ? toggleSelected(item) : setOpenKey(item.key))}
+        selecting={selecting}
+        selected={selected}
+        onSelecting={(on) => {
+          setSelecting(on);
+          setSelected([]);
+        }}
+        onClearSelected={() => setSelected([])}
+        onCompare={compare}
         onUpload={() => setUploading(true)}
         loading={loading}
         banner={banner}
@@ -365,11 +405,16 @@ export function MediaLibrary() {
         subtitle="Every image asset, and how it performs"
         onExport={ok && shown.length ? exportCsv : undefined}
         actions={
-          ok?.canEdit ? (
-            <button type="button" onClick={() => setUploading(true)} className={primaryButton}>
-              <Upload size={16} aria-hidden /> Upload images
-            </button>
-          ) : undefined
+          <>
+            <Link href={to("/media/test")} className={secondaryButton}>
+              <FlaskConical size={16} aria-hidden /> Impact tests
+            </Link>
+            {ok?.canEdit && (
+              <button type="button" onClick={() => setUploading(true)} className={primaryButton}>
+                <Upload size={16} aria-hidden /> Upload images
+              </button>
+            )}
+          </>
         }
       />
       <main className="flex-1 px-4 py-6 sm:px-6" inert={overlay}>
@@ -454,6 +499,11 @@ function Library({
   view,
   onView,
   onOpen,
+  selecting,
+  selected,
+  onSelecting,
+  onClearSelected,
+  onCompare,
   onUpload,
   loading,
   banner,
@@ -473,6 +523,11 @@ function Library({
   view: "grid" | "table";
   onView: (v: "grid" | "table") => void;
   onOpen: (item: MediaItem) => void;
+  selecting: boolean;
+  selected: string[];
+  onSelecting: (on: boolean) => void;
+  onClearSelected: () => void;
+  onCompare: () => void;
   onUpload: () => void;
   loading: boolean;
   banner: { tone: "ok" | "warn"; text: string } | null;
@@ -601,19 +656,33 @@ function Library({
         ) : null
       ) : (
         <Card>
-          <Toolbar filters={filters} setFilter={setFilter} sort={sort} onSort={onSort} view={view} onView={onView} />
+          <Toolbar
+            filters={filters}
+            setFilter={setFilter}
+            sort={sort}
+            onSort={onSort}
+            view={view}
+            onView={onView}
+            selecting={selecting}
+            onSelecting={onSelecting}
+          />
+          {selecting && (
+            <p className="mt-3 text-sm text-zinc-600">
+              Pick 2 to {MAX_IMAGES} images that ran over the same dates, all from Google Ads or all uploaded, then click Compare.
+            </p>
+          )}
           {shown.length === 0 ? (
             <p className="py-10 text-center text-sm text-zinc-400">No images match these filters.</p>
           ) : view === "grid" ? (
             <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
               {page.map((item) => (
                 <li key={item.key}>
-                  <MediaCard item={item} onOpen={() => onOpen(item)} />
+                  <MediaCard item={item} onOpen={() => onOpen(item)} pick={selecting ? pickOf(selected, item.key) : undefined} />
                 </li>
               ))}
             </ul>
           ) : (
-            <MediaTable items={page} onOpen={onOpen} />
+            <MediaTable items={page} onOpen={onOpen} pickFor={selecting ? (item) => pickOf(selected, item.key) : undefined} />
           )}
           {shown.length > shownCount && (
             <div className="mt-4 flex items-center justify-center gap-3 text-sm text-zinc-500">
@@ -632,6 +701,49 @@ function Library({
           </p>
         </Card>
       )}
+
+      {selecting && <CompareBar selected={selected} items={items} onClear={onClearSelected} onCompare={onCompare} />}
+    </div>
+  );
+}
+
+// Stays at the bottom of the screen while picking images for an Impact Test.
+function CompareBar({
+  selected,
+  items,
+  onClear,
+  onCompare,
+}: {
+  selected: string[];
+  items: MediaItem[];
+  onClear: () => void;
+  onCompare: () => void;
+}) {
+  const problem = compareProblem(selected);
+  const picked = selected.map((key) => items.find((i) => i.key === key)).filter((i): i is MediaItem => Boolean(i));
+  return (
+    <div className="sticky bottom-4 z-20 flex flex-wrap items-center gap-3 rounded-xl border border-zinc-200 bg-white px-4 py-3 shadow-lg" role="region" aria-label="Compare images">
+      {picked.length > 0 && (
+        <div className="flex -space-x-2" aria-hidden>
+          {picked.map((item) => (
+            <span key={item.key} className="relative h-9 w-9 overflow-hidden rounded-md bg-zinc-50 ring-2 ring-white">
+              <Picture src={thumbOf(item)} alt="" sizes="36px" google={item.kind === "google"} />
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium text-zinc-900" aria-live="polite">
+          {selected.length} of {MAX_IMAGES} selected
+        </p>
+        <p className="text-xs text-zinc-500">{problem ?? "Compares them on the days they all ran in these dates."}</p>
+      </div>
+      <button type="button" onClick={onClear} disabled={!selected.length} className={secondaryButton}>
+        Clear
+      </button>
+      <button type="button" onClick={onCompare} disabled={Boolean(problem)} className={primaryButton}>
+        <FlaskConical size={16} aria-hidden /> Compare
+      </button>
     </div>
   );
 }
@@ -653,6 +765,8 @@ function Toolbar({
   onSort,
   view,
   onView,
+  selecting,
+  onSelecting,
 }: {
   filters: MediaFilters;
   setFilter: SetFilter;
@@ -660,6 +774,8 @@ function Toolbar({
   onSort: (s: MediaSort) => void;
   view: "grid" | "table";
   onView: (v: "grid" | "table") => void;
+  selecting: boolean;
+  onSelecting: (on: boolean) => void;
 }) {
   const toggle = (v: "grid" | "table") =>
     `inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium ${view === v ? "bg-zinc-900 text-white" : "bg-white text-zinc-600 hover:bg-zinc-50"}`;
@@ -710,22 +826,56 @@ function Toolbar({
           <List size={14} aria-hidden /> Table
         </button>
       </div>
+      <button
+        type="button"
+        onClick={() => onSelecting(!selecting)}
+        aria-pressed={selecting}
+        className={
+          selecting
+            ? "inline-flex items-center gap-1 rounded-md bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-zinc-800"
+            : "inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
+        }
+      >
+        {selecting ? <X size={14} aria-hidden /> : <FlaskConical size={14} aria-hidden />}
+        {selecting ? "Done" : "Select to compare"}
+      </button>
     </div>
+  );
+}
+
+// The circle on a card in select mode: the image's letter once picked.
+function PickMark({ pick }: { pick: PickState }) {
+  return (
+    <span
+      className={`absolute bottom-2 left-2 flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold shadow-sm ring-2 ${
+        pick.letter ? "bg-green-600 text-white ring-white" : "bg-white/90 ring-zinc-300"
+      }`}
+      aria-hidden
+    >
+      {pick.letter}
+    </span>
   );
 }
 
 const GRID_SIZES = "(min-width: 1280px) 18vw, (min-width: 1024px) 22vw, (min-width: 640px) 30vw, 46vw";
 
-function MediaCard({ item, onOpen }: { item: MediaItem; onOpen: () => void }) {
+function MediaCard({ item, onOpen, pick }: { item: MediaItem; onOpen: () => void; pick?: PickState }) {
   const size = [aspectLabel(item.width, item.height), item.width && item.height ? `${item.width}×${item.height}` : null].filter(Boolean).join(" · ");
+  const picked = Boolean(pick?.letter);
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="group flex h-full w-full flex-col overflow-hidden rounded-lg border border-zinc-200 bg-white text-left shadow-sm transition hover:border-green-300 hover:shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-green-500"
+      disabled={pick?.disabled}
+      aria-pressed={pick ? picked : undefined}
+      title={pick?.why ?? undefined}
+      className={`group flex h-full w-full flex-col overflow-hidden rounded-lg border bg-white text-left shadow-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-green-500 ${
+        picked ? "border-green-500 ring-2 ring-green-500" : "border-zinc-200 hover:border-green-300 hover:shadow"
+      } ${pick?.disabled ? "cursor-not-allowed opacity-50 hover:border-zinc-200 hover:shadow-sm" : ""}`}
     >
       <div className="relative aspect-square w-full bg-zinc-50">
         <Picture src={thumbOf(item)} alt={item.name} sizes={GRID_SIZES} google={item.kind === "google"} />
+        {pick && <PickMark pick={pick} />}
         {/* One row, so the score and the source never overlap on a narrow card. */}
         <div className="absolute inset-x-2 top-2 flex items-start justify-between gap-1">
           <ScoreBadge item={item} />
@@ -753,12 +903,17 @@ function MediaCard({ item, onOpen }: { item: MediaItem; onOpen: () => void }) {
 const th = "whitespace-nowrap py-2 pr-3 text-left text-xs font-semibold text-zinc-500";
 const td = "whitespace-nowrap py-2 pr-3 text-right text-sm tabular-nums text-zinc-700";
 
-function MediaTable({ items, onOpen }: { items: MediaItem[]; onOpen: (item: MediaItem) => void }) {
+function MediaTable({ items, onOpen, pickFor }: { items: MediaItem[]; onOpen: (item: MediaItem) => void; pickFor?: (item: MediaItem) => PickState }) {
   return (
     <div className="mt-4 overflow-x-auto">
       <table className="w-full min-w-[760px]">
         <thead className="border-b border-zinc-200">
           <tr>
+            {pickFor && (
+              <th scope="col" className={`${th} w-8`}>
+                <span className="sr-only">Compare</span>
+              </th>
+            )}
             <th scope="col" className={th}>
               Image
             </th>
@@ -787,10 +942,39 @@ function MediaTable({ items, onOpen }: { items: MediaItem[]; onOpen: (item: Medi
             const g = item.kind === "google" ? imageRates(item.totals) : null;
             const u = item.kind === "upload" ? uploadRates(item.results) : null;
             const volume = item.kind === "google" ? item.totals.impressions : item.results?.sessions;
+            const pick = pickFor?.(item);
             return (
-              <tr key={item.key} className="cursor-pointer hover:bg-zinc-50" onClick={() => onOpen(item)}>
+              <tr
+                key={item.key}
+                className={`${pick?.disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-zinc-50"} ${pick?.letter ? "bg-green-50/60" : ""}`}
+                onClick={() => onOpen(item)}
+                title={pick?.why ?? undefined}
+              >
+                {pick && (
+                  <td className="py-2 pr-3">
+                    <label className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(pick.letter)}
+                        disabled={pick.disabled}
+                        onChange={() => onOpen(item)}
+                        aria-label={`Compare ${item.name}`}
+                        className="h-4 w-4 accent-green-600"
+                      />
+                      <span className="w-3 text-xs font-semibold text-zinc-800">{pick.letter}</span>
+                    </label>
+                  </td>
+                )}
                 <td className="py-2 pr-3">
-                  <button type="button" onClick={() => onOpen(item)} className="flex max-w-xs items-center gap-2 text-left">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      // The row handles the click; once is enough (twice would undo a pick).
+                      e.stopPropagation();
+                      onOpen(item);
+                    }}
+                    className="flex max-w-xs items-center gap-2 text-left"
+                  >
                     <span className="relative h-10 w-10 shrink-0 overflow-hidden rounded bg-zinc-50 ring-1 ring-zinc-200">
                       <Picture src={thumbOf(item)} alt="" sizes="40px" google={item.kind === "google"} />
                     </span>

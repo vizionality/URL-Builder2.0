@@ -594,6 +594,53 @@ export async function imageDailyRows(ownerId: string, customerIds: string[], sta
   );
 }
 
+export type ImageId = { customerId: string; assetId: string };
+
+const idKey = (customerId: string, assetId: string) => `${customerId}:${assetId}`;
+
+// Some images' library rows (an Impact Test's images).
+export async function imagesByIds(ownerId: string, ids: ImageId[]): Promise<StoredImage[]> {
+  if (!ids.length) return [];
+  const { data, error } = await createAdminClient()
+    .from("google_ads_images")
+    .select(IMAGE_COLUMNS)
+    .eq("owner_id", ownerId)
+    .in("customer_id", [...new Set(ids.map((i) => i.customerId))])
+    .in("asset_id", [...new Set(ids.map((i) => i.assetId))]);
+  check(error, IMAGES_MIGRATION);
+  const wanted = new Set(ids.map((i) => idKey(i.customerId, i.assetId)));
+  return ((data ?? []) as StoredImage[]).filter((r) => wanted.has(idKey(r.customer_id, r.asset_id)));
+}
+
+// Some images' daily results in [start, end].
+export async function imageDailyFor(ownerId: string, ids: ImageId[], start: string, end: string): Promise<StoredImageDaily[]> {
+  if (!ids.length || start > end) return [];
+  const admin = createAdminClient();
+  const rows = await readAllPages<StoredImageDaily>(
+    (from, to, withCount) =>
+      admin
+        .from("google_ads_image_daily")
+        .select(IMAGE_DAILY_COLUMNS, withCount ? { count: "exact" } : undefined)
+        .eq("owner_id", ownerId)
+        .in("customer_id", [...new Set(ids.map((i) => i.customerId))])
+        .in("asset_id", [...new Set(ids.map((i) => i.assetId))])
+        .gte("date", start)
+        .lte("date", end)
+        .order("customer_id")
+        .order("date")
+        .order("asset_id")
+        .order("source")
+        .order("campaign_id")
+        .order("field_type")
+        .range(from, to),
+    MAX_IMAGE_ROWS,
+    () => new ImagesTooLargeError(),
+    IMAGES_MIGRATION
+  );
+  const wanted = new Set(ids.map((i) => idKey(i.customerId, i.assetId)));
+  return rows.filter((r) => wanted.has(idKey(r.customer_id, r.asset_id)));
+}
+
 // Deletes image result days older than IMAGES_RETENTION_DAYS; returns how many rows went.
 export async function pruneImageDaily(now = new Date()): Promise<number> {
   const admin = createAdminClient();
