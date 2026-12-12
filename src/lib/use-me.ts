@@ -3,7 +3,14 @@
 import { useEffect, useState } from "react";
 import type { Role } from "@/lib/roles";
 
-export type Me = { role: Role; clients: string[] | null; ownerEmail: string | null; email: string; plan: "business" | "agency" };
+export type Me = {
+  role: Role;
+  clients: string[] | null;
+  ownerEmail: string | null;
+  email: string;
+  plan: "business" | "agency";
+  canApproveContent?: boolean;
+};
 
 // The signed-in person's role, fetched once per page load (for hiding UI they
 // can't use; the server enforces it regardless).

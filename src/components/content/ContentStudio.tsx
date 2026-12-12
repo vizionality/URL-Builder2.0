@@ -3,21 +3,26 @@
 // Content: Claude drafts LinkedIn and Facebook posts in the client's brand
 // voice. Each draft shows as the platform would (up to about "see more"),
 // with a checklist of what the app can measure, Claude's read of the
-// messaging pillars and a tagged link. Drafts can be saved, edited, approved
-// (optional) and copied. Viewers read and copy the saved ones.
+// messaging pillars and a tagged link. Writers (analysts and admins) save
+// drafts and send them for approval; approvers approve them or send them
+// back with a note; writers then mark them as posted and follow their GA4
+// results. Viewers read and copy the saved ones.
 import { useEffect, useMemo, useState } from "react";
-import { Check, Loader2, Plus, Search, Sparkles, SlidersHorizontal } from "lucide-react";
+import Link from "next/link";
+import { Check, Loader2, Plus, Search, Send, Sparkles, SlidersHorizontal } from "lucide-react";
 import { Header } from "@/components/Header";
 import { Notice } from "@/components/dashboard/GoogleAdsReport";
-import { api, useClientSlug } from "@/lib/client-scope";
+import { api, clientPath, useClientSlug } from "@/lib/client-scope";
 import { downloadCsv } from "@/lib/csv";
 import { useUtmOptions } from "@/lib/storage";
 import {
   MAX_DRAFT_COUNT,
+  MAX_NOTE,
   MAX_POINTS,
   MAX_TOPIC,
   PLATFORMS,
   PLATFORM_IDS,
+  attentionCounts,
   checkDraft,
   checkLink,
   defaultCampaign,
@@ -27,12 +32,21 @@ import {
   hasVoice,
   matchPillars,
   parseDrafts,
+  statusCounts,
   taggedLink,
+  type Attention,
+  type DraftStatus,
   type GeneratedDraft,
   type Generation,
   type Platform,
+  type PostResult,
+  type ResultsState,
+  type ReviewRights,
   type SavedDraft,
 } from "@/lib/content";
+import { atLeast } from "@/lib/roles";
+import { useMe } from "@/lib/use-me";
+import { refreshContentAttention, useContentAttention, type ClientAttention } from "@/lib/use-content-attention";
 import { DraftChecklist, SummaryBadge } from "./DraftChecklist";
 import { DraftSheet } from "./DraftSheet";
 import { PostPreview, foldNote } from "./PostPreview";
@@ -42,18 +56,29 @@ import { CopyButton, PlatformMark, StatusBadge, ViewToggle, inputClass, labelCla
 type Usage = { spent: number; cap: number };
 type ClientInfo = { name: string; domain: string | null };
 
-type Ok = {
+type Base = { client: ClientInfo; canEdit: boolean; canApprove: boolean; isAdmin: boolean; userId: string };
+type Ok = Base & {
   state: "ok";
-  client: ClientInfo;
-  canEdit: boolean;
-  isAdmin: boolean;
   voice: StoredVoice;
   drafts: SavedDraft[];
   latest: Generation | null;
   configured: boolean;
   usage: Usage | null;
 };
-type Data = Ok | { state: "setup"; client: ClientInfo; canEdit: boolean; isAdmin: boolean; error: string };
+type Data = Ok | (Base & { state: "setup"; error: string });
+
+// The saved drafts' status tabs ("approved" reads as ready to post).
+type Tab = "all" | DraftStatus;
+const TABS: { id: Tab; label: string; empty: string }[] = [
+  { id: "all", label: "All", empty: "No drafts match." },
+  { id: "draft", label: "Drafts", empty: "No drafts in progress." },
+  { id: "in_review", label: "Waiting for approval", empty: "Nothing is waiting for approval." },
+  { id: "changes_requested", label: "Changes requested", empty: "No drafts have changes requested." },
+  { id: "approved", label: "Ready to post", empty: "Nothing approved is waiting to be posted." },
+  { id: "posted", label: "Posted", empty: "Nothing is marked as posted yet." },
+];
+
+type Results = { state: ResultsState | null; results: Record<string, PostResult> };
 
 // Drafts on the page: the last ones Claude wrote, or ones coming in.
 type Shown = {
@@ -105,19 +130,24 @@ async function readLines(body: ReadableStream<Uint8Array>, onLine: (o: Record<st
 
 const firstLine = (s: string) => s.trim().split("\n").find((l) => l.trim()) ?? "";
 const money = (n: number) => `$${n.toFixed(2)}`;
+const fmt = (n: number) => n.toLocaleString("en-US");
+const plural = (n: number, one: string, many: string) => `${fmt(n)} ${n === 1 ? one : many}`;
 
 export function ContentStudio() {
   const slug = useClientSlug();
+  const me = useMe();
   const [version, setVersion] = useState(0);
   const [load, setLoad] = useState<{ data: Data | null; error: string | null; version: number } | null>(null);
   const [voice, setVoice] = useState<StoredVoice | null>(null);
   const [drafts, setDrafts] = useState<SavedDraft[]>([]);
   const [generation, setGeneration] = useState<LastGeneration | null>(null);
   const [usage, setUsage] = useState<Usage | null>(null);
+  const [results, setResults] = useState<Results | null>(null);
+  const [tab, setStatusTab] = useState<Tab>("all");
 
   const [live, setLive] = useState<Live | null>(null);
   const [genError, setGenError] = useState<string | null>(null);
-  const [tab, setTab] = useState(0);
+  const [draftTab, setDraftTab] = useState(0);
   const [platform, setPlatform] = useState<Platform>("linkedin");
 
   const [voiceOpen, setVoiceOpen] = useState(false);
@@ -155,6 +185,50 @@ export function ContentStudio() {
   const loading = !load || load.version !== version;
   const clientName = data?.client.name ?? "";
   const savedByUtm = useMemo(() => new Map(drafts.map((d) => [d.utmContent, d])), [drafts]);
+  const canEdit = data?.canEdit ?? false;
+  const canApprove = data?.canApprove ?? false;
+  const rights: ReviewRights = useMemo(() => ({ canEdit, canApprove }), [canEdit, canApprove]);
+
+  // GA4 results of the posted drafts: again whenever the posted ones change.
+  // The last results stay on screen meanwhile.
+  const postedKey = drafts
+    .filter((d) => d.status === "posted")
+    .map((d) => `${d.id}@${d.postedAt}`)
+    .sort()
+    .join(",");
+  const okLoaded = data?.state === "ok";
+  useEffect(() => {
+    if (!okLoaded || !postedKey) return;
+    const ac = new AbortController();
+    fetch(api("/api/content/results"), { signal: ac.signal, cache: "no-store" })
+      .then(async (r) => {
+        const d = (await r.json().catch(() => ({}))) as Record<string, unknown>;
+        if (!r.ok) throw new Error(typeof d.error === "string" ? d.error : "Couldn't load the posts' results.");
+        setResults({ state: d.ga4 as ResultsState, results: (d.results ?? {}) as Record<string, PostResult> });
+      })
+      .catch((e: unknown) => {
+        if (!ac.signal.aborted) setResults((r) => ({ state: { state: "error", message: e instanceof Error ? e.message : "Couldn't load the posts' results." }, results: r?.results ?? {} }));
+      });
+    return () => ac.abort();
+  }, [okLoaded, postedKey]);
+
+  // What needs this person here (from the drafts on screen) and in other clients.
+  const attention = useContentAttention(Boolean(me && (atLeast(me.role, "analyst") || me.canApproveContent)));
+  const userId = data?.userId ?? "";
+  const here: Attention = useMemo(
+    () =>
+      attentionCounts(
+        drafts.map((d) => ({ clientId: "here", status: d.status, submittedById: d.submittedById })),
+        { userId, ...rights }
+      ).get("here") ?? { waiting: 0, changes: 0, ready: 0 },
+    [drafts, userId, rights]
+  );
+  const elsewhere = (attention?.clients ?? []).filter((c) => c.slug !== slug);
+
+  function showTab(t: Tab) {
+    setStatusTab(t);
+    requestAnimationFrame(() => document.getElementById("saved-drafts")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }
 
   const shown: Shown | null = useMemo(() => {
     if (live) {
@@ -189,7 +263,7 @@ export function ContentStudio() {
 
   async function generate(input: { platform: Platform; topic: string; points: string; link: string; campaign: string; pillars: string[]; count: number }) {
     setGenError(null);
-    setTab(0);
+    setDraftTab(0);
     setLive({ platform: input.platform, topic: input.topic.trim(), count: input.count, linkUrl: null, campaign: null, utmContents: [], text: "" });
     let res: Response;
     try {
@@ -266,6 +340,7 @@ export function ContentStudio() {
   } else if (ok && voice) {
     body = (
       <div className="space-y-6">
+        <NeedsYou here={here} elsewhere={elsewhere} onShow={showTab} />
         {ok.canEdit ? (
           <Composer
             key={slug}
@@ -282,22 +357,25 @@ export function ContentStudio() {
           />
         ) : (
           <p className="rounded-xl border border-zinc-200 bg-white px-5 py-4 text-sm text-zinc-600 shadow-sm">
-            Your role is view-only: you can read and copy the saved drafts below. Analysts and admins write new ones.
+            {ok.canApprove
+              ? "You approve drafts here: open one that's waiting to approve it, or send it back with a note. Analysts and admins write them."
+              : "Your role is view-only: you can read and copy the saved drafts below. Analysts and admins write new ones."}
           </p>
         )}
         {shown && ok.canEdit && (
           <Generated
             shown={shown}
-            tab={Math.min(tab, Math.max(0, shown.drafts.length - 1))}
-            onTab={setTab}
+            tab={Math.min(draftTab, Math.max(0, shown.drafts.length - 1))}
+            onTab={setDraftTab}
             voice={voice}
             clientName={clientName}
+            rights={rights}
             savedByUtm={savedByUtm}
             onSaved={upsertDraft}
             onOpen={setOpenDraft}
           />
         )}
-        <SavedDrafts drafts={drafts} voice={voice} canEdit={ok.canEdit} onOpen={setOpenDraft} />
+        <SavedDrafts drafts={drafts} voice={voice} canEdit={ok.canEdit} results={results?.results ?? null} tab={tab} onTab={setStatusTab} onOpen={setOpenDraft} />
       </div>
     );
   }
@@ -307,7 +385,7 @@ export function ContentStudio() {
       <Header
         title="Content"
         subtitle="Draft on-brand LinkedIn and Facebook posts"
-        onExport={ok && drafts.length ? () => downloadCsv(`content-drafts-${slug || "client"}.csv`, draftsCsv(drafts)) : undefined}
+        onExport={ok && drafts.length ? () => downloadCsv(`content-drafts-${slug || "client"}.csv`, draftsCsv(drafts, results?.results)) : undefined}
         actions={
           ok && voice ? (
             <button type="button" onClick={() => setVoiceOpen(true)} className={secondaryButton}>
@@ -338,7 +416,9 @@ export function ContentStudio() {
           newPlatform={platform}
           voice={voice}
           clientName={clientName}
-          canEdit={ok.canEdit}
+          rights={rights}
+          result={openSaved ? (results?.results[openSaved.id] ?? null) : null}
+          resultsState={results?.state ?? null}
           onClose={() => setSheet(null)}
           onSaved={(d) => {
             upsertDraft(d);
@@ -589,6 +669,7 @@ function Generated({
   onTab,
   voice,
   clientName,
+  rights,
   savedByUtm,
   onSaved,
   onOpen,
@@ -598,6 +679,7 @@ function Generated({
   onTab: (i: number) => void;
   voice: StoredVoice;
   clientName: string;
+  rights: ReviewRights;
   savedByUtm: Map<string, SavedDraft>;
   onSaved: (d: SavedDraft) => void;
   onOpen: (id: string) => void;
@@ -605,6 +687,9 @@ function Generated({
   const [view, setView] = useState<"desktop" | "phone">("desktop");
   const [saving, setSaving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The draft whose "Send for approval" note is open, and the note.
+  const [sending, setSending] = useState<string | null>(null);
+  const [note, setNote] = useState("");
   const d = shown.drafts[tab] ?? null;
   const spec = PLATFORMS[shown.platform];
   const link = d && d.utmContent ? taggedLink({ linkUrl: shown.linkUrl, platform: shown.platform, campaign: shown.campaign, utmContent: d.utmContent }) : null;
@@ -613,7 +698,8 @@ function Generated({
   const saved = d ? (savedByUtm.get(d.utmContent) ?? null) : null;
   const pending = Math.max(0, shown.count - shown.drafts.length);
 
-  async function save(draft: GeneratedDraft) {
+  // Saves it, sending it for approval or approving it at once when asked.
+  async function save(draft: GeneratedDraft, step: { action: "submit" | "approve"; note?: string } | null = null) {
     setSaving(draft.utmContent);
     setError(null);
     const r = await sendJson("POST", "/api/content/drafts", {
@@ -626,10 +712,14 @@ function Generated({
       campaign: shown.campaign ?? "",
       utmContent: draft.utmContent,
       generationId: shown.id,
+      ...(step ?? {}),
     });
     setSaving(null);
     if (!r.ok) return setError(r.error);
+    setSending(null);
+    setNote("");
     onSaved(r.data.draft as SavedDraft);
+    if (step) refreshContentAttention();
   }
 
   return (
@@ -713,21 +803,68 @@ function Generated({
                     {error}
                   </p>
                 )}
-                <div className="flex flex-wrap gap-2">
-                  <CopyButton text={text} label="Copy the post" disabled={!d.complete} primary>
-                    Copy post
-                  </CopyButton>
-                  {saved ? (
+                {saved ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge status={saved.status} />
                     <button type="button" onClick={() => onOpen(saved.id)} className={secondaryButton}>
-                      <Check size={14} className="text-green-600" aria-hidden /> Saved · Open
+                      Open
                     </button>
-                  ) : (
+                    <CopyButton text={text} label="Copy the post">
+                      Copy post
+                    </CopyButton>
+                  </div>
+                ) : sending === d.utmContent ? (
+                  <form
+                    className="space-y-2 rounded-md border border-zinc-200 p-3"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      save(d, { action: "submit", note });
+                    }}
+                  >
+                    <label htmlFor="send-note" className={labelClass}>
+                      Note for the approver (optional)
+                    </label>
+                    <textarea id="send-note" rows={2} maxLength={MAX_NOTE} value={note} onChange={(e) => setNote(e.target.value)} className={inputClass} />
+                    <div className="flex flex-wrap gap-2">
+                      <button type="submit" disabled={saving !== null} className={primaryButton}>
+                        {saving === d.utmContent ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Send size={14} aria-hidden />} Send for approval
+                      </button>
+                      <button type="button" onClick={() => setSending(null)} disabled={saving !== null} className={secondaryButton}>
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {rights.canApprove && (
+                      <button type="button" onClick={() => save(d, { action: "approve" })} disabled={!d.complete || shown.streaming || saving !== null} className={primaryButton}>
+                        {saving === d.utmContent ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Check size={14} aria-hidden />} Save and approve
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSending(d.utmContent);
+                        setNote("");
+                      }}
+                      disabled={!d.complete || shown.streaming || saving !== null}
+                      className={rights.canApprove ? secondaryButton : primaryButton}
+                    >
+                      <Send size={14} aria-hidden /> Send for approval
+                    </button>
                     <button type="button" onClick={() => save(d)} disabled={!d.complete || shown.streaming || saving !== null} className={secondaryButton}>
-                      {saving === d.utmContent && <Loader2 size={14} className="animate-spin" aria-hidden />} Save draft
+                      {saving === d.utmContent && !rights.canApprove && <Loader2 size={14} className="animate-spin" aria-hidden />} Save draft
                     </button>
-                  )}
-                </div>
-                {!saved && d.complete && !shown.streaming && <p className="text-[11px] text-zinc-500">Save it to edit, approve or share it with the team.</p>}
+                    <CopyButton text={text} label="Copy the post" disabled={!d.complete}>
+                      Copy post
+                    </CopyButton>
+                  </div>
+                )}
+                {!saved && sending !== d.utmContent && d.complete && !shown.streaming && (
+                  <p className="text-[11px] text-zinc-500">
+                    {rights.canApprove ? "Approve it to post it, or save it to work on later." : "Send it for approval when it's ready, or save it to work on later."}
+                  </p>
+                )}
               </div>
             </div>
           )}
@@ -737,42 +874,110 @@ function Generated({
   );
 }
 
+// ---------- What needs this person ----------
+
+function NeedsYou({ here, elsewhere, onShow }: { here: Attention; elsewhere: ClientAttention[]; onShow: (t: Tab) => void }) {
+  const items = [
+    { n: here.waiting, tab: "in_review" as const, label: plural(here.waiting, "draft waiting for your approval", "drafts waiting for your approval") },
+    { n: here.changes, tab: "changes_requested" as const, label: plural(here.changes, "of your drafts sent back with changes", "of your drafts sent back with changes") },
+    { n: here.ready, tab: "approved" as const, label: plural(here.ready, "of your drafts approved and ready to post", "of your drafts approved and ready to post") },
+  ].filter((i) => i.n > 0);
+  if (!items.length && !elsewhere.length) return null;
+  return (
+    <section className="rounded-xl border border-green-200 bg-green-50/60 px-5 py-3 shadow-sm" aria-label="Needs you">
+      {items.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-semibold text-zinc-900">Needs you:</span>
+          {items.map((i) => (
+            <button
+              key={i.tab}
+              type="button"
+              onClick={() => onShow(i.tab)}
+              className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-sm font-medium text-green-800 ring-1 ring-green-200 hover:bg-green-50"
+            >
+              {i.label} <span aria-hidden>→</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {elsewhere.length > 0 && (
+        <p className={`text-sm text-zinc-700 ${items.length ? "mt-2" : ""}`}>
+          <span className="font-medium">Other clients:</span>{" "}
+          {elsewhere.map((c, i) => (
+            <span key={c.slug}>
+              {i > 0 && " · "}
+              <Link href={clientPath("/content", c.slug)} className="font-medium text-green-700 hover:underline">
+                {c.name}
+              </Link>{" "}
+              <span className="text-zinc-500">
+                ({[c.waiting ? `${fmt(c.waiting)} waiting` : "", c.changes ? `${fmt(c.changes)} sent back` : "", c.ready ? `${fmt(c.ready)} ready to post` : ""].filter(Boolean).join(", ")})
+              </span>
+            </span>
+          ))}
+        </p>
+      )}
+    </section>
+  );
+}
+
 // ---------- Saved drafts ----------
+
+const at = (iso: string | null) => (iso ? ` ${when(iso)}` : "");
+
+// Where a draft stands, in a few words.
+function standing(d: SavedDraft): string {
+  switch (d.status) {
+    case "in_review":
+      return `Sent${d.submittedBy ? ` by ${d.submittedBy}` : ""}${at(d.submittedAt)}`;
+    case "changes_requested":
+      return `${d.reviewedBy ?? "An approver"} asked for changes${at(d.reviewedAt)}`;
+    case "approved":
+      return `Approved${d.approvedBy ? ` by ${d.approvedBy}` : ""}${at(d.approvedAt)}`;
+    case "posted":
+      return `Posted${at(d.postedAt)}`;
+    default:
+      return `Edited${at(d.updatedAt)}${d.updatedBy ? ` by ${d.updatedBy}` : ""}`;
+  }
+}
 
 function SavedDrafts({
   drafts,
   voice,
   canEdit,
+  results,
+  tab,
+  onTab,
   onOpen,
 }: {
   drafts: SavedDraft[];
   voice: StoredVoice;
   canEdit: boolean;
+  results: Record<string, PostResult> | null;
+  tab: Tab;
+  onTab: (t: Tab) => void;
   onOpen: (id: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const [platform, setPlatform] = useState<"" | Platform>("");
-  const [status, setStatus] = useState<"" | SavedDraft["status"]>("");
   const [limit, setLimit] = useState(PAGE_SIZE);
+  const counts = useMemo(() => statusCounts(drafts), [drafts]);
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     return drafts
-      .filter((d) => (!platform || d.platform === platform) && (!status || d.status === status))
+      .filter((d) => (!platform || d.platform === platform) && (tab === "all" || d.status === tab))
       .filter((d) => !q || [d.topic, d.angle, d.body, d.utmContent, d.campaign ?? ""].some((s) => s.toLowerCase().includes(q)))
       .map((d) => {
         const link = draftLink(d);
         return { d, link, text: fillLink(d.body, link), items: checkDraft({ body: d.body, platform: d.platform, avoid: voice.avoid, link }) };
       });
-  }, [drafts, query, platform, status, voice.avoid]);
-  const approved = drafts.filter((d) => d.status === "approved").length;
+  }, [drafts, query, platform, tab, voice.avoid]);
+  const filtered = Boolean(query.trim() || platform);
 
   return (
-    <section className="rounded-xl border border-zinc-200 bg-white shadow-sm">
+    <section id="saved-drafts" className="scroll-mt-4 rounded-xl border border-zinc-200 bg-white shadow-sm">
       <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 px-5 py-3">
         <h2 className="text-base font-semibold text-zinc-900">Saved drafts</h2>
-        <span className="text-xs text-zinc-500">
-          {drafts.length.toLocaleString("en-US")} saved{drafts.length ? `, ${approved.toLocaleString("en-US")} approved` : ""}
-        </span>
+        <span className="text-xs text-zinc-500">{fmt(drafts.length)} saved</span>
         {canEdit && (
           <button type="button" onClick={() => onOpen("new")} className={`${secondaryButton} ml-auto`}>
             <Plus size={14} aria-hidden /> Write your own
@@ -781,34 +986,52 @@ function SavedDrafts({
       </div>
 
       {drafts.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 border-b border-zinc-100 px-5 py-3">
-          <div className="relative min-w-[12rem] flex-1">
-            <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" aria-hidden />
-            <input
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setLimit(PAGE_SIZE);
-              }}
-              className={`${inputClass} py-1.5 pl-8`}
-              placeholder="Search drafts"
-              aria-label="Search drafts"
-            />
-          </div>
-          <select value={platform} onChange={(e) => setPlatform(e.target.value as "" | Platform)} className={selectClass} aria-label="Platform">
-            <option value="">All platforms</option>
-            {PLATFORM_IDS.map((p) => (
-              <option key={p} value={p}>
-                {PLATFORMS[p].name}
-              </option>
+        <>
+          <div className="flex gap-1 overflow-x-auto border-b border-zinc-100 px-3 pt-1" role="group" aria-label="Status">
+            {TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                aria-pressed={tab === t.id}
+                onClick={() => {
+                  onTab(t.id);
+                  setLimit(PAGE_SIZE);
+                }}
+                className={`-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm font-medium ${
+                  tab === t.id ? "border-green-600 text-zinc-900" : "border-transparent text-zinc-500 hover:text-zinc-800"
+                }`}
+              >
+                {t.label}
+                <span className={`rounded-full px-1.5 text-[11px] tabular-nums ${tab === t.id ? "bg-green-100 text-green-800" : "bg-zinc-100 text-zinc-600"}`}>
+                  {fmt(counts[t.id])}
+                </span>
+              </button>
             ))}
-          </select>
-          <select value={status} onChange={(e) => setStatus(e.target.value as "" | SavedDraft["status"])} className={selectClass} aria-label="Status">
-            <option value="">Draft and approved</option>
-            <option value="draft">Draft</option>
-            <option value="approved">Approved</option>
-          </select>
-        </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 border-b border-zinc-100 px-5 py-3">
+            <div className="relative min-w-[12rem] flex-1">
+              <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" aria-hidden />
+              <input
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setLimit(PAGE_SIZE);
+                }}
+                className={`${inputClass} py-1.5 pl-8`}
+                placeholder="Search drafts"
+                aria-label="Search drafts"
+              />
+            </div>
+            <select value={platform} onChange={(e) => setPlatform(e.target.value as "" | Platform)} className={selectClass} aria-label="Platform">
+              <option value="">All platforms</option>
+              {PLATFORM_IDS.map((p) => (
+                <option key={p} value={p}>
+                  {PLATFORMS[p].name}
+                </option>
+              ))}
+            </select>
+          </div>
+        </>
       )}
 
       {drafts.length === 0 ? (
@@ -816,37 +1039,45 @@ function SavedDrafts({
           {canEdit ? "No saved drafts yet. Generate drafts above and save the ones you like." : "No saved drafts yet."}
         </p>
       ) : rows.length === 0 ? (
-        <p className="px-5 py-8 text-center text-sm text-zinc-500">No drafts match.</p>
+        <p className="px-5 py-8 text-center text-sm text-zinc-500">{filtered ? "No drafts match." : TABS.find((t) => t.id === tab)?.empty}</p>
       ) : (
         <ul className="divide-y divide-zinc-100">
-          {rows.slice(0, limit).map(({ d, text, items }) => (
-            <li key={d.id} className="flex items-start gap-2 px-3 py-1.5 sm:px-4">
-              <button type="button" onClick={() => onOpen(d.id)} className="flex min-w-0 flex-1 items-start gap-3 rounded-md px-2 py-2 text-left hover:bg-zinc-50">
-                <span className="mt-0.5">
-                  <PlatformMark platform={d.platform} size={18} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-zinc-900">{firstLine(text) || "(empty)"}</span>
-                  <span className="mt-0.5 block truncate text-xs text-zinc-500">
-                    {[d.topic || d.angle, `Edited ${when(d.updatedAt)}${d.updatedBy ? ` by ${d.updatedBy}` : ""}`].filter(Boolean).join(" · ")}
+          {rows.slice(0, limit).map(({ d, text, items }) => {
+            const result = d.status === "posted" ? results?.[d.id] : undefined;
+            const note = d.status === "in_review" ? d.submitNote : d.status === "changes_requested" ? d.reviewNote : null;
+            return (
+              <li key={d.id} className="flex items-start gap-2 px-3 py-1.5 sm:px-4">
+                <button type="button" onClick={() => onOpen(d.id)} className="flex min-w-0 flex-1 items-start gap-3 rounded-md px-2 py-2 text-left hover:bg-zinc-50">
+                  <span className="mt-0.5">
+                    <PlatformMark platform={d.platform} size={18} />
                   </span>
-                  <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                    <StatusBadge status={d.status} />
-                    <SummaryBadge items={items} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium text-zinc-900">{firstLine(text) || "(empty)"}</span>
+                    <span className="mt-0.5 block truncate text-xs text-zinc-500">{[d.topic || d.angle, standing(d)].filter(Boolean).join(" · ")}</span>
+                    {note && <span className="mt-0.5 block truncate text-xs italic text-zinc-600">&ldquo;{note}&rdquo;</span>}
+                    <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <StatusBadge status={d.status} />
+                      {d.status !== "posted" && <SummaryBadge items={items} />}
+                      {result && (
+                        <span className="text-xs tabular-nums text-zinc-600">
+                          {plural(result.sessions, "session", "sessions")} · {plural(result.keyEvents, "key event", "key events")}
+                        </span>
+                      )}
+                    </span>
                   </span>
-                </span>
-              </button>
-              <div className="pt-2">
-                <CopyButton text={text} label={`Copy the post: ${firstLine(text).slice(0, 60)}`} />
-              </div>
-            </li>
-          ))}
+                </button>
+                <div className="pt-2">
+                  <CopyButton text={text} label={`Copy the post: ${firstLine(text).slice(0, 60)}`} />
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
       {rows.length > limit && (
         <div className="border-t border-zinc-100 px-5 py-3 text-center">
           <button type="button" onClick={() => setLimit((n) => n + PAGE_SIZE)} className={secondaryButton}>
-            Show more ({(rows.length - limit).toLocaleString("en-US")} left)
+            Show more ({fmt(rows.length - limit)} left)
           </button>
         </div>
       )}

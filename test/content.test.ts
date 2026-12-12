@@ -1,17 +1,27 @@
 import { describe, expect, it } from "vitest";
 import {
+  DRAFT_ACTIONS,
   EMPTY_VOICE,
   LINK_TOKEN,
+  MAX_NOTE,
   PLATFORMS,
+  actionsFor,
+  attentionCounts,
+  attentionTotal,
   avoidedWordsIn,
   briefText,
   campaignSlug,
+  canEditDraft,
+  canTake,
   checkDraft,
   checkLink,
+  checkPostUrl,
+  checkPostedAt,
   checkSummary,
   cleanBody,
   cleanCampaign,
   cleanList,
+  cleanNote,
   cleanText,
   cleanVoice,
   defaultCampaign,
@@ -25,12 +35,21 @@ import {
   parseDrafts,
   parseGenerateInput,
   placeholdersIn,
+  planChange,
+  postBlocker,
+  postResults,
   previewSegments,
   randomTag,
+  resultsFrom,
+  statusAfter,
+  statusAfterEdit,
+  statusCounts,
   taggedLink,
   urlsIn,
   utmContentFor,
+  type DraftStatus,
   type GenerateInput,
+  type ReviewRights,
   type SavedDraft,
   type Voice,
 } from "@/lib/content";
@@ -370,27 +389,39 @@ describe("checkDraft", () => {
   });
 });
 
+const savedDraft: SavedDraft = {
+  id: "1",
+  generationId: null,
+  platform: "linkedin",
+  topic: "Video",
+  angle: "Story",
+  body: `Hi\n${LINK_TOKEN}`,
+  pillars: ["Outcome-led", "No jargon"],
+  linkUrl: "https://example.com",
+  campaign: "c",
+  utmContent: "li_video_abcde",
+  status: "approved",
+  createdBy: "a@example.com",
+  createdAt: "2026-12-01T00:00:00Z",
+  updatedBy: "b@example.com",
+  updatedAt: "2026-12-02T00:00:00Z",
+  submittedBy: "a@example.com",
+  submittedById: "user-a",
+  submittedAt: "2026-12-01T12:00:00Z",
+  submitNote: "First one for the launch",
+  reviewedBy: "b@example.com",
+  reviewedAt: "2026-12-02T00:00:00Z",
+  reviewNote: "Nice",
+  approvedBy: "b@example.com",
+  approvedAt: "2026-12-02T00:00:00Z",
+  postedBy: null,
+  postedAt: null,
+  postUrl: null,
+};
+
 describe("draftsCsv", () => {
   it("exports each draft with its tagged link filled in", () => {
-    const d: SavedDraft = {
-      id: "1",
-      generationId: null,
-      platform: "linkedin",
-      topic: "Video",
-      angle: "Story",
-      body: `Hi\n${LINK_TOKEN}`,
-      pillars: ["Outcome-led", "No jargon"],
-      linkUrl: "https://example.com",
-      campaign: "c",
-      utmContent: "li_video_abcde",
-      status: "approved",
-      createdBy: "a@example.com",
-      createdAt: "2026-12-01T00:00:00Z",
-      updatedBy: "b@example.com",
-      updatedAt: "2026-12-02T00:00:00Z",
-      approvedBy: "b@example.com",
-      approvedAt: "2026-12-02T00:00:00Z",
-    };
+    const d = savedDraft;
     const [row] = draftsCsv([d]);
     const tagged = "https://example.com?utm_source=linkedin&utm_medium=social&utm_campaign=c&utm_content=li_video_abcde";
     expect(row.Status).toBe("Approved");
@@ -398,6 +429,321 @@ describe("draftsCsv", () => {
     expect(row.Post).toBe(`Hi\n${tagged}`);
     expect(row["Tagged link"]).toBe(tagged);
     expect(row["Pillars (Claude's read)"]).toBe("Outcome-led | No jargon");
+    expect(row).toMatchObject({
+      "Sent for approval by": "a@example.com",
+      "Reviewed by": "b@example.com",
+      "Review note": "Nice",
+      "Approved by": "b@example.com",
+      Posted: "",
+      "Sessions (GA4)": "",
+    });
     expect(draftsCsv([{ ...d, linkUrl: null, status: "draft" }])[0]).toMatchObject({ Status: "Draft", Post: "Hi", "Tagged link": "" });
+  });
+
+  it("names the review states and adds GA4 results to posted drafts", () => {
+    const posted: SavedDraft = { ...savedDraft, status: "posted", postedBy: "a@example.com", postedAt: "2026-12-03T09:00:00Z", postUrl: "https://www.linkedin.com/feed/update/1" };
+    const results = { "1": { sessions: 12, engagedSessions: 7, keyEvents: 2, days: [] } };
+    expect(draftsCsv([posted], results)[0]).toMatchObject({
+      Status: "Posted",
+      Posted: "2026-12-03T09:00:00Z",
+      "Post link": "https://www.linkedin.com/feed/update/1",
+      "Sessions (GA4)": "12",
+      "Engaged sessions (GA4)": "7",
+      "Key events (GA4)": "2",
+    });
+    // Results only belong to posted drafts.
+    expect(draftsCsv([savedDraft], results)[0]["Sessions (GA4)"]).toBe("");
+    expect(draftsCsv([{ ...savedDraft, status: "in_review" }])[0].Status).toBe("Waiting for approval");
+    expect(draftsCsv([{ ...savedDraft, status: "changes_requested" }])[0].Status).toBe("Changes requested");
+    // Approved without being sent for approval.
+    expect(draftsCsv([{ ...savedDraft, submittedAt: null }])[0]["Sent for approval by"]).toBe("");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Approval
+
+const editor: ReviewRights = { canEdit: true, canApprove: false };
+const approver: ReviewRights = { canEdit: false, canApprove: true };
+const both: ReviewRights = { canEdit: true, canApprove: true };
+const nobody: ReviewRights = { canEdit: false, canApprove: false };
+
+describe("review steps", () => {
+  it("lets editors send, take back, post and undo posted, and approvers approve or ask for changes", () => {
+    expect(actionsFor("draft", editor)).toEqual(["submit"]);
+    // A draft nobody sent: only an approver who also writes approves it.
+    expect(actionsFor("draft", approver)).toEqual([]);
+    expect(actionsFor("draft", both)).toEqual(["submit", "approve"]);
+    expect(actionsFor("in_review", editor)).toEqual(["withdraw"]);
+    expect(actionsFor("in_review", approver)).toEqual(["approve", "request_changes"]);
+    expect(actionsFor("changes_requested", editor)).toEqual(["submit"]);
+    expect(actionsFor("changes_requested", approver)).toEqual(["approve"]);
+    expect(actionsFor("approved", editor)).toEqual(["post"]);
+    expect(actionsFor("approved", approver)).toEqual(["request_changes"]);
+    expect(actionsFor("posted", both)).toEqual(["unpost"]);
+    expect(actionsFor("posted", approver)).toEqual([]);
+    for (const s of ["draft", "in_review", "changes_requested", "approved", "posted"] as DraftStatus[]) expect(actionsFor(s, nobody)).toEqual([]);
+  });
+
+  it("knows where each step goes", () => {
+    expect(DRAFT_ACTIONS.map(statusAfter)).toEqual(["in_review", "draft", "approved", "changes_requested", "posted", "approved"]);
+    expect(canTake("post", "in_review", both)).toBe(false);
+    expect(canTake("submit", "approved", both)).toBe(false);
+  });
+
+  it("keeps posted drafts as they went out, and takes approvals back on edits", () => {
+    expect(canEditDraft("posted", both)).toBe(false);
+    expect(canEditDraft("approved", editor)).toBe(true);
+    expect(canEditDraft("draft", approver)).toBe(false);
+    expect(statusAfterEdit("approved")).toBe("draft");
+    expect(statusAfterEdit("in_review")).toBe("in_review");
+    expect(statusAfterEdit("changes_requested")).toBe("changes_requested");
+  });
+
+  it("won't approve what couldn't be posted", () => {
+    expect(postBlocker({ body: "Hi", platform: "linkedin", link: null })).toBeNull();
+    expect(postBlocker({ body: LINK_TOKEN, platform: "linkedin", link: null })).toBe("The post is empty.");
+    expect(postBlocker({ body: "x".repeat(3001), platform: "linkedin", link: null })).toBe("The post is too long for LinkedIn: 3,001 characters of 3,000.");
+    expect(postBlocker({ body: "x".repeat(3001), platform: "facebook", link: null })).toBeNull();
+  });
+
+  it("cleans notes", () => {
+    expect(cleanNote("  Tighten the opening.\r\n\r\n\r\nThanks  ")).toBe("Tighten the opening.\n\nThanks");
+    expect(cleanNote(5)).toBe("");
+    expect(cleanNote("x".repeat(MAX_NOTE + 50))).toHaveLength(MAX_NOTE);
+  });
+
+  it("checks the live post's link", () => {
+    expect(checkPostUrl("")).toEqual({ ok: true, url: null });
+    expect(checkPostUrl(" https://www.linkedin.com/feed/update/urn:li:activity:1/?utm_source=share ")).toEqual({
+      ok: true,
+      url: "https://www.linkedin.com/feed/update/urn:li:activity:1/?utm_source=share",
+    });
+    expect(checkPostUrl("linkedin.com/post")).toMatchObject({ ok: false });
+    expect(checkPostUrl("ftp://example.com/x")).toEqual({ ok: false, error: "The link has to start with https://" });
+    expect(checkPostUrl("https://example.com/a b")).toMatchObject({ ok: false });
+  });
+
+  it("checks when it was posted", () => {
+    const now = new Date("2026-12-12T15:00:00Z");
+    expect(checkPostedAt("", now)).toEqual({ ok: true, at: "2026-12-12T15:00:00.000Z" });
+    expect(checkPostedAt("2026-12-12T09:30:00Z", now)).toEqual({ ok: true, at: "2026-12-12T09:30:00.000Z" });
+    // A few minutes ahead is a clock difference.
+    expect(checkPostedAt("2026-12-12T15:04:00Z", now)).toMatchObject({ ok: true });
+    expect(checkPostedAt("2026-12-13T09:00:00Z", now)).toEqual({ ok: false, error: "That time hasn't come yet. Mark it once it's live." });
+    expect(checkPostedAt("2025-12-01T00:00:00Z", now)).toEqual({ ok: false, error: "Pick a time in the last year." });
+    expect(checkPostedAt("soon", now)).toEqual({ ok: false, error: "Pick when it was posted." });
+  });
+});
+
+describe("planChange", () => {
+  const now = new Date("2026-12-12T15:00:00Z");
+  const by = { email: "me@example.com", id: "user-me" };
+  const next = { body: "A post", platform: "linkedin" as const, link: null };
+  const plan = (o: Partial<Parameters<typeof planChange>[0]> & { status?: DraftStatus }) =>
+    planChange({
+      current: { status: o.status ?? "draft", submittedById: o.current?.submittedById ?? null },
+      rights: both,
+      edited: false,
+      contentChanged: false,
+      next,
+      action: null,
+      by,
+      now,
+      ...o,
+    });
+
+  it("sends for approval with a note, clearing the last decision", () => {
+    const p = plan({ action: "submit", note: " Ready when you are " });
+    expect(p).toEqual({
+      ok: true,
+      fields: {
+        status: "in_review",
+        submittedBy: "me@example.com",
+        submittedById: "user-me",
+        submittedAt: "2026-12-12T15:00:00.000Z",
+        submitNote: "Ready when you are",
+        reviewedBy: null,
+        reviewedAt: null,
+        reviewNote: null,
+        approvedBy: null,
+        approvedAt: null,
+      },
+      events: [{ kind: "submitted", note: "Ready when you are" }],
+    });
+    expect(plan({ action: "submit", status: "changes_requested" })).toMatchObject({ ok: true, fields: { status: "in_review", submitNote: null } });
+  });
+
+  it("approves, and hands an unsent draft back to the approver to post", () => {
+    expect(plan({ action: "approve", status: "in_review", rights: approver, current: { status: "in_review", submittedById: "user-a" } })).toEqual({
+      ok: true,
+      fields: {
+        status: "approved",
+        approvedBy: "me@example.com",
+        approvedAt: "2026-12-12T15:00:00.000Z",
+        reviewedBy: "me@example.com",
+        reviewedAt: "2026-12-12T15:00:00.000Z",
+        reviewNote: null,
+      },
+      events: [{ kind: "approved", note: null }],
+    });
+    expect(plan({ action: "approve", note: "Go" })).toMatchObject({ ok: true, fields: { submittedBy: "me@example.com", submittedById: "user-me", reviewNote: "Go" } });
+    // A viewer who approves can't post, so it isn't handed to them; nor do
+    // they approve drafts nobody sent.
+    const viewer = plan({ action: "approve", status: "changes_requested", rights: approver });
+    expect(viewer.ok && viewer.fields && "submittedById" in viewer.fields).toBe(false);
+    expect(plan({ action: "approve", rights: approver })).toEqual({ ok: false, status: 409, error: "It hasn't been sent for approval yet." });
+  });
+
+  it("asks for changes only with a note, taking an approval back", () => {
+    expect(plan({ action: "request_changes", status: "in_review", note: "  " })).toEqual({ ok: false, status: 400, error: "Say what needs to change." });
+    expect(plan({ action: "request_changes", status: "approved", note: "Drop the second hashtag" })).toEqual({
+      ok: true,
+      fields: {
+        status: "changes_requested",
+        reviewedBy: "me@example.com",
+        reviewedAt: "2026-12-12T15:00:00.000Z",
+        reviewNote: "Drop the second hashtag",
+        approvedBy: null,
+        approvedAt: null,
+      },
+      events: [{ kind: "changes_requested", note: "Drop the second hashtag" }],
+    });
+  });
+
+  it("marks as posted with the post's link and time, and undoes it", () => {
+    expect(plan({ action: "post", status: "approved", postUrl: "https://www.facebook.com/123/posts/456", postedAt: "2026-12-12T10:00:00Z" })).toEqual({
+      ok: true,
+      fields: { status: "posted", postedBy: "me@example.com", postedAt: "2026-12-12T10:00:00.000Z", postUrl: "https://www.facebook.com/123/posts/456" },
+      events: [{ kind: "posted", note: null }],
+    });
+    expect(plan({ action: "post", status: "approved" })).toMatchObject({ ok: true, fields: { postedAt: "2026-12-12T15:00:00.000Z", postUrl: null } });
+    expect(plan({ action: "post", status: "approved", postUrl: "nope" })).toMatchObject({ ok: false, status: 400 });
+    expect(plan({ action: "post", status: "approved", postedAt: "2027-01-01T00:00:00Z" })).toMatchObject({ ok: false, status: 400 });
+    expect(plan({ action: "unpost", status: "posted" })).toEqual({
+      ok: true,
+      fields: { status: "approved", postedBy: null, postedAt: null, postUrl: null },
+      events: [{ kind: "unposted", note: null }],
+    });
+    expect(plan({ action: "withdraw", status: "in_review" })).toEqual({ ok: true, fields: { status: "draft" }, events: [{ kind: "withdrawn", note: null }] });
+  });
+
+  it("checks rights before anything else", () => {
+    expect(plan({ action: "approve", rights: editor })).toEqual({
+      ok: false,
+      status: 403,
+      error: "You can't approve content. An admin can turn that on for you on the Team page.",
+    });
+    expect(plan({ action: "submit", rights: approver })).toEqual({ ok: false, status: 403, error: "Your role can't change drafts." });
+    expect(plan({ edited: true, rights: approver })).toEqual({ ok: false, status: 403, error: "Your role can't edit drafts." });
+  });
+
+  it("says when a step no longer fits", () => {
+    expect(plan({ action: "submit", status: "in_review" })).toEqual({ ok: false, status: 409, error: "It's already waiting for approval." });
+    expect(plan({ action: "approve", status: "approved" })).toEqual({ ok: false, status: 409, error: "It's already approved." });
+    expect(plan({ action: "withdraw", status: "approved" })).toEqual({ ok: false, status: 409, error: "It isn't waiting for approval anymore." });
+    expect(plan({ action: "request_changes", status: "draft", note: "x" })).toEqual({ ok: false, status: 409, error: "It isn't waiting for approval." });
+    expect(plan({ action: "post", status: "in_review" })).toEqual({ ok: false, status: 409, error: "Only approved drafts can be marked as posted." });
+    expect(plan({ action: "unpost", status: "approved" })).toEqual({ ok: false, status: 409, error: "It isn't marked as posted." });
+    expect(plan({ action: "approve", status: "posted" })).toEqual({ ok: false, status: 409, error: "It's already marked as posted." });
+    expect(plan({ edited: true, status: "posted" })).toEqual({ ok: false, status: 409, error: "It's marked as posted. Undo posted to edit it." });
+  });
+
+  it("won't send or approve a post that couldn't go out", () => {
+    const empty = { body: LINK_TOKEN, platform: "facebook" as const, link: null };
+    expect(plan({ action: "submit", next: empty })).toEqual({ ok: false, status: 400, error: "The post is empty." });
+    expect(plan({ action: "approve", next: empty })).toEqual({ ok: false, status: 400, error: "The post is empty." });
+  });
+
+  it("records edits, and takes an approval back when what gets posted changes", () => {
+    expect(plan({ edited: true })).toEqual({ ok: true, fields: null, events: [{ kind: "edited", note: null }] });
+    // The topic isn't posted: the approval stays.
+    expect(plan({ edited: true, status: "approved" })).toEqual({ ok: true, fields: null, events: [{ kind: "edited", note: null }] });
+    expect(plan({ edited: true, contentChanged: true, status: "approved" })).toEqual({
+      ok: true,
+      fields: { status: "draft", approvedBy: null, approvedAt: null },
+      events: [{ kind: "approval_removed", note: null }],
+    });
+    // Edited and sent again in one go.
+    const again = plan({ edited: true, contentChanged: true, status: "approved", action: "submit" });
+    expect(again).toMatchObject({ ok: true, fields: { status: "in_review", approvedAt: null } });
+    expect(again.ok && again.events.map((e) => e.kind)).toEqual(["approval_removed", "submitted"]);
+    // Edited while waiting: still waiting.
+    expect(plan({ edited: true, contentChanged: true, status: "in_review" })).toEqual({ ok: true, fields: null, events: [{ kind: "edited", note: null }] });
+    // Editing an approved draft and posting it at once doesn't work: it needs approving again.
+    expect(plan({ edited: true, contentChanged: true, status: "approved", action: "post" })).toMatchObject({ ok: false, status: 409 });
+    expect(plan({})).toEqual({ ok: true, fields: null, events: [] });
+  });
+});
+
+describe("attentionCounts", () => {
+  const rows = [
+    { clientId: "c1", status: "in_review" as const, submittedById: "u1" },
+    { clientId: "c1", status: "in_review" as const, submittedById: "u2" },
+    { clientId: "c1", status: "changes_requested" as const, submittedById: "u1" },
+    { clientId: "c2", status: "approved" as const, submittedById: "u1" },
+    { clientId: "c2", status: "approved" as const, submittedById: "u2" },
+    { clientId: "c2", status: "approved" as const, submittedById: null },
+  ];
+
+  it("counts drafts waiting for approvers", () => {
+    const m = attentionCounts(rows, { userId: "u9", canEdit: false, canApprove: true });
+    expect(Object.fromEntries(m)).toEqual({ c1: { waiting: 2, changes: 0, ready: 0 } });
+  });
+
+  it("counts a writer's own drafts that came back or are ready to post", () => {
+    const m = attentionCounts(rows, { userId: "u1", canEdit: true, canApprove: false });
+    expect(Object.fromEntries(m)).toEqual({ c1: { waiting: 0, changes: 1, ready: 0 }, c2: { waiting: 0, changes: 0, ready: 1 } });
+    expect(attentionTotal(m.get("c1")!)).toBe(1);
+  });
+
+  it("counts both for someone who writes and approves, and nothing for a viewer", () => {
+    const m = attentionCounts(rows, { userId: "u1", canEdit: true, canApprove: true });
+    expect(Object.fromEntries(m)).toEqual({ c1: { waiting: 2, changes: 1, ready: 0 }, c2: { waiting: 0, changes: 0, ready: 1 } });
+    expect(attentionCounts(rows, { userId: "u1", canEdit: false, canApprove: false }).size).toBe(0);
+  });
+});
+
+describe("statusCounts", () => {
+  it("counts each status", () => {
+    expect(statusCounts([{ status: "draft" }, { status: "posted" }, { status: "posted" }])).toEqual({
+      all: 3,
+      draft: 1,
+      in_review: 0,
+      changes_requested: 0,
+      approved: 0,
+      posted: 2,
+    });
+  });
+});
+
+describe("post results", () => {
+  it("starts the day before it was posted", () => {
+    expect(resultsFrom("2026-12-12T15:00:00Z")).toBe("2026-12-11");
+    expect(resultsFrom("2026-01-01T00:30:00Z")).toBe("2025-12-31");
+  });
+
+  it("adds up each post's GA4 days from then on, ignoring case", () => {
+    const rows = [
+      { date: "2026-12-09", key: "li_video_abcde", sessions: 50, engagedSessions: 20, keyEvents: 5 },
+      { date: "2026-12-11", key: "li_video_abcde", sessions: 3, engagedSessions: 2, keyEvents: 0 },
+      { date: "2026-12-12", key: "LI_Video_ABCDE", sessions: 4, engagedSessions: 3, keyEvents: 1 },
+      { date: "2026-12-12", key: "li_video_abcde", sessions: 6, engagedSessions: 4, keyEvents: 1 },
+      { date: "2026-12-12", key: "fb_other_zzzzz", sessions: 9, engagedSessions: 9, keyEvents: 9 },
+    ];
+    const out = postResults(rows, [
+      { id: "1", utmContent: "li_video_abcde", postedAt: "2026-12-12T10:00:00Z" },
+      { id: "2", utmContent: "fb_quiet_qqqqq", postedAt: "2026-12-12T10:00:00Z" },
+    ]);
+    expect(out["1"]).toEqual({
+      sessions: 13,
+      engagedSessions: 9,
+      keyEvents: 2,
+      days: [
+        { date: "2026-12-11", sessions: 3, engagedSessions: 2, keyEvents: 0 },
+        { date: "2026-12-12", sessions: 10, engagedSessions: 7, keyEvents: 2 },
+      ],
+    });
+    expect(out["2"]).toEqual({ sessions: 0, engagedSessions: 0, keyEvents: 0, days: [] });
   });
 });

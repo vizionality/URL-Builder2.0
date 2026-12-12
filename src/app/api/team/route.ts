@@ -7,7 +7,8 @@ import { listClients } from "@/lib/clients";
 import { parseMemberRole } from "@/lib/roles";
 
 // Team members of the account (admins and the owner): list, invite, change
-// role or clients, remove. Invites are links to copy (no email is sent).
+// role, clients or whether they can approve Content drafts, remove. Invites
+// are links to copy (no email is sent).
 async function admin() {
   const me = await getAppUser();
   if (!me) return { error: NextResponse.json({ error: "Not authenticated." }, { status: 401 }) };
@@ -15,6 +16,10 @@ async function admin() {
   if (denied) return { error: denied };
   return { me };
 }
+
+// can_approve_content arrives with the Content approval migration.
+const APPROVAL_MIGRATION_MISSING = "Run supabase/migrations/20261012_content_approval.sql in Supabase first, then try again.";
+const missingColumn = (code: string | undefined) => code === "42703" || code === "PGRST204";
 
 // Client slugs to store: null (all clients) or the account's own slugs.
 async function cleanSlugs(ownerId: string, v: unknown): Promise<string[] | null> {
@@ -26,9 +31,10 @@ async function cleanSlugs(ownerId: string, v: unknown): Promise<string[] | null>
 export async function GET() {
   const a = await admin();
   if ("error" in a) return a.error;
+  // "*" so a missing can_approve_content (migration not run yet) reads as off.
   const { data, error } = await createAdminClient()
     .from("team_members")
-    .select("id, email, role, client_slugs, invite_token, invited_at, accepted_at")
+    .select("*")
     .eq("owner_id", a.me.id)
     .order("invited_at", { ascending: true });
   if (error) {
@@ -45,6 +51,7 @@ export async function GET() {
       status: m.accepted_at ? "active" : "invited",
       inviteToken: m.accepted_at ? null : m.invite_token,
       invitedAt: m.invited_at,
+      canApproveContent: m.can_approve_content === true,
     })),
   });
 }
@@ -71,10 +78,13 @@ export async function POST(req: NextRequest) {
       role,
       client_slugs: await cleanSlugs(a.me.id, body.clients),
       invite_token: randomBytes(24).toString("base64url"),
+      // Only sent when on, so invites still work before the migration.
+      ...(body.canApproveContent === true ? { can_approve_content: true } : {}),
     })
     .select("id, invite_token")
     .single();
   if (error) {
+    if (missingColumn(error.code)) return NextResponse.json({ error: APPROVAL_MIGRATION_MISSING }, { status: 503 });
     const dup = error.code === "23505";
     return NextResponse.json({ error: dup ? "That email is already on the team." : "Couldn't invite." }, { status: dup ? 409 : 500 });
   }
@@ -93,12 +103,17 @@ export async function PATCH(req: NextRequest) {
     patch.role = role;
   }
   if (body.clients !== undefined) patch.client_slugs = await cleanSlugs(a.me.id, body.clients);
+  if (body.canApproveContent !== undefined) patch.can_approve_content = body.canApproveContent === true;
+  if (!Object.keys(patch).length) return NextResponse.json({ error: "Nothing to change." }, { status: 400 });
   // Nobody changes their own role or access.
   const { data: target } = await createAdminClient().from("team_members").select("member_user_id").eq("id", id).eq("owner_id", a.me.id).maybeSingle();
   if (!target) return NextResponse.json({ error: "Not found." }, { status: 404 });
   if (target.member_user_id === a.me.sessionUserId) return NextResponse.json({ error: "You can't change your own access." }, { status: 400 });
   const { error } = await createAdminClient().from("team_members").update(patch).eq("id", id).eq("owner_id", a.me.id);
-  if (error) return NextResponse.json({ error: "Couldn't update." }, { status: 500 });
+  if (error) {
+    if (missingColumn(error.code)) return NextResponse.json({ error: APPROVAL_MIGRATION_MISSING }, { status: 503 });
+    return NextResponse.json({ error: "Couldn't update." }, { status: 500 });
+  }
   return NextResponse.json({ ok: true });
 }
 

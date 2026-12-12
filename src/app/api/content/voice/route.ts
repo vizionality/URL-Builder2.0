@@ -7,7 +7,7 @@ export const maxDuration = 60;
 
 // Saves a client's brand voice (analysts and admins, JSON only).
 export async function PUT(req: Request) {
-  const ctx = await contentContext(req, true);
+  const ctx = await contentContext(req, "write");
   if ("error" in ctx) return ctx.error;
   const { me, client, body } = ctx;
   try {

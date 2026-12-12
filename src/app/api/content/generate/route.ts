@@ -49,7 +49,7 @@ function anthropicFailure(err: unknown): string {
 // Claude writes, then "done" with the saved drafts, or "error". The drafts and
 // their cost are saved even if the page is closed part way.
 export async function POST(req: Request) {
-  const ctx = await contentContext(req, true);
+  const ctx = await contentContext(req, "write");
   if ("error" in ctx) return ctx.error;
   const { me, client, body } = ctx;
 

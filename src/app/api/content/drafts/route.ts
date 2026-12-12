@@ -11,31 +11,49 @@ import {
   cleanList,
   cleanText,
   defaultCampaign,
+  draftLink,
+  isDraftAction,
   isPlatform,
+  planChange,
   randomTag,
+  taggedLink,
   utmContentFor,
+  type DraftAction,
+  type DraftEventKind,
+  type ReviewFields,
+  type SavedDraft,
 } from "@/lib/content";
-import { contentContext, contentFailure } from "@/lib/content-api";
+import { contentContext, contentFailure, rightsOf } from "@/lib/content-api";
 import {
   DraftTakenError,
+  addDraftEvents,
   countDrafts,
   deleteDraft,
   draftByUtmContent,
   getDraft,
   getGeneration,
   insertDraft,
+  reviewColumns,
   updateDraft,
   type DraftPatch,
 } from "@/lib/content-store";
 
-// Saved drafts: save one (POST), edit or approve it (PATCH), delete it
-// (DELETE). Analysts and admins, JSON requests only.
+// Saved drafts: save one (POST, optionally sending it for approval or
+// approving it at once), edit it and/or take a step (PATCH: send for
+// approval, take back, approve, ask for changes, mark as posted, undo
+// posted), delete it (DELETE). Each step is checked against the person's
+// rights (lib/content.ts planChange) and recorded in the draft's history.
+// JSON requests only.
 export const maxDuration = 60;
 
 // The app's own utm_content format (li_b2b_video_k3x9q).
 const UTM_CONTENT_RE = /^[a-z0-9_]{1,100}$/;
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
+
+// Someone changed the draft since it was read: their version comes back.
+const conflict = (latest: SavedDraft, error = "Someone changed this draft since you opened it. Their version is shown now.") =>
+  NextResponse.json({ error, code: "conflict", draft: latest }, { status: 409 });
 
 function postText(v: unknown): { ok: true; body: string } | { ok: false; error: string } {
   const body = cleanText(v, MAX_BODY * 2);
@@ -44,14 +62,23 @@ function postText(v: unknown): { ok: true; body: string } | { ok: false; error: 
   return { ok: true, body };
 }
 
+// An action from the request: none, one of the steps, or invalid (undefined).
+function actionOf(v: unknown): DraftAction | null | undefined {
+  if (v === undefined || v === null || v === "") return null;
+  return isDraftAction(v) ? v : undefined;
+}
+
 // Saves a draft: one Claude wrote, with its utm_content (so a link copied
 // before saving still counts for it), or a new one. Saving the same draft
-// again returns the one already saved.
+// again returns the one already saved. `action: "submit"` sends it for
+// approval at once, `"approve"` approves it (approvers only).
 export async function POST(req: Request) {
-  const ctx = await contentContext(req, true);
+  const ctx = await contentContext(req, "write");
   if ("error" in ctx) return ctx.error;
   const { me, client, body } = ctx;
   if (!isPlatform(body.platform)) return bad("Pick LinkedIn or Facebook.");
+  const action = actionOf(body.action);
+  if (action === undefined || (action !== null && action !== "submit" && action !== "approve")) return bad("Invalid request.");
   const text = postText(body.body);
   if (!text.ok) return bad(text.error);
   const topic = cleanLine(body.topic, MAX_TOPIC);
@@ -61,6 +88,27 @@ export async function POST(req: Request) {
   const given = typeof body.utmContent === "string" ? body.utmContent : "";
   if (given && !UTM_CONTENT_RE.test(given)) return bad("Invalid draft.");
   const utmContent = given || utmContentFor(body.platform, topic || text.body, randomTag(randomBytes(5)));
+  const by = { email: me.email || null, id: me.sessionUserId };
+
+  const events: { kind: DraftEventKind; note: string | null }[] = [{ kind: "saved", note: null }];
+  let review: ReviewFields | null = null;
+  if (action) {
+    const plan = planChange({
+      current: { status: "draft", submittedById: null },
+      rights: rightsOf(me),
+      edited: false,
+      contentChanged: false,
+      next: { body: text.body, platform: body.platform, link: taggedLink({ linkUrl: link.url, platform: body.platform, campaign, utmContent }) },
+      action,
+      note: body.note,
+      by,
+      now: new Date(),
+    });
+    if (!plan.ok) return bad(plan.error, plan.status);
+    review = plan.fields;
+    events.push(...plan.events);
+  }
+
   try {
     if (given) {
       const existing = await draftByUtmContent(me.id, client.id, given);
@@ -84,8 +132,10 @@ export async function POST(req: Request) {
         utm_campaign: campaign,
         utm_content: utmContent,
       },
-      me.email || null
+      by.email,
+      review
     );
+    await addDraftEvents(me.id, client.id, draft.id, events, by);
     return NextResponse.json({ draft });
   } catch (err) {
     // Saved at the same moment from another tab.
@@ -97,76 +147,90 @@ export async function POST(req: Request) {
   }
 }
 
-// Edits a draft (text, platform, topic, link, campaign) and/or approves it or
-// takes the approval back. A change to what gets posted takes an approval
-// back, unless the same request approves it. With expectedUpdatedAt, a draft
-// someone else changed since is left as it is (409, with their version).
+// Edits a draft (text, platform, topic, link, campaign; analysts and admins)
+// and/or takes one step (`action`, with `note`, or `postUrl` and `postedAt`
+// to mark it as posted). A change to what gets posted takes an approval back.
+// Steps need expectedUpdatedAt: a draft someone changed since it was read is
+// left as it is (409, with their version), so an approval is always of the
+// version the approver saw.
 export async function PATCH(req: Request) {
-  const ctx = await contentContext(req, true);
+  const ctx = await contentContext(req, "review");
   if ("error" in ctx) return ctx.error;
   const { me, client, body } = ctx;
   const id = typeof body.id === "string" ? body.id : "";
   const expected = typeof body.expectedUpdatedAt === "string" ? body.expectedUpdatedAt : null;
+  const action = actionOf(body.action);
+  if (action === undefined || (action && !expected)) return bad("Invalid request.");
   try {
     const current = await getDraft(me.id, client.id, id);
     if (!current) return bad("That draft is gone. Someone may have deleted it.", 404);
+    if (expected && expected !== current.updatedAt) return conflict(current);
+
     const patch: DraftPatch = {};
     if ("platform" in body) {
       if (!isPlatform(body.platform)) return bad("Pick LinkedIn or Facebook.");
-      patch.platform = body.platform;
+      if (body.platform !== current.platform) patch.platform = body.platform;
     }
     if ("body" in body) {
       const text = postText(body.body);
       if (!text.ok) return bad(text.error);
-      patch.body = text.body;
+      if (text.body !== current.body) patch.body = text.body;
     }
-    if ("topic" in body) patch.topic = cleanLine(body.topic, MAX_TOPIC);
+    if ("topic" in body) {
+      const topic = cleanLine(body.topic, MAX_TOPIC);
+      if (topic !== current.topic) patch.topic = topic;
+    }
     let linkUrl = current.linkUrl;
     if ("linkUrl" in body) {
       const link = checkLink(body.linkUrl);
       if (!link.ok) return bad(link.error);
       linkUrl = link.url;
-      patch.link_url = link.url;
+      if (link.url !== current.linkUrl) patch.link_url = link.url;
     }
     if ("campaign" in body || "linkUrl" in body) {
       const typed = "campaign" in body ? cleanCampaign(body.campaign) : (current.campaign ?? "");
-      patch.utm_campaign = typed || (linkUrl ? defaultCampaign((patch.topic ?? current.topic) || (patch.body ?? current.body), new Date()) : null);
+      const campaign = typed || (linkUrl ? defaultCampaign((patch.topic ?? current.topic) || (patch.body ?? current.body), new Date()) : null);
+      if (campaign !== current.campaign) patch.utm_campaign = campaign;
     }
+    const contentChanged = ["platform", "body", "link_url", "utm_campaign"].some((k) => k in patch);
+    const platform = patch.platform ?? current.platform;
+    const plan = planChange({
+      current,
+      rights: rightsOf(me),
+      edited: Object.keys(patch).length > 0,
+      contentChanged,
+      next: {
+        body: patch.body ?? current.body,
+        platform,
+        link: draftLink({ linkUrl, platform, campaign: "utm_campaign" in patch ? (patch.utm_campaign ?? null) : current.campaign, utmContent: current.utmContent }),
+      },
+      action,
+      note: body.note,
+      postUrl: body.postUrl,
+      postedAt: body.postedAt,
+      by: { email: me.email || null, id: me.sessionUserId },
+      now: new Date(),
+    });
+    if (!plan.ok) return plan.status === 409 ? conflict(current, plan.error) : bad(plan.error, plan.status);
 
-    const contentChanged =
-      (patch.platform !== undefined && patch.platform !== current.platform) ||
-      (patch.body !== undefined && patch.body !== current.body) ||
-      (patch.link_url !== undefined && patch.link_url !== current.linkUrl) ||
-      (patch.utm_campaign !== undefined && patch.utm_campaign !== current.campaign);
-    const status = body.status === "approved" || body.status === "draft" ? body.status : null;
-    if (status === "approved") {
-      if (current.status !== "approved" || contentChanged) {
-        patch.status = "approved";
-        patch.approved_by = me.email || null;
-        patch.approved_at = new Date().toISOString();
-      }
-    } else if (current.status === "approved" && (status === "draft" || contentChanged)) {
-      patch.status = "draft";
-      patch.approved_by = null;
-      patch.approved_at = null;
+    const full: DraftPatch = { ...patch, ...(plan.fields ? reviewColumns(plan.fields) : {}) };
+    if (!Object.keys(full).length) return NextResponse.json({ draft: current });
+    // Only onto the version this was checked against.
+    const draft = await updateDraft(me.id, client.id, id, full, me.email || null, current.updatedAt);
+    if (!draft) {
+      const latest = await getDraft(me.id, client.id, id);
+      if (!latest) return bad("That draft is gone. Someone may have deleted it.", 404);
+      return conflict(latest);
     }
-    if (!Object.keys(patch).length) return NextResponse.json({ draft: current });
-
-    const draft = await updateDraft(me.id, client.id, id, patch, me.email || null, expected);
-    if (draft) return NextResponse.json({ draft });
-    const latest = await getDraft(me.id, client.id, id);
-    if (!latest) return bad("That draft is gone. Someone may have deleted it.", 404);
-    return NextResponse.json(
-      { error: "Someone changed this draft since you opened it. Their version is shown now. Make your change again.", code: "conflict", draft: latest },
-      { status: 409 }
-    );
+    await addDraftEvents(me.id, client.id, draft.id, plan.events, { email: me.email || null, id: me.sessionUserId });
+    return NextResponse.json({ draft });
   } catch (err) {
     return contentFailure(err, "save the draft");
   }
 }
 
 export async function DELETE(req: Request) {
-  const ctx = await contentContext(req, true);
+  const ctx = await contentContext(req, "write");
   if ("error" in ctx) return ctx.error;
   const { me, client, body } = ctx;
   try {
