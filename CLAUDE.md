@@ -7,7 +7,8 @@ with real GA4 reporting.
 ## Shared layout (match the mockups)
 - Left sidebar: green logo block "UTMBuilder", subtitle "Campaign Tracker".
   Nav items with lucide-react icons (`lib/nav.ts`), in order: Dashboard, UTM Builder, Campaigns, Media Library,
-  Bulk Builder, Campaign Creator, Campaign Sessions, UTM Options, Clients, Signals, Screener, Integrations, Team
+  Impact Test, Bulk Builder, Campaign Creator, Campaign Sessions, UTM Options, Clients, Signals, Screener, Integrations,
+  Team
   (items below a person's role are hidden). Active item highlighted light green.
 - Top header per page: title + subtitle left; Export and Save buttons right (Save = green primary).
 - Light theme, rounded cards, soft borders, subtle shadows, green accent. Mobile-friendly.
@@ -290,10 +291,14 @@ with real GA4 reporting.
 - Images: Google's go through the app's image optimizer (`next.config.ts` remotePatterns: tpc.googlesyndication.com
   /simgad and *.googleusercontent.com; cached 31 days), then Google's own URL, then a placeholder. Uploads use plain
   `<img>` with their signed URLs.
-- Impact tests (`/c/<slug>/media/test`, `components/media/ImpactTest.tsx`; pure logic in `lib/impact-test.ts`,
-  unit-tested): compare 2 to 6 images of one kind (Google Ads images with each other, or uploads with uploads). In the
-  Media Library, "Select to compare" (grid or table) picks them, lettered A to F in pick order, and Compare opens
-  `?items=g:<customer>:<asset>,...|u:<uuid>,...&start=&end=` (`testQuery`). Without `items` the page lists saved tests.
+- Impact Test (`/c/<slug>/impact-test`, sidebar after Media Library, `components/media/ImpactTest.tsx`; pure logic in
+  `lib/impact-test.ts`, unit-tested; old `/c/<slug>/media/test` links redirect with their query): compare 2 to 6 images
+  of one kind (Google Ads images with each other, or uploads with uploads). In the Media Library, "Select to compare"
+  (grid or table; `/media?select=1` opens in it, the page's New test) picks them, lettered A to F in pick order, and
+  Compare opens `?items=g:<customer>:<asset>,...|u:<uuid>,...&start=&end=` (`testQuery`). Without `items` the page lists
+  the saved tests, each with its images and where it stands now (the test page's headline, `summarize`, naming the
+  images): results load for the newest 25, 3 at a time, through the same URL the test page uses (so an opened test
+  shows at once); a test that has kept updating for more than a year says so instead (`rangeTooLong`).
   `GET /api/media/test` (items, startDate, endDate up to a year, `client=`; any team member): Google images from the
   synced rows only (never Google Ads), only in the client's linked accounts, as daily rows per placement; uploads get
   daily GA4 sessions, engaged sessions and key events by `sessionManualAdContent` (utm_content, case-insensitive, the
@@ -312,7 +317,11 @@ with real GA4 reporting.
   different placements, mix logos and images, or uploads ran on different channels. Export (CSV).
 - Saved tests: what to compare (items, the names then, start, and an end date or null to keep updating), never results,
   in the browser data key "impactTests" (`useStoredState`, synced per client to `client_data`; analyst+ save and
-  delete, everyone with the client sees them; up to 100, `cleanSavedTests`).
+  delete, everyone with the client sees them; up to 100, `cleanSavedTests`). It's a shared list (`SHARED` in
+  `lib/storage.ts`): read from the account on every page that shows it, and each save or delete is applied to the
+  account's latest copy before it's saved (queued changes go in order), so one person's save doesn't drop a test someone
+  else saved since. While the account has none yet, this browser's copy goes up instead. A read that started before a
+  change here never replaces it. A failed save is tried twice more (not after a refusal such as no access).
 
 ### UTM Options (/options)
 - Three cards (Sources, Mediums, Campaigns): "Add new" input + add button, value chips
@@ -423,7 +432,9 @@ with real GA4 reporting.
   the last client). The oldest client adopts data saved before clients existed, once. It also syncs to
   the account per client (`client_data`, migration `20260930_client_data_and_shares.sql`,
   `GET/PUT /api/client-data`): pulled once per key per visit, uploaded if the account has none yet,
-  and saved about a second after each change.
+  and saved about a second after each change (keepalive only under 60 KB, as browsers refuse larger
+  keepalive requests; shared lists such as saved impact tests: pulled on each page and merged into the
+  account's latest copy, see Media Library).
 - Client portal: view-only share links per client (`client_shares`: random token, optional scrypt
   password hash, revocable). Managed at `/c/<slug>/portal` (Share button on the dashboard, link on
   Clients cards). `/portal/<token>` (public, noindex) shows the GA report (`GaDashboard readOnly`: no
