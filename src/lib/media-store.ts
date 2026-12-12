@@ -202,3 +202,97 @@ export async function removeObjects(paths: string[]): Promise<void> {
   const { error } = await createAdminClient().storage.from(MEDIA_BUCKET).remove(paths);
   checkStorage(error);
 }
+
+// ---------- Files no saved image uses ----------
+
+// A save can fail, or an upload stop or its tab close before the save, and
+// then its files have no row. They never get one later (trying again uploads
+// to new paths), so the nightly cron removes them once they're a day old.
+export const UNSAVED_AFTER_MS = 24 * 60 * 60 * 1000;
+const PAGE = 1000;
+// Listing a folder stops here even if storage keeps answering.
+const MAX_PAGES = 50;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type Entry = { name: string; id: string | null; created_at?: string | null; updated_at?: string | null };
+
+// Everything directly in a folder of the bucket. Folders have no id.
+async function listFolder(path: string): Promise<Entry[]> {
+  const bucket = createAdminClient().storage.from(MEDIA_BUCKET);
+  const out: Entry[] = [];
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const { data, error } = await bucket.list(path, { limit: PAGE, offset: out.length, sortBy: { column: "name", order: "asc" } });
+    checkStorage(error);
+    if (!data?.length) break;
+    out.push(...(data as Entry[]));
+  }
+  return out;
+}
+
+// The app's own folders (<owner>/<client>, both ids), in random order so a
+// night that runs out of time doesn't always leave the same ones.
+function subfolders(entries: Entry[]): string[] {
+  const names = entries.filter((e) => e.id === null && UUID_RE.test(e.name)).map((e) => e.name);
+  for (let i = names.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [names[i], names[j]] = [names[j], names[i]];
+  }
+  return names;
+}
+
+// When a file was last written (null when storage doesn't say).
+function writtenAt(e: Entry): number | null {
+  const times = [e.created_at, e.updated_at].map((t) => Date.parse(t ?? "")).filter(Number.isFinite);
+  return times.length ? Math.max(...times) : null;
+}
+
+// Every file a client's saved images use, read by id so rows deleted meanwhile
+// can't make the read skip any.
+async function savedPaths(ownerId: string, clientId: string): Promise<Set<string>> {
+  const out = new Set<string>();
+  let after = "";
+  for (;;) {
+    let query = createAdminClient()
+      .from("media_assets")
+      .select("id, storage_path, thumb_path")
+      .eq("owner_id", ownerId)
+      .eq("client_id", clientId);
+    if (after) query = query.gt("id", after);
+    const { data, error } = await query.order("id").limit(PAGE);
+    check(error);
+    if (!data?.length) return out;
+    for (const r of data) {
+      out.add(r.storage_path as string);
+      if (r.thumb_path) out.add(r.thumb_path as string);
+    }
+    after = data[data.length - 1].id as string;
+  }
+}
+
+// Removes files a day old or more that no saved image uses, client folder by
+// client folder, until `deadline` (the rest wait for the next night). Returns
+// how many went. A failed read stops it before anything more is removed.
+export async function pruneUnsavedUploads(deadline: number, now = Date.now()): Promise<number> {
+  const cutoff = now - UNSAVED_AFTER_MS;
+  let removed = 0;
+  for (const owner of subfolders(await listFolder(""))) {
+    if (Date.now() > deadline) break;
+    for (const client of subfolders(await listFolder(owner))) {
+      if (Date.now() > deadline) break;
+      const dir = `${owner}/${client}`;
+      const old = (await listFolder(dir))
+        .filter((e) => e.id !== null && !e.name.startsWith("."))
+        .filter((e) => {
+          const at = writtenAt(e);
+          return at != null && at <= cutoff;
+        })
+        .map((e) => `${dir}/${e.name}`);
+      if (!old.length) continue;
+      const used = await savedPaths(owner, client);
+      const unused = old.filter((p) => !used.has(p));
+      for (let i = 0; i < unused.length; i += PAGE) await removeObjects(unused.slice(i, i + PAGE));
+      removed += unused.length;
+    }
+  }
+  return removed;
+}

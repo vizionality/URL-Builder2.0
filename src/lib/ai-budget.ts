@@ -1,6 +1,7 @@
 // One monthly AI budget per account (AI_MONTHLY_BUDGET_USD, default $20),
-// shared by Ask AI and Content. Server-only.
+// shared by Ask AI, Content and Campaign Creator's suggestions. Server-only.
 import { AiSetupError, spendSince } from "@/lib/ai-answers-store";
+import { AiUsageSetupError, usageSpendSince } from "@/lib/ai-usage-store";
 import { ContentSetupError, contentSpendSince } from "@/lib/content-store";
 import { monthlyBudget, monthStartIso } from "@/lib/explain";
 
@@ -9,7 +10,7 @@ import { monthlyBudget, monthStartIso } from "@/lib/explain";
 export async function aiMonthUsage(ownerId: string, now = new Date()): Promise<{ spent: number; cap: number }> {
   const cap = monthlyBudget(process.env.AI_MONTHLY_BUDGET_USD);
   const since = monthStartIso(now);
-  const [ask, content] = await Promise.all([
+  const [ask, content, other] = await Promise.all([
     spendSince(ownerId, since).catch((err) => {
       if (err instanceof AiSetupError) return 0;
       throw err;
@@ -18,6 +19,10 @@ export async function aiMonthUsage(ownerId: string, now = new Date()): Promise<{
       if (err instanceof ContentSetupError) return 0;
       throw err;
     }),
+    usageSpendSince(ownerId, since).catch((err) => {
+      if (err instanceof AiUsageSetupError) return 0;
+      throw err;
+    }),
   ]);
-  return { spent: Math.round((ask + content) * 10_000) / 10_000, cap };
+  return { spent: Math.round((ask + content + other) * 10_000) / 10_000, cap };
 }

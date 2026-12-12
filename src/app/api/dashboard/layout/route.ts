@@ -45,11 +45,20 @@ export async function GET(req: NextRequest) {
     const widgets = saved ? sanitizeLayout(saved) : DEFAULT_LAYOUT;
     return NextResponse.json({ widgets, customized: saved != null, locked: o.locked });
   } catch (err) {
-    // Missing table (migration not run) or a DB error: fall back to the default
-    // so the dashboard still works.
+    // No table yet (migration not run): nothing is saved, so the default is
+    // the layout. Any other failure is an error, so the page doesn't take the
+    // default for the saved layout and save over it.
+    if (isMissingTable(err)) {
+      return NextResponse.json({ widgets: DEFAULT_LAYOUT, customized: false, saveUnavailable: true });
+    }
     console.error("dashboard layout: load failed:", err);
-    return NextResponse.json({ widgets: DEFAULT_LAYOUT, customized: false, saveUnavailable: true });
+    return NextResponse.json({ error: "Couldn't load the saved layout." }, { status: 503 });
   }
+}
+
+function isMissingTable(err: unknown): boolean {
+  const code = err && typeof err === "object" && "code" in err ? String((err as { code?: unknown }).code) : "";
+  return code === "42P01" || code === "PGRST205";
 }
 
 export async function PUT(req: NextRequest) {

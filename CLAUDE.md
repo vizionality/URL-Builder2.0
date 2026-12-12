@@ -37,6 +37,11 @@ with real GA4 reporting.
   (output year_quarter_initiative, e.g. 2026_q1_summer_sale; copy).
 - AI: POST description to /api/suggest-initiatives, which calls the Anthropic API
   server-side (ANTHROPIC_API_KEY) and returns 3-5 snake_case names. Never client-side.
+  Analyst+ (viewers get the button turned off), descriptions up to 1,000 characters, 10 a minute per person. One
+  Claude call through `@anthropic-ai/sdk` (the route's `MODEL`, server-side fallbacks, effort low; prompt and name
+  parsing in `lib/initiatives.ts`, unit-tested); a refusal says so. It counts against the monthly AI budget: each
+  call's cost saves in `ai_usage` (migration `20261013_ai_usage.sql`, RLS-no-policies, only `lib/ai-usage-store.ts`
+  queries it; until the migration runs, suggestions work but aren't counted).
 
 ### Content (/c/<slug>/content)
 - Drafts on-brand LinkedIn and Facebook posts with Claude, sends them for approval, then they're copied and posted by
@@ -91,8 +96,10 @@ with real GA4 reporting.
   events by `sessionManualAdContent` (the draft's utm_content, case-insensitive) from the day before it was posted to
   today, with the client's bot filter, for drafts posted in the last year (up to 250). Shown in the sheet, on the
   list's rows and in the Export.
-- Budget: one monthly AI budget per account shared with Ask AI (`lib/ai-budget.ts`, `AI_MONTHLY_BUDGET_USD`); admins
-  see "AI this month" under the composer, nobody else sees costs.
+- Budget: one monthly AI budget per account shared with Ask AI and Campaign Creator's suggestions (`lib/ai-budget.ts`,
+  `AI_MONTHLY_BUDGET_USD`); admins see "AI this month" under the composer, nobody else sees costs. Claude gets until 8
+  seconds before the route's 60-second limit; a call stopped there keeps the drafts it finished, and its cost counts
+  either way.
 
 ### Dashboard (/dashboard)
 - A GA4 report modeled on the Hearthside Looker Studio dashboard. Header: session medium
@@ -113,6 +120,9 @@ with real GA4 reporting.
 - Filters: search-and-select multi-selects (medium, campaign, source, page path) plus
   cross-filters set by clicking a chart (source/medium cells, landing page, channel slice,
   Top States bar), shown as removable chips. Shared parsing in `lib/ga4-filters.ts`.
+  The dropdown lists load with the report once per date range (`options=1`). A selected value a list doesn't
+  have (set by clicking a chart, or not among the top values) stays listed and ticked, so opening and closing
+  the dropdown keeps it (`lib/multi-select.ts`, unit-tested).
   Clicking a Geo Map state zooms in to a city heat map plus a ranked list (`/api/ga4/cities`).
   City coordinates come from `src/data/us-cities.json` and `src/data/ca-cities.json` (GeoNames,
   CC BY 4.0), server-side only. The World map's North America view shades US states and Canadian
@@ -121,7 +131,9 @@ with real GA4 reporting.
 - Customizable layout: a "Customize" right sidebar lists the widget catalog (`lib/dashboard-widgets.ts`,
   unit-tested) with search, add/remove and Reset to default. The ordered widget ids save per user +
   property in `dashboard_layouts` (migration `20260925_dashboard_layouts.sql`, RLS-no-policies) via
-  `GET/PUT/DELETE /api/dashboard/layout`. The overview and breakdowns routes take `parts` so hidden
+  `GET/PUT/DELETE /api/dashboard/layout`. A layout that fails to load (the GET answers 503 on anything but a
+  missing table) shows the default with a Try again notice and editing off, so no edit saves over the saved
+  layout. The overview and breakdowns routes take `parts` so hidden
   widgets cost no GA4 requests. Drag and drop (@dnd-kit): grip handles reorder widgets, catalog items
   drag onto the dashboard, and widgets drag back to the sidebar to remove (`applyDrop`, unit-tested).
   Widths: a 12-column row; drag a widget's right edge to resize (25/33/50/75/100%, arrow keys too).
@@ -181,12 +193,15 @@ with real GA4 reporting.
   question that follows on from the chat's last answer, `parentId`) sends just that compact summary
   (`aiDataText`, a few thousand tokens) to Claude (the route's `MODEL`, `@anthropic-ai/sdk`, server-side
   fallbacks on, effort low) and streams JSON lines back: `numbers`, `text` pieces, then `done` or `error`. The
-  answer still finishes and saves if the chat closes (`after`). Answers save per client in `ai_answers`
+  answer still finishes and saves if the chat closes (`after`). Claude gets until 8 seconds before the route's
+  60-second limit (and isn't asked when gathering the numbers left less than 10 seconds); an answer stopped there is
+  saved as cut, so its cost still counts. Answers save per client in `ai_answers`
   (migrations `20261007_ai_answers.sql` and `20261008_ai_answers_card.sql` for the card, `widget_id`;
   RLS-no-policies, only `lib/ai-answers-store.ts` queries it); `GET /api/ai/explain?widget=` lists a card's chat
   (same filters) when it reopens. The same metric, dates, filters, bot rules, question and earlier answer reuse a
   saved answer at no cost (a period ending in the last 3 days is redone after 6 hours, as GA4 fills those days in).
-  Monthly cap per account (`AI_MONTHLY_BUDGET_USD`, default $20, shared with Content through `lib/ai-budget.ts`) and
+  Monthly cap per account (`AI_MONTHLY_BUDGET_USD`, default $20, shared with Content and Campaign Creator's
+  suggestions through `lib/ai-budget.ts`) and
   10 asks a minute per person; admins see the month's spend in the bubble's header and each answer's cost; nobody
   else sees costs. Any signed-in team member (viewers too), never share links. No Search Console data yet.
 - AI Overview (/dashboard/ai): the same GA4 report (`components/dashboard/GaDashboard.tsx`, `aiOnly`)
@@ -276,7 +291,9 @@ with real GA4 reporting.
   terms_deep_synced_at, terms_synced_at and terms_error.
 - Sync: Vercel Cron (`vercel.json`, 10:00 UTC) calls `/api/cron/google-ads` with `CRON_SECRET`. One searchStream per
   account: 90 days the first time, 30 days once a week (late conversions), otherwise the last 3 days; those days are
-  replaced. The nightly run stops 480 operations short of the daily limit, setup screens 80 short. Rate limits and
+  replaced: the new rows are written first (`upsertInChunks`), then the rows of those days the run didn't write are
+  deleted, so a run cut short keeps the earlier rows instead of leaving days empty (search terms and images too,
+  unit-tested). The nightly run stops 480 operations short of the daily limit, setup screens 80 short. Rate limits and
   outages retry with backoff (3 tries); quota, project-not-approved and API-disabled stop the run. Errors become
   statuses with plain-language messages (`adsStatusMessage`).
   After the campaigns, the same sync reads search terms on their own 90 / 30 / 3 day schedule: `search_term_view`
@@ -337,6 +354,8 @@ with real GA4 reporting.
   (analyst+, JSON only, 20 a minute per person) signs one-time upload URLs (2 hours) for 1 to 20 files; the browser
   uploads each file and a 480px WebP thumbnail it makes (none where the browser can't make WebP) straight to storage,
   then `POST /api/media/assets` saves them after checking each stored file's size and type (a mismatch is removed).
+  Files no saved image uses (a save that failed, an upload that stopped, a deleted client's) are removed by the
+  nightly cron once a day old (`pruneUnsavedUploads`, up to 5 seconds a night, unit-tested).
   `PATCH` edits name, channel, status, campaign and utm_content; `DELETE` removes rows, then files. 1,000 uploads per
   client.
 - Score (0 to 100, `scoreItems`): each rate is smoothed toward its group's pooled rate, then 50 + 50 x tanh(log2 of
@@ -379,11 +398,9 @@ with real GA4 reporting.
   different placements, mix logos and images, or uploads ran on different channels. Export (CSV).
 - Saved tests: what to compare (items, the names then, start, and an end date or null to keep updating), never results,
   in the browser data key "impactTests" (`useStoredState`, synced per client to `client_data`; analyst+ save and
-  delete, everyone with the client sees them; up to 100, `cleanSavedTests`). It's a shared list (`SHARED` in
-  `lib/storage.ts`): read from the account on every page that shows it, and each save or delete is applied to the
-  account's latest copy before it's saved (queued changes go in order), so one person's save doesn't drop a test someone
-  else saved since. While the account has none yet, this browser's copy goes up instead. A read that started before a
-  change here never replaces it. A failed save is tried twice more (not after a refusal such as no access).
+  delete, everyone with the client sees them; up to 100, `cleanSavedTests`). It syncs like the other browser data
+  (`lib/storage.ts`, see Clients): each save or delete is applied to the account's latest copy, so one person's save
+  doesn't drop a test someone else saved since.
 
 ### UTM Options (/options)
 - Three cards (Sources, Mediums, Campaigns): "Add new" input + add button, value chips
@@ -416,7 +433,8 @@ with real GA4 reporting.
 
 ## Env vars (Vercel, server-only)
 - ANTHROPIC_API_KEY: Campaign Creator AI, Ask AI and Content.
-- AI_MONTHLY_BUDGET_USD: optional, Ask AI and Content spending cap per account per month (default 20).
+- AI_MONTHLY_BUDGET_USD: optional, Ask AI, Content and Campaign Creator suggestions spending cap per account per
+  month (default 20).
 - CRON_SECRET: Vercel sends it to cron routes (Google Ads nightly sync). GOOGLE_ADS_DAILY_OPS: optional, the
   Cloud project's Google Ads operations a day (default 2880, Explorer).
 
@@ -504,10 +522,16 @@ with real GA4 reporting.
   projects, UTM options, custom dashboard pages) is stored per client as "<key>@<slug>" (outside /c/,
   the last client). The oldest client adopts data saved before clients existed, once. It also syncs to
   the account per client (`client_data`, migration `20260930_client_data_and_shares.sql`,
-  `GET/PUT /api/client-data`): pulled once per key per visit, uploaded if the account has none yet,
-  and saved about a second after each change (keepalive only under 60 KB, as browsers refuse larger
-  keepalive requests; shared lists such as saved impact tests: pulled on each page and merged into the
-  account's latest copy, see Media Library).
+  `GET/PUT /api/client-data`): read from the account when a page that shows it opens and when the tab
+  comes back into view (at most every 15 seconds), uploaded if the account has none yet, and saved half a
+  second after the last change (keepalive only under 60 KB, as browsers refuse larger keepalive requests).
+  Several people can edit at once: each save sends the version it read (`expectedUpdatedAt`), and the server
+  answers 409 with the latest copy when someone saved since; the browser then applies its queued changes to
+  that copy and saves again (`saveQueue` in `lib/storage-merge.ts`, unit-tested; it gives up after 5 conflicts
+  or 3 failures, and stops at a refusal such as no access). So a tab left open since morning adds its change to
+  today's copy, and a read that failed never sends this browser's copy over the account's. Changes are
+  functions that work on whatever the account holds (ids they add are made outside them). A read that started
+  before a change here never replaces it.
 - Client portal: view-only share links per client (`client_shares`: random token, optional scrypt
   password hash, revocable). Managed at `/c/<slug>/portal` (Share button on the dashboard, link on
   Clients cards; analysts and up, listing included, since anyone with a link sees the client). `/portal/<token>` (public, noindex) shows the GA report (`GaDashboard readOnly`: no
@@ -537,6 +561,9 @@ with real GA4 reporting.
   `/invite/<token>` accepts when signed in with the invited
   email (`POST /api/team/accept`). `GET /api/me` gives the UI the role: nav hides items below `minRole`,
   viewers get the dashboard without Share / Customize / undo / drag, non-admins don't see Add client.
+  Buttons that need a role stay hidden until the role has loaded (`hasRole`, `lib/use-me.ts`). Viewers don't get
+  Mark as key event, Acknowledge, Save scan, portal links or AI suggestions, and a builder page opened from a
+  link tells them their changes aren't saved (`components/ViewerNotice.tsx`).
 
 ## Measurement / Signals (indicator engine)
 A statistical indicator engine over the connected GA4 property's daily series,
@@ -578,8 +605,12 @@ break, percent off baseline, SMA crossover), ranked, with a volume floor.
 
 - `lib/indicators/screen.ts` is the pure scan engine (unit-tested).
 - `GET /api/ga4/screen` reports `[date, dimension] x metric` over a 400-day
-  lookback, caps to the top 100 values by metric, and runs the scan. Results are
-  computed on read and never persisted.
+  lookback ending on the property's today (its time zone), caps to the top 100 values
+  by metric, and runs the scan. Results are computed on read and never persisted.
+  The scan judges the last settled day: today and yesterday, which GA4 is still
+  filling in, are left out like the Signals tab's provisional days (`settledThrough`),
+  and percent off baseline compares with the same weekday. The page says which day it
+  checked through (`checkedThrough`).
 - Clicking a result deep-links into `/measurement/signals?dimension=&value=&metric=`,
   which applies a GA4 dimensionFilter and charts that one value (compute-only, not
   persisted or acknowledgeable).

@@ -8,14 +8,15 @@ import { getAccessToken } from "@/lib/google-oauth";
 import { parseGa4Date, addDays } from "@/lib/indicators/dates";
 import {
   screen,
+  settledThrough,
   SCREEN_DEFAULTS,
   type ScreenCondition,
   type ScreenItem,
 } from "@/lib/indicators/screen";
 import type { Point } from "@/lib/indicators/types";
+import { LOOKBACK_DAYS, detectKeyMetric, runReportWithMeta, todayUtcIso, type RawRow } from "@/lib/signals-ga4";
+import { todayIn } from "@/lib/google-ads-core";
 
-const DATA_API = "https://analyticsdata.googleapis.com/v1beta";
-const LOOKBACK_DAYS = 400;
 const TOP_N = 100; // cap values scanned per run to bound GA4 cost
 
 // Dimension the UI can scan, mapped to its GA4 API name.
@@ -36,42 +37,6 @@ function isDimension(v: string): v is DimensionId {
 function isMetric(v: string): v is MetricId {
   return v in METRICS;
 }
-function todayUtcIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-type RawRow = { dimensionValues?: { value: string }[]; metricValues?: { value: string }[] };
-
-async function runReport(propertyId: string, token: string, body: unknown): Promise<RawRow[]> {
-  const res = await fetch(`${DATA_API}/properties/${propertyId}:runReport`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`GA4 runReport ${res.status}: ${await res.text()}`);
-  const data = await res.json();
-  return (data.rows ?? []) as RawRow[];
-}
-
-async function detectKeyMetric(propertyId: string, token: string): Promise<string> {
-  for (const name of ["keyEvents", "conversions"]) {
-    try {
-      const res = await fetch(`${DATA_API}/properties/${propertyId}:runReport`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
-        body: JSON.stringify({
-          dateRanges: [{ startDate: "7daysAgo", endDate: "yesterday" }],
-          metrics: [{ name }],
-        }),
-      });
-      if (res.ok) return name;
-    } catch {
-      // try next
-    }
-  }
-  return "keyEvents";
-}
-
 function parseConditions(raw: string | null): ScreenCondition[] {
   if (!raw) return SCREEN_DEFAULTS.conditions;
   const all: ScreenCondition[] = ["cusum", "pctBaseline", "crossover"];
@@ -121,30 +86,39 @@ export async function GET(request: Request) {
     minVolume: numParam(url.searchParams.get("minVolume"), SCREEN_DEFAULTS.minVolume),
   };
 
-  const end = todayUtcIso();
-  const start = addDays(end, -(LOOKBACK_DAYS - 1));
-  const dateRanges = [{ startDate: start, endDate: end }];
   const metricName =
     metricParam === "conversions" ? await detectKeyMetric(propertyId, token) : "sessions";
 
   let rows: RawRow[];
+  let timeZone: string | null;
   try {
-    rows = await runReport(propertyId, token, {
-      dateRanges,
+    // Relative dates are read in the property's time zone, so the report ends
+    // on the property's own today.
+    ({ rows, timeZone } = await runReportWithMeta(propertyId, token, {
+      dateRanges: [{ startDate: `${LOOKBACK_DAYS - 1}daysAgo`, endDate: "today" }],
       dimensions: [{ name: "date" }, { name: DIMENSIONS[dimParam] }],
       metrics: [{ name: metricName }],
       limit: 200000,
       ...pageFilterExpr(filters),
-    });
+    }));
   } catch (err) {
     console.error("screen: GA4 report failed:", err);
     return NextResponse.json({ error: "GA4 report failed. Try again shortly." }, { status: 502 });
   }
 
+  // The property's today (GA4's dates are in its time zone). Without the time
+  // zone, assume the property is a day behind UTC, so no unfinished day is
+  // ever judged as settled.
+  const end = timeZone ? todayIn(timeZone) : addDays(todayUtcIso(), -1);
+  const start = addDays(end, -(LOOKBACK_DAYS - 1));
+
   // Group into per-value daily maps plus a running total for ranking and floor.
   const byValue = new Map<string, { days: Map<string, number>; total: number }>();
   for (const r of rows) {
-    const date = parseGa4Date(r.dimensionValues?.[0]?.value ?? "");
+    const raw = r.dimensionValues?.[0]?.value ?? "";
+    if (!/^\d{8}$/.test(raw)) continue;
+    const date = parseGa4Date(raw);
+    if (date < start || date > end) continue;
     const value = (r.dimensionValues?.[1]?.value ?? "").trim();
     if (!value || value.startsWith("(")) continue; // skip (not set) / (direct) etc.
     const n = Number(r.metricValues?.[0]?.value ?? 0);
@@ -179,6 +153,8 @@ export async function GET(request: Request) {
     capped: totalValues > TOP_N,
     topN: TOP_N,
     range: { startDate: start, endDate: end },
+    // The last day the scan judged: the days after it are still being filled in.
+    checkedThrough: settledThrough(end),
     ranAt: new Date().toISOString(),
   });
 }

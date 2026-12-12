@@ -8,6 +8,7 @@ import { GoogleAnalyticsIcon, SearchConsoleIcon } from "@/components/integration
 import { change, type Flag, type Metric } from "@/lib/client-health";
 import { compact } from "@/lib/report";
 import { getCached, setCached } from "@/lib/response-cache";
+import { hasRole, useMe } from "@/lib/use-me";
 
 type Overview = {
   slug: string;
@@ -40,6 +41,7 @@ export default function ClientsPage() {
   const [data, setData] = useState<Overview[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [canAdd, setCanAdd] = useState(false);
+  const canShare = hasRole(useMe(), "analyst");
 
   useEffect(() => {
     // Show the last result straight away while fresh numbers load.
@@ -85,7 +87,7 @@ export default function ClientsPage() {
         )}
         {data && (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {data.map((c) => <ClientCard key={c.slug} c={c} />)}
+            {data.map((c) => <ClientCard key={c.slug} c={c} canShare={canShare} />)}
           </div>
         )}
       </main>
@@ -93,7 +95,8 @@ export default function ClientsPage() {
   );
 }
 
-function ClientCard({ c }: { c: Overview }) {
+// canShare: portal links are for analysts and up (the server checks too).
+function ClientCard({ c, canShare }: { c: Overview; canShare: boolean }) {
   const initials = c.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("") || "?";
   return (
     <div className="flex flex-col rounded-xl border border-zinc-200 bg-white shadow-sm">
@@ -115,9 +118,11 @@ function ClientCard({ c }: { c: Overview }) {
       </div>
       <div className="px-4 pb-3">
         <Sparkline points={c.daily} />
-        <Link href={`/c/${c.slug}/portal`} className="mt-1 inline-block text-xs font-medium text-green-700 hover:underline">
-          Share client portal
-        </Link>
+        {canShare && (
+          <Link href={`/c/${c.slug}/portal`} className="mt-1 inline-block text-xs font-medium text-green-700 hover:underline">
+            Share client portal
+          </Link>
+        )}
       </div>
       {c.flags.length > 0 && (
         <ul className="mt-auto space-y-1 border-t border-zinc-100 px-4 py-3">

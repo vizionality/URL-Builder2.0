@@ -49,10 +49,13 @@ export function SharedProjectView({
       name: `${name} (shared)`,
       rows: rows.map((r) => ({ ...r, id: crypto.randomUUID() })),
     };
-    setProjectsState((prev) => ({
-      projects: [...prev.projects, newProject],
-      activeProjectId: newId,
-    }));
+    // Applied again to the team's latest copy when it's saved, so the limit is
+    // checked there too.
+    setProjectsState((prev) =>
+      prev.projects.length >= MAX_PROJECTS
+        ? prev
+        : { projects: [...prev.projects, newProject], activeProjectId: newId }
+    );
     router.push("/bulk");
   }
 

@@ -46,6 +46,10 @@ import {
 
 // GA4 reports plus one Claude call.
 export const maxDuration = 60;
+// Claude is stopped this long before Vercel's limit, so what the answer cost is
+// always saved; and isn't asked at all with less time than this left.
+const SAVE_MARGIN_MS = 8_000;
+const MIN_ANSWER_MS = 10_000;
 
 const MODEL = "claude-opus-5-5";
 // Thinking counts toward this; low effort keeps both short.
@@ -127,6 +131,7 @@ export async function GET(request: Request) {
 // which follows on from the chat's previous answer (parentId). A saved answer
 // to the same thing comes back at no cost.
 export async function POST(request: Request) {
+  const deadline = Date.now() + maxDuration * 1000 - SAVE_MARGIN_MS;
   const me = await getAppUser();
   if (!me) return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
   if (new URL(request.url).searchParams.has("share")) {
@@ -274,6 +279,10 @@ export async function POST(request: Request) {
 
     const work = (async () => {
       send({ type: "numbers", explain: numbers });
+      if (deadline - Date.now() < MIN_ANSWER_MS) {
+        send({ type: "error", error: "Gathering the numbers took too long to leave Claude time to answer. Try again." });
+        return;
+      }
       const anthropic = new Anthropic({ apiKey, maxRetries: 1, timeout: 45_000 });
       let streamed = "";
       const s = anthropic.beta.messages.stream({
@@ -291,6 +300,11 @@ export async function POST(request: Request) {
         streamed += delta;
         send({ type: "text", text: delta });
       });
+      let outOfTime = false;
+      const timer = setTimeout(() => {
+        outOfTime = true;
+        s.abort();
+      }, Math.max(0, deadline - Date.now()));
       let message: Anthropic.Beta.Messages.BetaMessage;
       try {
         message = await s.finalMessage();
@@ -302,8 +316,10 @@ export async function POST(request: Request) {
           const output = Math.max(used.output_tokens ?? 0, Math.ceil(streamed.length / 4));
           await save({ answer: "", status: "cut", model: partial.model || MODEL, usage: { ...used, output_tokens: output, iterations: null } });
         }
-        send({ type: "error", error: anthropicFailure(err) });
+        send({ type: "error", error: outOfTime ? "Claude took too long to answer. Try again." : anthropicFailure(err) });
         return;
+      } finally {
+        clearTimeout(timer);
       }
 
       // With a fallback part way through, the text continues in a new block.

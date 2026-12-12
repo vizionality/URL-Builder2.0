@@ -4,6 +4,7 @@ import { useState } from "react";
 import { X, DownloadCloud, Loader2 } from "lucide-react";
 import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
+import { ViewerNotice } from "@/components/ViewerNotice";
 import {
   DEFAULT_UTM_OPTIONS,
   useGa4PropertyId,
@@ -180,6 +181,7 @@ export default function UtmOptionsPage() {
         subtitle="Manage the values available across the app"
       />
       <main className="flex-1 px-4 py-6 sm:px-6">
+        <ViewerNotice />
         {propertyId && (
           <div className="mb-6">
             <Card>

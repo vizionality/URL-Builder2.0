@@ -37,6 +37,32 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({ value: data?.value ?? null, updatedAt: data?.updated_at ?? null });
 }
 
+type Owner = { userId: string; slug: string; key: string };
+
+// Someone saved since the browser read its copy: answer with theirs, so the
+// browser can apply its changes to it and try again.
+async function conflict(o: Owner) {
+  const { data, error } = await createAdminClient()
+    .from("client_data")
+    .select("value, updated_at")
+    .eq("user_id", o.userId)
+    .eq("client_slug", o.slug)
+    .eq("key", o.key)
+    .maybeSingle();
+  if (error) {
+    console.error("client-data: read after a conflict failed:", error);
+    return NextResponse.json({ error: "Couldn't save." }, { status: 500 });
+  }
+  return NextResponse.json(
+    { error: "This changed since it was read.", code: "conflict", value: data?.value ?? null, updatedAt: data?.updated_at ?? null },
+    { status: 409 }
+  );
+}
+
+// Saves the value. expectedUpdatedAt is the version the browser read (null when
+// the account had none): the save only goes through if nobody saved since, so a
+// tab left open can't replace changes made elsewhere. Pages loaded before this
+// check existed send none and save as they used to.
 export async function PUT(req: NextRequest) {
   // Team roles: needs at least analyst.
   const me = await getAppUser();
@@ -46,22 +72,61 @@ export async function PUT(req: NextRequest) {
   if ("error" in o) return o.error;
   const text = await req.text();
   if (text.length > MAX_BYTES) return NextResponse.json({ error: "Too much data to save." }, { status: 413 });
-  let body: { value?: unknown };
+  let body: { value?: unknown; expectedUpdatedAt?: unknown };
   try {
     body = JSON.parse(text);
   } catch {
     return NextResponse.json({ error: "Invalid body." }, { status: 400 });
   }
   if (body.value === undefined) return NextResponse.json({ error: "value is required." }, { status: 400 });
-  const { error } = await createAdminClient()
+  const expected = body.expectedUpdatedAt;
+  if (expected !== undefined && expected !== null && (typeof expected !== "string" || Number.isNaN(Date.parse(expected)))) {
+    return NextResponse.json({ error: "expectedUpdatedAt must be a timestamp or null." }, { status: 400 });
+  }
+  const db = createAdminClient();
+  const updatedAt = new Date().toISOString();
+
+  if (expected === undefined) {
+    const { error } = await db
+      .from("client_data")
+      .upsert(
+        { user_id: o.userId, client_slug: o.slug, key: o.key, value: body.value, updated_at: updatedAt },
+        { onConflict: "user_id,client_slug,key" }
+      );
+    if (error) {
+      console.error("client-data: save failed:", error);
+      return NextResponse.json({ error: "Couldn't save." }, { status: 500 });
+    }
+    return NextResponse.json({ ok: true, updatedAt });
+  }
+
+  if (expected === null) {
+    // The first copy: only if there still is none.
+    const { data, error } = await db
+      .from("client_data")
+      .insert({ user_id: o.userId, client_slug: o.slug, key: o.key, value: body.value, updated_at: updatedAt })
+      .select("updated_at")
+      .single();
+    if (error?.code === "23505") return conflict(o);
+    if (error) {
+      console.error("client-data: save failed:", error);
+      return NextResponse.json({ error: "Couldn't save." }, { status: 500 });
+    }
+    return NextResponse.json({ ok: true, updatedAt: data.updated_at });
+  }
+
+  const { data, error } = await db
     .from("client_data")
-    .upsert(
-      { user_id: o.userId, client_slug: o.slug, key: o.key, value: body.value, updated_at: new Date().toISOString() },
-      { onConflict: "user_id,client_slug,key" }
-    );
+    .update({ value: body.value, updated_at: updatedAt })
+    .eq("user_id", o.userId)
+    .eq("client_slug", o.slug)
+    .eq("key", o.key)
+    .eq("updated_at", expected)
+    .select("updated_at");
   if (error) {
     console.error("client-data: save failed:", error);
     return NextResponse.json({ error: "Couldn't save." }, { status: 500 });
   }
-  return NextResponse.json({ ok: true });
+  if (!data?.length) return conflict(o);
+  return NextResponse.json({ ok: true, updatedAt: data[0].updated_at });
 }

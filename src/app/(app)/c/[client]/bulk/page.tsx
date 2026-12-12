@@ -16,6 +16,7 @@ import {
 import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
 import { StatCard } from "@/components/StatCard";
+import { ViewerNotice } from "@/components/ViewerNotice";
 import { buildUtmUrl } from "@/lib/utm";
 import { downloadCsv } from "@/lib/csv";
 import { useBulkProjects, useUtmOptions } from "@/lib/storage";
@@ -163,13 +164,17 @@ export default function BulkBuilderPage() {
     });
   }
 
+  // Changes are applied again to the team's latest copy when they're saved
+  // (lib/storage.ts), so they name the project shown here and make new ids
+  // outside the updater.
   function updateActiveProjectRows(
     updater: (rows: BulkRow[]) => BulkRow[]
   ) {
+    const projectId = activeProject.id;
     setProjectsState((prev) => ({
       ...prev,
       projects: prev.projects.map((p) =>
-        p.id === prev.activeProjectId ? { ...p, rows: updater(p.rows) } : p
+        p.id === projectId ? { ...p, rows: updater(p.rows) } : p
       ),
     }));
     markSaved();
@@ -186,7 +191,8 @@ export default function BulkBuilderPage() {
   }
 
   function addRow() {
-    updateActiveProjectRows((prevRows) => [...prevRows, emptyRow()]);
+    const row = emptyRow();
+    updateActiveProjectRows((prevRows) => [...prevRows, row]);
   }
 
   function deleteRow(id: string) {
@@ -243,16 +249,18 @@ export default function BulkBuilderPage() {
   }
 
   function createProject() {
+    const id = crypto.randomUUID();
+    const firstRow = emptyRow();
     setProjectsState((prev) => {
       if (prev.projects.length >= MAX_PROJECTS) return prev;
       const newProject: BulkProject = {
-        id: crypto.randomUUID(),
+        id,
         name: `Project ${prev.projects.length + 1}`,
-        rows: [emptyRow()],
+        rows: [firstRow],
       };
       return {
         projects: [...prev.projects, newProject],
-        activeProjectId: newProject.id,
+        activeProjectId: id,
       };
     });
     setMenuOpen(false);
@@ -289,6 +297,8 @@ export default function BulkBuilderPage() {
     }
     setProjectsState((prev) => {
       const remaining = prev.projects.filter((p) => p.id !== project.id);
+      // Someone else may have deleted the others since: keep the last one.
+      if (remaining.length === 0) return prev;
       let activeProjectId = prev.activeProjectId;
       if (activeProjectId === project.id) {
         const idx = prev.projects.findIndex((p) => p.id === project.id);
@@ -309,6 +319,7 @@ export default function BulkBuilderPage() {
         onSave={handleHeaderSave}
       />
       <main className="flex-1 px-4 py-6 sm:px-6">
+        <ViewerNotice />
         <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
           <StatCard
             label="Projects"

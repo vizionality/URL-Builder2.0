@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Check, ChevronsUpDown, Plus, Search } from "lucide-react";
 import { splitClientPath } from "@/lib/client-slug";
-import { useMe } from "@/lib/use-me";
+import { hasRole, useMe } from "@/lib/use-me";
 
 type ClientItem = { slug: string; name: string; domain: string | null; propertyId: string | null };
 
@@ -29,7 +29,8 @@ export function ClientSwitcher() {
   const router = useRouter();
   const { slug: urlSlug, rest } = splitClientPath(pathname);
   const [clients, setClients] = useState<ClientItem[] | null>(null);
-  const [canAdd, setCanAdd] = useState(true);
+  // Known once the clients load (admins, plan allowing).
+  const [canAdd, setCanAdd] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -137,7 +138,7 @@ export function ClientSwitcher() {
             {shown.length === 0 && <li className="px-2 py-2 text-sm text-zinc-400">No matching clients.</li>}
           </ul>
           <div className="mt-1 border-t border-zinc-100 pt-1">
-            {canAdd ? (
+            {!hasRole(me, "admin") ? null : canAdd ? (
               <button
                 type="button"
                 onClick={() => {
