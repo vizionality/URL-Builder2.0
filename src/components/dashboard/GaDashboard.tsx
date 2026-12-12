@@ -85,6 +85,7 @@ import { getCached, setCached } from "@/lib/response-cache";
 import { GeoMap } from "@/components/dashboard/GeoMap";
 import { AskAiChat } from "@/components/dashboard/AskAiChat";
 import { askMetricFor, type ExplainMetricId } from "@/lib/explain";
+import { localToday } from "@/lib/dates";
 
 const GREEN = "#12b795";
 const GREEN_LIGHT = "#a4ecd9";
@@ -110,11 +111,6 @@ const inputClass =
 
 // Today's date on the viewer's clock (not UTC), as ISO, so presets like
 // "Yesterday" mean the viewer's yesterday.
-function localToday(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
 type MonthlyMetric = "totalUsers" | "newUsers" | "returningUsers" | "sessions" | "engagedSessions";
 const MONTHLY_OPTIONS: { id: MonthlyMetric; label: string }[] = [
   { id: "totalUsers", label: "Total users" },
@@ -195,7 +191,7 @@ function ScorecardFor({
 }
 
 function Delta({ value, invert = false }: { value: number | null; invert?: boolean }) {
-  if (value == null) return <span className="text-xs text-zinc-400">—</span>;
+  if (value == null) return <span className="text-xs text-zinc-400">-</span>;
   const up = value >= 0;
   const good = invert ? !up : up;
   return (

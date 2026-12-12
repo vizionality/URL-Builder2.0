@@ -7,8 +7,10 @@ import { getGa4Connection } from "@/lib/ga4-connection";
 import { getAccessToken } from "@/lib/google-oauth";
 import { runIndicators, type RunInput } from "@/lib/indicators";
 import type { MetricKind, Signal } from "@/lib/indicators/types";
-import { parseGa4Date, addDays } from "@/lib/indicators/dates";
-import { LOOKBACK_DAYS, densify, detectKeyMetric, runReport, todayUtcIso } from "@/lib/signals-ga4";
+import { addDays, todayUtc } from "@/lib/dates";
+import { parseGa4Date } from "@/lib/indicators/dates";
+import { LOOKBACK_DAYS, densify } from "@/lib/signals-ga4";
+import { detectKeyMetric, ga4FailureMessage, runReport } from "@/lib/ga4-api";
 import { persistSignals, loadSignals } from "@/lib/indicators/store";
 
 // Metrics the UI can request. Cost-based metrics are intentionally absent:
@@ -87,7 +89,7 @@ export async function GET(request: Request) {
     );
   }
 
-  const end = todayUtcIso();
+  const end = todayUtc();
   const start = addDays(end, -(LOOKBACK_DAYS - 1));
   // GA4 dateRanges want ISO "YYYY-MM-DD" (the `date` dimension in responses is
   // "yyyymmdd", but the request side is not); pass the ISO dates directly.
@@ -142,10 +144,7 @@ export async function GET(request: Request) {
   } catch (err) {
     // Log the upstream detail server-side; return a generic message to the client.
     console.error("signals: GA4 report failed:", err);
-    return NextResponse.json(
-      { error: "GA4 report failed. Try again shortly." },
-      { status: 502 }
-    );
+    return NextResponse.json({ error: ga4FailureMessage(err) }, { status: 502 });
   }
 
   const kind = METRICS[metric].kind;

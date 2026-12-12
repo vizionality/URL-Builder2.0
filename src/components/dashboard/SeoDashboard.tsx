@@ -11,6 +11,7 @@ import { DateRangePicker, resolveRange, type DateValue } from "@/components/dash
 import { compact, pctDelta, presetRange } from "@/lib/report";
 import { getCached, setCached } from "@/lib/response-cache";
 import { pagePath, siteLabel, type GscDay, type GscItem, type GscTotals } from "@/lib/gsc-report";
+import { localToday } from "@/lib/dates";
 
 type Report = {
   siteUrl: string;
@@ -22,11 +23,6 @@ type Report = {
   countries: GscItem[];
   devices: GscItem[];
 };
-
-function localToday(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
 
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
 const pos = (v: number) => v.toFixed(1);

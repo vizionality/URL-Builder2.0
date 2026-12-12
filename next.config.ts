@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // `next dev` would otherwise write an AGENTS.md into the project (and offer
+  // upgrade prompts for coding agents); the project's own notes are CLAUDE.md.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   images: {
     // Google Ads image assets in the Media Library: resized and served from the
     // app's own domain (ad blockers block Google's ad image host). Nothing else

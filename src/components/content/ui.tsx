@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Clock, Copy, CornerUpLeft, Send, X } from "lucide-react";
 import { api } from "@/lib/client-scope";
 import { STATUS_LABELS, type DraftStatus, type Platform } from "@/lib/content";
+import { copyText } from "@/lib/clipboard";
+import { useEscape } from "@/lib/use-escape";
 
 export const primaryButton =
   "inline-flex items-center justify-center gap-2 rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50";
@@ -16,16 +18,6 @@ export const selectClass =
 export const inputClass =
   "w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-green-500 focus:outline-none";
 export const labelClass = "mb-1 block text-xs font-medium text-zinc-600";
-
-export async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    window.prompt("Copy this:", text);
-    return false;
-  }
-}
 
 export function CopyButton({ text, label, children, disabled, primary }: { text: string; label: string; children?: React.ReactNode; disabled?: boolean; primary?: boolean }) {
   const [copied, setCopied] = useState(false);
@@ -66,23 +58,6 @@ export async function sendJson(method: "POST" | "PUT" | "PATCH" | "DELETE", path
   } catch {
     return { ok: false, error: "Couldn't reach the app. Try again.", status: 0, data: {} };
   }
-}
-
-export function useEscape(onClose: () => void, enabled = true) {
-  useEffect(() => {
-    if (!enabled) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, enabled]);
-}
-
-export function when(iso: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "" : d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
 // A panel from the right (full width on phones). The page behind it should be

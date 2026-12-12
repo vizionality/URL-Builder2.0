@@ -44,7 +44,7 @@ const BENEFITS = [
   "Correctly encoded, standards-compliant URLs every time",
   "Consistent campaign naming across your whole team",
   "One-click copy and CSV export everywhere",
-  "Real GA4 data, or clearly labeled samples until you connect",
+  "Real GA4, Search Console and Google Ads data, never invented",
 ];
 
 export default function LandingPage() {

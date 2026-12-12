@@ -51,7 +51,8 @@ import { DraftChecklist, SummaryBadge } from "./DraftChecklist";
 import { DraftSheet } from "./DraftSheet";
 import { PostPreview, foldNote } from "./PostPreview";
 import { VoiceSheet, type StoredVoice } from "./VoiceSheet";
-import { CopyButton, PlatformMark, StatusBadge, ViewToggle, inputClass, labelClass, primaryButton, secondaryButton, selectClass, sendJson, when } from "./ui";
+import { CopyButton, PlatformMark, StatusBadge, ViewToggle, inputClass, labelClass, primaryButton, secondaryButton, selectClass, sendJson } from "./ui";
+import { formatWhen } from "@/lib/dates";
 
 type Usage = { spent: number; cap: number };
 type ClientInfo = { name: string; domain: string | null };
@@ -731,7 +732,7 @@ function Generated({
         </span>
         <span className="min-w-0 flex-1 truncate text-xs text-zinc-500" title={shown.topic}>
           {shown.topic}
-          {shown.createdAt ? ` · ${when(shown.createdAt)}` : ""}
+          {shown.createdAt ? ` · ${formatWhen(shown.createdAt)}` : ""}
         </span>
       </div>
 
@@ -922,7 +923,7 @@ function NeedsYou({ here, elsewhere, onShow }: { here: Attention; elsewhere: Cli
 
 // ---------- Saved drafts ----------
 
-const at = (iso: string | null) => (iso ? ` ${when(iso)}` : "");
+const at = (iso: string | null) => (iso ? ` ${formatWhen(iso)}` : "");
 
 // Where a draft stands, in a few words.
 function standing(d: SavedDraft): string {

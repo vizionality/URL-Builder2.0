@@ -19,11 +19,11 @@ import { StatCard } from "@/components/StatCard";
 import { ViewerNotice } from "@/components/ViewerNotice";
 import { buildUtmUrl } from "@/lib/utm";
 import { downloadCsv } from "@/lib/csv";
-import { useBulkProjects, useUtmOptions } from "@/lib/storage";
+import { MAX_PROJECTS, useBulkProjects, useUtmOptions } from "@/lib/storage";
 import { trackBulkBuilderUsed } from "@/lib/analytics";
 import type { BulkProject, BulkRow } from "@/lib/types";
+import { copyText } from "@/lib/clipboard";
 
-const MAX_PROJECTS = 5;
 const MAX_PROJECT_NAME_LENGTH = 30;
 
 const cellInputClass =
@@ -144,12 +144,9 @@ export default function BulkBuilderPage() {
 
   async function copyShareUrl() {
     if (!shareUrl) return;
-    try {
-      await navigator.clipboard.writeText(shareUrl);
+    if (await copyText(shareUrl, "Copy this share link:")) {
       setShareCopied(true);
       setTimeout(() => setShareCopied(false), 1500);
-    } catch {
-      window.prompt("Copy this share link:", shareUrl);
     }
   }
 
@@ -181,11 +178,17 @@ export default function BulkBuilderPage() {
   }
 
   function updateRow(id: string, patch: Partial<BulkRow>) {
+    // Made outside the change, so applying it again after a conflict gives the
+    // same result.
+    const now = new Date().toISOString();
     updateActiveProjectRows((prevRows) =>
       prevRows.map((row) => {
         if (row.id !== id) return row;
         const next = { ...row, ...patch };
-        return { ...next, generatedUrl: generatedUrlFor(next) };
+        const generatedUrl = generatedUrlFor(next);
+        // A new or changed link records when it was made.
+        const builtAt = generatedUrl && generatedUrl !== row.generatedUrl ? now : row.builtAt;
+        return { ...next, generatedUrl, builtAt: generatedUrl ? builtAt : undefined };
       })
     );
   }
@@ -210,23 +213,17 @@ export default function BulkBuilderPage() {
   async function copyAll() {
     const urls = rows.map((row) => row.generatedUrl).filter(Boolean);
     if (urls.length === 0) return;
-    try {
-      await navigator.clipboard.writeText(urls.join("\n"));
+    if (await copyText(urls.join("\n"), "Copy these URLs:")) {
       setCopiedAll(true);
       setTimeout(() => setCopiedAll(false), 1500);
-    } catch {
-      window.prompt("Copy these URLs:", urls.join("\n"));
     }
   }
 
   async function copyRow(row: BulkRow) {
     if (!row.generatedUrl) return;
-    try {
-      await navigator.clipboard.writeText(row.generatedUrl);
+    if (await copyText(row.generatedUrl, "Copy this URL:")) {
       setCopiedId(row.id);
       setTimeout(() => setCopiedId((id) => (id === row.id ? null : id)), 1500);
-    } catch {
-      window.prompt("Copy this URL:", row.generatedUrl);
     }
   }
 
@@ -449,7 +446,7 @@ export default function BulkBuilderPage() {
                       >
                         <Plus size={14} />
                         {projectsState.projects.length >= MAX_PROJECTS
-                          ? "Maximum of 5 projects."
+                          ? `Maximum of ${MAX_PROJECTS} projects.`
                           : "Create Project"}
                       </button>
                     </div>
@@ -500,7 +497,7 @@ export default function BulkBuilderPage() {
             <div className="mb-4 rounded-md border border-green-200 bg-green-50 p-3">
               <p className="mb-2 flex items-center gap-1.5 text-sm font-medium text-green-800">
                 <LinkIcon size={14} />
-                Share link — anyone you send this to will sign in to view and
+                Share link: anyone you send this to will sign in to view and
                 import a copy.
               </p>
               <div className="flex flex-wrap items-center gap-2">
@@ -611,7 +608,7 @@ export default function BulkBuilderPage() {
                     <td className="px-2 py-3">
                       <div className="flex items-start gap-2">
                         <code className="min-w-0 flex-1 break-all rounded-md bg-zinc-100 px-2.5 py-1.5 font-mono text-xs text-zinc-600">
-                          {row.generatedUrl || "—"}
+                          {row.generatedUrl || "-"}
                         </code>
                         <button
                           type="button"

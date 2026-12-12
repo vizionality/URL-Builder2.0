@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAppUser } from "@/lib/team";
 import { atLeast } from "@/lib/roles";
 import { clientParam, getClientBySlug } from "@/lib/clients";
-import { addDaysIso, isIsoDate } from "@/lib/google-ads-core";
+import { addDays, isIsoDate, todayUtc } from "@/lib/dates";
 import {
   AdsSetupError,
   TERMS_MIGRATION,
@@ -66,7 +66,7 @@ export async function GET(req: NextRequest) {
       synced.map((a) => ({ timeZone: a.time_zone, backfilledAt: a.terms_backfilled_at ?? null, lastSyncedAt: a.terms_synced_at ?? null }))
     );
     // Days before the first sync's 90 days, or older than the 120 days kept, are empty.
-    const kept = addDaysIso(new Date().toISOString().slice(0, 10), -TERMS_RETENTION_DAYS);
+    const kept = addDays(todayUtc(), -TERMS_RETENTION_DAYS);
     const dataStart = coverage.dataStart && coverage.dataStart > kept ? coverage.dataStart : kept;
     const [rows, negativeRows] = await Promise.all([
       searchTermRows(

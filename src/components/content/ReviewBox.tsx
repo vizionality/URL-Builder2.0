@@ -22,7 +22,8 @@ import {
   type ReviewRights,
   type SavedDraft,
 } from "@/lib/content";
-import { inputClass, labelClass, primaryButton, secondaryButton, when } from "./ui";
+import { inputClass, labelClass, primaryButton, secondaryButton } from "./ui";
+import { formatWhen } from "@/lib/dates";
 
 export type StepBusy = DraftAction | "save" | "delete";
 export type OnStep = (action: DraftAction, extra: Record<string, unknown>, message: string) => Promise<boolean>;
@@ -106,7 +107,7 @@ export function ReviewBox({
       <>
         <p className="text-sm text-zinc-700">
           Sent for approval{draft.submittedBy ? ` by ${draft.submittedBy}` : ""}
-          {draft.submittedAt ? ` · ${when(draft.submittedAt)}` : ""}
+          {draft.submittedAt ? ` · ${formatWhen(draft.submittedAt)}` : ""}
         </p>
         {draft.submitNote && <Quote>{draft.submitNote}</Quote>}
         {rights.canEdit && !rights.canApprove && <p className="mt-2 text-xs text-zinc-500">Waiting for an approver. You can still edit it: it stays waiting.</p>}
@@ -116,7 +117,7 @@ export function ReviewBox({
     summary = (
       <>
         <p className="text-sm text-zinc-700">
-          {draft.reviewedBy ?? "An approver"} asked for changes{draft.reviewedAt ? ` · ${when(draft.reviewedAt)}` : ""}
+          {draft.reviewedBy ?? "An approver"} asked for changes{draft.reviewedAt ? ` · ${formatWhen(draft.reviewedAt)}` : ""}
         </p>
         {draft.reviewNote && <Quote tone="rose">{draft.reviewNote}</Quote>}
         {rights.canEdit && <p className="mt-2 text-xs text-zinc-500">Edit the post below, then send it for approval again.</p>}
@@ -127,7 +128,7 @@ export function ReviewBox({
       <>
         <p className="text-sm text-zinc-700">
           Approved{draft.approvedBy ? ` by ${draft.approvedBy}` : ""}
-          {draft.approvedAt ? ` · ${when(draft.approvedAt)}` : ""}
+          {draft.approvedAt ? ` · ${formatWhen(draft.approvedAt)}` : ""}
         </p>
         {draft.reviewNote && <Quote>{draft.reviewNote}</Quote>}
         {rights.canEdit && (
@@ -143,7 +144,7 @@ export function ReviewBox({
     summary = (
       <>
         <p className="text-sm text-zinc-700">
-          Posted{draft.postedAt ? ` ${when(draft.postedAt)}` : ""}
+          Posted{draft.postedAt ? ` ${formatWhen(draft.postedAt)}` : ""}
           {draft.postedBy ? ` · marked by ${draft.postedBy}` : ""}
         </p>
         {draft.postUrl && (
@@ -382,7 +383,7 @@ export function DraftHistory({ events, error }: { events: DraftEvent[] | null; e
               <span className="absolute -left-[21px] top-1.5 h-2 w-2 rounded-full bg-zinc-300 ring-2 ring-white" aria-hidden />
               <p className="text-zinc-700">
                 <span className="font-medium text-zinc-900">{e.by ?? "Someone"}</span> {EVENT_LABELS[e.kind]}
-                <span className="text-zinc-400"> · {when(e.at)}</span>
+                <span className="text-zinc-400"> · {formatWhen(e.at)}</span>
               </p>
               {e.note && <p className="mt-0.5 whitespace-pre-line text-xs text-zinc-600">&ldquo;{e.note}&rdquo;</p>}
             </li>

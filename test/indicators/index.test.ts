@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { runIndicators } from "@/lib/indicators";
 import type { Point, RateSample } from "@/lib/indicators/types";
-import { addDays, weekdayOf } from "@/lib/indicators/dates";
+import { addDays, weekdayOf } from "@/lib/dates";
 
 function seriesFrom(start: string, values: number[]): Point[] {
   return values.map((value, i) => ({ date: addDays(start, i), value }));

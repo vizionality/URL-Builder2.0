@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { NextResponse } from "next/server";
 import { forbidUnless, getAppUser } from "@/lib/team";
-import { rateLimit, sweepExpired } from "@/lib/rate-limit";
+import { rateLimit } from "@/lib/rate-limit";
 import { aiMonthUsage } from "@/lib/ai-budget";
 import { AiUsageSetupError, recordAiUsage } from "@/lib/ai-usage-store";
 import { usageCost } from "@/lib/explain";
@@ -37,7 +37,6 @@ export async function POST(req: Request) {
   const denied = forbidUnless(me, "analyst");
   if (denied) return denied;
 
-  sweepExpired();
   const limit = rateLimit(`suggest-initiatives:${me.sessionUserId}`, RATE_LIMIT, 60_000);
   if (!limit.allowed) {
     return NextResponse.json(

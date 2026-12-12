@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { weeklyCandles, periodCandles } from "@/lib/indicators/candles";
 import { sma, ema, crossovers } from "@/lib/indicators/movingAverages";
 import type { Point } from "@/lib/indicators/types";
-import { addDays } from "@/lib/indicators/dates";
+import { addDays } from "@/lib/dates";
 
 function seriesFrom(start: string, values: number[]): Point[] {
   return values.map((value, i) => ({ date: addDays(start, i), value }));

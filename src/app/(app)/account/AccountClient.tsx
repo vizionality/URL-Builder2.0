@@ -22,9 +22,9 @@ type Profile = {
 };
 
 function formatDate(value: string | null): string {
-  if (!value) return "—";
+  if (!value) return "-";
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
+  if (Number.isNaN(date.getTime())) return "-";
   return date.toLocaleDateString("en-US", {
     year: "numeric",
     month: "short",
@@ -136,7 +136,7 @@ export function AccountClient({ profile }: { profile: Profile }) {
             )}
             <div className="min-w-0">
               <p className="truncate text-lg font-semibold text-zinc-900">
-                {profile.name || "—"}
+                {profile.name || "No display name"}
               </p>
               <p className="truncate text-sm text-zinc-500">{profile.email}</p>
             </div>

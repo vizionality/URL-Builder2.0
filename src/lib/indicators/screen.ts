@@ -5,7 +5,7 @@
 
 import type { Point, SignalDirection } from "./types";
 import { runIndicators } from "./index";
-import { addDays, weekdayOf } from "./dates";
+import { addDays, weekdayOf } from "@/lib/dates";
 import { INDICATOR_CONFIG } from "./config";
 
 export type ScreenCondition = "cusum" | "pctBaseline" | "crossover";

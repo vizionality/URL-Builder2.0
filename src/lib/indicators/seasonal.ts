@@ -10,7 +10,7 @@
 
 import type { Point } from "./types";
 import { median } from "./stats";
-import { weekdayOf } from "./dates";
+import { weekdayOf } from "@/lib/dates";
 import { INDICATOR_CONFIG } from "./config";
 
 export type SeasonalResult = {

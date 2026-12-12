@@ -123,22 +123,6 @@ export function Sidebar({ profile }: { profile?: SidebarProfile }) {
         {items.map((item) => {
           const { href, active } = navLink(item, pathname);
           const Icon = item.icon;
-          if (item.comingSoon) {
-            return (
-              <div
-                key={item.href}
-                aria-disabled="true"
-                title="Coming Soon"
-                className="flex cursor-not-allowed items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-zinc-300"
-              >
-                <Icon size={18} />
-                <span>{item.label}</span>
-                <span className="ml-auto rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-400">
-                  Soon
-                </span>
-              </div>
-            );
-          }
           return (
             <Link
               key={item.href}
@@ -256,22 +240,6 @@ export function MobileTabBar() {
               {items.map((item) => {
                 const { href, active } = navLink(item, pathname);
                 const Icon = item.icon;
-                if (item.comingSoon) {
-                  return (
-                    <div
-                      key={item.href}
-                      aria-disabled="true"
-                      title="Coming Soon"
-                      className="flex cursor-not-allowed items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-zinc-300"
-                    >
-                      <Icon size={18} />
-                      <span>{item.label}</span>
-                      <span className="ml-auto rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-400">
-                        Soon
-                      </span>
-                    </div>
-                  );
-                }
                 return (
                   <Link
                     key={item.href}

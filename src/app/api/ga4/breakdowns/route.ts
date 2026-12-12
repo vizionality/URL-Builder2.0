@@ -4,6 +4,7 @@ import { pageFilterExpr, parsePageFilters } from "@/lib/ga4-filters";
 import { NextResponse } from "next/server";
 import { getGa4Connection } from "@/lib/ga4-connection";
 import { getAccessToken } from "@/lib/google-oauth";
+import { dateParam, todayUtc } from "@/lib/dates";
 import { parseGa4Date } from "@/lib/indicators/dates";
 import { bucketRanges, comparisonRange, parseBreakdownMetric, pivotDaily, type TimeGrain } from "@/lib/report";
 import { batchRunReports, currentKeyEvents, detectKeyMetric, ga4FailureMessage, Ga4Error, type RawRow } from "@/lib/ga4-api";
@@ -27,15 +28,11 @@ const inList = (fieldName: string, values: string[]): Expr => ({
 const dv = (r: RawRow, i: number) => r.dimensionValues?.[i]?.value ?? "";
 const mv = (r: RawRow, i = 0) => Number(r.metricValues?.[i]?.value ?? 0);
 
-function isoDay(v: string | null, fallback: string): string {
-  return v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : fallback;
-}
-
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const today = new Date().toISOString().slice(0, 10);
-  const end = isoDay(url.searchParams.get("endDate"), today);
-  const start = isoDay(url.searchParams.get("startDate"), `${end.slice(0, 4)}-01-01`);
+  const today = todayUtc();
+  const end = dateParam(url.searchParams.get("endDate"), today);
+  const start = dateParam(url.searchParams.get("startDate"), `${end.slice(0, 4)}-01-01`);
   const filters = parsePageFilters(url.searchParams);
   // Tables the page's layout shows (sources, pages, conversions); absent means all.
   const partsParam = url.searchParams.get("parts");

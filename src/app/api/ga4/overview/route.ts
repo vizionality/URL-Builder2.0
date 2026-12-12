@@ -3,6 +3,7 @@ import { requestUser } from "@/lib/portal";
 import { NextResponse } from "next/server";
 import { getGa4Connection } from "@/lib/ga4-connection";
 import { getAccessToken } from "@/lib/google-oauth";
+import { dateParam, todayUtc } from "@/lib/dates";
 import { comparisonRange, formatYearMonth } from "@/lib/report";
 import { exactFilter, pageFilterExpr, parsePageFilters } from "@/lib/ga4-filters";
 import {
@@ -16,12 +17,6 @@ import {
 } from "@/lib/ga4-api";
 
 
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-function isoDay(v: string | null, fallback: string): string {
-  return v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : fallback;
-}
 function num(r: RawRow | undefined, i = 0): number {
   return Number(r?.metricValues?.[i]?.value ?? 0);
 }
@@ -54,10 +49,10 @@ function ymKey(y: number, m: number): string {
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const today = todayIso();
-  const end = isoDay(url.searchParams.get("endDate"), today);
+  const today = todayUtc();
+  const end = dateParam(url.searchParams.get("endDate"), today);
   const defaultStart = `${end.slice(0, 4)}-01-01`;
-  const start = isoDay(url.searchParams.get("startDate"), defaultStart);
+  const start = dateParam(url.searchParams.get("startDate"), defaultStart);
   const filters = parsePageFilters(url.searchParams);
   // %Δ baseline: "year" = same dates last year, otherwise the previous period.
   const compare = url.searchParams.get("compare") === "year" ? "year" : "period";

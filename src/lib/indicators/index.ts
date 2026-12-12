@@ -15,7 +15,7 @@ import { wilsonInterval } from "./wilson";
 import { weeklyCandles } from "./candles";
 import { sma, crossovers } from "./movingAverages";
 import { mean, stddev } from "./stats";
-import { addDays } from "./dates";
+import { addDays } from "@/lib/dates";
 import { INDICATOR_CONFIG } from "./config";
 
 export * from "./types";

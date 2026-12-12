@@ -30,7 +30,7 @@ export function buildUtmUrl(fields: UtmFields): BuildUtmUrlResult {
     return { ok: false, error: "Enter a website URL." };
   }
   // new URL() silently percent-encodes interior spaces during validation, but
-  // we assemble the output from the raw string — so a space would survive into
+  // we assemble the output from the raw string, so a space would survive into
   // the final URL and break it. Reject it with a clear message instead.
   if (/\s/.test(baseUrl)) {
     return { ok: false, error: "Remove spaces from the website URL." };
@@ -78,4 +78,16 @@ export function buildUtmUrl(fields: UtmFields): BuildUtmUrlResult {
   const url = `${beforeFragment}${separator}${queryString}${fragment}`;
 
   return { ok: true, url };
+}
+
+// What a utm_content the app stores may look like: lowercase letters, digits,
+// "_", "." and "-", up to 80 characters, starting with a letter or digit.
+// Content drafts and Media Library uploads each get their own, and GA4 matches
+// them ignoring case.
+export const UTM_CONTENT_RE = /^[a-z0-9][a-z0-9_.-]{0,79}$/;
+
+export function cleanUtmContent(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const s = v.trim().toLowerCase();
+  return UTM_CONTENT_RE.test(s) ? s : null;
 }

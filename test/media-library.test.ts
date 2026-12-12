@@ -6,7 +6,6 @@ import {
   buildGoogleImages,
   cleanCampaign,
   cleanName,
-  cleanUtmContent,
   contentSlug,
   fileExtension,
   filterMedia,
@@ -296,9 +295,6 @@ describe("uploads", () => {
     expect(uniqueSlug("hero", new Set())).toBe("hero");
     expect(uniqueSlug("hero", new Set(["hero", "hero_2"]))).toBe("hero_3");
     expect(uniqueSlug("x".repeat(80), new Set(["x".repeat(80)]))).toBe(`${"x".repeat(78)}_2`);
-    expect(cleanUtmContent(" Hero-V2.jpg ")).toBe("hero-v2.jpg");
-    expect(cleanUtmContent("hero v2")).toBeNull();
-    expect(cleanUtmContent("_hero")).toBeNull();
     expect(suggestedUtm("meta")).toEqual({ source: "facebook", medium: "social" });
   });
 
@@ -469,6 +465,6 @@ describe("labels", () => {
     );
     expect(notes[4]).toMatch(/utm_content=upload_a/);
     expect(notes[5]).toBe("GA4 results aren't available, so there's no score.");
-    for (const n of notes) expect(n).not.toMatch(/—|–/);
+    for (const n of notes) expect(n).not.toMatch(/[\u2014\u2013]/);
   });
 });

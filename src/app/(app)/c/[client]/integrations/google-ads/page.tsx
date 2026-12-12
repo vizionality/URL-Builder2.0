@@ -8,7 +8,7 @@ import { BackToIntegrations } from "@/components/integrations/IntegrationIcons";
 import { api } from "@/lib/client-scope";
 import { useMe } from "@/lib/use-me";
 import { atLeast } from "@/lib/roles";
-import { adsStatusMessage, formatCustomerId, isLinkable, type DiscoveredAccount } from "@/lib/google-ads-core";
+import { MAX_LINKED_ACCOUNTS, adsStatusMessage, formatCustomerId, isLinkable, type DiscoveredAccount } from "@/lib/google-ads-core";
 
 type Usage = { used: number; limit: number };
 
@@ -42,8 +42,6 @@ type Picker = {
   error?: string;
 };
 
-// The server's cap per client (PUT /api/google-ads/accounts).
-const MAX_ACCOUNTS = 25;
 // The nightly sync should have run within this long.
 const STALE_MS = 48 * 3_600_000;
 
@@ -405,7 +403,7 @@ function AccountPicker({
     .sort((a, b) => (a.key === "" ? -1 : b.key === "" ? 1 : a.label.localeCompare(b.label)));
   const suggested = new Set(picker?.suggested ?? []);
   const skipped = picker?.skipped ?? [];
-  const tooMany = selected.size + keep.size > MAX_ACCOUNTS;
+  const tooMany = selected.size + keep.size > MAX_LINKED_ACCOUNTS;
   const linkedNames = new Map(linkedNow.map((a) => [a.customerId, a]));
 
   return (
@@ -596,7 +594,7 @@ function AccountPicker({
                   )}
                 </button>
                 <span className={`text-sm ${tooMany ? "text-red-600" : "text-zinc-500"}`}>
-                  {tooMany ? `Pick up to ${MAX_ACCOUNTS} accounts per client.` : `${selected.size + keep.size} selected`}
+                  {tooMany ? `Pick up to ${MAX_LINKED_ACCOUNTS} accounts per client.` : `${selected.size + keep.size} selected`}
                 </span>
                 {saved && <span className="text-sm text-green-700">{saved}</span>}
               </div>

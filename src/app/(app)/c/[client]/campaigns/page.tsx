@@ -6,6 +6,7 @@ import { Card } from "@/components/Card";
 import { ViewerNotice } from "@/components/ViewerNotice";
 import { MAX_DESCRIPTION } from "@/lib/initiatives";
 import { hasRole, useMe } from "@/lib/use-me";
+import { copyText } from "@/lib/clipboard";
 
 const inputClass =
   "w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500";
@@ -55,12 +56,9 @@ export default function CampaignCreatorPage() {
 
   async function handleCopy() {
     if (!generatedName) return;
-    try {
-      await navigator.clipboard.writeText(generatedName);
+    if (await copyText(generatedName, "Copy this campaign name:")) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
-    } catch {
-      window.prompt("Copy this campaign name:", generatedName);
     }
   }
 

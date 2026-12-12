@@ -5,6 +5,7 @@
 // Campaigns page: Pause / Undo adds or removes one negative keyword.
 // Server-only. No developer token: Google retired them on 2026-09-09, and API
 // access now comes from the Cloud project that owns the OAuth client.
+import { addDays } from "@/lib/dates";
 import {
   ADS_API_VERSION,
   DEEP_DAYS,
@@ -13,7 +14,6 @@ import {
   MAX_CATALOG_IMAGES,
   MAX_RETRIES,
   MAX_RETRY_WAIT_MS,
-  addDaysIso,
   backoffMs,
   campaignDailyQuery,
   campaignLevelOnly,
@@ -405,7 +405,7 @@ async function syncImages(
       return searchStream(customerId, plainer, token, account.login_customer_id, call);
     }
   };
-  const lately = addDaysIso(win.end, -DEEP_DAYS);
+  const lately = addDays(win.end, -DEEP_DAYS);
   const channels = await imageChannels(ownerId, customerId, win.start < lately ? win.start : lately, win.end).catch(
     () => new Set<string>(IMAGE_PART_CHANNELS)
   );

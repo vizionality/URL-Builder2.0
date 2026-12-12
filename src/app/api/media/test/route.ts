@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAppUser } from "@/lib/team";
 import { atLeast } from "@/lib/roles";
 import { clientParam, getClientBySlug } from "@/lib/clients";
-import { addDaysIso, isIsoDate } from "@/lib/google-ads-core";
+import { addDays, isIsoDate, todayUtc } from "@/lib/dates";
 import {
   AdsSetupError,
   IMAGES_MIGRATION,
@@ -81,7 +81,7 @@ async function googleArms(
   });
   // Only images in the client's own linked accounts.
   const allowed = ids.filter((i) => accounts.has(i.customerId));
-  const kept = addDaysIso(new Date().toISOString().slice(0, 10), -IMAGES_RETENTION_DAYS);
+  const kept = addDays(todayUtc(), -IMAGES_RETENTION_DAYS);
   const [catalog, daily] = await Promise.all([
     imagesByIds(ownerId, allowed),
     imageDailyFor(ownerId, allowed, startDate > kept ? startDate : kept, endDate),

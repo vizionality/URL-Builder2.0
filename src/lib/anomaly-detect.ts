@@ -13,11 +13,11 @@
 // Alerts resolve by themselves once the numbers are back to normal.
 
 import { runIndicators, type IndicatorPayload, type Signal } from "@/lib/indicators";
-import { addDays, daysBetween, weekdayOf } from "@/lib/indicators/dates";
+import { addDays, daysBetween, todayIn, weekdayOf } from "@/lib/dates";
 import { mean, median } from "@/lib/indicators/stats";
 import { wilsonInterval } from "@/lib/indicators/wilson";
-import { adsStatusMessage, formatCustomerId, todayIn } from "@/lib/google-ads-core";
-import { adsDataStart, type AdsStoredRow } from "@/lib/google-ads-report";
+import { adsStatusMessage, formatCustomerId } from "@/lib/google-ads-core";
+import { adsDataStart, formatMoney, type AdsStoredRow } from "@/lib/google-ads-report";
 import {
   GA4_METRICS,
   ga4BreakId,
@@ -48,21 +48,10 @@ function pctOf(change: number): string {
   return `${Math.round(Math.abs(change) * 100)}%`;
 }
 
-// Money from micros in the account's currency: whole units from 100 up and
-// for round amounts ("$40", not "$40.00"), cents otherwise ("$3.10").
+// Money from micros in the account's currency, as a sentence shows it
+// ("$40", not "$40.00"; "$3.10").
 export function money(micros: number, currency: string | null): string {
-  const v = micros / 1e6;
-  const whole = Math.abs(v) >= 100 || Number.isInteger(Math.round(v * 100) / 100);
-  const digits = whole ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {};
-  if (currency) {
-    try {
-      return new Intl.NumberFormat("en-US", { style: "currency", currency, ...digits }).format(v);
-    } catch {
-      // An invalid code: a plain number.
-    }
-  }
-  const fraction = whole ? 0 : 2;
-  return v.toLocaleString("en-US", { minimumFractionDigits: fraction, maximumFractionDigits: fraction });
+  return formatMoney(micros / 1e6, currency, "text");
 }
 
 function cap(s: string): string {

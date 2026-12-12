@@ -15,6 +15,7 @@ import {
   type NegativeRow,
 } from "@/lib/google-ads-store";
 import { pauseBlocker, type Negative } from "@/lib/search-term-waste";
+import { isJsonRequest } from "@/lib/request-guard";
 
 // Pause and Undo on the Campaigns page: the only changes the app makes in a
 // client's Google Ads account, and only when a person clicks and confirms in
@@ -41,9 +42,7 @@ type PauseResult = {
 };
 
 async function setup(req: NextRequest) {
-  // Only the page's own JSON requests: a form or plain request from another site
-  // can't send this type without the browser asking first, which this route never allows.
-  if (!/^application\/json\b/i.test(req.headers.get("content-type") ?? "")) {
+  if (!isJsonRequest(req)) {
     return { error: NextResponse.json({ error: "Invalid request." }, { status: 415 }) };
   }
   const me = await getAppUser();

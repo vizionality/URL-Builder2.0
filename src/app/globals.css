@@ -14,8 +14,8 @@
 
 /* Brand palette (Vizionality). Remap Tailwind's green-* ramp to the brand mint
    so the entire app AND the marketing/landing page pick up the accent without
-   touching any class names. Anchored on brand mint-deep #12B795 — the accent
-   Vizionality uses on light surfaces — with lighter tints above and deeper
+   touching any class names. Anchored on brand mint-deep #12B795 (the accent
+   Vizionality uses on light surfaces), with lighter tints above and deeper
    shades for hovers below. */
 @theme {
   --color-green-50: #ecfdf7;

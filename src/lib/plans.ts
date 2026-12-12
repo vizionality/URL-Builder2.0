@@ -8,8 +8,6 @@ export const PLAN_LIMITS: Record<Plan, { clients: number; googleAccounts: number
   agency: { clients: Infinity, googleAccounts: Infinity },
 };
 
-export const PLAN_LABELS: Record<Plan, string> = { business: "Business", agency: "Agency" };
-
 export function parsePlan(v: unknown): Plan {
   return v === "agency" ? "agency" : "business";
 }

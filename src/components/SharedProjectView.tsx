@@ -4,11 +4,11 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Copy, Check, FolderPlus } from "lucide-react";
 import { Card } from "@/components/Card";
-import { useBulkProjects } from "@/lib/storage";
+import { MAX_PROJECTS, useBulkProjects } from "@/lib/storage";
 import type { BulkRow } from "@/lib/types";
+import { copyText } from "@/lib/clipboard";
 
 // Keep in sync with the Bulk Builder's project cap.
-const MAX_PROJECTS = 5;
 
 export function SharedProjectView({
   name,
@@ -26,12 +26,9 @@ export function SharedProjectView({
 
   async function copyAll() {
     if (urls.length === 0) return;
-    try {
-      await navigator.clipboard.writeText(urls.join("\n"));
+    if (await copyText(urls.join("\n"), "Copy these URLs:")) {
       setCopiedAll(true);
       setTimeout(() => setCopiedAll(false), 1500);
-    } catch {
-      window.prompt("Copy these URLs:", urls.join("\n"));
     }
   }
 
@@ -116,13 +113,13 @@ export function SharedProjectView({
             ) : (
               rows.map((row) => (
                 <tr key={row.id} className="border-b border-zinc-100 align-top">
-                  <td className="px-2 py-3 text-zinc-700">{row.baseUrl || "—"}</td>
-                  <td className="px-2 py-3 text-zinc-700">{row.source || "—"}</td>
-                  <td className="px-2 py-3 text-zinc-700">{row.medium || "—"}</td>
-                  <td className="px-2 py-3 text-zinc-700">{row.campaign || "—"}</td>
+                  <td className="px-2 py-3 text-zinc-700">{row.baseUrl || "-"}</td>
+                  <td className="px-2 py-3 text-zinc-700">{row.source || "-"}</td>
+                  <td className="px-2 py-3 text-zinc-700">{row.medium || "-"}</td>
+                  <td className="px-2 py-3 text-zinc-700">{row.campaign || "-"}</td>
                   <td className="px-2 py-3">
                     <code className="block break-all rounded-md bg-zinc-100 px-2.5 py-1.5 font-mono text-xs text-zinc-600">
-                      {row.generatedUrl || "—"}
+                      {row.generatedUrl || "-"}
                     </code>
                   </td>
                 </tr>

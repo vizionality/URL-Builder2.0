@@ -181,15 +181,6 @@ export function cleanCampaign(v: unknown): string | null {
 
 // ---------- utm_content ----------
 
-// What an upload's utm_content may look like (GA4 matches it ignoring case).
-export const UTM_CONTENT_RE = /^[a-z0-9][a-z0-9_.-]{0,79}$/;
-
-export function cleanUtmContent(v: unknown): string | null {
-  if (typeof v !== "string") return null;
-  const s = v.trim().toLowerCase();
-  return UTM_CONTENT_RE.test(s) ? s : null;
-}
-
 // "Summer Sale: Hero v2" -> "summer_sale_hero_v2" (the app's UTM style).
 export function contentSlug(text: string): string {
   const s = text

@@ -6,20 +6,19 @@ import { ContentSetupError } from "@/lib/content-store";
 import type { ReviewRights } from "@/lib/content";
 import { atLeast } from "@/lib/roles";
 import { forbidUnless, getAppUser, type AppUser } from "@/lib/team";
+import { isJsonRequest } from "@/lib/request-guard";
 
 export type ContentContext = { me: AppUser; client: ClientRecord; body: Record<string, unknown> };
 
 // read: any team member who can see the client. write: analysts and admins.
 // review: anyone who can see the client, for routes that check each step's
 // rights themselves (approvers can be viewers). write and review take a JSON
-// body only: a form or plain request from another site can't send that type
-// without the browser asking first, which these routes never allow. Never on
-// shared links.
+// body only (isJsonRequest). Never on shared links.
 export type ContentAccess = "read" | "write" | "review";
 
 export async function contentContext(req: Request, access: ContentAccess): Promise<ContentContext | { error: NextResponse }> {
   const json = access !== "read";
-  if (json && !/^application\/json\b/i.test(req.headers.get("content-type") ?? "")) {
+  if (json && !isJsonRequest(req)) {
     return { error: NextResponse.json({ error: "Invalid request." }, { status: 415 }) };
   }
   if (new URL(req.url).searchParams.has("share")) {

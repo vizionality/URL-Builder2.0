@@ -7,7 +7,6 @@ import {
   MAX_UPLOAD_BYTES,
   cleanCampaign,
   cleanName,
-  cleanUtmContent,
   contentSlug,
   isUploadType,
   parseChannel,
@@ -30,6 +29,8 @@ import {
   uploadPaths,
   type MediaAssetRow,
 } from "@/lib/media-store";
+import { isJsonRequest } from "@/lib/request-guard";
+import { cleanUtmContent } from "@/lib/utm";
 
 // Uploaded images in the Media Library: save them once their files are in
 // storage (POST), edit their details (PATCH) and delete them with their files
@@ -40,9 +41,7 @@ const MAX_DELETE = 100;
 const MAX_SIDE = 20_000;
 
 async function setup(req: NextRequest) {
-  // Only the page's own JSON requests: a form or plain request from another site
-  // can't send this type without the browser asking first, which this route never allows.
-  if (!/^application\/json\b/i.test(req.headers.get("content-type") ?? "")) {
+  if (!isJsonRequest(req)) {
     return { error: NextResponse.json({ error: "Invalid request." }, { status: 415 }) };
   }
   const me = await getAppUser();

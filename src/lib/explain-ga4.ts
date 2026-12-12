@@ -4,7 +4,7 @@
 // period: the totals plus one report per breakdown, each with the period and
 // its baseline windows as date ranges, run 5 to a batch call. Then the context
 // the AI may use: the client's synced Google Ads days (never a Google Ads
-// request) and the UTM links saved in the builder. No AI here.
+// request) and the UTM links built in the Bulk Builder. No AI here.
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getClientBySlug, type ClientRecord } from "@/lib/clients";
 import { getGa4Connection } from "@/lib/ga4-connection";
@@ -22,18 +22,19 @@ import {
   runReport,
   type RawRow,
 } from "@/lib/ga4-api";
-import { addDays, parseGa4Date } from "@/lib/indicators/dates";
+import { addDays, isIsoDate, todayUtc } from "@/lib/dates";
+import { parseGa4Date } from "@/lib/indicators/dates";
 import { linkedAccounts, reportRows } from "@/lib/google-ads-store";
 import { adsDataStart, pickScope } from "@/lib/google-ads-report";
 import {
   baselineFor,
   breakdownsFor,
   buildDrivers,
+  builtLinks,
   explainMetric,
   gaName,
   isBreakdownId,
   isExplainMetric,
-  isIsoDate,
   MAX_PERIOD_DAYS,
   metricKeys,
   normalizeFilterQs,
@@ -79,10 +80,6 @@ export type ExplainCtx = ExplainFilters & {
   keyMetric: string;
   signal?: AbortSignal;
 };
-
-export function todayUtc(): string {
-  return new Date().toISOString().slice(0, 10);
-}
 
 // The metric and dates of a request, checked.
 export function parseAsk(metric: unknown, start: unknown, end: unknown): { metric: ExplainMetricId; period: Period } {
@@ -341,8 +338,8 @@ export async function adsContext(ownerId: string, clientId: string, period: Peri
   }
 }
 
-// UTM links saved in the builder from 2 weeks before the period to its end
-// (newest first, at most 5).
+// UTM links built in the Bulk Builder around the period (builtLinks), from
+// the client's synced projects.
 export async function savedLinks(ownerId: string, slug: string, period: Period): Promise<LinkContext[]> {
   try {
     const { data, error } = await createAdminClient()
@@ -350,25 +347,10 @@ export async function savedLinks(ownerId: string, slug: string, period: Period):
       .select("value")
       .eq("user_id", ownerId)
       .eq("client_slug", slug)
-      .eq("key", "savedUrls")
+      .eq("key", "bulkProjects")
       .maybeSingle();
-    if (error || !Array.isArray(data?.value)) return [];
-    const from = addDays(period.start, -14);
-    return (data.value as Record<string, unknown>[])
-      .filter((u) => typeof u?.createdAt === "string")
-      .map((u) => ({
-        createdAt: String(u.createdAt),
-        source: String(u.source ?? ""),
-        medium: String(u.medium ?? ""),
-        campaign: String(u.campaign ?? ""),
-        url: String(u.baseUrl ?? ""),
-      }))
-      .filter((u) => {
-        const day = u.createdAt.slice(0, 10);
-        return isIsoDate(day) && day >= from && day <= period.end;
-      })
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .slice(0, 5);
+    if (error || !data) return [];
+    return builtLinks(data.value, period);
   } catch {
     return [];
   }

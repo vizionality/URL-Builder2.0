@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, Clock, Copy, Loader2, Search, X } from "lucide-react";
 import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
-import { AccountSelect, Notice, accountName } from "@/components/dashboard/GoogleAdsReport";
+import { AccountSelect, Notice, accountName, initialAccount } from "@/components/dashboard/GoogleAdsReport";
 import { DateRangePicker, formatDay, resolveRange, type DateValue } from "@/components/dashboard/DateRangePicker";
 import { GoogleAdsIcon } from "@/components/integrations/IntegrationIcons";
 import { api, useClientPath } from "@/lib/client-scope";
@@ -39,6 +39,8 @@ import {
   type TermView,
   type TermsSummary,
 } from "@/lib/search-term-waste";
+import { formatWhen, localToday } from "@/lib/dates";
+import { copyText } from "@/lib/clipboard";
 
 type Account = {
   customerId: string;
@@ -86,15 +88,6 @@ type UndoPending = Extract<Pending, { kind: "undo" }>;
 type PauseResult = { campaignId: string; status: "added" | "existing" | "already" | "error"; message?: string; negative?: Negative };
 type UndoResult = { id: string; status: "removed" | "error"; message?: string };
 
-function localToday(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-function formatUpdated(iso: string): string {
-  return new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-}
-
 const linkButton = "inline-flex items-center gap-2 rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700";
 const selectClass =
   "max-w-full rounded-md border border-zinc-200 bg-white px-2 py-1.5 text-sm text-zinc-900 focus:border-green-500 focus:outline-none";
@@ -108,24 +101,6 @@ const money = (micros: number, currency: string | null, style: "table" | "card" 
 const count = (n: number) => n.toLocaleString("en-US");
 const conversions = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const plural = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
-
-// A link can open the page on one account (?account=<customer ID>). Read once on the client.
-function initialAccount(): string {
-  if (typeof window === "undefined") return "";
-  const id = new URLSearchParams(window.location.search).get("account") ?? "";
-  return /^\d{10}$/.test(id) ? id : "";
-}
-
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    // Clipboard can be unavailable (insecure context / denied permission).
-    window.prompt("Copy this:", text);
-    return false;
-  }
-}
 
 async function send<T>(method: "POST" | "DELETE", body: unknown): Promise<{ results: T[] } | { error: string }> {
   try {
@@ -358,7 +333,7 @@ export function SearchTermsReport() {
             {d && d.accounts.length > 1 && <AccountSelect accounts={d.accounts} scope={d.scope} value={filter} onChange={setFilter} />}
             {ok?.updatedAt && (
               <span className="inline-flex items-center gap-1 text-xs text-zinc-500" title="Search terms are synced every night.">
-                <Clock size={12} aria-hidden /> Updated {formatUpdated(ok.updatedAt)}
+                <Clock size={12} aria-hidden /> Updated {formatWhen(ok.updatedAt)}
               </span>
             )}
             <div className="ml-auto flex items-center gap-2">

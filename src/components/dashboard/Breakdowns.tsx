@@ -50,7 +50,7 @@ type Breakdowns = {
 };
 
 function Delta({ value }: { value: number | null }) {
-  if (value == null) return <span className="text-zinc-400">—</span>;
+  if (value == null) return <span className="text-zinc-400">-</span>;
   const up = value >= 0;
   return (
     <span className={`inline-flex items-center justify-end gap-0.5 ${up ? "text-green-600" : "text-red-600"}`}>
@@ -193,9 +193,9 @@ function Pager({
 // Key events are covered by the Conversions card below.
 const NO_KEY_EVENTS: BreakdownMetric[] = ["keyEvents"];
 // Engagement rate, or a dash for an older cached response without it.
-const pct = (v: number | undefined) => (v == null ? "—" : `${v.toFixed(1)}%`);
+const pct = (v: number | undefined) => (v == null ? "-" : `${v.toFixed(1)}%`);
 // Average session duration (seconds), same fallback.
-const dur = (v: number | undefined) => (v == null ? "—" : formatDuration(v));
+const dur = (v: number | undefined) => (v == null ? "-" : formatDuration(v));
 const pickable = "max-w-full truncate text-left hover:text-green-700 hover:underline";
 
 // The three data sections the server returns; each has a full-width card

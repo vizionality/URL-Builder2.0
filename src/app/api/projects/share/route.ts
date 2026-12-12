@@ -29,7 +29,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
   }
 
-  // Only persist the expected fields — never trust the client's shape.
+  // Only persist the expected fields: never trust the client's shape.
   const clean: BulkRow[] = rows.slice(0, MAX_ROWS).map((r) => ({
     id: String(r?.id ?? crypto.randomUUID()),
     baseUrl: String(r?.baseUrl ?? ""),

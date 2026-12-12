@@ -3,9 +3,9 @@
 // Server-only: every read and write goes through the service role. updated_at
 // has no trigger, so every write that changes a row sets it here.
 import { createAdminClient } from "@/lib/supabase/admin";
+import { addDays, todayUtc } from "@/lib/dates";
 import {
   IMAGE_PART_CHANNELS,
-  addDaysIso,
   adsCallsCutoff,
   type DailyRow,
   type ImageCatalogRow,
@@ -382,7 +382,7 @@ export async function termCampaigns(
   exact: boolean
 ): Promise<{ campaignId: string; campaignName: string; channelType: string | null; terms: string[] }[]> {
   const admin = createAdminClient();
-  const since = addDaysIso(new Date().toISOString().slice(0, 10), -TERMS_RETENTION_DAYS);
+  const since = addDays(todayUtc(), -TERMS_RETENTION_DAYS);
   const escaped = keyword.replace(/[\\%_]/g, (c) => `\\${c}`);
   const found = await Promise.all(
     campaignIds.map(async (campaignId) => {
@@ -415,7 +415,7 @@ export async function termCampaigns(
 // Deletes search-term days older than TERMS_RETENTION_DAYS; returns how many rows went.
 export async function pruneSearchTerms(now = new Date()): Promise<number> {
   const admin = createAdminClient();
-  const cutoff = addDaysIso(now.toISOString().slice(0, 10), -TERMS_RETENTION_DAYS);
+  const cutoff = addDays(todayUtc(now), -TERMS_RETENTION_DAYS);
   const { count, error } = await admin.from("google_ads_search_terms").delete({ count: "exact" }).lt("date", cutoff);
   check(error, TERMS_MIGRATION);
   return count ?? 0;
@@ -656,7 +656,7 @@ export async function imageDailyFor(ownerId: string, ids: ImageId[], start: stri
 // Deletes image result days older than IMAGES_RETENTION_DAYS; returns how many rows went.
 export async function pruneImageDaily(now = new Date()): Promise<number> {
   const admin = createAdminClient();
-  const cutoff = addDaysIso(now.toISOString().slice(0, 10), -IMAGES_RETENTION_DAYS);
+  const cutoff = addDays(todayUtc(now), -IMAGES_RETENTION_DAYS);
   const { count, error } = await admin.from("google_ads_image_daily").delete({ count: "exact" }).lt("date", cutoff);
   check(error, IMAGES_MIGRATION);
   return count ?? 0;

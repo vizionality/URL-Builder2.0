@@ -4,7 +4,7 @@ import { after, NextResponse } from "next/server";
 import { getAppUser } from "@/lib/team";
 import { atLeast } from "@/lib/roles";
 import { clientParam } from "@/lib/clients";
-import { rateLimit, sweepExpired } from "@/lib/rate-limit";
+import { rateLimit } from "@/lib/rate-limit";
 import {
   AiSetupError,
   getAnswer,
@@ -14,6 +14,7 @@ import {
   type AiAnswerRow,
 } from "@/lib/ai-answers-store";
 import { aiMonthUsage } from "@/lib/ai-budget";
+import { todayUtc } from "@/lib/dates";
 import {
   adsLine,
   aiDataText,
@@ -41,7 +42,6 @@ import {
   parseAsk,
   parseFocus,
   resolveClient,
-  todayUtc,
 } from "@/lib/explain-ga4";
 
 // GA4 reports plus one Claude call.
@@ -138,7 +138,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Not available on shared links." }, { status: 403 });
   }
 
-  sweepExpired();
   const limit = rateLimit(`ai-explain:${me.sessionUserId}`, RATE_LIMIT, 60_000);
   if (!limit.allowed) {
     return NextResponse.json(

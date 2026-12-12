@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { getAllPosts } from "@/lib/blog";
-import { BLOG_ENABLED } from "@/lib/site";
 
 function formatDate(iso: string): string {
   return new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", {
@@ -15,7 +14,6 @@ function formatDate(iso: string): string {
 // Shows the latest posts on the homepage. Renders nothing while the blog is
 // disabled or empty.
 export function BlogTeaser({ limit = 3 }: { limit?: number }) {
-  if (!BLOG_ENABLED) return null;
   const posts = getAllPosts().slice(0, limit);
   if (posts.length === 0) return null;
 

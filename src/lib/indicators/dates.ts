@@ -1,36 +1,6 @@
-// Date helpers for the indicator engine. All arithmetic is UTC so that adding 7
-// days always lands on the same weekday, and a daylight-saving transition can
-// never shift a day into a different ISO week.
-
-function isoToUtcMs(iso: string): number {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  if (!m) throw new Error(`Invalid ISO date "${iso}" (expected yyyy-mm-dd).`);
-  return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-}
-
-function utcMsToIso(ms: number): string {
-  const d = new Date(ms);
-  const y = d.getUTCFullYear();
-  const mo = String(d.getUTCMonth() + 1).padStart(2, "0");
-  const day = String(d.getUTCDate()).padStart(2, "0");
-  return `${y}-${mo}-${day}`;
-}
-
-const DAY_MS = 86_400_000;
-
-export function addDays(iso: string, n: number): string {
-  return utcMsToIso(isoToUtcMs(iso) + n * DAY_MS);
-}
-
-/** Whole days from a to b (b - a). */
-export function daysBetween(a: string, b: string): number {
-  return Math.round((isoToUtcMs(b) - isoToUtcMs(a)) / DAY_MS);
-}
-
-/** 0 = Sunday ... 6 = Saturday, in UTC. */
-export function weekdayOf(iso: string): number {
-  return new Date(isoToUtcMs(iso)).getUTCDay();
-}
+// GA4 date formats and ISO weeks for the indicator engine. Plain date math
+// (addDays, daysBetween, weekdayOf) lives in lib/dates.ts.
+import { addDays, daysBetween, weekdayOf } from "@/lib/dates";
 
 /** GA4 returns dates as "yyyymmdd"; normalize to ISO "yyyy-mm-dd". */
 export function parseGa4Date(raw: string): string {

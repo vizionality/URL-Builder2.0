@@ -9,6 +9,7 @@ import { api, useClientPath } from "@/lib/client-scope";
 import { compact, presetRange } from "@/lib/report";
 import { getCached, setCached } from "@/lib/response-cache";
 import { MODELS, type AttributionResult, type Model } from "@/lib/attribution";
+import { localToday } from "@/lib/dates";
 
 type Acquisition = { channel: string; visitors: number; converters: number; daysToConvert: number | null };
 type Data = AttributionResult & {
@@ -19,10 +20,6 @@ type Data = AttributionResult & {
   newVisitors: number;
 };
 
-function localToday(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
 const money = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 0 });
 const selectClass = "rounded-md border border-zinc-200 bg-white px-2 py-1.5 text-sm text-zinc-900 focus:border-green-500 focus:outline-none";
 
@@ -213,7 +210,7 @@ export function AttributionReport() {
                         <td className="py-2 pr-3 text-right tabular-nums text-zinc-700">{a.visitors.toLocaleString("en-US")}</td>
                         <td className="py-2 pr-3 text-right tabular-nums text-zinc-700">{a.converters.toLocaleString("en-US")}</td>
                         <td className="py-2 pr-3 text-right tabular-nums text-zinc-700">{a.visitors ? ((a.converters / a.visitors) * 100).toFixed(1) : "0.0"}%</td>
-                        <td className="py-2 pr-3 text-right tabular-nums text-zinc-500">{a.daysToConvert == null ? "—" : a.daysToConvert.toFixed(1)}</td>
+                        <td className="py-2 pr-3 text-right tabular-nums text-zinc-500">{a.daysToConvert == null ? "-" : a.daysToConvert.toFixed(1)}</td>
                       </tr>
                     ))}
                   </tbody>

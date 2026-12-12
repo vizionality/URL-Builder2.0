@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { getAppUser } from "@/lib/team";
 import { clientParam } from "@/lib/clients";
-import { rateLimit, sweepExpired } from "@/lib/rate-limit";
-import { addDays } from "@/lib/indicators/dates";
-import { adsLine, isExplainMetric, isIsoDate, MAX_PERIOD_DAYS, periodDays, suggestPeriods } from "@/lib/explain";
+import { rateLimit } from "@/lib/rate-limit";
+import { addDays, isIsoDate, todayUtc } from "@/lib/dates";
+import { adsLine, isExplainMetric, MAX_PERIOD_DAYS, periodDays, suggestPeriods } from "@/lib/explain";
 import {
   ExplainError,
   explainContext,
@@ -14,7 +14,6 @@ import {
   parseAsk,
   parseFocus,
   resolveClient,
-  todayUtc,
 } from "@/lib/explain-ga4";
 
 export const maxDuration = 60;
@@ -29,7 +28,6 @@ export async function GET(request: Request) {
   if (url.searchParams.has("share")) return NextResponse.json({ error: "Not available on shared links." }, { status: 403 });
 
   // Each look runs up to 13 GA4 reports, so keep one person from flooding the property.
-  sweepExpired();
   const limit = rateLimit(`explain-ga4:${me.sessionUserId}`, 30, 60_000);
   if (!limit.allowed) {
     return NextResponse.json(

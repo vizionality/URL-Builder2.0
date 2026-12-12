@@ -48,6 +48,9 @@ import {
   type UploadStatus,
 } from "@/lib/media-library";
 import { MAX_IMAGES, TEST_LETTERS, compareProblem, testKindOf, testQuery } from "@/lib/impact-test";
+import { formatWhen, localToday } from "@/lib/dates";
+import { copyText } from "@/lib/clipboard";
+import { useEscape } from "@/lib/use-escape";
 
 type Account = {
   customerId: string;
@@ -84,15 +87,6 @@ type Ok = {
 };
 
 type Data = { state: "setup"; migration: string } | Ok;
-
-function localToday(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-function formatUpdated(iso: string): string {
-  return new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-}
 
 const count = (n: number) => n.toLocaleString("en-US");
 const decimals = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -195,16 +189,6 @@ function resultLine(item: MediaItem): string {
   if (!item.results) return "GA4 results unavailable";
   if (!item.results.sessions) return "No sessions in these dates";
   return `${plural(item.results.sessions, "session")} · ${pct(uploadRates(item.results).keyEventRate)} key events`;
-}
-
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    window.prompt("Copy this:", text);
-    return false;
-  }
 }
 
 function CopyButton({ text, label }: { text: string; label: string }) {
@@ -433,7 +417,7 @@ export function MediaLibrary({ selectToCompare = false }: { selectToCompare?: bo
             )}
             {ok?.google.updatedAt && (
               <span className="inline-flex items-center gap-1 text-xs text-zinc-500" title="Google Ads images are synced every night.">
-                <Clock size={12} aria-hidden /> Google Ads updated {formatUpdated(ok.google.updatedAt)}
+                <Clock size={12} aria-hidden /> Google Ads updated {formatWhen(ok.google.updatedAt)}
               </span>
             )}
             <div className="ml-auto flex items-center gap-2">
@@ -998,17 +982,6 @@ function MediaTable({ items, onOpen, pickFor }: { items: MediaItem[]; onOpen: (i
 }
 
 // ---------- Detail sheet ----------
-
-function useEscape(onClose: () => void, enabled = true) {
-  useEffect(() => {
-    if (!enabled) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, enabled]);
-}
 
 function DetailSheet({
   item,

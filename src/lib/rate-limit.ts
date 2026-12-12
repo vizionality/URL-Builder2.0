@@ -10,6 +10,11 @@ const buckets = new Map<string, Window>();
 // Public endpoints key windows by what callers send (tracking keys, IPs), so
 // the map is capped: past it, expired windows go first, then the oldest.
 const MAX_BUCKETS = 50_000;
+// Expired windows are dropped at most once a minute, by rateLimit itself, so
+// no route has to remember to and a busy endpoint doesn't walk the whole map
+// on every request.
+const SWEEP_EVERY_MS = 60_000;
+let lastSweep = 0;
 
 function makeRoom(now: number): void {
   if (buckets.size < MAX_BUCKETS) return;
@@ -37,6 +42,10 @@ export function rateLimit(
   windowMs: number
 ): RateLimitResult {
   const now = Date.now();
+  if (now - lastSweep >= SWEEP_EVERY_MS) {
+    lastSweep = now;
+    sweepExpired(now);
+  }
   const existing = buckets.get(key);
 
   if (!existing || now >= existing.resetAt) {
@@ -64,8 +73,8 @@ export function rateLimit(
   };
 }
 
-// Opportunistically drop expired windows so the map cannot grow without bound
-// on a long-lived instance. Cheap: only runs when asked.
+// Drops expired windows so the map cannot grow without bound on a long-lived
+// instance. rateLimit calls it once a minute.
 export function sweepExpired(now: number = Date.now()): void {
   for (const [key, win] of buckets) {
     if (now >= win.resetAt) buckets.delete(key);

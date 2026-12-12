@@ -5,6 +5,7 @@ import { Check, Copy, Loader2, Trash2 } from "lucide-react";
 import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
 import { MEMBER_ROLES, type MemberRole } from "@/lib/roles";
+import { copyText } from "@/lib/clipboard";
 
 type Member = {
   id: string;
@@ -53,12 +54,9 @@ export default function TeamPage() {
 
   const inviteLink = (token: string) => `${window.location.origin}/invite/${token}`;
   async function copy(token: string) {
-    try {
-      await navigator.clipboard.writeText(inviteLink(token));
+    if (await copyText(inviteLink(token), "Copy this invite link:")) {
       setCopied(token);
       setTimeout(() => setCopied(null), 1500);
-    } catch {
-      window.prompt("Copy this invite link:", inviteLink(token));
     }
   }
 

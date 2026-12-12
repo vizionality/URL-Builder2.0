@@ -182,7 +182,7 @@ export default function GoogleAnalyticsIntegrationPage() {
                     <option value="">Select a property…</option>
                     {properties.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {p.account ? `${p.account} — ` : ""}
+                        {p.account ? `${p.account} · ` : ""}
                         {p.name} ({p.id})
                       </option>
                     ))}
