@@ -6,9 +6,15 @@ import { canSeeClient } from "@/lib/roles";
 import { getAppUser } from "@/lib/team";
 
 // A team member limited to some clients only sees those (when the request is
-// theirs; portal links and background reads pass through).
+// theirs; portal links and background reads pass through). If the signed-in
+// person can't be looked up, no client is visible: never all of them.
 async function allowedFor(userId: string): Promise<string[] | null> {
-  const me = await getAppUser().catch(() => null);
+  let me;
+  try {
+    me = await getAppUser();
+  } catch {
+    return [];
+  }
   return me && me.id === userId ? me.clients : null;
 }
 

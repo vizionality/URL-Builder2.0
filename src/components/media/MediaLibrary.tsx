@@ -110,14 +110,13 @@ const inputClass =
   "w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-green-500 focus:outline-none";
 const labelClass = "mb-1 block text-xs font-medium text-zinc-600";
 
-// Only Google's own image hosts go through the app's image optimizer (see
+// Only Google Ads' image host goes through the app's image optimizer (see
 // next.config.ts); anything else is shown as it is.
 function canOptimize(url: string): boolean {
   try {
     const u = new URL(url);
     if (u.protocol !== "https:" || u.search || u.port) return false;
-    if (u.hostname === "tpc.googlesyndication.com") return u.pathname.startsWith("/simgad/");
-    return u.hostname.endsWith(".googleusercontent.com");
+    return u.hostname === "tpc.googlesyndication.com" && u.pathname.startsWith("/simgad/");
   } catch {
     return false;
   }

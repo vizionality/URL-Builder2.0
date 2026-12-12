@@ -7,6 +7,18 @@
 type Window = { count: number; resetAt: number };
 
 const buckets = new Map<string, Window>();
+// Public endpoints key windows by what callers send (tracking keys, IPs), so
+// the map is capped: past it, expired windows go first, then the oldest.
+const MAX_BUCKETS = 50_000;
+
+function makeRoom(now: number): void {
+  if (buckets.size < MAX_BUCKETS) return;
+  sweepExpired(now);
+  for (const key of buckets.keys()) {
+    if (buckets.size < MAX_BUCKETS) break;
+    buckets.delete(key);
+  }
+}
 
 export type RateLimitResult = {
   allowed: boolean;
@@ -29,6 +41,7 @@ export function rateLimit(
 
   if (!existing || now >= existing.resetAt) {
     const resetAt = now + windowMs;
+    if (!existing) makeRoom(now);
     buckets.set(key, { count: 1, resetAt });
     return { allowed: true, remaining: limit - 1, resetAt, retryAfterSeconds: 0 };
   }

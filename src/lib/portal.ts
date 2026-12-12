@@ -65,7 +65,6 @@ export async function requestUser(
   request: Request,
   { allowShare = false }: { allowShare?: boolean } = {}
 ): Promise<{ user: { id: string } | null; clientSlug: string | null; viaShare: boolean }> {
-  const user = await getAppUser();
   const token = new URL(request.url).searchParams.get("share");
   if (allowShare && token) {
     const share = await getShareByToken(token);
@@ -74,5 +73,6 @@ export async function requestUser(
     }
     return { user: null, clientSlug: null, viaShare: true };
   }
+  const user = await getAppUser();
   return { user: user ? { id: user.id } : null, clientSlug: clientParam(request), viaShare: false };
 }

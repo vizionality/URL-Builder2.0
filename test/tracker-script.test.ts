@@ -37,6 +37,22 @@ describe("tracker script", () => {
     expect(sent[1]).toMatchObject({ e: "purchase", value: 49.9, cur: "USD", txn: "T1" });
   });
 
+  it("stops sending once consent is withdrawn", () => {
+    const { sent, win } = run({ dl: [["consent", "default", { analytics_storage: "granted" }]] });
+    win.dataLayer.push(["event", "generate_lead", {}]);
+    win.dataLayer.push(["consent", "update", { analytics_storage: "denied" }]);
+    win.dataLayer.push(["event", "generate_lead", {}]);
+    win.dataLayer.push({ event: "purchase", ecommerce: { value: 10, transaction_id: "T2" } });
+    expect(sent.map((x) => x.type)).toEqual(["touch", "conversion"]);
+  });
+
+  it("stops when a consent mode that loads after the script denies", () => {
+    const { sent, win } = run({});
+    win.dataLayer.push(["consent", "default", { analytics_storage: "denied" }]);
+    win.dataLayer.push({ event: "purchase", ecommerce: { value: 10 } });
+    expect(sent.map((x) => x.type)).toEqual(["touch"]);
+  });
+
   it("classifies organic search and catches gtag-style leads only", () => {
     const { sent, win } = run({ referrer: "https://www.google.com/" });
     win.dataLayer.push(["event", "generate_lead", {}]);

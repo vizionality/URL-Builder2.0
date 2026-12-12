@@ -59,6 +59,7 @@ export default function AddClientPage() {
     if (s === "connected") return "Google account connected.";
     if (s === "plan_limit") return "Your Business plan includes one Google account. Upgrade to Agency to connect more.";
     if (s === "error" || s === "norefresh") return "Connecting to Google didn't finish. Try again.";
+    if (s === "forbidden") return "Only an admin can connect a Google account.";
     return null;
   });
 

@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { forbidUnless, getAppUser } from "@/lib/team";
 import { getPlan } from "@/lib/google-accounts";
 import { listClients } from "@/lib/clients";
-import { parseMemberRole } from "@/lib/roles";
+import { coversClients, parseMemberRole } from "@/lib/roles";
 
 // Team members of the account (admins and the owner): list, invite, change
 // role, clients or whether they can approve Content drafts, remove. Invites
@@ -21,12 +21,19 @@ async function admin() {
 const APPROVAL_MIGRATION_MISSING = "Run supabase/migrations/20261012_content_approval.sql in Supabase first, then try again.";
 const missingColumn = (code: string | undefined) => code === "42703" || code === "PGRST204";
 
-// Client slugs to store: null (all clients) or the account's own slugs.
+// Client slugs to store: null (all clients) or the account's own slugs (those
+// the acting admin can see; listClients hides the rest).
 async function cleanSlugs(ownerId: string, v: unknown): Promise<string[] | null> {
   if (!Array.isArray(v)) return null;
   const own = new Set((await listClients(ownerId)).map((c) => c.slug));
   return v.filter((s): s is string => typeof s === "string" && own.has(s));
 }
+
+// An admin limited to some clients gives, changes and removes access only
+// within their own clients.
+const NOT_YOUR_CLIENTS = "You can only give access to clients you can see. Pick them in the list.";
+const WIDER_MEMBER = "This member can see clients you can't, so only an admin with access to every client can change or remove them.";
+const forbidden = (error: string) => NextResponse.json({ error, code: "forbidden" }, { status: 403 });
 
 export async function GET() {
   const a = await admin();
@@ -70,13 +77,15 @@ export async function POST(req: NextRequest) {
   if (email === a.me.email.toLowerCase() || email === a.me.ownerEmail?.toLowerCase()) {
     return NextResponse.json({ error: "That's already part of this account." }, { status: 400 });
   }
+  const clientSlugs = await cleanSlugs(a.me.id, body.clients);
+  if (!coversClients(a.me.clients, clientSlugs)) return forbidden(NOT_YOUR_CLIENTS);
   const { data, error } = await createAdminClient()
     .from("team_members")
     .insert({
       owner_id: a.me.id,
       email,
       role,
-      client_slugs: await cleanSlugs(a.me.id, body.clients),
+      client_slugs: clientSlugs,
       invite_token: randomBytes(24).toString("base64url"),
       // Only sent when on, so invites still work before the migration.
       ...(body.canApproveContent === true ? { can_approve_content: true } : {}),
@@ -102,13 +111,23 @@ export async function PATCH(req: NextRequest) {
     if (!role) return NextResponse.json({ error: "Unknown role." }, { status: 400 });
     patch.role = role;
   }
-  if (body.clients !== undefined) patch.client_slugs = await cleanSlugs(a.me.id, body.clients);
+  if (body.clients !== undefined) {
+    const clientSlugs = await cleanSlugs(a.me.id, body.clients);
+    if (!coversClients(a.me.clients, clientSlugs)) return forbidden(NOT_YOUR_CLIENTS);
+    patch.client_slugs = clientSlugs;
+  }
   if (body.canApproveContent !== undefined) patch.can_approve_content = body.canApproveContent === true;
   if (!Object.keys(patch).length) return NextResponse.json({ error: "Nothing to change." }, { status: 400 });
   // Nobody changes their own role or access.
-  const { data: target } = await createAdminClient().from("team_members").select("member_user_id").eq("id", id).eq("owner_id", a.me.id).maybeSingle();
+  const { data: target } = await createAdminClient()
+    .from("team_members")
+    .select("member_user_id, client_slugs")
+    .eq("id", id)
+    .eq("owner_id", a.me.id)
+    .maybeSingle();
   if (!target) return NextResponse.json({ error: "Not found." }, { status: 404 });
   if (target.member_user_id === a.me.sessionUserId) return NextResponse.json({ error: "You can't change your own access." }, { status: 400 });
+  if (!coversClients(a.me.clients, (target.client_slugs as string[] | null) ?? null)) return forbidden(WIDER_MEMBER);
   const { error } = await createAdminClient().from("team_members").update(patch).eq("id", id).eq("owner_id", a.me.id);
   if (error) {
     if (missingColumn(error.code)) return NextResponse.json({ error: APPROVAL_MIGRATION_MISSING }, { status: 503 });
@@ -121,6 +140,14 @@ export async function DELETE(req: NextRequest) {
   const a = await admin();
   if ("error" in a) return a.error;
   const id = req.nextUrl.searchParams.get("id") ?? "";
+  const { data: target } = await createAdminClient()
+    .from("team_members")
+    .select("client_slugs")
+    .eq("id", id)
+    .eq("owner_id", a.me.id)
+    .maybeSingle();
+  if (!target) return NextResponse.json({ error: "Not found." }, { status: 404 });
+  if (!coversClients(a.me.clients, (target.client_slugs as string[] | null) ?? null)) return forbidden(WIDER_MEMBER);
   const { error } = await createAdminClient().from("team_members").delete().eq("id", id).eq("owner_id", a.me.id);
   if (error) return NextResponse.json({ error: "Couldn't remove." }, { status: 500 });
   return NextResponse.json({ ok: true });

@@ -218,7 +218,9 @@ with real GA4 reporting.
   unit-tested in a fake browser) records a touch per visit whose source changes (UTMs, click ids, referrer;
   30-min idle), starting with every visitor's first touch, watches the dataLayer / gtag for `generate_lead`,
   `purchase` (value, currency, transaction id) and extras, waits for Google consent (analytics_storage) when
-  consent mode is present, and beacons to public `POST /api/collect` (rate-limited). Touches and conversions
+  consent mode is present (and stops sending once consent is withdrawn, or denied by a consent mode that loads
+  later), and beacons to public `POST /api/collect`. Both public endpoints are rate-limited per IP (`/t.js` 300
+  a minute, the collector 600, then 120 per key and IP), and the collector's tracking-key cache is capped. Touches and conversions
   stream into the app's own BigQuery (`lib/bigquery.ts`: REST + google-auth-library, service account in
   `BIGQUERY_SA_KEY`, project `BIGQUERY_PROJECT_ID`; dataset `attribution`, tables `touches` / `conversions`
   created on first use, day-partitioned on ts with a required partition filter, clustered by owner, client,
@@ -232,6 +234,13 @@ with real GA4 reporting.
 - A tile per platform (icon, name, status) linking to its setup page: /integrations/google-analytics
   (GA4 connect, property, BigQuery link test, Reconnect), /integrations/search-console and
   /integrations/google-ads. OAuth start takes `?return=` to land back on the right page.
+- Admins only, the reads too: OAuth start and callback (a non-admin lands back with `?ga4=forbidden`), the
+  property and Search Console site lists (`/api/ga4/properties`, `/api/gsc/sites`: every property or site of
+  the login, other clients' too), the BigQuery link and saving a property or site (needs a client the admin
+  can see; Property IDs are numeric). Disconnect (`POST /api/ga4/disconnect`, admins with every client) removes
+  the client's Google login everywhere at once (`removeGoogleLogin`): Google revokes it, its google_accounts row
+  goes (clients and Google Ads accounts using it then point at no login) and so does the default connection when
+  it is the same login; the confirm says every client and Ads account using it stops getting data.
 
 ### Google Ads (read-only except Pause on the Campaigns page)
 - Direct Google Ads API v26 over REST (`lib/google-ads.ts`; pure helpers in `lib/google-ads-core.ts`, unit-tested).
@@ -345,7 +354,7 @@ with real GA4 reporting.
   newest, name), Grid / Table, 60 at a time. A card opens a side sheet: score note, results, by placement and campaign,
   where it's set up, and for uploads the tagged link (`buildUtmUrl` with the image's utm_content) plus edit and delete.
 - Images: Google's go through the app's image optimizer (`next.config.ts` remotePatterns: tpc.googlesyndication.com
-  /simgad and *.googleusercontent.com; cached 31 days), then Google's own URL, then a placeholder. Uploads use plain
+  /simgad only, as the optimizer is public; cached 31 days), then Google's own URL, then a placeholder. Uploads use plain
   `<img>` with their signed URLs.
 - Impact Test (`/c/<slug>/impact-test`, sidebar after Media Library, `components/media/ImpactTest.tsx`; pure logic in
   `lib/impact-test.ts`, unit-tested; old `/c/<slug>/media/test` links redirect with their query): compare 2 to 6 images
@@ -439,6 +448,14 @@ with real GA4 reporting.
   (`components/auth/AuthForm.tsx`), token passed as `options.captchaToken`; submit stays disabled until a
   token exists and the widget resets after each attempt. NEXT_PUBLIC_TURNSTILE_SITE_KEY; the secret key
   lives in Supabase Auth > Attack Protection. Google OAuth doesn't use it.
+- After sign-in (`?redirectedFrom`, the OAuth callback's `next`) only a path on the app is followed:
+  `safeNextPath` (`lib/safe-redirect.ts`, unit-tested) reads it with the URL parser, as browsers do, so
+  "/\host", tabs or "/.//host" can't lead to another site.
+- Cross-site writes: the proxy (`lib/supabase/middleware.ts`) answers 403 to /api POST, PUT, PATCH and DELETE
+  whose Sec-Fetch-Site is cross-site or same-site (`isCrossSiteWrite`, `lib/request-guard.ts`, unit-tested),
+  except the tracking collector. `?share=` skips sign-in for /api GET and HEAD only (`isPortalRead`).
+- Headers (`next.config.ts`): `X-Content-Type-Options: nosniff` everywhere; `X-Frame-Options: DENY` and
+  `frame-ancestors 'none'` everywhere except client portal links (/portal), which can still be embedded.
 
 ## Account page (/account)
 - Shows the logged-in user's profile: name, email, avatar (from Google metadata when present),
@@ -457,8 +474,9 @@ with real GA4 reporting.
   (`/dashboard`, ...) are catch-all redirects to the last client (cookie `lastClient`) or the first.
 - Browser API calls go through `api()` (`lib/client-scope.ts`), which adds `client=<slug>` from the
   URL, so response caches never mix clients. Routes pass `clientParam(request)` to
-  `getGa4Connection`, which then returns that client's property and site; saving a property or site
-  with a client updates the client row. Links use `useClientPath()`.
+  `getGa4Connection`, which then returns that client's property and site (none without a client, or for a
+  client the person can't see: the old account-wide selection is never used); saving a property or site
+  needs a client and updates its row. Layouts and their history need a client too. Links use `useClientPath()`.
 - Sidebar `ClientSwitcher`: current client, search, switch to the same page for another client, and
   Add client (then straight to its GA4 property picker). `GET/POST /api/clients`.
 - Plans (`lib/plans.ts`, unit-tested; `user_plans` table, default 'business'): Business = 1 client and
@@ -496,7 +514,7 @@ with real GA4 reporting.
   account's latest copy, see Media Library).
 - Client portal: view-only share links per client (`client_shares`: random token, optional scrypt
   password hash, revocable). Managed at `/c/<slug>/portal` (Share button on the dashboard, link on
-  Clients cards). `/portal/<token>` (public, noindex) shows the GA report (`GaDashboard readOnly`: no
+  Clients cards; analysts and up, listing included, since anyone with a link sees the client). `/portal/<token>` (public, noindex) shows the GA report (`GaDashboard readOnly`: no
   header/tabs/customize/drag, via `ReadOnlyContext`) and SEO. Browser calls carry `share=<token>`
   (`setPortalToken` in `lib/client-scope.ts`); only the read-only GET routes accept it
   (`requestUser(..., { allowShare: true })` in `lib/portal.ts`: overview, breakdowns, widgets, cities,
@@ -506,17 +524,21 @@ with real GA4 reporting.
 ## Team members and roles
 - `team_members` (migration `20261001_team_members.sql`, RLS-no-policies): owner_id, email, role
   (admin / analyst / viewer), client_slugs (null = all), member_user_id, invite_token. One team per member.
-- Everything stays owned by the owner. `getAppUser()` (`lib/team.ts`, request-cached) returns the account
-  to act on (`id` = owner for members), the role and allowed clients; every API route uses it instead of
-  the session user. `listClients` / `getClientBySlug` hide clients a member can't access, which also
-  guards `/c/<slug>/` and every client-scoped call.
+- Everything stays owned by the owner. `getAppUser()` (`lib/team.ts`) returns the account to act on (`id` =
+  owner for members), the role and allowed clients; every API route uses it instead of the session user. It
+  runs once per request (memo keyed on the request's `headers()` object, which works in route handlers where
+  React's cache() doesn't), and a failed team lookup fails the request rather than treating a member as an
+  owner. `listClients` / `getClientBySlug` hide clients a member can't access (none if the lookup fails),
+  which also guards `/c/<slug>/` and every client-scoped call.
 - Roles (`lib/roles.ts`, unit-tested): write routes call `forbidUnless(me, "analyst" | "admin")`. Analyst:
   layouts, builder data, portal links, key events, signal acks, saved scans, AI suggestions. Admin:
   clients, data sources (property, site, BigQuery, disconnect, Google OAuth), team.
 - `/team` (admin, Agency plan): invite by email and role with all or chosen clients, change role or clients,
   "Can approve content" (`team_members.can_approve_content`, migration `20261012_content_approval.sql`; admins always
   can; `getAppUser` and `/api/me` give `canApproveContent`, true for admins and the owner), remove, copy invite links
-  (no email is sent). `/invite/<token>` accepts when signed in with the invited
+  (no email is sent). An admin limited to some clients gives access only within their own (never "all
+  clients") and can't change or remove members who reach more (`coversClients`, `lib/roles.ts`).
+  `/invite/<token>` accepts when signed in with the invited
   email (`POST /api/team/accept`). `GET /api/me` gives the UI the role: nav hides items below `minRole`,
   viewers get the dashboard without Share / Customize / undo / drag, non-admins don't see Add client.
 

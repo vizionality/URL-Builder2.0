@@ -9,6 +9,7 @@ import {
 import { saveGa4Token } from "@/lib/ga4-connection";
 import { getPlan, listGoogleAccounts } from "@/lib/google-accounts";
 import { canAddGoogleAccount } from "@/lib/plans";
+import { atLeast } from "@/lib/roles";
 
 // Handles the OAuth redirect: exchanges the code for a refresh token and stores it.
 export async function GET(req: NextRequest) {
@@ -34,6 +35,13 @@ export async function GET(req: NextRequest) {
     res.cookies.delete("ga4_oauth_state");
     res.cookies.delete("ga4_oauth_return");
     return res;
+  }
+
+  // Only admins add Google logins (like the start route): someone else could
+  // otherwise finish a consent they began outside the app.
+  if (!atLeast(user.role, "admin")) {
+    back.searchParams.set("ga4", "forbidden");
+    return redirectBack();
   }
 
   if (!code || !state || !cookieState || state !== cookieState) {

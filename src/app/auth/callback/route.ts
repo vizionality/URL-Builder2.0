@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { safeNextPath } from "@/lib/safe-redirect";
 
 const FAILURE = "Could not sign in with that provider.";
 
@@ -16,13 +17,8 @@ export async function GET(request: NextRequest) {
   // Google/Supabase surface denials as error params (not a code).
   const oauthError =
     searchParams.get("error_description") ?? searchParams.get("error");
-  const nextParam = searchParams.get("next");
-  // Only accept a same-origin relative path; reject absolute/protocol-relative
-  // targets so `next` can't be used as an open redirect.
-  const next =
-    nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//")
-      ? nextParam
-      : "/dashboard";
+  // Only a path on this app, so `next` can't be used as an open redirect.
+  const next = safeNextPath(searchParams.get("next"));
 
   if (oauthError) {
     // The provider itself refused (denied consent, not a test user, etc.).

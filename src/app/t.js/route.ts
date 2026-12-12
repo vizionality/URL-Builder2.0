@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { rateLimit } from "@/lib/rate-limit";
 import { trackerScript } from "@/lib/tracker-script";
 
 // The tracking script behind the one-line GTM snippet:
@@ -14,6 +15,16 @@ export async function GET(req: Request) {
     "access-control-allow-origin": "*",
   };
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(key)) return new Response("/* invalid tracking key */", { headers });
+  // Public, and each request reads the database: capped per address. Browsers
+  // keep the script 5 minutes, so real visitors stay far below this.
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  const limit = rateLimit(`tjs-ip:${ip}`, 300, 60_000);
+  if (!limit.allowed) {
+    return new Response("/* too many requests */", {
+      status: 429,
+      headers: { ...headers, "cache-control": "no-store", "retry-after": String(limit.retryAfterSeconds) },
+    });
+  }
   const { data } = await createAdminClient()
     .from("clients")
     .select("conversion_events")
