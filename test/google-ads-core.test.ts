@@ -40,6 +40,17 @@ import {
   negativeKeywordCreate,
   searchTermQuery,
   toSearchTermRows,
+  MAX_CATALOG_IMAGES,
+  assetIdOf,
+  displayLinksQuery,
+  imageCatalogQuery,
+  imageDailyQuery,
+  imagePartsFor,
+  pmaxLinksQuery,
+  toDisplayLinks,
+  toImageCatalog,
+  toImageDailyRows,
+  toPmaxLinks,
   type AdsErrorKind,
   type CustomerClient,
   type SearchTermRow,
@@ -680,5 +691,187 @@ describe("negative keywords", () => {
     for (const msg of ["read_only", "exists", "not_found", "invalid_keyword", "no_access", "needs_reconnect", "missing_scope", "project", "quota", "other"] as const) {
       expect(changeProblemMessage(msg)).not.toMatch(/\u2014/);
     }
+  });
+});
+
+describe("images (Media Library)", () => {
+  it("reads image asset IDs from resource names only", () => {
+    expect(assetIdOf("customers/1234567890/assets/987")).toBe("987");
+    expect(assetIdOf("customers/1234567890/assetGroups/987")).toBeNull();
+    expect(assetIdOf("987")).toBeNull();
+    expect(assetIdOf(987)).toBeNull();
+  });
+
+  it("builds read-only queries, with plainer fallbacks", () => {
+    const catalog = imageCatalogQuery();
+    expect(catalog).toMatch(/^SELECT asset\.id, .* FROM asset WHERE asset\.type = 'IMAGE' LIMIT 5000$/);
+    expect(catalog).toContain("asset.policy_summary.approval_status");
+    expect(imageCatalogQuery(true)).not.toContain("policy_summary");
+    expect(MAX_CATALOG_IMAGES).toBe(5000);
+
+    const pmax = imageDailyQuery("pmax", "2026-11-01", "2026-11-03");
+    expect(pmax).toContain("FROM asset_group_asset");
+    expect(pmax).toContain("asset_group_asset.asset, asset_group_asset.field_type");
+    expect(pmax).toContain("WHERE segments.date BETWEEN '2026-11-01' AND '2026-11-03'");
+    expect(pmax).toContain("'MARKETING_IMAGE'");
+    expect(pmax).toContain("AND metrics.impressions > 0");
+    const plain = imageDailyQuery("pmax", "2026-11-01", "2026-11-03", true);
+    expect(plain).not.toContain("campaign.name");
+    expect(plain).not.toContain("metrics.impressions > 0");
+    expect(plain).toContain("campaign.id");
+
+    // Account-level image assets have no campaign.
+    const account = imageDailyQuery("account", "2026-11-01", "2026-11-03");
+    expect(account).toContain("FROM customer_asset");
+    expect(account).not.toContain("campaign.");
+    expect(account).toContain("('AD_IMAGE', 'BUSINESS_LOGO')");
+    expect(imageDailyQuery("ads", "2026-11-01", "2026-11-03")).toContain("FROM ad_group_ad_asset_view");
+    expect(imageDailyQuery("campaign", "2026-11-01", "2026-11-03")).toContain("FROM campaign_asset");
+    expect(imageDailyQuery("ad_group", "2026-11-01", "2026-11-03")).toContain("FROM ad_group_asset");
+    expect(() => imageDailyQuery("pmax", "2026-11-03", "2026-11-01")).toThrow();
+    expect(() => imageDailyQuery("pmax", "2026-11-01'", "2026-11-03")).toThrow();
+
+    expect(pmaxLinksQuery()).toContain("asset_group_asset.status != 'REMOVED' AND campaign.status != 'REMOVED'");
+    expect(pmaxLinksQuery(true)).not.toContain("campaign.status");
+    expect(displayLinksQuery()).toContain("ad_group_ad.ad.responsive_display_ad.square_marketing_images");
+    expect(displayLinksQuery()).toContain("ad_group_ad.ad.type = 'RESPONSIVE_DISPLAY_AD'");
+    // Read-only: every query is a SELECT.
+    for (const q of [catalog, pmax, account, pmaxLinksQuery(), displayLinksQuery()]) expect(q.startsWith("SELECT ")).toBe(true);
+  });
+
+  it("asks only for the parts an account's campaigns use", () => {
+    expect(imagePartsFor(new Set())).toEqual(["catalog"]);
+    expect(imagePartsFor(new Set(["PERFORMANCE_MAX"]))).toEqual(["catalog", "pmax", "pmax_links", "account", "campaign"]);
+    expect(imagePartsFor(new Set(["SEARCH"]))).toEqual(["catalog", "account", "campaign", "ad_group"]);
+    expect(imagePartsFor(new Set(["DEMAND_GEN", "DISPLAY"]))).toEqual(["catalog", "ads", "display_links"]);
+    expect(imagePartsFor(new Set(["MULTI_CHANNEL"]))).toEqual(["catalog", "ads"]);
+  });
+
+  it("parses the image library", () => {
+    const rows = toImageCatalog([
+      {
+        asset: {
+          id: "111",
+          name: "Hero",
+          source: "ADVERTISER",
+          imageAsset: { fileSize: "52000", mimeType: "IMAGE_PNG", fullSize: { url: "https://tpc.googlesyndication.com/simgad/1", widthPixels: "1200", heightPixels: 628 } },
+          policySummary: { approvalStatus: "APPROVED", reviewStatus: "REVIEWED" },
+        },
+      },
+      { asset: { id: "222", imageAsset: { fullSize: { url: "http://insecure.example/x.png" } } } },
+      { asset: { id: "not-a-number" } },
+      { asset: {} },
+    ]);
+    expect(rows).toEqual([
+      {
+        asset_id: "111",
+        name: "Hero",
+        url: "https://tpc.googlesyndication.com/simgad/1",
+        width: 1200,
+        height: 628,
+        file_size: 52000,
+        mime_type: "image/png",
+        source: "ADVERTISER",
+        approval_status: "APPROVED",
+        review_status: "REVIEWED",
+      },
+      {
+        asset_id: "222",
+        name: null,
+        url: null,
+        width: null,
+        height: null,
+        file_size: null,
+        mime_type: null,
+        source: null,
+        approval_status: null,
+        review_status: null,
+      },
+    ]);
+  });
+
+  it("sums one row per day, image, campaign and field type", () => {
+    const row = (assetGroup: string, impressions: string, clicks = "0") => ({
+      segments: { date: "2026-11-02" },
+      campaign: { id: "55", name: "PMax", advertisingChannelType: "PERFORMANCE_MAX" },
+      assetGroupAsset: { asset: "customers/1234567890/assets/111", fieldType: "MARKETING_IMAGE", assetGroup },
+      metrics: { impressions, clicks, costMicros: "1000000", conversions: 0.5, conversionsValue: 10 },
+    });
+    const rows = toImageDailyRows(
+      [
+        row("customers/1234567890/assetGroups/1", "100", "3"),
+        row("customers/1234567890/assetGroups/2", "50", "1"),
+        { segments: { date: "2026-11-02" }, assetGroupAsset: { asset: "bad" }, metrics: { impressions: "9" } },
+        { ...row("customers/1234567890/assetGroups/3", "0"), metrics: { impressions: "0", clicks: "0" } },
+      ],
+      "pmax"
+    );
+    expect(rows).toEqual([
+      {
+        date: "2026-11-02",
+        asset_id: "111",
+        source: "pmax",
+        campaign_id: "55",
+        field_type: "MARKETING_IMAGE",
+        campaign_name: "PMax",
+        channel_type: "PERFORMANCE_MAX",
+        impressions: 150,
+        clicks: 4,
+        cost_micros: 2000000,
+        conversions: 1,
+        conversions_value: 20,
+      },
+    ]);
+    // Account-level rows have no campaign.
+    const account = toImageDailyRows(
+      [{ segments: { date: "2026-11-02" }, customerAsset: { asset: "customers/1/assets/7", fieldType: "AD_IMAGE" }, metrics: { impressions: "4" } }],
+      "account"
+    );
+    expect(account[0]).toMatchObject({ asset_id: "7", source: "account", campaign_id: "", campaign_name: null, impressions: 4 });
+  });
+
+  it("lists where images are set up", () => {
+    const pmax = toPmaxLinks([
+      {
+        campaign: { id: "55", name: "PMax", status: "ENABLED" },
+        assetGroup: { id: "9", name: "Group A", status: "PAUSED" },
+        assetGroupAsset: { asset: "customers/1/assets/111", fieldType: "SQUARE_MARKETING_IMAGE", status: "ENABLED" },
+      },
+      { campaign: { id: "55" }, assetGroup: { id: "9" }, assetGroupAsset: { asset: "bad" } },
+    ]);
+    expect(pmax).toEqual([
+      {
+        asset_id: "111",
+        source: "pmax",
+        campaign_id: "55",
+        group_id: "9",
+        ad_id: "",
+        field_type: "SQUARE_MARKETING_IMAGE",
+        campaign_name: "PMax",
+        group_name: "Group A",
+        status: "PAUSED",
+      },
+    ]);
+    const display = toDisplayLinks([
+      {
+        campaign: { id: "66", name: "Display", status: "ENABLED" },
+        adGroup: { id: "8", name: "Ad group", status: "ENABLED" },
+        adGroupAd: {
+          status: "ENABLED",
+          ad: {
+            id: "77",
+            responsiveDisplayAd: {
+              marketingImages: [{ asset: "customers/1/assets/111" }, { asset: "customers/1/assets/112" }],
+              squareLogoImages: [{ asset: "customers/1/assets/113" }],
+            },
+          },
+        },
+      },
+    ]);
+    expect(display.map((l) => [l.asset_id, l.field_type, l.ad_id, l.status])).toEqual([
+      ["111", "MARKETING_IMAGE", "77", "ENABLED"],
+      ["112", "MARKETING_IMAGE", "77", "ENABLED"],
+      ["113", "LOGO", "77", "ENABLED"],
+    ]);
   });
 });

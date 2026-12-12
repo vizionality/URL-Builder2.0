@@ -6,8 +6,8 @@ with real GA4 reporting.
 
 ## Shared layout (match the mockups)
 - Left sidebar: green logo block "UTMBuilder", subtitle "Campaign Tracker".
-  Nav items with lucide-react icons (`lib/nav.ts`), in order: Dashboard, UTM Builder, Campaigns, Bulk Builder,
-  Campaign Creator, Campaign Sessions, UTM Options, Clients, Signals, Screener, Integrations, Team
+  Nav items with lucide-react icons (`lib/nav.ts`), in order: Dashboard, UTM Builder, Campaigns, Media Library,
+  Bulk Builder, Campaign Creator, Campaign Sessions, UTM Options, Clients, Signals, Screener, Integrations, Team
   (items below a person's role are hidden). Active item highlighted light green.
 - Top header per page: title + subtitle left; Export and Save buttons right (Save = green primary).
 - Light theme, rounded cards, soft borders, subtle shadows, green accent. Mobile-friendly.
@@ -217,6 +217,7 @@ with real GA4 reporting.
   (Search and Shopping) and `campaign_search_term_view` for Performance Max, each part skipped when the account had
   no clicks in that kind of campaign and replaced on its own. A failure is saved in terms_error and never fails the
   campaign sync. Search terms are kept 120 days (the nightly cron deletes older rows).
+  Then the Media Library's images, read-only, on their own 90 / 30 / 3 day schedule (see Media Library).
 - Google Ads tab (/dashboard/ads, after Attribution, `?account=<customer ID>` opens one account; `components/dashboard/GoogleAdsReport.tsx`): `GET /api/google-ads/report`
   reads the synced rows only (never Google Ads; `reportRows` pages through them). Scorecards (spend, impressions, clicks,
   CTR, avg. CPC, conversions, cost per conversion, ROAS) with %Δ vs the previous period, a Day/Week/Month/Quarter trend
@@ -246,6 +247,49 @@ with real GA4 reporting.
 - Google Analytics 4 card: GA4 Property ID input (numeric, e.g. 123456789).
   Display the service account email with instructions: "Add this email as a Viewer in
   GA4 Admin > Property Access Management." Save Settings and Clear. Store Property ID.
+
+### Media Library (/c/<slug>/media)
+- Every image asset of a client: the images in its Google Ads accounts (synced, read-only) and images the team uploads
+  for other channels (LinkedIn, Meta, email, new variants). Sidebar after Campaigns; `/media` redirects to the client.
+  `components/media/MediaLibrary.tsx`; pure helpers in `lib/media-library.ts` (unit-tested).
+- Data (migration `20261010_media_library.sql`, RLS-no-policies): `google_ads_images` (the account's image library:
+  name, Google's image URL, size, policy review), `google_ads_image_links` (where each image is set up: Performance Max
+  asset groups, Responsive Display ads), `google_ads_image_daily` (day x image x source x campaign x field type:
+  impressions, clicks, cost_micros, conversions, conversions_value; sources pmax, ads (Demand Gen and App), account /
+  campaign / ad_group (image assets on Search, Performance Max brand logos)), `media_assets` (uploads: name, type,
+  size, width / height, channel, campaign, status draft / in review / approved, utm_content unique per client, who and
+  when) and the private storage bucket `media-library` (10 MB, PNG / JPEG / WebP / GIF, no storage policies).
+  `google_ads_accounts` gains images_backfilled_at, images_deep_synced_at, images_synced_at and images_error. The
+  Google Ads tables are queried only by `lib/google-ads-store.ts`; `media_assets` and the bucket only by
+  `lib/media-store.ts`, always with the service role.
+- Sync (after campaigns and search terms, SELECT only): the asset library (up to 5,000 images), daily results from
+  asset_group_asset, ad_group_ad_asset_view, customer_asset, campaign_asset and ad_group_asset, and where images are
+  set up (asset groups, Responsive Display ads, which Google gives no per-image results for). Each part only when the
+  account ran that kind of campaign in the window or the last 30 days, 3 requests at a time, retried once in a plainer
+  form when Google rejects a field. Parts save on their own; failures go to images_error and the 90 / 30 day
+  timestamps only advance once every results part has loaded. Result days are kept 120 days (nightly cron).
+- `GET /api/media` (date range, `client=`): the synced rows only (never Google Ads), the uploads with signed view URLs
+  (1 hour), and the uploads' GA4 results: sessions, engaged sessions and key events by `sessionManualAdContent`
+  (utm_content, case-insensitive, 250 values per report, the client's bot filter). Uploads: `POST /api/media/uploads`
+  (analyst+, JSON only, 20 a minute per person) signs one-time upload URLs (2 hours) for 1 to 20 files; the browser
+  uploads each file and a 480px WebP thumbnail it makes (none where the browser can't make WebP) straight to storage,
+  then `POST /api/media/assets` saves them after checking each stored file's size and type (a mismatch is removed).
+  `PATCH` edits name, channel, status, campaign and utm_content; `DELETE` removes rows, then files. 1,000 uploads per
+  client.
+- Score (0 to 100, `scoreItems`): each rate is smoothed toward its group's pooled rate, then 50 + 50 x tanh(log2 of
+  rate / pooled rate): 50 is the group's average, about 88 twice it, about 12 half of it; the score averages the rates
+  the group has any of. Google images: CTR and conversion rate against the account's other images in the same
+  placement and role (image or logo), with 1,000+ impressions and 3+ such images. Uploads: key event rate and
+  engagement rate against the channel's other uploads with 100+ GA4 sessions (3+). Otherwise "Not enough data"; no
+  score for images Google gives no per-image results for. 60+ green, 40 to 59 amber, below 40 rose.
+- Page: Upload images (analyst+) and Export (CSV); account filter, "Google Ads updated", date range (default last 30
+  days); notices for setup, the first sync, sync problems and GA4; tiles (Images, Ran in these dates, Scored, Need
+  attention: disapproved or limited); search (names, campaigns, utm_content), Source / Channel / Status / Sort (score,
+  newest, name), Grid / Table, 60 at a time. A card opens a side sheet: score note, results, by placement and campaign,
+  where it's set up, and for uploads the tagged link (`buildUtmUrl` with the image's utm_content) plus edit and delete.
+- Images: Google's go through the app's image optimizer (`next.config.ts` remotePatterns: tpc.googlesyndication.com
+  /simgad and *.googleusercontent.com; cached 31 days), then Google's own URL, then a placeholder. Uploads use plain
+  `<img>` with their signed URLs.
 
 ### UTM Options (/options)
 - Three cards (Sources, Mediums, Campaigns): "Add new" input + add button, value chips
@@ -289,6 +333,9 @@ with real GA4 reporting.
 - Save persists to localStorage; Export downloads relevant data as CSV.
 - Any metric not from the app's own data must come from GA4 when connected, or be
   clearly labeled sample data when not. Never present fake numbers as real.
+- JSX text: the compiler (SWC) drops the space at the start of text that follows an element or {expression} on the
+  same line when the text runs onto another line and contains an entity such as &apos;. Put {" "} before such text
+  (`test/jsx-text-spaces.test.ts` fails on it).
 
 ## Auth (accounts)
 - Supabase Auth, two methods: email + password, and Continue with Google.

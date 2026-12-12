@@ -285,6 +285,332 @@ export function campaignLevelOnly(search: SearchTermRow[], campaignLevel: Search
   return campaignLevel.filter((r) => !covered.has(r.campaign_id) && (r.channel_type === null || r.channel_type === "PERFORMANCE_MAX"));
 }
 
+// ---------- Images (Media Library) ----------
+
+// Image field types in Performance Max asset groups and Demand Gen / App ads.
+export const AD_IMAGE_FIELD_TYPES = [
+  "MARKETING_IMAGE",
+  "SQUARE_MARKETING_IMAGE",
+  "PORTRAIT_MARKETING_IMAGE",
+  "TALL_PORTRAIT_MARKETING_IMAGE",
+  "LOGO",
+  "LANDSCAPE_LOGO",
+] as const;
+// Image assets linked to the account, a campaign or an ad group: image assets
+// on Search, and Performance Max brand logos.
+export const LINKED_IMAGE_FIELD_TYPES = ["AD_IMAGE", "BUSINESS_LOGO"] as const;
+export const LOGO_FIELD_TYPES: ReadonlySet<string> = new Set(["LOGO", "LANDSCAPE_LOGO", "BUSINESS_LOGO"]);
+
+// The most images read from an account's asset library in one sync.
+export const MAX_CATALOG_IMAGES = 5000;
+
+// Where an image's results come from: Performance Max asset groups, Demand Gen
+// and App ads, or image assets linked to the account, a campaign or an ad group.
+export type ImageSource = "pmax" | "ads" | "account" | "campaign" | "ad_group";
+
+const IMAGE_VIEWS: Record<ImageSource, { from: string; key: string; types: readonly string[]; campaign: boolean }> = {
+  pmax: { from: "asset_group_asset", key: "assetGroupAsset", types: AD_IMAGE_FIELD_TYPES, campaign: true },
+  ads: { from: "ad_group_ad_asset_view", key: "adGroupAdAssetView", types: AD_IMAGE_FIELD_TYPES, campaign: true },
+  account: { from: "customer_asset", key: "customerAsset", types: LINKED_IMAGE_FIELD_TYPES, campaign: false },
+  campaign: { from: "campaign_asset", key: "campaignAsset", types: LINKED_IMAGE_FIELD_TYPES, campaign: true },
+  ad_group: { from: "ad_group_asset", key: "adGroupAsset", types: LINKED_IMAGE_FIELD_TYPES, campaign: true },
+};
+
+const inList = (values: readonly string[]) => `(${values.map((v) => `'${v}'`).join(", ")})`;
+
+// Every image in the account's asset library. The plainer fallback (when
+// Google rejects the query) leaves out the policy review and the source.
+export function imageCatalogQuery(plain = false): string {
+  const fields = [
+    "asset.id",
+    "asset.name",
+    "asset.image_asset.full_size.url",
+    "asset.image_asset.full_size.width_pixels",
+    "asset.image_asset.full_size.height_pixels",
+    "asset.image_asset.file_size",
+    "asset.image_asset.mime_type",
+    ...(plain ? [] : ["asset.source", "asset.policy_summary.approval_status", "asset.policy_summary.review_status"]),
+  ];
+  return `SELECT ${fields.join(", ")} FROM asset WHERE asset.type = 'IMAGE' LIMIT ${MAX_CATALOG_IMAGES}`;
+}
+
+// Results per day, image and campaign from one source. The plainer fallback
+// leaves out the campaign name and type and the impressions filter.
+export function imageDailyQuery(source: ImageSource, start: string, end: string, plain = false): string {
+  if (!isIsoDate(start) || !isIsoDate(end) || start > end) throw new Error("Invalid date range.");
+  const v = IMAGE_VIEWS[source];
+  const fields = [
+    "segments.date",
+    ...(v.campaign ? ["campaign.id", ...(plain ? [] : ["campaign.name", "campaign.advertising_channel_type"])] : []),
+    `${v.from}.asset`,
+    `${v.from}.field_type`,
+    "metrics.impressions",
+    "metrics.clicks",
+    "metrics.cost_micros",
+    "metrics.conversions",
+    "metrics.conversions_value",
+  ];
+  return [
+    `SELECT ${fields.join(", ")} FROM ${v.from}`,
+    `WHERE segments.date BETWEEN '${start}' AND '${end}' AND ${v.from}.field_type IN ${inList(v.types)}`,
+    ...(plain ? [] : ["AND metrics.impressions > 0"]),
+  ].join(" ");
+}
+
+// The images in each Performance Max asset group that isn't removed.
+export function pmaxLinksQuery(plain = false): string {
+  const fields = [
+    "campaign.id",
+    "campaign.name",
+    "asset_group.id",
+    "asset_group.name",
+    "asset_group_asset.asset",
+    "asset_group_asset.field_type",
+    "asset_group_asset.status",
+    ...(plain ? [] : ["campaign.status", "asset_group.status"]),
+  ];
+  return [
+    `SELECT ${fields.join(", ")} FROM asset_group_asset`,
+    `WHERE asset_group_asset.field_type IN ${inList(AD_IMAGE_FIELD_TYPES)} AND asset_group_asset.status != 'REMOVED'`,
+    ...(plain ? [] : ["AND campaign.status != 'REMOVED' AND asset_group.status != 'REMOVED'"]),
+  ].join(" ");
+}
+
+// Responsive Display ad image fields: [GAQL field, REST key, the field type it's shown as].
+const DISPLAY_IMAGE_FIELDS: [string, string, string][] = [
+  ["marketing_images", "marketingImages", "MARKETING_IMAGE"],
+  ["square_marketing_images", "squareMarketingImages", "SQUARE_MARKETING_IMAGE"],
+  ["logo_images", "logoImages", "LANDSCAPE_LOGO"],
+  ["square_logo_images", "squareLogoImages", "LOGO"],
+];
+
+// The images in each Responsive Display ad that isn't removed. Google gives no
+// per-image results for these ads, so this only says where an image is used.
+export function displayLinksQuery(plain = false): string {
+  const fields = [
+    "campaign.id",
+    "campaign.name",
+    "ad_group.id",
+    "ad_group.name",
+    "ad_group_ad.ad.id",
+    "ad_group_ad.status",
+    ...DISPLAY_IMAGE_FIELDS.map(([f]) => `ad_group_ad.ad.responsive_display_ad.${f}`),
+    ...(plain ? [] : ["campaign.status", "ad_group.status"]),
+  ];
+  return [
+    `SELECT ${fields.join(", ")} FROM ad_group_ad`,
+    "WHERE ad_group_ad.ad.type = 'RESPONSIVE_DISPLAY_AD' AND ad_group_ad.status != 'REMOVED'",
+    ...(plain ? [] : ["AND campaign.status != 'REMOVED' AND ad_group.status != 'REMOVED'"]),
+  ].join(" ");
+}
+
+// The parts of an account's image sync.
+export type ImagePart = "catalog" | "pmax_links" | "display_links" | ImageSource;
+
+// Campaign types that decide which image parts an account needs.
+export const IMAGE_PART_CHANNELS = ["PERFORMANCE_MAX", "DEMAND_GEN", "DISCOVERY", "MULTI_CHANNEL", "SEARCH", "DISPLAY"] as const;
+
+// Which parts of the image sync an account needs, from the campaign types that
+// had impressions lately: the asset library always, then only what its
+// campaigns use, so an account doesn't spend requests on views it has no data in.
+export function imagePartsFor(channels: ReadonlySet<string>): ImagePart[] {
+  const has = (...types: string[]) => types.some((t) => channels.has(t));
+  const parts: ImagePart[] = ["catalog"];
+  if (has("PERFORMANCE_MAX")) parts.push("pmax", "pmax_links");
+  if (has("DEMAND_GEN", "DISCOVERY", "MULTI_CHANNEL")) parts.push("ads");
+  if (has("SEARCH", "PERFORMANCE_MAX")) parts.push("account", "campaign");
+  if (has("SEARCH")) parts.push("ad_group");
+  if (has("DISPLAY")) parts.push("display_links");
+  return parts;
+}
+
+// "customers/123/assets/456" -> "456".
+export function assetIdOf(v: unknown): string | null {
+  const m = typeof v === "string" ? /^customers\/\d+\/assets\/(\d+)$/.exec(v) : null;
+  return m ? m[1] : null;
+}
+
+const IMAGE_MIME: Record<string, string> = { IMAGE_JPEG: "image/jpeg", IMAGE_PNG: "image/png", IMAGE_GIF: "image/gif" };
+const positiveInt = (v: unknown): number | null => {
+  const n = typeof v === "number" ? v : typeof v === "string" && v ? Number(v) : NaN;
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
+};
+
+export type ImageCatalogRow = {
+  asset_id: string;
+  name: string | null;
+  // Google's copy of the image (https only).
+  url: string | null;
+  width: number | null;
+  height: number | null;
+  file_size: number | null;
+  mime_type: string | null;
+  source: string | null;
+  approval_status: string | null;
+  review_status: string | null;
+};
+
+export function toImageCatalog(results: Json[]): ImageCatalogRow[] {
+  const byId = new Map<string, ImageCatalogRow>();
+  for (const r of results) {
+    const a = obj(r.asset);
+    const id = idOf(a?.id);
+    if (!id || !/^\d+$/.test(id)) continue;
+    const image = obj(a?.imageAsset);
+    const full = obj(image?.fullSize);
+    const url = str(full?.url);
+    const policy = obj(a?.policySummary);
+    byId.set(id, {
+      asset_id: id,
+      name: str(a?.name)?.slice(0, 300) ?? null,
+      url: url && /^https:\/\/[^\s]+$/.test(url) && url.length <= 2000 ? url : null,
+      width: positiveInt(full?.widthPixels),
+      height: positiveInt(full?.heightPixels),
+      file_size: positiveInt(image?.fileSize),
+      mime_type: IMAGE_MIME[str(image?.mimeType) ?? ""] ?? null,
+      source: str(a?.source),
+      approval_status: str(policy?.approvalStatus),
+      review_status: str(policy?.reviewStatus),
+    });
+  }
+  return [...byId.values()];
+}
+
+export type ImageDailyRow = {
+  date: string;
+  asset_id: string;
+  source: ImageSource;
+  // "" for image assets linked to the account.
+  campaign_id: string;
+  field_type: string;
+  campaign_name: string | null;
+  channel_type: string | null;
+  impressions: number;
+  clicks: number;
+  cost_micros: number;
+  conversions: number;
+  conversions_value: number;
+};
+
+const IMAGE_METRICS = ["impressions", "clicks", "cost_micros", "conversions", "conversions_value"] as const;
+
+// One row per day, image, campaign and field type. Google answers one row per
+// asset group, ad or ad group, which are summed here; rows without any result
+// are dropped.
+export function toImageDailyRows(results: Json[], source: ImageSource): ImageDailyRow[] {
+  const key = IMAGE_VIEWS[source].key;
+  const byKey = new Map<string, ImageDailyRow>();
+  for (const r of results) {
+    const date = str(obj(r.segments)?.date);
+    const view = obj(r[key]);
+    const assetId = assetIdOf(view?.asset);
+    if (!isIsoDate(date) || !assetId) continue;
+    const campaign = obj(r.campaign);
+    const m = obj(r.metrics) ?? {};
+    const row: ImageDailyRow = {
+      date,
+      asset_id: assetId,
+      source,
+      campaign_id: idOf(campaign?.id) ?? "",
+      field_type: str(view?.fieldType) ?? "",
+      campaign_name: str(campaign?.name),
+      channel_type: str(campaign?.advertisingChannelType),
+      impressions: num(m.impressions),
+      clicks: num(m.clicks),
+      cost_micros: num(m.costMicros),
+      conversions: num(m.conversions),
+      conversions_value: num(m.conversionsValue),
+    };
+    if (!row.impressions && !row.clicks && !row.cost_micros && !row.conversions) continue;
+    const k = [date, assetId, row.campaign_id, row.field_type].join("|");
+    const prev = byKey.get(k);
+    if (!prev) byKey.set(k, row);
+    else for (const f of IMAGE_METRICS) prev[f] += row[f];
+  }
+  return [...byKey.values()];
+}
+
+export type ImageLinkRow = {
+  asset_id: string;
+  source: "pmax" | "display";
+  campaign_id: string;
+  // The asset group (pmax) or ad group (display).
+  group_id: string;
+  // The ad (display); "" for pmax.
+  ad_id: string;
+  field_type: string;
+  campaign_name: string | null;
+  group_name: string | null;
+  // The first of campaign, group, ad or link status that isn't ENABLED.
+  status: string | null;
+};
+
+function linkStatus(...statuses: (string | null)[]): string | null {
+  return statuses.find((s) => s && s !== "ENABLED") ?? (statuses.some(Boolean) ? "ENABLED" : null);
+}
+
+export function toPmaxLinks(results: Json[]): ImageLinkRow[] {
+  const byKey = new Map<string, ImageLinkRow>();
+  for (const r of results) {
+    const link = obj(r.assetGroupAsset);
+    const campaign = obj(r.campaign);
+    const group = obj(r.assetGroup);
+    const assetId = assetIdOf(link?.asset);
+    const campaignId = idOf(campaign?.id);
+    const groupId = idOf(group?.id);
+    if (!assetId || !campaignId || !groupId) continue;
+    const row: ImageLinkRow = {
+      asset_id: assetId,
+      source: "pmax",
+      campaign_id: campaignId,
+      group_id: groupId,
+      ad_id: "",
+      field_type: str(link?.fieldType) ?? "",
+      campaign_name: str(campaign?.name),
+      group_name: str(group?.name),
+      status: linkStatus(str(campaign?.status), str(group?.status), str(link?.status)),
+    };
+    byKey.set([assetId, campaignId, groupId, row.field_type].join("|"), row);
+  }
+  return [...byKey.values()];
+}
+
+export function toDisplayLinks(results: Json[]): ImageLinkRow[] {
+  const byKey = new Map<string, ImageLinkRow>();
+  for (const r of results) {
+    const adGroupAd = obj(r.adGroupAd);
+    const ad = obj(adGroupAd?.ad);
+    const display = obj(ad?.responsiveDisplayAd);
+    const campaign = obj(r.campaign);
+    const group = obj(r.adGroup);
+    const campaignId = idOf(campaign?.id);
+    const groupId = idOf(group?.id);
+    const adId = idOf(ad?.id);
+    if (!display || !campaignId || !groupId || !adId) continue;
+    const status = linkStatus(str(campaign?.status), str(group?.status), str(adGroupAd?.status));
+    for (const [, restKey, fieldType] of DISPLAY_IMAGE_FIELDS) {
+      const list = display[restKey];
+      if (!Array.isArray(list)) continue;
+      for (const item of list) {
+        const assetId = assetIdOf(obj(item)?.asset);
+        if (!assetId) continue;
+        byKey.set([assetId, campaignId, groupId, adId, fieldType].join("|"), {
+          asset_id: assetId,
+          source: "display",
+          campaign_id: campaignId,
+          group_id: groupId,
+          ad_id: adId,
+          field_type: fieldType,
+          campaign_name: str(campaign?.name),
+          group_name: str(group?.name),
+          status,
+        });
+      }
+    }
+  }
+  return [...byKey.values()];
+}
+
 // ---------- Negative keywords (Pause on the Campaigns page) ----------
 
 // KeywordInfo.text: "at most 80 characters and 10 words".
