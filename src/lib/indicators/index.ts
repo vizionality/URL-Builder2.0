@@ -106,6 +106,7 @@ export function runIndicators(input: RunInput): IndicatorPayload {
     flags: { insufficientHistory, insufficientVolume, noSignals },
     daily: series,
     deseasonalized,
+    seasonalFactors: seasonal.insufficientHistory ? [] : seasonal.factors,
     controlBand,
     cusum: cusum.points,
     cusumThreshold: cusum.h,

@@ -23,6 +23,9 @@ import { generationOf, getVoice, saveGeneration, type GenerationRow } from "@/li
 
 // One Claude call, streamed.
 export const maxDuration = 60;
+// Claude is stopped this long before Vercel's limit, so what it wrote so far
+// (and what it cost) is always saved.
+const SAVE_MARGIN_MS = 8_000;
 
 const MODEL = "claude-opus-5-5";
 // Thinking counts toward this; low effort keeps both short.
@@ -49,6 +52,7 @@ function anthropicFailure(err: unknown): string {
 // Claude writes, then "done" with the saved drafts, or "error". The drafts and
 // their cost are saved even if the page is closed part way.
 export async function POST(req: Request) {
+  const deadline = Date.now() + maxDuration * 1000 - SAVE_MARGIN_MS;
   const ctx = await contentContext(req, "write");
   if ("error" in ctx) return ctx.error;
   const { me, client, body } = ctx;
@@ -133,6 +137,21 @@ export async function POST(req: Request) {
     }
   };
 
+  // The finished drafts in Claude's text, each with its tagged link's utm_content.
+  const draftsIn = (text: string): GeneratedDraft[] =>
+    parseDrafts(text)
+      .filter((d) => d.complete && d.body)
+      .slice(0, input.count)
+      .map((d, i) => ({ angle: d.angle, body: d.body.slice(0, MAX_BODY), pillars: matchPillars(d.pillars, voice.pillars), utmContent: utmContents[i] }));
+  const deliver = async (drafts: GeneratedDraft[], saved: GenerationRow | null) => {
+    const usage = isAdmin ? await aiMonthUsage(me.id).catch(() => null) : null;
+    // Written but not saved: shown anyway (it just won't be there after a reload).
+    const generation = saved
+      ? generationOf(saved)
+      : { id: null, platform: input.platform, topic: input.topic, linkUrl: input.linkUrl, campaign: input.campaign, drafts, createdBy: me.email || null, createdAt: new Date().toISOString() };
+    send({ type: "done", generation, usage });
+  };
+
   const work = (async () => {
     send({ type: "start", platform: input.platform, linkUrl: input.linkUrl, campaign: input.campaign, utmContents });
     const anthropic = new Anthropic({ apiKey, maxRetries: 1, timeout: 50_000 });
@@ -152,19 +171,30 @@ export async function POST(req: Request) {
       streamed += delta;
       send({ type: "text", text: delta });
     });
+    let outOfTime = false;
+    const timer = setTimeout(() => {
+      outOfTime = true;
+      s.abort();
+    }, Math.max(0, deadline - Date.now()));
     let message: Anthropic.Beta.Messages.BetaMessage;
     try {
       message = await s.finalMessage();
     } catch (err) {
       // Cut off part way: count what it used so far against the budget.
       const partial = s.currentMessage;
-      if (partial) {
-        const used = partial.usage;
-        const output = Math.max(used.output_tokens ?? 0, Math.ceil(streamed.length / 4));
-        await save({ drafts: [], status: "cut", model: partial.model || MODEL, usage: { ...used, output_tokens: output, iterations: null } });
+      const usage = partial
+        ? { ...partial.usage, output_tokens: Math.max(partial.usage.output_tokens ?? 0, Math.ceil(streamed.length / 4)), iterations: null }
+        : null;
+      // Out of time: keep the drafts Claude had finished.
+      const finished = outOfTime ? draftsIn(streamed) : [];
+      if (finished.length && usage) {
+        return deliver(finished, await save({ drafts: finished, status: "ok", model: partial?.model || MODEL, usage }));
       }
-      send({ type: "error", error: anthropicFailure(err) });
+      if (usage) await save({ drafts: [], status: "cut", model: partial?.model || MODEL, usage });
+      send({ type: "error", error: outOfTime ? "Claude took too long to finish a draft. Try again, or ask for fewer drafts." : anthropicFailure(err) });
       return;
+    } finally {
+      clearTimeout(timer);
     }
 
     // With a fallback part way through, the text continues in a new block.
@@ -172,20 +202,12 @@ export async function POST(req: Request) {
       .filter((b): b is Anthropic.Beta.Messages.BetaTextBlock => b.type === "text")
       .map((b) => b.text)
       .join("");
-    const drafts: GeneratedDraft[] = parseDrafts(text)
-      .filter((d) => d.complete && d.body)
-      .slice(0, input.count)
-      .map((d, i) => ({ angle: d.angle, body: d.body.slice(0, MAX_BODY), pillars: matchPillars(d.pillars, voice.pillars), utmContent: utmContents[i] }));
+    const drafts = draftsIn(text);
     const status: GenerationRow["status"] = message.stop_reason === "refusal" ? "refused" : drafts.length ? "ok" : "cut";
     const saved = await save({ drafts: status === "ok" ? drafts : [], status, model: message.model || MODEL, usage: message.usage });
     if (status === "refused") return send({ type: "error", error: "Claude declined to write this one. Try another topic or wording." });
     if (status === "cut") return send({ type: "error", error: "Claude ran out of room before finishing a draft. Try again." });
-    const usage = isAdmin ? await aiMonthUsage(me.id).catch(() => null) : null;
-    // Written but not saved: shown anyway (it just won't be there after a reload).
-    const generation = saved
-      ? generationOf(saved)
-      : { id: null, platform: input.platform, topic: input.topic, linkUrl: input.linkUrl, campaign: input.campaign, drafts, createdBy: me.email || null, createdAt: new Date().toISOString() };
-    send({ type: "done", generation, usage });
+    await deliver(drafts, saved);
   })()
     .catch((err) => send({ type: "error", error: anthropicFailure(err) }))
     .finally(() => {

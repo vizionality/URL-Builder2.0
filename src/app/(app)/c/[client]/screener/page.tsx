@@ -9,6 +9,8 @@ import { Card } from "@/components/Card";
 import { useGa4PropertyId } from "@/lib/storage";
 import type { ScreenCondition } from "@/lib/indicators/screen";
 import { suggestScanName, type SavedScan } from "@/lib/screener";
+import { shortDate } from "@/lib/anomalies";
+import { hasRole, useMe } from "@/lib/use-me";
 
 type Matched = { type: ScreenCondition; direction: "up" | "down"; date: string };
 type Hit = {
@@ -27,6 +29,7 @@ type ScreenResponse = {
   capped: boolean;
   topN: number;
   metricName: string;
+  checkedThrough: string;
 };
 
 const DIMENSIONS = [
@@ -46,6 +49,11 @@ const CONDITIONS: { id: ScreenCondition; label: string }[] = [
   { id: "pctBaseline", label: "% vs baseline" },
   { id: "crossover", label: "SMA crossover" },
 ];
+
+// The scan leaves out the newest days while GA4 is still filling them in.
+function settledNote(checkedThrough: string | undefined): string {
+  return checkedThrough ? `Checked through ${shortDate(checkedThrough)}; GA4 is still filling in the days after.` : "";
+}
 
 const inputClass =
   "w-20 rounded-md border border-zinc-200 bg-white px-2 py-1 text-sm text-zinc-900 focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500";
@@ -95,6 +103,8 @@ function SignalBadge({ m }: { m: Matched }) {
 export default function ScreenerPage() {
   const to = useClientPath();
   const [propertyId] = useGa4PropertyId();
+  // Saving and deleting scans: analysts and up (the server checks too).
+  const canSave = hasRole(useMe(), "analyst");
   const [dimension, setDimension] = useState<string>("campaign");
   const [metric, setMetric] = useState<string>("sessions");
   const [conditions, setConditions] = useState<ScreenCondition[]>(["cusum", "pctBaseline", "crossover"]);
@@ -242,15 +252,17 @@ export default function ScreenerPage() {
                 <input type="number" className={inputClass} value={minVolume} onChange={(e) => setMinVolume(Number(e.target.value))} />
               </label>
               <div className="ml-auto flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={saveScan}
-                  disabled={saving || conditions.length === 0}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
-                >
-                  <Bookmark size={15} />
-                  {saving ? "Saving…" : "Save scan"}
-                </button>
+                {canSave && (
+                  <button
+                    type="button"
+                    onClick={saveScan}
+                    disabled={saving || conditions.length === 0}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-3 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
+                  >
+                    <Bookmark size={15} />
+                    {saving ? "Saving…" : "Save scan"}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={run}
@@ -279,14 +291,16 @@ export default function ScreenerPage() {
                     >
                       {s.name}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => removeScan(s.id)}
-                      className="rounded-full p-0.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
-                      title="Delete"
-                    >
-                      <X size={12} />
-                    </button>
+                    {canSave && (
+                      <button
+                        type="button"
+                        onClick={() => removeScan(s.id)}
+                        className="rounded-full p-0.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
+                        title="Delete"
+                      >
+                        <X size={12} />
+                      </button>
+                    )}
                   </span>
                 ))}
               </div>
@@ -320,6 +334,7 @@ export default function ScreenerPage() {
             <p className="py-6 text-sm text-zinc-500">
               No matches. Scanned {state.data.scanned} value{state.data.scanned === 1 ? "" : "s"}
               {state.data.skippedVolume > 0 && `, skipped ${state.data.skippedVolume} below the volume floor`}.
+              {" "}{settledNote(state.data.checkedThrough)}
             </p>
           </Card>
         ) : (
@@ -327,7 +342,7 @@ export default function ScreenerPage() {
             title={`${state.data.hits.length} match${state.data.hits.length === 1 ? "" : "es"}`}
             description={`Scanned ${state.data.scanned} of ${state.data.totalValues} values${
               state.data.capped ? ` (top ${state.data.topN} by ${metric})` : ""
-            }. Ranked by signal strength.`}
+            }. Ranked by signal strength. ${settledNote(state.data.checkedThrough)}`}
           >
             <div className="overflow-x-auto">
               <table className="w-full text-sm">

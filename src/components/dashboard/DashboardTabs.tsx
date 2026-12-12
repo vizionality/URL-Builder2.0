@@ -59,14 +59,16 @@ export function DashboardTabs() {
     const trimmed = name.trim();
     if (!trimmed) return;
     const id = Math.random().toString(36).slice(2, 10);
-    setPages([...pages, { id, name: trimmed.slice(0, 60) }]);
+    const page = { id, name: trimmed.slice(0, 60) };
+    // Changes are applied again to the team's latest list when they're saved.
+    setPages((prev) => [...(Array.isArray(prev) ? prev : []), page]);
     setName("");
     setOpen(false);
     router.push(to(`/dashboard/p/${id}`));
   }
 
   function remove(id: string) {
-    setPages(pages.filter((p) => p.id !== id));
+    setPages((prev) => (Array.isArray(prev) ? prev.filter((p) => p.id !== id) : []));
     if (pathname === `/dashboard/p/${id}`) router.push(to("/dashboard"));
   }
 

@@ -2,7 +2,7 @@
 
 import { api, useClientPath, useClientSlug } from "@/lib/client-scope";
 import { atLeast } from "@/lib/roles";
-import { useMe } from "@/lib/use-me";
+import { hasRole, useMe } from "@/lib/use-me";
 import { useBotFilter } from "@/components/dashboard/useBotFilter";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -258,8 +258,13 @@ export function GaDashboard({
   const me = useMe();
   // A locked client dashboard changes only by an admin (or the owner).
   const [locked, setLocked] = useState(false);
+  // The saved layout couldn't be read: the default shows, and nothing can be
+  // changed (and saved over the saved one) until it loads.
+  const [layoutFailed, setLayoutFailed] = useState(false);
+  const [layoutTry, setLayoutTry] = useState(0);
   const isAdmin = me ? atLeast(me.role, "admin") : false;
-  const canEdit = !readOnly && me?.role !== "viewer" && (!locked || isAdmin);
+  // Off until the role has loaded.
+  const canEdit = !readOnly && !layoutFailed && hasRole(me, "analyst") && (!locked || isAdmin);
   const to = useClientPath();
   const clientSlug = useClientSlug();
   const toggleLock = useCallback(async () => {
@@ -321,10 +326,11 @@ export function GaDashboard({
   const [state, setState] = useState<{ loading: boolean; error: string | null; data: Overview | null }>(
     { loading: false, error: null, data: null }
   );
-  // Dropdown lists load once and persist across filter changes (they don't
-  // depend on the filters), which also saves two GA4 requests per change.
+  // Dropdown lists load once per date range and persist across filter changes
+  // (they don't depend on the filters), which saves four GA4 requests per
+  // change. The dates they were loaded for:
   const [options, setOptions] = useState<{ mediums: FilterOption[]; campaigns: FilterOption[]; sources?: FilterOption[]; pages?: FilterOption[] } | null>(null);
-  const optionsLoaded = useRef(false);
+  const optionsRange = useRef<string | null>(null);
   const [retry, setRetry] = useState(0);
 
   // Widget layout, saved per user + property (see /api/dashboard/layout).
@@ -333,28 +339,52 @@ export function GaDashboard({
   // Custom widths (12ths of the row) for widgets not at their default.
   const [spans, setSpans] = useState<Spans>({});
   const [customizing, setCustomizing] = useState(false);
+  const panelOpen = customizing && canEdit;
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Undo / redo: every layout change pushes the previous layout (last 50,
+  // this visit only). Stepping back also saves, so a reload keeps it.
+  const [history, setHistory] = useState<{ past: LayoutSnapshot[]; future: LayoutSnapshot[] }>({
+    past: [],
+    future: [],
+  });
   useEffect(() => {
     if (!propertyId) return;
     let cancelled = false;
+    const show = (widgets: string[]) => {
+      const raw = parseLayout(widgets);
+      // Show any unused row space as empty slots.
+      const parsed = normalizeLayout(raw.ids, raw.spans);
+      setLayout(parsed.ids);
+      setSpans(parsed.spans);
+      // Undo never steps back into another layout's changes.
+      setHistory({ past: [], future: [] });
+    };
     fetch(api(`/api/dashboard/layout${layoutQuery}`))
-      .then((r) => r.json())
-      .then((d: { widgets?: string[]; saveUnavailable?: boolean; locked?: boolean }) => {
+      .then(async (r) => {
+        const d = (await r.json().catch(() => null)) as { widgets?: unknown; saveUnavailable?: boolean; locked?: boolean } | null;
+        // Anything but a layout from the server isn't the saved one.
+        if (!r.ok || !d || !Array.isArray(d.widgets)) throw new Error("The saved layout didn't load.");
+        return { ...d, widgets: d.widgets as string[] };
+      })
+      .then((d) => {
         if (cancelled) return;
-        const raw = parseLayout(Array.isArray(d.widgets) ? d.widgets : DEFAULT_LAYOUT);
-        // Show any unused row space as empty slots.
-        const parsed = normalizeLayout(raw.ids, raw.spans);
-        setLayout(parsed.ids);
-        setSpans(parsed.spans);
+        show(d.widgets);
+        setLayoutFailed(false);
         if (d.saveUnavailable) setSaveStatus("unavailable");
         setLocked(Boolean(d.locked));
       })
-      .catch(() => !cancelled && setLayout(DEFAULT_LAYOUT));
+      .catch(() => {
+        if (cancelled) return;
+        // The report still loads with the default, but no edit may save it
+        // over the layout that couldn't be read.
+        show(DEFAULT_LAYOUT);
+        setLayoutFailed(true);
+      });
     return () => {
       cancelled = true;
     };
-  }, [propertyId, layoutQuery]);
+  }, [propertyId, layoutQuery, layoutTry]);
   // Save shortly after the last change, so several quick toggles are one write.
   const saveLayout = useCallback((next: string[], nextSpans: Spans, restore = false) => {
     setSaveStatus("saving");
@@ -370,14 +400,9 @@ export function GaDashboard({
         .catch(() => setSaveStatus("error"));
     }, 600);
   }, [layoutQuery]);
-  // Undo / redo: every layout change pushes the previous layout (last 50,
-  // this visit only). Stepping back also saves, so a reload keeps it.
-  const [history, setHistory] = useState<{ past: LayoutSnapshot[]; future: LayoutSnapshot[] }>({
-    past: [],
-    future: [],
-  });
   const persistLayout = useCallback(
     (rawIds: string[], rawSpans: Spans, restore = false) => {
+      if (layoutFailed) return;
       // Every change keeps rows explicit: unused width becomes an empty slot.
       const { ids: next, spans: nextSpans } = normalizeLayout(rawIds, rawSpans);
       if (layout) {
@@ -388,7 +413,7 @@ export function GaDashboard({
       setSpans(nextSpans);
       saveLayout(next, nextSpans, restore);
     },
-    [layout, spans, saveLayout]
+    [layout, spans, saveLayout, layoutFailed]
   );
   // Restore a saved version (undoable like any other change).
   const restoreVersion = useCallback(
@@ -400,20 +425,20 @@ export function GaDashboard({
   );
   const undo = useCallback(() => {
     const prev = history.past[history.past.length - 1];
-    if (!prev || !layout) return;
+    if (!prev || !layout || !canEdit) return;
     setHistory({ past: history.past.slice(0, -1), future: [{ ids: layout, spans }, ...history.future] });
     setLayout(prev.ids);
     setSpans(prev.spans);
     saveLayout(prev.ids, prev.spans);
-  }, [history, layout, spans, saveLayout]);
+  }, [history, layout, spans, saveLayout, canEdit]);
   const redo = useCallback(() => {
     const next = history.future[0];
-    if (!next || !layout) return;
+    if (!next || !layout || !canEdit) return;
     setHistory({ past: [...history.past, { ids: layout, spans }], future: history.future.slice(1) });
     setLayout(next.ids);
     setSpans(next.spans);
     saveLayout(next.ids, next.spans);
-  }, [history, layout, spans, saveLayout]);
+  }, [history, layout, spans, saveLayout, canEdit]);
   // Cmd/Ctrl+Z undoes, Shift+Cmd/Ctrl+Z or Ctrl+Y redoes (not while typing).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -572,17 +597,21 @@ export function GaDashboard({
     // A filter combination seen in the last few minutes shows instantly.
     const cacheKey = api(`/api/ga4/overview?${p.toString()}`);
     const cached = getCached<Overview>(cacheKey);
+    // The dropdown lists are reloaded when the dates change, so they list
+    // what ran in these dates.
+    const range = `${startDate}|${endDate}`;
+    const needOptions = optionsRange.current !== range;
     // Use the cache unless the dropdown lists still need loading and this
     // cached response doesn't carry them (e.g. after navigating back here).
-    if (cached && (optionsLoaded.current || cached.filters)) {
-      if (cached.filters && !optionsLoaded.current) {
-        optionsLoaded.current = true;
+    if (cached && (!needOptions || cached.filters)) {
+      if (cached.filters && needOptions) {
+        optionsRange.current = range;
         setOptions(cached.filters);
       }
       setState({ loading: false, error: null, data: cached });
       return;
     }
-    if (!optionsLoaded.current) p.set("options", "1");
+    if (needOptions) p.set("options", "1");
     // Abort the previous request when filters change, so a stale report stops
     // using GA4 quota instead of competing with the new one.
     const ac = new AbortController();
@@ -597,7 +626,7 @@ export function GaDashboard({
       .then((d) => {
         if (cancelled) return;
         if (d.filters) {
-          optionsLoaded.current = true;
+          optionsRange.current = range;
           setOptions(d.filters);
         }
         setCached(cacheKey, d);
@@ -704,7 +733,7 @@ export function GaDashboard({
               </span>
             ) : null}
           {/* Sharing isn't a layout change, so a lock doesn't hide it. */}
-          {!readOnly && me?.role !== "viewer" && (
+          {!readOnly && hasRole(me, "analyst") && (
             <Link
               href={to("/portal")}
               className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50"
@@ -746,7 +775,7 @@ export function GaDashboard({
       >
       <ReadOnlyContext.Provider value={!canEdit}>
       {/* Leave room for the Customize panel on wide screens so both stay usable while dragging. */}
-      <main className={`flex-1 px-4 py-6 sm:px-6 ${customizing ? "lg:pr-[25rem]" : ""}`}>
+      <main className={`flex-1 px-4 py-6 sm:px-6 ${panelOpen ? "lg:pr-[25rem]" : ""}`}>
         {/* Filters */}
         <div className="mb-6 flex flex-wrap items-center gap-2">
           <MultiSelect label="Session medium" options={mediums} selected={medium} onChange={setMedium} />
@@ -793,6 +822,15 @@ export function GaDashboard({
             </span>
           )}
         </div>
+
+        {!readOnly && layoutFailed && (
+          <div className="-mt-3 mb-4 flex flex-wrap items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800" role="status">
+            <span>Couldn&apos;t load the saved layout, so the default is showing. Editing is off until it loads.</span>
+            <button type="button" onClick={() => setLayoutTry((n) => n + 1)} className="font-medium text-amber-900 underline hover:no-underline">
+              Try again
+            </button>
+          </div>
+        )}
 
         {!readOnly && botFilter.enabled && botFilter.rules.length > 0 && (
           <div className="-mt-3 mb-4 flex flex-wrap items-center gap-2 text-xs">
@@ -1095,7 +1133,7 @@ export function GaDashboard({
       </main>
       <WidgetSidebar
           layoutQuery={layoutQuery}
-        open={customizing}
+        open={panelOpen}
         layout={layout ?? DEFAULT_LAYOUT}
         onToggle={toggleWidget}
         onReset={resetWidgets}
@@ -1104,7 +1142,7 @@ export function GaDashboard({
         savedLayout={serializeLayout(layout ?? DEFAULT_LAYOUT, spans)}
         onRestore={restoreVersion}
       />
-      {ask && !customizing && (
+      {ask && !panelOpen && (
         <AskAiChat
           key={`${ask.id}:${ask.metric}`}
           widgetId={ask.id}

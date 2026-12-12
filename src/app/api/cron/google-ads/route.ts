@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { adsUsage, syncAccounts } from "@/lib/google-ads";
 import { AdsSetupError, accountsToSync, pruneAdsCalls, pruneImageDaily, pruneSearchTerms } from "@/lib/google-ads-store";
+import { MediaSetupError, pruneUnsavedUploads } from "@/lib/media-store";
 
 export const maxDuration = 60;
 export const dynamic = "force-dynamic";
@@ -17,8 +18,10 @@ function authorized(req: Request): boolean {
 // the first time, 30 days once a week, else the last 3), campaigns then
 // search terms, then images with the time left. Stops before the app's daily
 // request budget and after ~45 seconds; whatever is left goes first the next
-// night. First deletes request log rows older than 30 days and search-term and
-// image result days older than 120, so the cleanup runs even when the sync fails.
+// night. First deletes request log rows older than 30 days, search-term and
+// image result days older than 120, and Media Library files a day old that no
+// saved image uses (for up to 5 seconds), so the cleanup runs even when the
+// sync fails.
 export async function GET(req: Request) {
   if (!process.env.CRON_SECRET) return NextResponse.json({ error: "CRON_SECRET is not set." }, { status: 500 });
   if (!authorized(req)) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
@@ -36,6 +39,11 @@ export async function GET(req: Request) {
     if (!(e instanceof AdsSetupError)) console.error("google-ads cron: image result cleanup failed:", e instanceof Error ? e.message : e);
     return null;
   });
+  // Skipped the same way until the Media Library migration has made the bucket.
+  const prunedUploads = await pruneUnsavedUploads(Date.now() + 5_000).catch((e) => {
+    if (!(e instanceof MediaSetupError)) console.error("google-ads cron: unsaved upload cleanup failed:", e instanceof Error ? e.message : e);
+    return null;
+  });
   try {
     const accounts = await accountsToSync();
     const { outcomes, remaining } = await syncAccounts(accounts, "sync", 45_000);
@@ -43,6 +51,7 @@ export async function GET(req: Request) {
       pruned,
       prunedTerms,
       prunedImages,
+      prunedUploads,
       accounts: accounts.length,
       synced: outcomes.length,
       ok: outcomes.filter((o) => o.status === "ok").length,

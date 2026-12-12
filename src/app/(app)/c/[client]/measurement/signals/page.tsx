@@ -17,6 +17,7 @@ import {
 } from "@/lib/signals";
 import { AnomalyFeed, useAnomalies } from "@/components/signals/AnomalyFeed";
 import { activeCount } from "@/lib/anomalies";
+import { hasRole, useMe } from "@/lib/use-me";
 
 // The chart depends on the container width, so it renders client only to avoid
 // a server/client size mismatch.
@@ -54,10 +55,13 @@ function SignalRow({
   metric,
   signal,
   onAck,
+  canAck,
 }: {
   metric: string;
   signal: UiSignal;
   onAck: () => void;
+  // Analysts and up (the server checks too).
+  canAck: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const acked = Boolean(signal.acknowledgedAt);
@@ -108,7 +112,7 @@ function SignalRow({
         </span>
       ) : signal.provisional ? (
         <span className="text-xs text-zinc-400">Awaiting settled data</span>
-      ) : (
+      ) : !canAck ? null : (
         <button
           type="button"
           onClick={handleAck}
@@ -158,6 +162,7 @@ function rememberTab(metric: SignalMetricId, anomalies: boolean): void {
 export default function SignalsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const to = useClientPath();
   const [propertyId] = useGa4PropertyId();
+  const canAck = hasRole(useMe(), "analyst");
   const params = use(searchParams);
   const [initial] = useState(() => initialFromParams(params));
   const filter = initial.filter;
@@ -334,6 +339,7 @@ export default function SignalsPage({ searchParams }: { searchParams: Promise<Se
                           metric={data.metric}
                           signal={s}
                           onAck={reload}
+                          canAck={canAck}
                         />
                       ))}
                   </ul>

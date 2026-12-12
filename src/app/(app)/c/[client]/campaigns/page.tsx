@@ -3,6 +3,9 @@
 import { useMemo, useState } from "react";
 import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
+import { ViewerNotice } from "@/components/ViewerNotice";
+import { MAX_DESCRIPTION } from "@/lib/initiatives";
+import { hasRole, useMe } from "@/lib/use-me";
 
 const inputClass =
   "w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500";
@@ -35,6 +38,8 @@ export default function CampaignCreatorPage() {
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  // Suggestions need analyst access (and wait until the role is known).
+  const canSuggest = hasRole(useMe(), "analyst");
 
   const generatedName = useMemo(() => {
     if (!initiative.trim()) return "";
@@ -76,7 +81,7 @@ export default function CampaignCreatorPage() {
       const next: string[] = data.suggestions ?? [];
       setSuggestions(next);
       if (next.length === 0) {
-        setAiError("No suggestions — try a more detailed description.");
+        setAiError("No suggestions came back. Try a more detailed description.");
       }
     } catch (err) {
       setAiError(
@@ -94,6 +99,7 @@ export default function CampaignCreatorPage() {
         subtitle="Generate standardized campaign names"
       />
       <main className="flex-1 px-4 py-6 sm:px-6">
+        <ViewerNotice />
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <Card title="Create Campaign Name">
             <form data-tour="campaign-form" className="space-y-4" onSubmit={(e) => e.preventDefault()}>
@@ -160,13 +166,14 @@ export default function CampaignCreatorPage() {
                   className={`${inputClass} resize-none`}
                   rows={3}
                   placeholder="Describe the campaign, e.g. a summer clearance sale on outdoor gear"
+                  maxLength={MAX_DESCRIPTION}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                 />
                 <button
                   type="button"
                   onClick={handleGenerateSuggestions}
-                  disabled={!description.trim() || aiLoading}
+                  disabled={!canSuggest || !description.trim() || aiLoading}
                   className="mt-2 rounded-md border border-green-600 px-4 py-2 text-sm font-medium text-green-700 hover:bg-green-50 disabled:opacity-40"
                 >
                   {aiLoading ? "Generating…" : "Generate AI Suggestions"}

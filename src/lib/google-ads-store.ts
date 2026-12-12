@@ -78,6 +78,19 @@ function check(error: { code?: string } | null, migration = ADS_MIGRATION): void
   throw error;
 }
 
+// The replace functions below write the fresh rows first, each stamped with
+// this run's updated_at, and only then delete the rows in their scope that the
+// run didn't write. A run cut off midway (a timeout, a failed write) keeps the
+// earlier rows instead of leaving days with none, which would read as spending
+// that stopped.
+async function upsertInChunks(table: string, rows: object[], onConflict: string, migration?: string): Promise<void> {
+  const admin = createAdminClient();
+  for (let i = 0; i < rows.length; i += 500) {
+    const { error } = await admin.from(table).upsert(rows.slice(i, i + 500), { onConflict });
+    check(error, migration);
+  }
+}
+
 type Page = { data: unknown[] | null; error: { code?: string } | null; count?: number | null };
 
 // Every row of a query, page by page (Supabase returns a limited number of
@@ -203,23 +216,21 @@ export async function updateAccount(ownerId: string, customerId: string, fields:
 // Replaces an account's days in [start, end] with freshly pulled rows, so
 // late conversion changes (and deleted rows) come through exactly.
 export async function replaceDailyRows(ownerId: string, customerId: string, start: string, end: string, rows: DailyRow[]): Promise<void> {
-  const admin = createAdminClient();
-  const { error } = await admin
+  const at = new Date().toISOString();
+  await upsertInChunks(
+    "google_ads_campaign_daily",
+    rows.map((r) => ({ ...r, owner_id: ownerId, customer_id: customerId, updated_at: at })),
+    "owner_id,customer_id,date,campaign_id"
+  );
+  const { error } = await createAdminClient()
     .from("google_ads_campaign_daily")
     .delete()
     .eq("owner_id", ownerId)
     .eq("customer_id", customerId)
     .gte("date", start)
-    .lte("date", end);
+    .lte("date", end)
+    .lt("updated_at", at);
   check(error);
-  const now = new Date().toISOString();
-  for (let i = 0; i < rows.length; i += 500) {
-    const chunk = rows.slice(i, i + 500).map((r) => ({ ...r, owner_id: ownerId, customer_id: customerId, updated_at: now }));
-    const { error: e2 } = await admin
-      .from("google_ads_campaign_daily")
-      .upsert(chunk, { onConflict: "owner_id,customer_id,date,campaign_id" });
-    check(e2);
-  }
 }
 
 // ---------- Reading for the Google Ads tab ----------
@@ -303,25 +314,25 @@ export async function replaceSearchTermRows(
   part: "search" | "pmax",
   rows: SearchTermRow[]
 ): Promise<void> {
-  const admin = createAdminClient();
-  const del = admin
+  const at = new Date().toISOString();
+  await upsertInChunks(
+    "google_ads_search_terms",
+    rows
+      .filter((r) => (part === "pmax") === (r.ad_group_id === ""))
+      .map((r) => ({ ...r, owner_id: ownerId, customer_id: customerId, updated_at: at })),
+    "owner_id,customer_id,date,campaign_id,ad_group_id,search_term,match_type",
+    TERMS_MIGRATION
+  );
+  const del = createAdminClient()
     .from("google_ads_search_terms")
     .delete()
     .eq("owner_id", ownerId)
     .eq("customer_id", customerId)
     .gte("date", start)
-    .lte("date", end);
+    .lte("date", end)
+    .lt("updated_at", at);
   const { error } = await (part === "pmax" ? del.eq("ad_group_id", "") : del.neq("ad_group_id", ""));
   check(error, TERMS_MIGRATION);
-  const now = new Date().toISOString();
-  const own = rows.filter((r) => (part === "pmax") === (r.ad_group_id === ""));
-  for (let i = 0; i < own.length; i += 500) {
-    const chunk = own.slice(i, i + 500).map((r) => ({ ...r, owner_id: ownerId, customer_id: customerId, updated_at: now }));
-    const { error: e2 } = await admin
-      .from("google_ads_search_terms")
-      .upsert(chunk, { onConflict: "owner_id,customer_id,date,campaign_id,ad_group_id,search_term,match_type" });
-    check(e2, TERMS_MIGRATION);
-  }
 }
 
 const TERM_COLUMNS =
@@ -472,18 +483,21 @@ export async function saveImageCatalog(ownerId: string, customerId: string, rows
 
 // Replaces where an account's images are set up, for one source.
 export async function replaceImageLinks(ownerId: string, customerId: string, source: "pmax" | "display", rows: ImageLinkRow[]): Promise<void> {
-  const admin = createAdminClient();
-  const { error } = await admin.from("google_ads_image_links").delete().eq("owner_id", ownerId).eq("customer_id", customerId).eq("source", source);
+  const at = new Date().toISOString();
+  await upsertInChunks(
+    "google_ads_image_links",
+    rows.filter((r) => r.source === source).map((r) => ({ ...r, owner_id: ownerId, customer_id: customerId, updated_at: at })),
+    "owner_id,customer_id,asset_id,source,campaign_id,group_id,ad_id,field_type",
+    IMAGES_MIGRATION
+  );
+  const { error } = await createAdminClient()
+    .from("google_ads_image_links")
+    .delete()
+    .eq("owner_id", ownerId)
+    .eq("customer_id", customerId)
+    .eq("source", source)
+    .lt("updated_at", at);
   check(error, IMAGES_MIGRATION);
-  const now = new Date().toISOString();
-  const own = rows.filter((r) => r.source === source);
-  for (let i = 0; i < own.length; i += 500) {
-    const chunk = own.slice(i, i + 500).map((r) => ({ ...r, owner_id: ownerId, customer_id: customerId, updated_at: now }));
-    const { error: e2 } = await admin
-      .from("google_ads_image_links")
-      .upsert(chunk, { onConflict: "owner_id,customer_id,asset_id,source,campaign_id,group_id,ad_id,field_type" });
-    check(e2, IMAGES_MIGRATION);
-  }
 }
 
 // Replaces one source's image results for the days in [start, end], so a
@@ -496,25 +510,23 @@ export async function replaceImageDaily(
   source: ImageSource,
   rows: ImageDailyRow[]
 ): Promise<void> {
-  const admin = createAdminClient();
-  const { error } = await admin
+  const at = new Date().toISOString();
+  await upsertInChunks(
+    "google_ads_image_daily",
+    rows.filter((r) => r.source === source).map((r) => ({ ...r, owner_id: ownerId, customer_id: customerId, updated_at: at })),
+    "owner_id,customer_id,date,asset_id,source,campaign_id,field_type",
+    IMAGES_MIGRATION
+  );
+  const { error } = await createAdminClient()
     .from("google_ads_image_daily")
     .delete()
     .eq("owner_id", ownerId)
     .eq("customer_id", customerId)
     .eq("source", source)
     .gte("date", start)
-    .lte("date", end);
+    .lte("date", end)
+    .lt("updated_at", at);
   check(error, IMAGES_MIGRATION);
-  const now = new Date().toISOString();
-  const own = rows.filter((r) => r.source === source);
-  for (let i = 0; i < own.length; i += 500) {
-    const chunk = own.slice(i, i + 500).map((r) => ({ ...r, owner_id: ownerId, customer_id: customerId, updated_at: now }));
-    const { error: e2 } = await admin
-      .from("google_ads_image_daily")
-      .upsert(chunk, { onConflict: "owner_id,customer_id,date,asset_id,source,campaign_id,field_type" });
-    check(e2, IMAGES_MIGRATION);
-  }
 }
 
 const IMAGE_COLUMNS =

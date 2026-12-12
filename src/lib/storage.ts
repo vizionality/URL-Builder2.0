@@ -9,6 +9,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { BulkProjectsState, BulkRow, SavedUrl, UtmOptions } from "@/lib/types";
+import { asCopy, changes, keepLocal, saveQueue } from "@/lib/storage-merge";
 
 const EVENT_PREFIX = "utm-builder:event:";
 
@@ -73,7 +74,8 @@ function subscribe(key: string, callback: () => void) {
 }
 
 // Keys whose data also syncs to the account (per client), so it follows the
-// user between devices. The local copy stays for instant reads.
+// user between devices and the team shares it. The local copy stays for
+// instant reads.
 const SYNCED = new Set([
   "utm-builder:utmOptions",
   "utm-builder:savedUrls",
@@ -90,29 +92,39 @@ const SERVER_KEY: Record<string, string> = {
   dashboardPages: "dashboardPages",
   impactTests: "impactTests",
 };
-// Lists several people edit (saved impact tests): read from the account again
-// on each page that shows them, and each change is applied to the account's
-// latest copy before it's saved, so one person's save doesn't drop a test
-// someone else saved since. Their changes must accept whatever the account
-// holds (any shape).
-const SHARED = new Set(["impactTests"]);
-const pushTimers = new Map<string, ReturnType<typeof setTimeout>>();
-const pulled = new Set<string>();
-// Shared-list changes not yet saved to the account, in order.
+// Several people can edit these at once. Each change waits in a queue and is
+// applied to the account's latest copy, and the save only goes through if
+// nobody saved in between (the server checks the version the copy was read
+// at); if someone did, the changes are applied to their copy and saved again.
+// So one person's save never drops another's, a tab left open since morning
+// adds its change to today's copy instead of replacing it, and a read that
+// failed never sends this browser's copy over the account's. Changes must work
+// on whatever the account holds and give the same result each time they're
+// applied (ids they add are made outside them).
 const merging = new Map<string, ((prev: unknown) => unknown)[]>();
 // Local changes per "<key>@<slug>", so a read that started before one doesn't
 // replace it when it comes back.
 const edits = new Map<string, number>();
+// Reads of the account's copy in flight, and when each last started.
+const pulling = new Set<string>();
+const lastPull = new Map<string, number>();
+// The account's copy is read again when a page that shows it opens or the tab
+// comes back into view, at most this often.
+const PULL_EVERY_MS = 15_000;
+// Changes are collected this long before each save, so typing saves once per
+// pause instead of once per key.
+const SAVE_DELAY_MS = 500;
 
 function dataUrl(baseKey: string, slug: string): string {
   return `/api/client-data?client=${encodeURIComponent(slug)}&key=${SERVER_KEY[baseKey]}`;
 }
 
-// Saves a value to the account. keepalive lets the save finish if the page
-// closes, but browsers refuse keepalive bodies over 64 KB, so larger ones go
-// without it.
-function putValue(baseKey: string, slug: string, value: unknown): Promise<Response> {
-  const body = JSON.stringify({ value });
+// Saves a value to the account if its copy is still the one read at
+// `expectedUpdatedAt` (null: it had none). keepalive lets the save finish if
+// the page closes, but browsers refuse keepalive bodies over 64 KB, so larger
+// ones go without it.
+function putValue(baseKey: string, slug: string, value: unknown, expectedUpdatedAt: string | null): Promise<Response> {
+  const body = JSON.stringify({ value, expectedUpdatedAt });
   return fetch(dataUrl(baseKey, slug), {
     method: "PUT",
     headers: { "content-type": "application/json" },
@@ -121,62 +133,92 @@ function putValue(baseKey: string, slug: string, value: unknown): Promise<Respon
   });
 }
 
-// Save to the account shortly after the last change (one write per burst).
-function pushLater(baseKey: string, slug: string, value: unknown) {
-  const id = `${baseKey}@${slug}`;
-  const t = pushTimers.get(id);
-  if (t) clearTimeout(t);
-  pushTimers.set(
-    id,
-    setTimeout(() => {
-      pushTimers.delete(id);
-      putValue(baseKey, slug, value).catch(() => {});
-    }, 800)
-  );
-}
-
 // An answer that retrying won't change (no access, too large, unknown client).
 const refused = (r: Response) => r.status >= 400 && r.status < 500 && r.status !== 429;
 
-// Saves a shared list: applies the queued changes to the account's latest copy
-// (changes made meanwhile go in the next round), or while the account has none
-// yet, uploads this browser's copy, which has them all. A failed read or save is
-// tried twice more, then given up like any failed save.
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+// Writes the account's copy here, keeping what stays per browser, and only if
+// it differs (so nothing re-renders for nothing).
+function adopt(baseKey: string, key: string, value: unknown, fallback: unknown) {
+  const local = readStorage(key, fallback);
+  const next = keepLocal(baseKey, value, local);
+  if (changes(local, next)) writeStorage(key, next);
+}
+
+// Saves the queued changes (saveQueue in storage-merge.ts). If it gives up, the
+// changes stay in this browser until it next reads the account's copy.
 async function saveMerged(baseKey: string, slug: string, key: string, fallback: unknown) {
   const id = `${baseKey}@${slug}`;
   const queue = merging.get(id) ?? [];
-  // This save covers a pending upload of this browser's copy.
-  const pending = pushTimers.get(id);
-  if (pending) clearTimeout(pending);
-  pushTimers.delete(id);
-  let failures = 0;
   try {
-    while (queue.length) {
-      try {
-        const got = await fetch(dataUrl(baseKey, slug), { cache: "no-store" });
-        if (refused(got)) return;
-        if (!got.ok) throw new Error("read failed");
-        const d = (await got.json()) as { value?: unknown };
-        const batch = queue.length;
-        const none = d.value === null || d.value === undefined;
-        const saved = none ? readStorage(key, fallback) : queue.reduce((v, change) => change(v), d.value);
-        const put = await putValue(baseKey, slug, saved);
-        if (refused(put)) return;
-        if (!put.ok) throw new Error("save failed");
-        queue.splice(0, batch);
-        // This browser's copy: what was saved, plus any changes made since. Reads
-        // that started before the save mustn't replace it.
-        writeStorage(key, queue.reduce((v, change) => change(v), saved));
-        edits.set(id, (edits.get(id) ?? 0) + 1);
-        failures = 0;
-      } catch {
-        if (++failures >= 3) return;
-        await new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** failures));
-      }
-    }
+    await saveQueue(
+      queue,
+      {
+        read: async () => {
+          const r = await fetch(dataUrl(baseKey, slug), { cache: "no-store" });
+          if (refused(r)) return { kind: "refused" };
+          const copy = r.ok ? asCopy(await r.json()) : null;
+          return copy ? { kind: "read", copy } : { kind: "failed" };
+        },
+        save: async (value, expectedUpdatedAt) => {
+          const r = await putValue(baseKey, slug, value, expectedUpdatedAt);
+          if (r.status === 409) return { kind: "conflict", latest: asCopy(await r.json().catch(() => null)) };
+          if (refused(r)) return { kind: "refused" };
+          if (!r.ok) return { kind: "failed" };
+          const d = (await r.json().catch(() => null)) as { updatedAt?: unknown } | null;
+          return { kind: "saved", updatedAt: typeof d?.updatedAt === "string" ? d.updatedAt : null };
+        },
+        local: () => readStorage(key, fallback),
+        // Reads that started before the save mustn't replace this.
+        setLocal: (value) => {
+          adopt(baseKey, key, value, fallback);
+          edits.set(id, (edits.get(id) ?? 0) + 1);
+        },
+        wait: sleep,
+      },
+      SAVE_DELAY_MS
+    );
   } finally {
     merging.delete(id);
   }
+}
+
+function enqueue(baseKey: string, slug: string, key: string, fallback: unknown, change: (prev: unknown) => unknown) {
+  const id = `${baseKey}@${slug}`;
+  const queue = merging.get(id);
+  if (queue) {
+    queue.push(change);
+    return;
+  }
+  merging.set(id, [change]);
+  void saveMerged(baseKey, slug, key, fallback);
+}
+
+// Takes the account's copy, or while it has none, uploads this browser's copy
+// (data saved before syncing existed).
+function pull(baseKey: string, slug: string, key: string, fallback: unknown) {
+  const id = `${baseKey}@${slug}`;
+  if (pulling.has(id)) return;
+  pulling.add(id);
+  lastPull.set(id, Date.now());
+  const at = edits.get(id) ?? 0;
+  fetch(dataUrl(baseKey, slug), { cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d: unknown) => {
+      const copy = asCopy(d);
+      // Not over a change made here since this read started (its own save
+      // covers it).
+      if (!copy || merging.has(id) || (edits.get(id) ?? 0) !== at) return;
+      if (copy.value !== null) {
+        adopt(baseKey, key, copy.value, fallback);
+      } else {
+        adoptLegacy(key);
+        if (window.localStorage.getItem(key) !== null) enqueue(baseKey, slug, key, fallback, (v) => v);
+      }
+    })
+    .catch(() => lastPull.delete(id))
+    .finally(() => pulling.delete(id));
 }
 
 // Stored per client: the one in the URL, or outside /c/ the last one used.
@@ -186,33 +228,22 @@ export function useStoredState<T>(baseKey: string, fallback: T) {
   const key = clientStorageKey(baseKey, slug);
   const fallbackRef = useRef(fallback);
 
-  // Once per key per visit (shared lists: on each page that shows them): take
-  // the account's copy, or upload this browser's copy if the account has none
-  // yet (data saved before syncing existed).
+  // Read the account's copy when a page that shows it opens and when the tab
+  // comes back into view, so others' changes show here.
   useEffect(() => {
-    if (!slug || !SYNCED.has(baseKey) || (pulled.has(key) && !SHARED.has(baseKey))) return;
-    pulled.add(key);
+    if (!slug || !SYNCED.has(baseKey)) return;
     const id = `${baseKey}@${slug}`;
-    const at = edits.get(id) ?? 0;
-    let cancelled = false;
-    fetch(dataUrl(baseKey, slug))
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: { value: unknown } | null) => {
-        if (cancelled || !d) return;
-        // Not over a change made here since this read started (its own save
-        // covers it).
-        if (merging.has(id) || (edits.get(id) ?? 0) !== at) return;
-        if (d.value !== null && d.value !== undefined) {
-          if (!pushTimers.has(id)) writeStorage(key, d.value);
-        } else {
-          adoptLegacy(key);
-          const raw = window.localStorage.getItem(key);
-          if (raw !== null) pushLater(baseKey, slug, JSON.parse(raw));
-        }
-      })
-      .catch(() => pulled.delete(key));
+    const refresh = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - (lastPull.get(id) ?? 0) < PULL_EVERY_MS) return;
+      pull(baseKey, slug, key, fallbackRef.current);
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
     return () => {
-      cancelled = true;
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
     };
   }, [baseKey, key, slug]);
 
@@ -236,18 +267,8 @@ export function useStoredState<T>(baseKey: string, fallback: T) {
       if (!slug || !SYNCED.has(baseKey)) return;
       const id = `${baseKey}@${slug}`;
       edits.set(id, (edits.get(id) ?? 0) + 1);
-      if (!SHARED.has(baseKey)) {
-        pushLater(baseKey, slug, resolved);
-        return;
-      }
       const change = typeof next === "function" ? (next as (prev: unknown) => unknown) : () => next;
-      const queue = merging.get(id);
-      if (queue) {
-        queue.push(change);
-      } else {
-        merging.set(id, [change]);
-        void saveMerged(baseKey, slug, key, fallbackRef.current);
-      }
+      enqueue(baseKey, slug, key, fallbackRef.current, change);
     },
     [key, slug, baseKey]
   );

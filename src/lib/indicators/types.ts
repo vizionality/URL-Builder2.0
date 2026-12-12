@@ -62,6 +62,9 @@ export type IndicatorPayload = {
   // Daily deseasonalized series and its control band (count metrics use a CUSUM
   // baseline band; rate metrics use Wilson intervals).
   deseasonalized: Point[];
+  // Day-of-week factors (Sun..Sat, averaging 1.0) behind the deseasonalized
+  // series; empty with too little history.
+  seasonalFactors: number[];
   controlBand: Band[];
   // CUSUM detector series and its decision threshold.
   cusum: CusumSeriesPoint[];

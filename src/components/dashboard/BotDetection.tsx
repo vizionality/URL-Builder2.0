@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Bot, Check, Filter, Loader2, Plus, ShieldAlert, X } from "lucide-react";
 import { useBotFilter } from "@/components/dashboard/useBotFilter";
-import { useMe } from "@/lib/use-me";
+import { hasRole, useMe } from "@/lib/use-me";
 import { Card } from "@/components/Card";
 import { DateRangePicker, resolveRange, type DateValue } from "@/components/dashboard/DateRangePicker";
 import { api } from "@/lib/client-scope";
@@ -42,7 +42,7 @@ export function BotDetection() {
   const [onlyFlagged, setOnlyFlagged] = useState(true);
   const bf = useBotFilter();
   const me = useMe();
-  const canEdit = me?.role !== "viewer";
+  const canEdit = hasRole(me, "analyst");
   const range = resolveRange(dates, today);
   const endDate = range.endDate > today ? today : range.endDate;
   const url = api(`/api/ga4/bots?startDate=${range.startDate}&endDate=${endDate}`);

@@ -4,6 +4,7 @@ import { api } from "@/lib/client-scope";
 import { useEffect, useState } from "react";
 import { Check, Loader2, Sparkles } from "lucide-react";
 import type { Suggestion } from "@/lib/key-event-suggestions";
+import { hasRole, useMe } from "@/lib/use-me";
 
 type Data = { events: { name: string; count: number }[]; keyEvents: string[]; suggestions: Suggestion[] };
 
@@ -16,6 +17,8 @@ export function KeyEventSuggestions({ startDate, endDate }: { startDate: string;
   const [marked, setMarked] = useState<Set<string>>(new Set());
   const [markError, setMarkError] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
+  // Marking: analysts and up (the server checks too).
+  const canMark = hasRole(useMe(), "analyst");
 
   useEffect(() => {
     const ac = new AbortController();
@@ -59,7 +62,7 @@ export function KeyEventSuggestions({ startDate, endDate }: { startDate: string;
           ? "No key events are marked on this property, so there are no conversions to report."
           : `None of your key events (${keyEvents.join(", ")}) happened in this range.`}{" "}
         These events from your site look like conversions. Marking one counts it from now on (GA4 doesn&apos;t apply
-        it to past data).
+        it to past data).{canMark ? "" : " An analyst or admin on your team can mark them."}
       </p>
       {suggestions.length === 0 ? (
         <p className="mt-3 text-sm text-zinc-600">
@@ -82,16 +85,18 @@ export function KeyEventSuggestions({ startDate, endDate }: { startDate: string;
                   </p>
                   <p className="text-xs text-zinc-500">{s.reason} {s.count.toLocaleString("en-US")} in this range.</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => mark(s.name)}
-                  disabled={done || marking !== null}
-                  className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium ${
-                    done ? "text-green-700" : "bg-green-600 text-white hover:bg-green-700 disabled:opacity-60"
-                  }`}
-                >
-                  {done ? <><Check className="h-3.5 w-3.5" /> Marked</> : marking === s.name ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Mark as key event"}
-                </button>
+                {canMark && (
+                  <button
+                    type="button"
+                    onClick={() => mark(s.name)}
+                    disabled={done || marking !== null}
+                    className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium ${
+                      done ? "text-green-700" : "bg-green-600 text-white hover:bg-green-700 disabled:opacity-60"
+                    }`}
+                  >
+                    {done ? <><Check className="h-3.5 w-3.5" /> Marked</> : marking === s.name ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Mark as key event"}
+                  </button>
+                )}
               </li>
             );
           })}

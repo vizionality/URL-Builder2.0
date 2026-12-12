@@ -7,16 +7,14 @@ import { Menu, UserRound, X } from "lucide-react";
 import { NAV_ITEMS, type NavItem } from "@/lib/nav";
 import { splitClientPath } from "@/lib/client-slug";
 import { ClientSwitcher } from "@/components/clients/ClientSwitcher";
-import { useMe } from "@/lib/use-me";
+import { hasRole, useMe } from "@/lib/use-me";
 import { atLeast } from "@/lib/roles";
 import { useContentAttention } from "@/lib/use-content-attention";
 
-// Nav items for this person's team role (admin-only items wait for the role).
+// Nav items for this person's team role (items with a minimum role wait for it).
 function useVisibleItems(): NavItem[] {
   const me = useMe();
-  return NAV_ITEMS.filter((item) =>
-    !item.minRole ? true : me ? atLeast(me.role, item.minRole) : item.minRole !== "admin"
-  );
+  return NAV_ITEMS.filter((item) => !item.minRole || hasRole(me, item.minRole));
 }
 
 // Content drafts that need this person (waiting for their approval, or their

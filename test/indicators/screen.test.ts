@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { screen, SCREEN_DEFAULTS, type ScreenItem } from "@/lib/indicators/screen";
+import { screen, settledThrough, SCREEN_DEFAULTS, type ScreenItem } from "@/lib/indicators/screen";
 import type { Point } from "@/lib/indicators/types";
-import { addDays } from "@/lib/indicators/dates";
+import { addDays, weekdayOf } from "@/lib/indicators/dates";
 
 function series(start: string, values: number[]): Point[] {
   return values.map((value, i) => ({ date: addDays(start, i), value }));
@@ -53,6 +53,42 @@ describe("screener scan", () => {
     });
     const hit = res.hits[0];
     expect(hit.matched.every((m) => m.type === "pctBaseline")).toBe(true);
+  });
+
+  it("leaves out the last two days, which GA4 is still filling in", () => {
+    // Today is half over and yesterday is still settling: both read low.
+    const s = series(START, [...new Array(118).fill(100), 30, 5]);
+    const res = screen([item("on_track", s)], SCREEN_DEFAULTS);
+    expect(res.scanned).toBe(1);
+    expect(res.hits).toHaveLength(0);
+  });
+
+  it("judges the last settled day", () => {
+    const s = series(START, [...new Array(117).fill(100), 200, 30, 5]);
+    const res = screen([item("spike", s)], { ...SCREEN_DEFAULTS, conditions: ["pctBaseline"] });
+    expect(res.hits).toHaveLength(1);
+    const hit = res.hits[0];
+    expect(hit.latest).toBe(200);
+    expect(hit.pctChange).toBeCloseTo(100, 0);
+    expect(hit.matched).toEqual([{ type: "pctBaseline", direction: "up", date: settledThrough(s[s.length - 1].date) }]);
+    expect(hit.sparkline[hit.sparkline.length - 1]).toBe(200);
+  });
+
+  it("compares a day with the same weekday, not the weekly average", () => {
+    // Weekends run at 40% of weekdays, every week; nothing has changed.
+    const vals = Array.from({ length: 125 }, (_, i) => {
+      const wd = weekdayOf(addDays(START, i));
+      return wd === 0 || wd === 6 ? 40 : 100;
+    });
+    const s = series(START, vals);
+    expect(weekdayOf(settledThrough(s[s.length - 1].date))).toBe(0); // a Sunday
+    const res = screen([item("weekly", s)], { ...SCREEN_DEFAULTS, conditions: ["pctBaseline"], thresholdPct: 10 });
+    expect(res.hits).toHaveLength(0);
+  });
+
+  it("settledThrough is two days before the last day", () => {
+    expect(settledThrough("2026-03-10")).toBe("2026-03-08");
+    expect(settledThrough("2026-03-01")).toBe("2026-02-27");
   });
 
   it("ranks CUSUM hits above pure baseline hits", () => {

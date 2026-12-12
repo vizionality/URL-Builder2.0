@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Minus, Search } from "lucide-react";
 import { compact } from "@/lib/report";
+import { closedSelection, panelItems } from "@/lib/multi-select";
 
 export type FilterOption = { name: string; sessions: number };
 
@@ -25,7 +26,9 @@ export function MultiSelect({
   // Draft of checked names while the panel is open.
   const [draft, setDraft] = useState<Set<string>>(new Set());
   const rootRef = useRef<HTMLDivElement>(null);
-  const all = useMemo(() => options.map((o) => o.name), [options]);
+  // Values set by clicking a chart stay listed even when the list lacks them.
+  const items = useMemo(() => panelItems(options, selected), [options, selected]);
+  const all = useMemo(() => items.map((o) => o.name), [items]);
 
   function openPanel() {
     setDraft(new Set(selected.length ? selected : all));
@@ -35,10 +38,8 @@ export function MultiSelect({
 
   function closePanel() {
     setOpen(false);
-    const next = all.filter((n) => draft.has(n));
-    // Everything (or nothing) checked means no filter.
-    const normalized = next.length === all.length || next.length === 0 ? [] : next;
-    if (normalized.join("\u0000") !== selected.join("\u0000")) onChange(normalized);
+    const next = closedSelection(all, draft, selected);
+    if (next) onChange(next);
   }
 
   // Close on outside click or Escape.
@@ -61,7 +62,7 @@ export function MultiSelect({
   }, [open]);
 
   const q = query.trim().toLowerCase();
-  const visible = q ? options.filter((o) => o.name.toLowerCase().includes(q)) : options;
+  const visible = q ? items.filter((o) => o.name.toLowerCase().includes(q)) : items;
   const visibleChecked = visible.filter((o) => draft.has(o.name)).length;
   const headState = visibleChecked === 0 ? "none" : visibleChecked === visible.length ? "all" : "some";
 
@@ -134,7 +135,9 @@ export function MultiSelect({
                 >
                   Only
                 </button>
-                <span className="w-12 text-right tabular-nums text-zinc-500">{compact(o.sessions)}</span>
+                <span className="w-12 text-right tabular-nums text-zinc-500">
+                  {o.sessions == null ? "" : compact(o.sessions)}
+                </span>
               </li>
             ))}
             {visible.length === 0 && <li className="px-3 py-3 text-sm text-zinc-400">No matches</li>}

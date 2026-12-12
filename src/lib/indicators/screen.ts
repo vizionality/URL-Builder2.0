@@ -5,7 +5,8 @@
 
 import type { Point, SignalDirection } from "./types";
 import { runIndicators } from "./index";
-import { addDays } from "./dates";
+import { addDays, weekdayOf } from "./dates";
+import { INDICATOR_CONFIG } from "./config";
 
 export type ScreenCondition = "cusum" | "pctBaseline" | "crossover";
 
@@ -53,18 +54,36 @@ function lastDateOf(series: Point[]): string {
   return series.reduce((mx, p) => (p.date > mx ? p.date : mx), series[0].date);
 }
 
+// The last day a scan judges for a series ending on `lastDate` (the property's
+// today): GA4 is still filling in today and restating the day before, the same
+// provisional tail the Signals charts hold back, so those days are left out.
+export function settledThrough(lastDate: string): string {
+  return addDays(lastDate, -INDICATOR_CONFIG.provisionalTailDays);
+}
+
+function settledPart(series: Point[]): Point[] {
+  if (series.length === 0) return series;
+  const through = settledThrough(lastDateOf(series));
+  return series.filter((p) => p.date <= through);
+}
+
 // Scan one item under the enabled conditions; returns null if it matches none.
+// Every condition runs on settled days only, so a half-finished day can't read
+// as a drop.
 function scanItem(item: ScreenItem, config: ScreenConfig): ScreenHit | null {
-  const { series } = item;
+  const series = settledPart(item.series);
   if (series.length === 0) return null;
 
   const run = runIndicators({ metric: item.value, kind: "count", series });
-  const last = lastDateOf(series);
+  const last = series[series.length - 1].date;
   const latest = series[series.length - 1].value;
 
-  // Baseline for the percent check: the control band center on the latest day.
+  // Baseline for the percent check: what the control band expects on the
+  // latest day's weekday (its center times that weekday's factor), so a quiet
+  // Sunday isn't read as a drop against a weekday-heavy average.
   const band = run.controlBand.length ? run.controlBand[run.controlBand.length - 1] : null;
-  const baseline = band ? band.center : null;
+  const factor = run.seasonalFactors[weekdayOf(last)] ?? 1;
+  const baseline = band && band.date === last ? band.center * factor : null;
   const pctChange =
     baseline && baseline > 0 ? ((latest - baseline) / baseline) * 100 : null;
 
