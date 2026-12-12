@@ -6,8 +6,9 @@ with real GA4 reporting.
 
 ## Shared layout (match the mockups)
 - Left sidebar: green logo block "UTMBuilder", subtitle "Campaign Tracker".
-  Nav items with lucide-react icons, in order: UTM Builder, Bulk Builder,
-  Campaign Creator, Dashboard, Integrations, UTM Options. Active item highlighted light green.
+  Nav items with lucide-react icons (`lib/nav.ts`), in order: Dashboard, UTM Builder, Bulk Builder,
+  Campaign Creator, Campaign Sessions, UTM Options, Clients, Signals, Screener, Integrations, Team
+  (items below a person's role are hidden). Active item highlighted light green.
 - Top header per page: title + subtitle left; Export and Save buttons right (Save = green primary).
 - Light theme, rounded cards, soft borders, subtle shadows, green accent. Mobile-friendly.
 
