@@ -606,7 +606,328 @@ export type Generation = {
   createdAt: string;
 };
 
-export type DraftStatus = "draft" | "approved";
+// ---------------------------------------------------------------------------
+// Approval: a draft is sent for approval, approved or sent back with changes
+// requested by someone allowed to approve, then marked as posted.
+
+export type DraftStatus = "draft" | "in_review" | "changes_requested" | "approved" | "posted";
+export const DRAFT_STATUSES: DraftStatus[] = ["draft", "in_review", "changes_requested", "approved", "posted"];
+
+export const STATUS_LABELS: Record<DraftStatus, string> = {
+  draft: "Draft",
+  in_review: "Waiting for approval",
+  changes_requested: "Changes requested",
+  approved: "Approved",
+  posted: "Posted",
+};
+
+export function isDraftStatus(v: unknown): v is DraftStatus {
+  return typeof v === "string" && (DRAFT_STATUSES as string[]).includes(v);
+}
+
+export type DraftAction = "submit" | "withdraw" | "approve" | "request_changes" | "post" | "unpost";
+export const DRAFT_ACTIONS: DraftAction[] = ["submit", "withdraw", "approve", "request_changes", "post", "unpost"];
+
+export function isDraftAction(v: unknown): v is DraftAction {
+  return typeof v === "string" && (DRAFT_ACTIONS as string[]).includes(v);
+}
+
+// What a person may do: edit (analysts and admins) and approve (admins, the
+// owner, and team members with "Can approve content", viewers included).
+export type ReviewRights = { canEdit: boolean; canApprove: boolean };
+
+const ACTION_FROM: Record<DraftAction, DraftStatus[]> = {
+  submit: ["draft", "changes_requested"],
+  withdraw: ["in_review"],
+  // A draft nobody sent only by approvers who also write (their own work).
+  approve: ["draft", "in_review", "changes_requested"],
+  request_changes: ["in_review", "approved"],
+  post: ["approved"],
+  unpost: ["posted"],
+};
+
+const ACTION_TO: Record<DraftAction, DraftStatus> = {
+  submit: "in_review",
+  withdraw: "draft",
+  approve: "approved",
+  request_changes: "changes_requested",
+  post: "posted",
+  unpost: "approved",
+};
+
+// Whether the step fits the draft's state for this person.
+function fits(action: DraftAction, status: DraftStatus, rights: ReviewRights): boolean {
+  if (!ACTION_FROM[action].includes(status)) return false;
+  return !(action === "approve" && status === "draft" && !rights.canEdit);
+}
+
+export function canTake(action: DraftAction, status: DraftStatus, rights: ReviewRights): boolean {
+  if (!fits(action, status, rights)) return false;
+  return action === "approve" || action === "request_changes" ? rights.canApprove : rights.canEdit;
+}
+
+export function actionsFor(status: DraftStatus, rights: ReviewRights): DraftAction[] {
+  return DRAFT_ACTIONS.filter((a) => canTake(a, status, rights));
+}
+
+export function statusAfter(action: DraftAction): DraftStatus {
+  return ACTION_TO[action];
+}
+
+// A posted draft is what went out: it can't be edited until posted is undone.
+export function canEditDraft(status: DraftStatus, rights: ReviewRights): boolean {
+  return rights.canEdit && status !== "posted";
+}
+
+// An edit to what gets posted takes an approval back; other states stay.
+export function statusAfterEdit(status: DraftStatus): DraftStatus {
+  return status === "approved" ? "draft" : status;
+}
+
+// Why a post can't be sent for approval or approved as it is (it couldn't be
+// posted), or null.
+export function postBlocker(o: { body: string; platform: Platform; link: string | null }): string | null {
+  const text = fillLink(o.body, o.link);
+  if (!text.trim()) return "The post is empty.";
+  const spec = PLATFORMS[o.platform];
+  const n = [...text].length;
+  if (n > spec.maxChars) return `The post is too long for ${spec.name}: ${fmt(n)} characters of ${fmt(spec.maxChars)}.`;
+  return null;
+}
+
+export const MAX_NOTE = 1000;
+
+// A note for the approver or the writer: plain text, up to MAX_NOTE.
+export function cleanNote(v: unknown): string {
+  return cleanText(v, MAX_NOTE);
+}
+
+// The live post's link (LinkedIn's own share links carry utm tags, so any
+// http(s) address goes). Empty is fine.
+export function checkPostUrl(v: unknown): { ok: true; url: string | null } | { ok: false; error: string } {
+  const s = typeof v === "string" ? v.trim() : "";
+  if (!s) return { ok: true, url: null };
+  if (s.length > MAX_LINK || /\s/.test(s)) return { ok: false, error: "Enter the post's full link, like https://www.linkedin.com/feed/update/..." };
+  let u: URL;
+  try {
+    u = new URL(s);
+  } catch {
+    return { ok: false, error: "Enter the post's full link, like https://www.linkedin.com/feed/update/..." };
+  }
+  if (u.protocol !== "https:" && u.protocol !== "http:") return { ok: false, error: "The link has to start with https://" };
+  return { ok: true, url: s };
+}
+
+// When it went out: a time in the last year, not ahead of now (a few
+// minutes' slack for clocks). Empty means now.
+export function checkPostedAt(v: unknown, now: Date): { ok: true; at: string } | { ok: false; error: string } {
+  const s = typeof v === "string" ? v.trim() : "";
+  if (!s) return { ok: true, at: now.toISOString() };
+  const t = Date.parse(s);
+  if (!Number.isFinite(t)) return { ok: false, error: "Pick when it was posted." };
+  if (t > now.getTime() + 5 * 60_000) return { ok: false, error: "That time hasn't come yet. Mark it once it's live." };
+  if (t < now.getTime() - 366 * 86_400_000) return { ok: false, error: "Pick a time in the last year." };
+  return { ok: true, at: new Date(t).toISOString() };
+}
+
+// History: one row per step.
+export type DraftEventKind =
+  | "saved"
+  | "edited"
+  | "submitted"
+  | "withdrawn"
+  | "approved"
+  | "changes_requested"
+  | "approval_removed"
+  | "posted"
+  | "unposted";
+
+export type DraftEvent = { id: string; kind: DraftEventKind; note: string | null; by: string | null; at: string };
+
+export const ACTION_EVENT: Record<DraftAction, DraftEventKind> = {
+  submit: "submitted",
+  withdraw: "withdrawn",
+  approve: "approved",
+  request_changes: "changes_requested",
+  post: "posted",
+  unpost: "unposted",
+};
+
+export const EVENT_LABELS: Record<DraftEventKind, string> = {
+  saved: "saved the draft",
+  edited: "edited it",
+  submitted: "sent it for approval",
+  withdrawn: "took it back from approval",
+  approved: "approved it",
+  changes_requested: "asked for changes",
+  approval_removed: "edited it, which took the approval back",
+  posted: "marked it as posted",
+  unposted: "undid posted",
+};
+
+// The review fields a step sets, as stored (camelCase; the store maps them).
+export type ReviewFields = {
+  status: DraftStatus;
+  submittedBy?: string | null;
+  submittedById?: string | null;
+  submittedAt?: string | null;
+  submitNote?: string | null;
+  reviewedBy?: string | null;
+  reviewedAt?: string | null;
+  reviewNote?: string | null;
+  approvedBy?: string | null;
+  approvedAt?: string | null;
+  postedBy?: string | null;
+  postedAt?: string | null;
+  postUrl?: string | null;
+};
+
+export type ReviewPlan =
+  | { ok: true; fields: ReviewFields | null; events: { kind: DraftEventKind; note: string | null }[] }
+  | { ok: false; status: 400 | 403 | 409; error: string };
+
+// Why an action doesn't fit the draft's state (someone else got there first,
+// usually).
+function notNow(action: DraftAction, status: DraftStatus): string {
+  if (status === "posted") return "It's already marked as posted.";
+  switch (action) {
+    case "submit":
+      return status === "in_review" ? "It's already waiting for approval." : "It's already approved.";
+    case "withdraw":
+      return "It isn't waiting for approval anymore.";
+    case "approve":
+      return status === "draft" ? "It hasn't been sent for approval yet." : "It's already approved.";
+    case "request_changes":
+      return status === "changes_requested" ? "Changes are already requested." : "It isn't waiting for approval.";
+    case "post":
+      return "Only approved drafts can be marked as posted.";
+    case "unpost":
+      return "It isn't marked as posted.";
+  }
+}
+
+// What a request to a saved draft does: its edits (`edited`: anything saved
+// changes; `contentChanged`: what gets posted changes) and/or one step, for a
+// person with these rights. Checks everything first, so nothing half happens.
+export function planChange(o: {
+  current: { status: DraftStatus; submittedById: string | null };
+  rights: ReviewRights;
+  edited: boolean;
+  contentChanged: boolean;
+  // The post as it will be saved, for the checks before approval.
+  next: { body: string; platform: Platform; link: string | null };
+  action: DraftAction | null;
+  note?: unknown;
+  postUrl?: unknown;
+  postedAt?: unknown;
+  by: { email: string | null; id: string };
+  now: Date;
+}): ReviewPlan {
+  const { current, rights, action } = o;
+  const events: { kind: DraftEventKind; note: string | null }[] = [];
+  let fields: ReviewFields | null = null;
+  let status = current.status;
+
+  if (o.edited) {
+    if (!rights.canEdit) return { ok: false, status: 403, error: "Your role can't edit drafts." };
+    if (status === "posted") return { ok: false, status: 409, error: "It's marked as posted. Undo posted to edit it." };
+    if (o.contentChanged && status === "approved") {
+      status = "draft";
+      fields = { status, approvedBy: null, approvedAt: null };
+      events.push({ kind: "approval_removed", note: null });
+    } else {
+      events.push({ kind: "edited", note: null });
+    }
+  }
+  if (!action) return { ok: true, fields, events };
+
+  const reviewing = action === "approve" || action === "request_changes";
+  if (reviewing && !rights.canApprove) {
+    return { ok: false, status: 403, error: "You can't approve content. An admin can turn that on for you on the Team page." };
+  }
+  if (!reviewing && !rights.canEdit) return { ok: false, status: 403, error: "Your role can't change drafts." };
+  if (!fits(action, status, rights)) return { ok: false, status: 409, error: notNow(action, status) };
+
+  const note = cleanNote(o.note);
+  const now = o.now.toISOString();
+  const by = o.by.email;
+  let step: ReviewFields;
+  switch (action) {
+    case "submit": {
+      const blocker = postBlocker(o.next);
+      if (blocker) return { ok: false, status: 400, error: blocker };
+      step = {
+        status: "in_review",
+        submittedBy: by,
+        submittedById: o.by.id,
+        submittedAt: now,
+        submitNote: note || null,
+        reviewedBy: null,
+        reviewedAt: null,
+        reviewNote: null,
+        approvedBy: null,
+        approvedAt: null,
+      };
+      break;
+    }
+    case "withdraw":
+      step = { status: "draft" };
+      break;
+    case "approve": {
+      const blocker = postBlocker(o.next);
+      if (blocker) return { ok: false, status: 400, error: blocker };
+      step = { status: "approved", approvedBy: by, approvedAt: now, reviewedBy: by, reviewedAt: now, reviewNote: note || null };
+      // Approved without being sent: it comes back to the approver to post,
+      // when they can.
+      if (!current.submittedById && rights.canEdit) Object.assign(step, { submittedBy: by, submittedById: o.by.id });
+      break;
+    }
+    case "request_changes":
+      if (!note) return { ok: false, status: 400, error: "Say what needs to change." };
+      step = { status: "changes_requested", reviewedBy: by, reviewedAt: now, reviewNote: note, approvedBy: null, approvedAt: null };
+      break;
+    case "post": {
+      const url = checkPostUrl(o.postUrl);
+      if (!url.ok) return { ok: false, status: 400, error: url.error };
+      const at = checkPostedAt(o.postedAt, o.now);
+      if (!at.ok) return { ok: false, status: 400, error: at.error };
+      step = { status: "posted", postedBy: by, postedAt: at.at, postUrl: url.url };
+      break;
+    }
+    case "unpost":
+      step = { status: "approved", postedBy: null, postedAt: null, postUrl: null };
+      break;
+  }
+  events.push({ kind: ACTION_EVENT[action], note: action === "submit" || action === "approve" || action === "request_changes" ? note || null : null });
+  return { ok: true, fields: { ...fields, ...step }, events };
+}
+
+// What needs someone: drafts waiting for approval (for approvers), and their
+// own drafts that came back with changes requested or were approved and are
+// ready to post (for whoever sent them).
+export type AttentionRow = { clientId: string; status: DraftStatus; submittedById: string | null };
+export type Attention = { waiting: number; changes: number; ready: number };
+
+export function attentionCounts(rows: AttentionRow[], o: { userId: string; canEdit: boolean; canApprove: boolean }): Map<string, Attention> {
+  const out = new Map<string, Attention>();
+  for (const r of rows) {
+    const mine = o.canEdit && r.submittedById === o.userId;
+    const key: keyof Attention | null =
+      r.status === "in_review" && o.canApprove ? "waiting" : r.status === "changes_requested" && mine ? "changes" : r.status === "approved" && mine ? "ready" : null;
+    if (!key) continue;
+    const a = out.get(r.clientId) ?? { waiting: 0, changes: 0, ready: 0 };
+    a[key] += 1;
+    out.set(r.clientId, a);
+  }
+  return out;
+}
+
+export function attentionTotal(a: Attention): number {
+  return a.waiting + a.changes + a.ready;
+}
+
+// ---------------------------------------------------------------------------
+// Drafts as the page and Export see them
 
 export type SavedDraft = {
   id: string;
@@ -624,19 +945,85 @@ export type SavedDraft = {
   createdAt: string;
   updatedBy: string | null;
   updatedAt: string;
+  // Sent for approval: who (the person the next steps come back to), when and their note.
+  submittedBy: string | null;
+  submittedById: string | null;
+  submittedAt: string | null;
+  submitNote: string | null;
+  // The latest decision: approved, or changes requested with a note.
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  reviewNote: string | null;
   approvedBy: string | null;
   approvedAt: string | null;
+  postedBy: string | null;
+  postedAt: string | null;
+  postUrl: string | null;
 };
+
+export function statusCounts(drafts: { status: DraftStatus }[]): Record<DraftStatus | "all", number> {
+  const out: Record<DraftStatus | "all", number> = { all: drafts.length, draft: 0, in_review: 0, changes_requested: 0, approved: 0, posted: 0 };
+  for (const d of drafts) out[d.status] += 1;
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Results of posted drafts: GA4 sessions from links tagged with each draft's
+// utm_content, from the day before it was posted (GA4 days follow the
+// property's time zone, posted times are UTC) to today.
+
+export type ResultsState = { state: "ok" | "not_connected" | "no_property" | "error"; message?: string };
+export type ResultDay = { date: string; sessions: number; engagedSessions: number; keyEvents: number };
+export type PostResult = { sessions: number; engagedSessions: number; keyEvents: number; days: ResultDay[] };
+
+export function resultsFrom(postedAt: string): string {
+  const d = new Date(postedAt);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
+// GA4 rows (date, utm_content in any case) to each posted draft's results.
+export function postResults(
+  rows: { date: string; key: string; sessions: number; engagedSessions: number; keyEvents: number }[],
+  drafts: { id: string; utmContent: string; postedAt: string }[]
+): Record<string, PostResult> {
+  const byKey = new Map<string, Map<string, ResultDay>>();
+  for (const r of rows) {
+    const key = r.key.toLowerCase();
+    const perDay = byKey.get(key) ?? new Map<string, ResultDay>();
+    const d = perDay.get(r.date) ?? { date: r.date, sessions: 0, engagedSessions: 0, keyEvents: 0 };
+    d.sessions += r.sessions;
+    d.engagedSessions += r.engagedSessions;
+    d.keyEvents += r.keyEvents;
+    perDay.set(r.date, d);
+    byKey.set(key, perDay);
+  }
+  const out: Record<string, PostResult> = {};
+  for (const draft of drafts) {
+    const from = resultsFrom(draft.postedAt);
+    const days = [...(byKey.get(draft.utmContent.toLowerCase())?.values() ?? [])]
+      .filter((d) => d.date >= from)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    out[draft.id] = {
+      sessions: days.reduce((s, d) => s + d.sessions, 0),
+      engagedSessions: days.reduce((s, d) => s + d.engagedSessions, 0),
+      keyEvents: days.reduce((s, d) => s + d.keyEvents, 0),
+      days,
+    };
+  }
+  return out;
+}
 
 export function draftLink(d: { linkUrl: string | null; platform: Platform; campaign: string | null; utmContent: string }): string | null {
   return taggedLink({ linkUrl: d.linkUrl, platform: d.platform, campaign: d.campaign, utmContent: d.utmContent });
 }
 
-export function draftsCsv(drafts: SavedDraft[]): Record<string, string>[] {
+export function draftsCsv(drafts: SavedDraft[], results?: Record<string, PostResult> | null): Record<string, string>[] {
   return drafts.map((d) => {
     const link = draftLink(d);
+    const r = d.status === "posted" ? results?.[d.id] : undefined;
     return {
-      Status: d.status === "approved" ? "Approved" : "Draft",
+      Status: STATUS_LABELS[d.status],
       Platform: PLATFORMS[d.platform].name,
       Topic: d.topic,
       Angle: d.angle,
@@ -650,8 +1037,20 @@ export function draftsCsv(drafts: SavedDraft[]): Record<string, string>[] {
       Created: d.createdAt,
       "Updated by": d.updatedBy ?? "",
       Updated: d.updatedAt,
+      // Approved without being sent: nobody sent it.
+      "Sent for approval by": d.submittedAt ? (d.submittedBy ?? "") : "",
+      "Sent for approval": d.submittedAt ?? "",
+      "Reviewed by": d.reviewedBy ?? "",
+      Reviewed: d.reviewedAt ?? "",
+      "Review note": d.reviewNote ?? "",
       "Approved by": d.approvedBy ?? "",
       Approved: d.approvedAt ?? "",
+      "Posted by": d.postedBy ?? "",
+      Posted: d.postedAt ?? "",
+      "Post link": d.postUrl ?? "",
+      "Sessions (GA4)": r ? String(r.sessions) : "",
+      "Engaged sessions (GA4)": r ? String(r.engagedSessions) : "",
+      "Key events (GA4)": r ? String(r.keyEvents) : "",
     };
   });
 }

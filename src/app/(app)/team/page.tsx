@@ -13,6 +13,7 @@ type Member = {
   clients: string[] | null;
   status: "active" | "invited";
   inviteToken: string | null;
+  canApproveContent: boolean;
 };
 type ClientItem = { slug: string; name: string };
 
@@ -28,6 +29,7 @@ export default function TeamPage() {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<MemberRole>("analyst");
   const [picked, setPicked] = useState<string[] | null>(null);
+  const [approves, setApproves] = useState(false);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
 
@@ -67,7 +69,7 @@ export default function TeamPage() {
     const r = await fetch("/api/team", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email, role, clients: picked }),
+      body: JSON.stringify({ email, role, clients: picked, canApproveContent: role !== "admin" && approves }),
     }).catch(() => null);
     const d = await r?.json().catch(() => ({}));
     setBusy(false);
@@ -77,6 +79,7 @@ export default function TeamPage() {
     }
     setEmail("");
     setPicked(null);
+    setApproves(false);
     load();
     if (d.member?.inviteToken) copy(d.member.inviteToken);
   }
@@ -123,6 +126,7 @@ export default function TeamPage() {
               </select>
             </div>
             <p className="text-xs text-zinc-500">{MEMBER_ROLES.find((r) => r.id === role)?.description}</p>
+            <ApproveContent role={role} checked={approves} onChange={setApproves} />
             <ClientPicker clients={clients} value={picked} onChange={setPicked} />
             <button
               type="submit"
@@ -149,8 +153,22 @@ export default function TeamPage() {
                     <p className="text-xs text-zinc-400">
                       {m.status === "invited" ? "Invite not accepted yet" : "Active"} ·{" "}
                       {m.clients === null ? "All clients" : m.clients.length === 0 ? "No clients" : m.clients.map(clientName).join(", ")}
+                      {(m.role === "admin" || m.canApproveContent) && " · Approves content"}
                     </p>
                   </div>
+                  <label
+                    className={`inline-flex items-center gap-1.5 rounded-md border border-zinc-200 px-2 py-1.5 text-xs font-medium ${m.role === "admin" ? "text-zinc-400" : "text-zinc-700"}`}
+                    title={m.role === "admin" ? "Admins can always approve content." : "Can approve Content drafts before they're posted."}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={m.role === "admin" || m.canApproveContent}
+                      disabled={m.role === "admin"}
+                      onChange={(e) => patch(m.id, { canApproveContent: e.target.checked })}
+                      aria-label={`${m.email} can approve content`}
+                    />
+                    Approves content
+                  </label>
                   <select value={m.role} onChange={(e) => patch(m.id, { role: e.target.value })} className={selectClass} aria-label={`Role for ${m.email}`}>
                     {MEMBER_ROLES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
                   </select>
@@ -175,6 +193,22 @@ export default function TeamPage() {
         </Card>
       </main>
     </>
+  );
+}
+
+// Who may approve Content drafts: admins always, anyone else when ticked.
+function ApproveContent({ role, checked, onChange }: { role: MemberRole; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="space-y-1">
+      <label className={`flex items-center gap-2 text-sm ${role === "admin" ? "text-zinc-400" : "text-zinc-700"}`}>
+        <input type="checkbox" checked={role === "admin" || checked} disabled={role === "admin"} onChange={(e) => onChange(e.target.checked)} />
+        Can approve content
+      </label>
+      <p className="text-xs text-zinc-500">
+        Approvers sign off drafts on the Content page before they&apos;re posted, for the clients they can see.{" "}
+        {role === "admin" ? "Admins always can." : "Viewers can approve too, without editing."}
+      </p>
+    </div>
   );
 }
 

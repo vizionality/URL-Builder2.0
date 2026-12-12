@@ -11,15 +11,23 @@ export const maxDuration = 60;
 const LATEST_HOURS = 24;
 
 // Everything the Content page shows for a client: its brand voice, the saved
-// drafts and the person's latest drafts from Claude (no AI call here), plus
-// this month's AI spend for admins.
+// drafts with their approval state and the person's latest drafts from Claude
+// (no AI call here), what the person may do (edit, approve), plus this
+// month's AI spend for admins.
 export async function GET(req: Request) {
-  const ctx = await contentContext(req, false);
+  const ctx = await contentContext(req, "read");
   if ("error" in ctx) return ctx.error;
   const { me, client } = ctx;
   const canEdit = atLeast(me.role, "analyst");
   const isAdmin = atLeast(me.role, "admin");
-  const base = { client: { name: client.name, domain: client.domain }, canEdit, isAdmin };
+  const base = {
+    client: { name: client.name, domain: client.domain },
+    canEdit,
+    canApprove: me.canApproveContent,
+    isAdmin,
+    // Whose drafts come back to them (changes requested, ready to post).
+    userId: me.sessionUserId,
+  };
   try {
     const since = new Date(Date.now() - LATEST_HOURS * 3600_000).toISOString();
     const [voice, drafts, latest, usage] = await Promise.all([

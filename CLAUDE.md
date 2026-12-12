@@ -39,14 +39,20 @@ with real GA4 reporting.
   server-side (ANTHROPIC_API_KEY) and returns 3-5 snake_case names. Never client-side.
 
 ### Content (/c/<slug>/content)
-- Drafts on-brand LinkedIn and Facebook posts with Claude, to copy and post by hand (no publishing yet). Sidebar after
-  Campaign Creator; `/content` redirects to the client. `components/content/ContentStudio.tsx`; pure helpers in
-  `lib/content.ts` (unit-tested), route helpers in `lib/content-api.ts`.
-- Data (migration `20261011_content.sql`, RLS-no-policies, only `lib/content-store.ts` queries it): `content_voices`
-  (one per client: messaging pillars, tone, words to avoid, hashtags, a sample post, the "posting as" name and
-  LinkedIn headline), `content_generations` (each Claude call: topic, link, campaign, the drafts, status ok / refused /
-  cut, tokens, cost) and `content_drafts` (saved drafts: platform, topic, angle, post, link, utm_campaign, utm_content
-  unique per client, status draft / approved, who and when; up to 500 per client).
+- Drafts on-brand LinkedIn and Facebook posts with Claude, sends them for approval, then they're copied and posted by
+  hand (no publishing yet: posting to LinkedIn company pages and Facebook Pages waits for those platforms to approve
+  the apps). Sidebar after Campaign Creator; `/content` redirects to the client. `components/content/ContentStudio.tsx`
+  (the approval box, results and history in `ReviewBox.tsx`); pure helpers in `lib/content.ts` (unit-tested), route
+  helpers in `lib/content-api.ts`.
+- Data (migrations `20261011_content.sql` and `20261012_content_approval.sql`, RLS-no-policies, only
+  `lib/content-store.ts` queries them): `content_voices` (one per client: messaging pillars, tone, words to avoid,
+  hashtags, a sample post, the "posting as" name and LinkedIn headline), `content_generations` (each Claude call:
+  topic, link, campaign, the drafts, status ok / refused / cut, tokens, cost), `content_drafts` (saved drafts: platform,
+  topic, angle, post, link, utm_campaign, utm_content unique per client, status draft / in_review / changes_requested /
+  approved / posted, who sent it and their note, the latest decision and its note, who approved, who marked it
+  posted, when and the live post's link; up to 500 per client) and `content_draft_events` (each step: saved, edited,
+  sent, taken back, approved, changes requested, approval taken back by an edit, posted, posted undone; who, when,
+  note).
 - Composer: platform, the pillars to lean on, topic, optional key points, link and campaign, 1 to 3 drafts.
   `POST /api/content/generate` (analyst+, 10 a minute per person) is one Claude call (same pattern as Ask AI: the
   route's `MODEL`, server-side fallbacks, effort low) that streams JSON lines: `start` (link, campaign and each draft's
@@ -60,11 +66,31 @@ with real GA4 reporting.
   length, opening line before the fold, words to avoid, hashtag count (LinkedIn 5, Facebook 3), the tagged link in the
   post, links without UTMs, [placeholders] and markdown. Which pillars a draft covers is Claude's read, not re-read
   after edits. Copy post copies the text with the tagged link filled in.
-- Saved drafts: search, platform and status filters, copy, edit in a side sheet (Insert link puts `{{link}}` back),
-  delete, Write your own, Export (CSV). Approval is optional: Approve records who and when; changing the platform,
-  post, link or campaign takes it back. Saves send the version they read (`expectedUpdatedAt`); if someone changed it
-  since, the sheet shows their version (409). `GET /api/content`, `PUT /api/content/voice`, `POST / PATCH / DELETE
-  /api/content/drafts` (writes analyst+, JSON only). Viewers read and copy; share links get nothing.
+- Saved drafts: status tabs with counts (All, Drafts, Waiting for approval, Changes requested, Ready to post, Posted),
+  search and platform filter, copy, edit in a side sheet (Insert link puts `{{link}}` back), delete, Write your own,
+  Export (CSV, with the approval steps and results). Saves send the version they read (`expectedUpdatedAt`); if someone
+  changed it since, the sheet shows their version (409). `GET /api/content`, `PUT /api/content/voice`, `POST / PATCH /
+  DELETE /api/content/drafts` (JSON only). Viewers read and copy; share links get nothing.
+- Approval: writers (analyst+) write and send drafts; approvers are admins, the owner and anyone with "Can approve
+  content" on the Team page (viewers too, who approve without editing), on the clients they can see. Send for approval
+  (optional note) -> Waiting for approval; an approver approves (optional note) or requests changes (note needed) ->
+  Changes requested, where the writer edits and sends it again; Take back returns a waiting draft to Drafts. Approvers
+  who can edit may approve straight away (Save and approve, also from Claude's drafts), and such a draft comes back to
+  them as its sender; viewer-approvers only approve drafts someone sent. Editing what gets posted (platform, post, link,
+  campaign) takes an approval back. Approved drafts are Ready to post: copy it, post it by hand, then Mark as posted
+  (the live post's link, optional, and when, default now, within the past year); Undo posted puts it back to Approved.
+  Posted drafts can't be edited. Every step is checked by `planChange` (rights, the current status, an empty or too
+  long post) and recorded in `content_draft_events`; the sheet shows the History (`GET /api/content/history?id=`).
+  `POST /api/content/drafts` takes `action` submit / approve; `PATCH` takes `action` submit / withdraw / approve /
+  request_changes / post / unpost with `note`, `postUrl`, `postedAt` (steps need `expectedUpdatedAt`; edits need
+  analyst, approve and request changes need an approver). In the app only, no email: a "Needs you" bar on the page
+  (drafts waiting for your approval, your own sent back or ready to post, and other clients with any), a count on
+  Content in the sidebar and a dot on the phone menu button (`GET /api/content/attention`, `lib/use-content-attention.ts`:
+  one shared copy, refreshed on focus at most every 30 seconds, every 5 minutes and after each step).
+- Results of posted drafts: `GET /api/content/results` (any team member) reports GA4 sessions, engaged sessions and key
+  events by `sessionManualAdContent` (the draft's utm_content, case-insensitive) from the day before it was posted to
+  today, with the client's bot filter, for drafts posted in the last year (up to 250). Shown in the sheet, on the
+  list's rows and in the Export.
 - Budget: one monthly AI budget per account shared with Ask AI (`lib/ai-budget.ts`, `AI_MONTHLY_BUDGET_USD`); admins
   see "AI this month" under the composer, nobody else sees costs.
 
@@ -485,7 +511,9 @@ with real GA4 reporting.
   layouts, builder data, portal links, key events, signal acks, saved scans, AI suggestions. Admin:
   clients, data sources (property, site, BigQuery, disconnect, Google OAuth), team.
 - `/team` (admin, Agency plan): invite by email and role with all or chosen clients, change role or clients,
-  remove, copy invite links (no email is sent). `/invite/<token>` accepts when signed in with the invited
+  "Can approve content" (`team_members.can_approve_content`, migration `20261012_content_approval.sql`; admins always
+  can; `getAppUser` and `/api/me` give `canApproveContent`, true for admins and the owner), remove, copy invite links
+  (no email is sent). `/invite/<token>` accepts when signed in with the invited
   email (`POST /api/team/accept`). `GET /api/me` gives the UI the role: nav hides items below `minRole`,
   viewers get the dashboard without Share / Customize / undo / drag, non-admins don't see Add client.
 

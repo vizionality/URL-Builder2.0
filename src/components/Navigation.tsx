@@ -9,12 +9,31 @@ import { splitClientPath } from "@/lib/client-slug";
 import { ClientSwitcher } from "@/components/clients/ClientSwitcher";
 import { useMe } from "@/lib/use-me";
 import { atLeast } from "@/lib/roles";
+import { useContentAttention } from "@/lib/use-content-attention";
 
 // Nav items for this person's team role (admin-only items wait for the role).
 function useVisibleItems(): NavItem[] {
   const me = useMe();
   return NAV_ITEMS.filter((item) =>
     !item.minRole ? true : me ? atLeast(me.role, item.minRole) : item.minRole !== "admin"
+  );
+}
+
+// Content drafts that need this person (waiting for their approval, or their
+// own sent back or ready to post), for a count on Content.
+function useContentBadge(): number {
+  const me = useMe();
+  const attention = useContentAttention(Boolean(me && (atLeast(me.role, "analyst") || me.canApproveContent)));
+  return attention?.total ?? 0;
+}
+
+function NavBadge({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return (
+    <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-green-600 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-white tabular-nums">
+      <span aria-hidden>{count > 99 ? "99+" : count}</span>
+      <span className="sr-only">({count} need you)</span>
+    </span>
   );
 }
 
@@ -95,6 +114,7 @@ function ProfileMenu({ profile }: { profile?: SidebarProfile }) {
 export function Sidebar({ profile }: { profile?: SidebarProfile }) {
   const pathname = usePathname();
   const items = useVisibleItems();
+  const contentBadge = useContentBadge();
   return (
     <aside className="hidden w-60 shrink-0 flex-col border-r border-zinc-200 bg-white md:flex">
       <Logo />
@@ -133,6 +153,7 @@ export function Sidebar({ profile }: { profile?: SidebarProfile }) {
             >
               <Icon size={18} />
               {item.label}
+              {item.href === "/content" && <NavBadge count={contentBadge} />}
             </Link>
           );
         })}
@@ -148,6 +169,7 @@ export function Sidebar({ profile }: { profile?: SidebarProfile }) {
 export function MobileTabBar() {
   const pathname = usePathname();
   const items = useVisibleItems();
+  const contentBadge = useContentBadge();
   const [open, setOpen] = useState(false);
 
   // Close the menu on navigation.
@@ -195,11 +217,12 @@ export function MobileTabBar() {
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
-          aria-label={open ? "Close menu" : "Open menu"}
+          aria-label={open ? "Close menu" : contentBadge > 0 ? "Open menu (Content needs you)" : "Open menu"}
           aria-expanded={open}
-          className="flex h-9 w-9 items-center justify-center rounded-md border border-zinc-200 text-zinc-600 hover:bg-zinc-100"
+          className="relative flex h-9 w-9 items-center justify-center rounded-md border border-zinc-200 text-zinc-600 hover:bg-zinc-100"
         >
           {open ? <X size={18} /> : <Menu size={18} />}
+          {!open && contentBadge > 0 && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-green-600 ring-2 ring-white" aria-hidden />}
         </button>
       </div>
 
@@ -263,6 +286,7 @@ export function MobileTabBar() {
                   >
                     <Icon size={18} />
                     {item.label}
+                    {item.href === "/content" && <NavBadge count={contentBadge} />}
                   </Link>
                 );
               })}

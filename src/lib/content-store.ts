@@ -1,24 +1,37 @@
-// Content (migration 20261011_content.sql): each client's brand voice, every
-// time Claude wrote drafts (with what it cost) and the drafts the team saved.
-// Server-only: every read and write goes through the service role, always
-// filtered by owner and client. updated_at has no trigger: writes here set it.
+// Content (migrations 20261011_content.sql and 20261012_content_approval.sql):
+// each client's brand voice, every time Claude wrote drafts (with what it
+// cost), the drafts the team saved with their approval state, and each
+// draft's history. Server-only: every read and write goes through the service
+// role, always filtered by owner and client. updated_at has no trigger:
+// writes here set it.
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   MAX_DRAFTS_PER_CLIENT,
+  type AttentionRow,
+  type DraftEvent,
+  type DraftEventKind,
   type DraftStatus,
   type GeneratedDraft,
   type Generation,
   type Platform,
+  type ReviewFields,
   type SavedDraft,
   type Voice,
 } from "@/lib/content";
 
 export const CONTENT_MIGRATION = "20261011_content.sql";
+// Approval states, history and who may approve (content_drafts columns,
+// content_draft_events, team_members.can_approve_content).
+export const CONTENT_APPROVAL_MIGRATION = "20261012_content_approval.sql";
 
-// The tables don't exist yet: the migration hasn't been run.
+// A migration hasn't been run: the tables, or the approval columns, are missing.
 export class ContentSetupError extends Error {
-  constructor() {
-    super(`Content isn't set up yet. Run supabase/migrations/${CONTENT_MIGRATION} in Supabase.`);
+  constructor(migration: string = CONTENT_MIGRATION) {
+    super(
+      migration === CONTENT_MIGRATION
+        ? `Content isn't set up yet. Run supabase/migrations/${CONTENT_MIGRATION} in Supabase.`
+        : `Content needs a database update for approvals. Run supabase/migrations/${migration} in Supabase.`
+    );
     this.name = "ContentSetupError";
   }
 }
@@ -31,10 +44,14 @@ export class DraftTakenError extends Error {
   }
 }
 
-function check(error: { code?: string } | null): void {
+// A missing table is the first migration; a missing column (or the history
+// table) is the approval one, which adds them.
+function check(error: { code?: string } | null, missingTable: string = CONTENT_MIGRATION): void {
   if (!error) return;
-  if (["42P01", "PGRST205", "PGRST204", "42703"].includes(error.code ?? "")) throw new ContentSetupError();
-  if (error.code === "23505") throw new DraftTakenError();
+  const code = error.code ?? "";
+  if (code === "42P01" || code === "PGRST205") throw new ContentSetupError(missingTable);
+  if (code === "42703" || code === "PGRST204") throw new ContentSetupError(CONTENT_APPROVAL_MIGRATION);
+  if (code === "23505") throw new DraftTakenError();
   throw error;
 }
 
@@ -229,12 +246,22 @@ type DraftRow = {
   created_at: string;
   updated_by: string | null;
   updated_at: string;
+  submitted_by: string | null;
+  submitted_by_id: string | null;
+  submitted_at: string | null;
+  submit_note: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  review_note: string | null;
   approved_by: string | null;
   approved_at: string | null;
+  posted_by: string | null;
+  posted_at: string | null;
+  post_url: string | null;
 };
 
 const DRAFT_COLUMNS =
-  "id, owner_id, client_id, generation_id, platform, topic, angle, body, pillars, link_url, utm_campaign, utm_content, status, created_by, created_at, updated_by, updated_at, approved_by, approved_at";
+  "id, owner_id, client_id, generation_id, platform, topic, angle, body, pillars, link_url, utm_campaign, utm_content, status, created_by, created_at, updated_by, updated_at, submitted_by, submitted_by_id, submitted_at, submit_note, reviewed_by, reviewed_at, review_note, approved_by, approved_at, posted_by, posted_at, post_url";
 
 export function draftOf(r: DraftRow): SavedDraft {
   return {
@@ -253,8 +280,18 @@ export function draftOf(r: DraftRow): SavedDraft {
     createdAt: r.created_at,
     updatedBy: r.updated_by,
     updatedAt: r.updated_at,
+    submittedBy: r.submitted_by,
+    submittedById: r.submitted_by_id,
+    submittedAt: r.submitted_at,
+    submitNote: r.submit_note,
+    reviewedBy: r.reviewed_by,
+    reviewedAt: r.reviewed_at,
+    reviewNote: r.review_note,
     approvedBy: r.approved_by,
     approvedAt: r.approved_at,
+    postedBy: r.posted_by,
+    postedAt: r.posted_at,
+    postUrl: r.post_url,
   };
 }
 
@@ -317,11 +354,28 @@ export type NewDraft = {
   utm_content: string;
 };
 
-export async function insertDraft(ownerId: string, clientId: string, d: NewDraft, by: string | null): Promise<SavedDraft> {
+// Saves a new draft, sent for approval or approved at once when `review` says so.
+export async function insertDraft(
+  ownerId: string,
+  clientId: string,
+  d: NewDraft,
+  by: string | null,
+  review: ReviewFields | null = null
+): Promise<SavedDraft> {
   const now = new Date().toISOString();
   const { data, error } = await createAdminClient()
     .from("content_drafts")
-    .insert({ ...d, owner_id: ownerId, client_id: clientId, status: "draft", created_by: by, created_at: now, updated_by: by, updated_at: now })
+    .insert({
+      ...d,
+      owner_id: ownerId,
+      client_id: clientId,
+      status: "draft",
+      ...(review ? reviewColumns(review) : {}),
+      created_by: by,
+      created_at: now,
+      updated_by: by,
+      updated_at: now,
+    })
     .select(DRAFT_COLUMNS)
     .single();
   check(error);
@@ -335,9 +389,37 @@ export type DraftPatch = Partial<{
   link_url: string | null;
   utm_campaign: string | null;
   status: DraftStatus;
+  submitted_by: string | null;
+  submitted_by_id: string | null;
+  submitted_at: string | null;
+  submit_note: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  review_note: string | null;
   approved_by: string | null;
   approved_at: string | null;
+  posted_by: string | null;
+  posted_at: string | null;
+  post_url: string | null;
 }>;
+
+// A step's fields as columns (only the ones it sets).
+export function reviewColumns(f: ReviewFields): DraftPatch {
+  const out: DraftPatch = { status: f.status };
+  if (f.submittedBy !== undefined) out.submitted_by = f.submittedBy;
+  if (f.submittedById !== undefined) out.submitted_by_id = f.submittedById;
+  if (f.submittedAt !== undefined) out.submitted_at = f.submittedAt;
+  if (f.submitNote !== undefined) out.submit_note = f.submitNote;
+  if (f.reviewedBy !== undefined) out.reviewed_by = f.reviewedBy;
+  if (f.reviewedAt !== undefined) out.reviewed_at = f.reviewedAt;
+  if (f.reviewNote !== undefined) out.review_note = f.reviewNote;
+  if (f.approvedBy !== undefined) out.approved_by = f.approvedBy;
+  if (f.approvedAt !== undefined) out.approved_at = f.approvedAt;
+  if (f.postedBy !== undefined) out.posted_by = f.postedBy;
+  if (f.postedAt !== undefined) out.posted_at = f.postedAt;
+  if (f.postUrl !== undefined) out.post_url = f.postUrl;
+  return out;
+}
 
 // Changes a draft, only while it is still as last read (`expectedUpdatedAt`,
 // when given). Null: gone, or someone changed it since.
@@ -373,4 +455,101 @@ export async function deleteDraft(ownerId: string, clientId: string, id: string)
     .select("id");
   check(error);
   return Boolean(data?.length);
+}
+
+// Drafts that need someone (waiting, sent back, ready to post) in these
+// clients, for the "needs you" counts.
+export async function attentionRows(ownerId: string, clientIds: string[]): Promise<AttentionRow[]> {
+  if (!clientIds.length) return [];
+  const { data, error } = await createAdminClient()
+    .from("content_drafts")
+    .select("client_id, status, submitted_by_id")
+    .eq("owner_id", ownerId)
+    .in("client_id", clientIds)
+    .in("status", ["in_review", "changes_requested", "approved"])
+    .limit(5000);
+  check(error);
+  return ((data ?? []) as { client_id: string; status: DraftStatus; submitted_by_id: string | null }[]).map((r) => ({
+    clientId: r.client_id,
+    status: r.status,
+    submittedById: r.submitted_by_id,
+  }));
+}
+
+// The client's posted drafts since a time, newest first (for GA4 results).
+export async function postedDrafts(
+  ownerId: string,
+  clientId: string,
+  sinceIso: string,
+  limit: number
+): Promise<{ id: string; utmContent: string; postedAt: string }[]> {
+  const { data, error } = await createAdminClient()
+    .from("content_drafts")
+    .select("id, utm_content, posted_at")
+    .eq("owner_id", ownerId)
+    .eq("client_id", clientId)
+    .eq("status", "posted")
+    .gte("posted_at", sinceIso)
+    .order("posted_at", { ascending: false })
+    .limit(limit);
+  check(error);
+  return ((data ?? []) as { id: string; utm_content: string; posted_at: string }[]).map((r) => ({
+    id: r.id,
+    utmContent: r.utm_content,
+    postedAt: r.posted_at,
+  }));
+}
+
+// ---------------------------------------------------------------------------
+// History
+
+export type NewDraftEvent = { kind: DraftEventKind; note?: string | null };
+
+// Adds steps to a draft's history. The step itself has already happened, so
+// a failure here is logged and doesn't undo it.
+export async function addDraftEvents(
+  ownerId: string,
+  clientId: string,
+  draftId: string,
+  events: NewDraftEvent[],
+  by: { email: string | null; id: string | null }
+): Promise<void> {
+  if (!events.length) return;
+  const at = Date.now();
+  const { error } = await createAdminClient()
+    .from("content_draft_events")
+    .insert(
+      events.map((e, i) => ({
+        owner_id: ownerId,
+        client_id: clientId,
+        draft_id: draftId,
+        kind: e.kind,
+        note: e.note || null,
+        by_email: by.email,
+        by_id: by.id,
+        // Steps from one request keep their order.
+        created_at: new Date(at + i).toISOString(),
+      }))
+    );
+  if (error) console.error("Content: couldn't save the draft's history:", error.code ?? "unknown");
+}
+
+export async function listDraftEvents(ownerId: string, clientId: string, draftId: string): Promise<DraftEvent[]> {
+  if (!isUuid(draftId)) return [];
+  const { data, error } = await createAdminClient()
+    .from("content_draft_events")
+    .select("id, kind, note, by_email, created_at")
+    .eq("owner_id", ownerId)
+    .eq("client_id", clientId)
+    .eq("draft_id", draftId)
+    .order("created_at", { ascending: true })
+    .limit(500);
+  check(error, CONTENT_APPROVAL_MIGRATION);
+  return ((data ?? []) as { id: string; kind: DraftEventKind; note: string | null; by_email: string | null; created_at: string }[]).map((r) => ({
+    id: r.id,
+    kind: r.kind,
+    note: r.note,
+    by: r.by_email,
+    at: r.created_at,
+  }));
 }

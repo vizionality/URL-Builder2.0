@@ -1,9 +1,12 @@
 "use client";
 
-// One saved draft (or a new one written here): its preview, checklist and
-// tagged link, editing, approval and delete. Viewers can read and copy it.
-import { useRef, useState } from "react";
-import { Check, Link2, Loader2, Sparkles, Trash2, Undo2 } from "lucide-react";
+// One saved draft (or a new one written here): its approval (send, approve
+// or ask for changes, mark as posted), its preview, checklist and tagged
+// link, editing, results once posted, history and delete. Viewers can read
+// and copy it; approvers who are viewers approve without editing.
+import { useEffect, useRef, useState } from "react";
+import { Check, Link2, Loader2, Sparkles, Trash2 } from "lucide-react";
+import { api } from "@/lib/client-scope";
 import {
   LINK_TOKEN,
   PLATFORMS,
@@ -16,13 +19,20 @@ import {
   randomTag,
   taggedLink,
   utmContentFor,
+  type DraftAction,
+  type DraftEvent,
   type Platform,
+  type PostResult,
+  type ResultsState,
+  type ReviewRights,
   type SavedDraft,
   type Voice,
 } from "@/lib/content";
+import { refreshContentAttention } from "@/lib/use-content-attention";
 import { DraftChecklist } from "./DraftChecklist";
 import { PostPreview, foldNote } from "./PostPreview";
-import { CopyButton, PlatformMark, Sheet, StatusBadge, ViewToggle, inputClass, labelClass, primaryButton, secondaryButton, selectClass, sendJson, when } from "./ui";
+import { DraftHistory, PostResults, ReviewBox, type StepBusy } from "./ReviewBox";
+import { CopyButton, PlatformMark, Sheet, StatusBadge, ViewToggle, inputClass, labelClass, secondaryButton, selectClass, sendJson, when } from "./ui";
 
 type Form = { platform: Platform; topic: string; body: string; linkUrl: string; campaign: string };
 
@@ -33,12 +43,22 @@ const formOf = (d: SavedDraft | null, platform: Platform): Form =>
 
 const fmt = (n: number) => n.toLocaleString("en-US");
 
+// After saving edits: what happened to the approval.
+function savedMessage(before: SavedDraft, after: SavedDraft): string {
+  if (before.status === "approved" && after.status === "draft") return "Saved. Changing the post took the approval back.";
+  if (after.status === "in_review") return "Saved. It's still waiting for approval.";
+  if (after.status === "changes_requested") return "Saved. Send it for approval again when it's ready.";
+  return "Saved.";
+}
+
 export function DraftSheet({
   draft,
   newPlatform,
   voice,
   clientName,
-  canEdit,
+  rights,
+  result,
+  resultsState,
   onClose,
   onSaved,
   onDeleted,
@@ -48,26 +68,34 @@ export function DraftSheet({
   newPlatform: Platform;
   voice: Voice;
   clientName: string;
-  canEdit: boolean;
+  rights: ReviewRights;
+  // GA4 results, for posted drafts.
+  result: PostResult | null;
+  resultsState: ResultsState | null;
   onClose: () => void;
   onSaved: (d: SavedDraft) => void;
   onDeleted: (id: string) => void;
 }) {
+  const canEdit = rights.canEdit;
   const [current, setCurrent] = useState<SavedDraft | null>(draft);
   const [form, setForm] = useState<Form>(() => formOf(draft, newPlatform));
   const [view, setView] = useState<"desktop" | "phone">("desktop");
-  const [busy, setBusy] = useState<"save" | "approve" | "unapprove" | "delete" | null>(null);
+  const [busy, setBusy] = useState<StepBusy | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [history, setHistory] = useState<{ key: string; events: DraftEvent[] | null; error: string | null } | null>(null);
   // A new draft's tag, picked once so its link stays the same while typing.
   const [tag] = useState(() => randomTag(crypto.getRandomValues(new Uint8Array(5))));
   const bodyRef = useRef<HTMLTextAreaElement>(null);
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => {
     setForm((f) => ({ ...f, [k]: v }));
-    setNote(null);
+    setMessage(null);
   };
+  const status = current?.status ?? "draft";
+  // What went out stays as it went out.
+  const editable = canEdit && status !== "posted";
   const spec = PLATFORMS[form.platform];
   const link = checkLink(form.linkUrl);
   const linkUrl = link.ok ? link.url : null;
@@ -76,46 +104,75 @@ export function DraftSheet({
   const tagged = linkUrl && campaign ? taggedLink({ linkUrl, platform: form.platform, campaign, utmContent }) : null;
   const text = fillLink(form.body, tagged);
   const items = checkDraft({ body: form.body, platform: form.platform, avoid: voice.avoid, link: tagged });
-  const dirty = JSON.stringify(form) !== JSON.stringify(formOf(current, newPlatform));
-  const approved = current?.status === "approved";
-  const canSave = canEdit && form.body.trim().length > 0 && link.ok && !busy;
+  const dirty = editable && JSON.stringify(form) !== JSON.stringify(formOf(current, newPlatform));
+  const valid = form.body.trim().length > 0 && link.ok;
+  const canSave = editable && valid && !busy;
   const name = voice.authorName || clientName;
+
+  // The history, again after every change.
+  const draftId = current?.id ?? null;
+  const version = current?.updatedAt ?? null;
+  const historyKey = draftId ? `${draftId}|${version}` : "";
+  useEffect(() => {
+    if (!draftId) return;
+    const key = `${draftId}|${version}`;
+    const ac = new AbortController();
+    fetch(api(`/api/content/history?id=${encodeURIComponent(draftId)}`), { signal: ac.signal, cache: "no-store" })
+      .then(async (r) => {
+        const d = (await r.json().catch(() => ({}))) as Record<string, unknown>;
+        if (!r.ok) throw new Error(typeof d.error === "string" ? d.error : "Couldn't load the history.");
+        setHistory({ key, events: Array.isArray(d.events) ? (d.events as DraftEvent[]) : [], error: null });
+      })
+      .catch((e: unknown) => {
+        if (!ac.signal.aborted) setHistory({ key, events: null, error: e instanceof Error ? e.message : "Couldn't load the history." });
+      });
+    return () => ac.abort();
+  }, [draftId, version]);
+  const shownHistory = history?.key === historyKey ? history : null;
 
   const close = () => {
     if (busy) return;
-    if (canEdit && dirty && !window.confirm("Discard your changes to this draft?")) return;
+    if (dirty && !window.confirm("Discard your changes to this draft?")) return;
     onClose();
   };
 
   const fields = () => ({ platform: form.platform, topic: form.topic, body: form.body, linkUrl: form.linkUrl.trim(), campaign: form.campaign });
 
-  function applySaved(d: SavedDraft, message: string | null) {
+  function applySaved(d: SavedDraft, note: string | null) {
     setCurrent(d);
     setForm(formOf(d, newPlatform));
-    setNote(message);
+    setMessage(note);
     onSaved(d);
   }
 
-  async function patch(kind: "save" | "approve" | "unapprove", body: Record<string, unknown>, message: string) {
-    if (!current) return;
+  async function request(kind: StepBusy, method: "POST" | "PATCH", body: Record<string, unknown>, note: (d: SavedDraft) => string): Promise<boolean> {
     setBusy(kind);
     setError(null);
-    const r = await sendJson("PATCH", "/api/content/drafts", { id: current.id, expectedUpdatedAt: current.updatedAt, ...body });
+    setMessage(null);
+    const r = await sendJson(method, "/api/content/drafts", body);
     setBusy(null);
-    if (r.ok) return applySaved(r.data.draft as SavedDraft, message);
+    if (r.ok) {
+      applySaved(r.data.draft as SavedDraft, note(r.data.draft as SavedDraft));
+      refreshContentAttention();
+      return true;
+    }
     setError(r.error);
     // Someone changed it meanwhile: show their version.
     if (r.status === 409 && r.data.draft) applySaved(r.data.draft as SavedDraft, null);
+    return false;
   }
 
-  async function save() {
-    if (current) return patch("save", fields(), approved ? "Saved. Saving changes took the approval back." : "Saved.");
-    setBusy("save");
-    setError(null);
-    const r = await sendJson("POST", "/api/content/drafts", { ...fields(), utmContent });
-    setBusy(null);
-    if (!r.ok) return setError(r.error);
-    applySaved(r.data.draft as SavedDraft, "Saved.");
+  function save() {
+    if (current) return request("save", "PATCH", { id: current.id, expectedUpdatedAt: current.updatedAt, ...fields() }, (d) => savedMessage(current, d));
+    return request("save", "POST", { ...fields(), utmContent }, () => "Saved.");
+  }
+
+  // A step. Sending and approving take the edits with them: what's approved is
+  // what's on screen.
+  function step(action: DraftAction, extra: Record<string, unknown>, note: string): Promise<boolean> {
+    if (!current) return request(action, "POST", { ...fields(), utmContent, action, ...extra }, () => note);
+    const edits = dirty && (action === "submit" || action === "approve") ? fields() : {};
+    return request(action, "PATCH", { id: current.id, expectedUpdatedAt: current.updatedAt, action, ...edits, ...extra }, () => note);
   }
 
   async function remove() {
@@ -125,6 +182,7 @@ export function DraftSheet({
     const r = await sendJson("DELETE", "/api/content/drafts", { id: current.id });
     setBusy(null);
     if (!r.ok && r.status !== 404) return setError(r.error);
+    refreshContentAttention();
     onDeleted(current.id);
   }
 
@@ -162,16 +220,16 @@ export function DraftSheet({
               {error}
             </p>
           )}
-          {note && !error && (
+          {message && !error && (
             <p className="flex items-center gap-1.5 rounded-md bg-green-50 px-3 py-2 text-sm text-green-800" role="status">
-              <Check size={14} aria-hidden /> {note}
+              <Check size={14} aria-hidden /> {message}
             </p>
           )}
           <div className="flex flex-wrap items-center gap-2">
-            <CopyButton text={text} label="Copy the post" disabled={!text.trim()} primary>
+            <CopyButton text={text} label="Copy the post" disabled={!text.trim()} primary={status === "approved" || status === "posted"}>
               Copy post
             </CopyButton>
-            {canEdit && (
+            {editable && (
               <button type="button" onClick={save} disabled={!canSave || (current !== null && !dirty)} className={secondaryButton}>
                 {busy === "save" && <Loader2 size={14} className="animate-spin" aria-hidden />}
                 {current ? "Save changes" : "Save draft"}
@@ -184,7 +242,7 @@ export function DraftSheet({
             )}
             {canEdit && current && confirmDelete && (
               <div className="ml-auto flex flex-wrap items-center gap-2 rounded-md bg-red-50 px-2 py-1.5 text-sm text-red-800" role="alert">
-                <span>Delete this draft?</span>
+                <span>{status === "posted" ? "Delete it? Its results go too." : "Delete this draft?"}</span>
                 <button type="button" onClick={() => setConfirmDelete(false)} disabled={busy !== null} className={secondaryButton}>
                   Cancel
                 </button>
@@ -203,32 +261,20 @@ export function DraftSheet({
       }
     >
       <div className="space-y-5">
-        {current && (
-          <section className={`flex flex-wrap items-center gap-3 rounded-lg border px-3 py-2.5 ${approved ? "border-green-200 bg-green-50" : "border-zinc-200"}`}>
-            <p className="min-w-0 flex-1 text-sm text-zinc-700">
-              {approved
-                ? `Approved${current.approvedBy ? ` by ${current.approvedBy}` : ""}${current.approvedAt ? ` on ${when(current.approvedAt)}` : ""}.`
-                : "Not approved yet. Approval is optional: anyone can copy a draft."}
-              {approved && dirty && <span className="block text-xs text-amber-700">Saving your changes takes the approval back.</span>}
-            </p>
-            {canEdit &&
-              (approved ? (
-                <button type="button" onClick={() => patch("unapprove", { status: "draft" }, "Approval taken back.")} disabled={busy !== null} className={secondaryButton}>
-                  {busy === "unapprove" ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Undo2 size={14} aria-hidden />} Take back approval
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => patch("approve", { status: "approved", ...(dirty ? fields() : {}) }, dirty ? "Saved and approved." : "Approved.")}
-                  disabled={busy !== null || !link.ok || !form.body.trim()}
-                  className={primaryButton}
-                >
-                  {busy === "approve" ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Check size={14} aria-hidden />}
-                  {dirty ? "Save and approve" : "Approve"}
-                </button>
-              ))}
-          </section>
+        {(current || canEdit) && (
+          <ReviewBox
+            key={`${current?.id ?? "new"}|${status}`}
+            draft={current}
+            platform={form.platform}
+            rights={rights}
+            dirty={dirty}
+            valid={valid}
+            busy={busy}
+            onStep={step}
+          />
         )}
+
+        {current && status === "posted" && <PostResults draft={current} result={result} state={resultsState} />}
 
         <section>
           <div className="mb-2 flex items-center justify-between gap-2">
@@ -248,7 +294,11 @@ export function DraftSheet({
           pillarsNote="As Claude wrote it. Edits since aren't read again."
         />
 
-        {canEdit && (
+        {canEdit && status === "posted" && (
+          <p className="rounded-md bg-zinc-50 px-3 py-2 text-sm text-zinc-600">It&apos;s marked as posted, so it stays as it went out. Undo posted to edit it.</p>
+        )}
+
+        {editable && (
           <section className="space-y-3">
             <h3 className="text-sm font-semibold text-zinc-900">{current ? "Edit" : "Write the post"}</h3>
             <div className="grid gap-3 sm:grid-cols-[auto_1fr]">
@@ -370,7 +420,7 @@ export function DraftSheet({
                 </dd>
                 {current.updatedAt !== current.createdAt && (
                   <>
-                    <dt className="text-zinc-500">Last edited</dt>
+                    <dt className="text-zinc-500">Last change</dt>
                     <dd className="text-zinc-900">
                       {when(current.updatedAt)}
                       {current.updatedBy ? ` by ${current.updatedBy}` : ""}
@@ -381,6 +431,8 @@ export function DraftSheet({
             )}
           </dl>
         </section>
+
+        {current && <DraftHistory events={shownHistory?.events ?? null} error={shownHistory?.error ?? null} />}
       </div>
     </Sheet>
   );

@@ -14,6 +14,9 @@ export type AppUser = {
   role: Role;
   clients: string[] | null; // allowed client slugs; null = all
   ownerEmail: string | null; // set for team members
+  // Approves Content drafts: the owner and admins always, anyone else when an
+  // admin turned on "Can approve content" for them on the Team page.
+  canApproveContent: boolean;
 };
 
 export const getAppUser = cache(async (): Promise<AppUser | null> => {
@@ -22,26 +25,38 @@ export const getAppUser = cache(async (): Promise<AppUser | null> => {
   if (!user) return null;
   const email = user.email ?? "";
   try {
+    // "*" rather than a column list: can_approve_content arrives with a later
+    // migration, and naming a missing column would fail the whole read.
     const { data } = await createAdminClient()
       .from("team_members")
-      .select("owner_id, role, client_slugs")
+      .select("*")
       .eq("member_user_id", user.id)
       .maybeSingle();
     if (data) {
       const { data: owner } = await createAdminClient().auth.admin.getUserById(data.owner_id as string);
+      const role = data.role as Role;
       return {
         id: data.owner_id as string,
         sessionUserId: user.id,
         email,
-        role: data.role as Role,
+        role,
         clients: (data.client_slugs as string[] | null) ?? null,
         ownerEmail: owner?.user?.email ?? null,
+        canApproveContent: role === "admin" || data.can_approve_content === true,
       };
     }
   } catch {
     // No team table yet (migration not run): everyone is their own owner.
   }
-  return { id: user.id, sessionUserId: user.id, email, role: "owner", clients: null, ownerEmail: null };
+  return {
+    id: user.id,
+    sessionUserId: user.id,
+    email,
+    role: "owner",
+    clients: null,
+    ownerEmail: null,
+    canApproveContent: true,
+  };
 });
 
 // 403 unless the signed-in person has at least `min`.

@@ -8,5 +8,12 @@ export async function GET() {
   const me = await getAppUser();
   if (!me) return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
   const plan = await getPlan(me.id).catch(() => "business");
-  return NextResponse.json({ role: me.role, clients: me.clients, ownerEmail: me.ownerEmail, email: me.email, plan });
+  return NextResponse.json({
+    role: me.role,
+    clients: me.clients,
+    ownerEmail: me.ownerEmail,
+    email: me.email,
+    plan,
+    canApproveContent: me.canApproveContent,
+  });
 }

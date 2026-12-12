@@ -3,9 +3,9 @@
 // Shared by the Content page's parts: buttons, copy, requests, the side sheet
 // and the platform marks.
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, X } from "lucide-react";
+import { Check, Clock, Copy, CornerUpLeft, Send, X } from "lucide-react";
 import { api } from "@/lib/client-scope";
-import type { DraftStatus, Platform } from "@/lib/content";
+import { STATUS_LABELS, type DraftStatus, type Platform } from "@/lib/content";
 
 export const primaryButton =
   "inline-flex items-center justify-center gap-2 rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50";
@@ -159,13 +159,21 @@ export function PlatformMark({ platform, size = 16 }: { platform: Platform; size
   );
 }
 
+const STATUS_STYLE: Record<DraftStatus, { className: string; Icon: typeof Check | null }> = {
+  draft: { className: "bg-zinc-100 text-zinc-600", Icon: null },
+  in_review: { className: "bg-amber-50 text-amber-800 ring-1 ring-amber-200", Icon: Clock },
+  changes_requested: { className: "bg-rose-50 text-rose-700 ring-1 ring-rose-200", Icon: CornerUpLeft },
+  approved: { className: "bg-green-50 text-green-700 ring-1 ring-green-200", Icon: Check },
+  posted: { className: "bg-sky-50 text-sky-700 ring-1 ring-sky-200", Icon: Send },
+};
+
 export function StatusBadge({ status }: { status: DraftStatus }) {
-  return status === "approved" ? (
-    <span className="inline-flex items-center gap-1 rounded-full bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700 ring-1 ring-green-200">
-      <Check size={12} aria-hidden /> Approved
+  const { className, Icon } = STATUS_STYLE[status];
+  return (
+    <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${className}`}>
+      {Icon && <Icon size={12} aria-hidden />}
+      {STATUS_LABELS[status]}
     </span>
-  ) : (
-    <span className="inline-flex items-center rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-600">Draft</span>
   );
 }
 
