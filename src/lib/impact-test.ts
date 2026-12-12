@@ -838,6 +838,13 @@ export type SavedTest = {
 
 export const MAX_SAVED_TESTS = 100;
 export const MAX_TEST_NAME = 80;
+// The most days a test loads (image results are kept 120 days; a year is plenty).
+export const MAX_TEST_DAYS = 366;
+
+// Whether a range is longer than a test can load.
+export function rangeTooLong(start: string, end: string): boolean {
+  return (Date.parse(end) - Date.parse(start)) / 86_400_000 >= MAX_TEST_DAYS;
+}
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 

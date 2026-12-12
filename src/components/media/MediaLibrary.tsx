@@ -128,13 +128,13 @@ const fullOf = (item: MediaItem) => (item.kind === "google" ? item.url : item.fu
 
 // An image that fills its (relative) box: Google's resized through the app,
 // then Google's own URL if that fails, then a placeholder.
-export function Picture({ src, alt, sizes, google }: { src: string | null; alt: string; sizes: string; google: boolean }) {
+export function Picture({ src, alt, sizes, google, small = false }: { src: string | null; alt: string; sizes: string; google: boolean; small?: boolean }) {
   const [step, setStep] = useState(0);
   if (!src || step >= 2) {
     return (
-      <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-zinc-300">
-        <ImageOff size={28} aria-hidden />
-        <span className="text-[11px] text-zinc-400">{src ? "Image unavailable" : "No preview"}</span>
+      <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-zinc-300" title={small ? (src ? "Image unavailable" : "No preview") : undefined}>
+        <ImageOff size={small ? 16 : 28} aria-hidden />
+        {!small && <span className="text-[11px] text-zinc-400">{src ? "Image unavailable" : "No preview"}</span>}
       </div>
     );
   }
@@ -258,8 +258,9 @@ function pickOf(selected: string[], key: string): PickState {
 // Media Library: every image in the client's Google Ads accounts (from the
 // nightly sync, never live from Google Ads) and the images uploaded here for
 // other channels, each with its results in the range and a 0-100 score from
-// real results against similar images.
-export function MediaLibrary() {
+// real results against similar images. selectToCompare: open in select mode
+// (the Impact Test page's New test).
+export function MediaLibrary({ selectToCompare = false }: { selectToCompare?: boolean }) {
   const to = useClientPath();
   const router = useRouter();
   const [today] = useState(localToday);
@@ -279,7 +280,7 @@ export function MediaLibrary() {
   const [uploading, setUploading] = useState(false);
   const [banner, setBanner] = useState<{ tone: "ok" | "warn"; text: string } | null>(null);
   // Select mode: the images picked for an Impact Test, in order (A, B, ...).
-  const [selecting, setSelecting] = useState(false);
+  const [selecting, setSelecting] = useState(selectToCompare);
   const [selected, setSelected] = useState<string[]>([]);
 
   useEffect(() => {
@@ -297,7 +298,8 @@ export function MediaLibrary() {
           setState({ url, version, data: null, error: d.error ?? "Couldn't load the Media Library." });
           return;
         }
-        setCached(url, d);
+        // Not the setup notice: it should go as soon as the migration runs.
+        if (d.state !== "setup") setCached(url, d);
         setState({ url, version, data: d, error: null });
       })
       .catch((e) => {
@@ -334,7 +336,7 @@ export function MediaLibrary() {
 
   function compare() {
     if (!ok || compareProblem(selected)) return;
-    router.push(`${to("/media/test")}?${testQuery({ items: selected, start: ok.startDate, end: ok.endDate })}`);
+    router.push(`${to("/impact-test")}?${testQuery({ items: selected, start: ok.startDate, end: ok.endDate })}`);
   }
 
   function exportCsv() {
@@ -405,16 +407,11 @@ export function MediaLibrary() {
         subtitle="Every image asset, and how it performs"
         onExport={ok && shown.length ? exportCsv : undefined}
         actions={
-          <>
-            <Link href={to("/media/test")} className={secondaryButton}>
-              <FlaskConical size={16} aria-hidden /> Impact tests
-            </Link>
-            {ok?.canEdit && (
-              <button type="button" onClick={() => setUploading(true)} className={primaryButton}>
-                <Upload size={16} aria-hidden /> Upload images
-              </button>
-            )}
-          </>
+          ok?.canEdit ? (
+            <button type="button" onClick={() => setUploading(true)} className={primaryButton}>
+              <Upload size={16} aria-hidden /> Upload images
+            </button>
+          ) : undefined
         }
       />
       <main className="flex-1 px-4 py-6 sm:px-6" inert={overlay}>

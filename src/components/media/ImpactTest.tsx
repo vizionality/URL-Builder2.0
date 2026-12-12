@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, Equal, FlaskConical, Hourglass, Info, Loader2, Scale, Trash2, Trophy, X } from "lucide-react";
+import { ArrowLeft, Check, Equal, FlaskConical, Hourglass, Info, Loader2, Plus, Scale, Trash2, Trophy, X } from "lucide-react";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
@@ -34,6 +34,7 @@ import {
   metricVerdict,
   parseTestItems,
   placementsOf,
+  rangeTooLong,
   runImpactTest,
   suggestTestName,
   summarize,
@@ -96,7 +97,8 @@ function datesText(t: { start: string; end: string | null }): string {
 
 const NO_TESTS: unknown = [];
 
-// Saved tests, per client and shared with the team (client_data "impactTests").
+// Saved tests, per client and shared with the team (client_data "impactTests";
+// each save or delete goes into the team's latest list, see lib/storage.ts).
 function useSavedTests() {
   const [raw, setRaw] = useStoredState<unknown>("impactTests", NO_TESTS);
   const tests = useMemo(() => cleanSavedTests(raw), [raw]);
@@ -115,18 +117,103 @@ function BackLink({ href, children }: { href: string; children: React.ReactNode 
   );
 }
 
-// Impact tests: the saved tests, or one test (2 to 6 images, from the URL).
+// The results a test page loads (the list loads the same URL, so a test whose
+// row has loaded opens at once).
+function resultsUrl(keys: string[], start: string, end: string): string {
+  return api(`/api/media/test?items=${keys.join(",")}&startDate=${start}&endDate=${end}`);
+}
+
+// The last day a test covers: its own end date, or the latest full day so it
+// keeps updating.
+function lastDay(start: string, end: string | null, today: string): string {
+  if (end) return end > today ? today : end;
+  const latest = addDaysIso(today, -1);
+  return start > latest ? start : latest;
+}
+
+// Impact Test: the saved tests with where each one stands, or one test (2 to 6
+// images, from the URL).
 export function ImpactTest({ items, start, end, test }: { items: string | null; start: string | null; end: string | null; test: string | null }) {
   return items ? <TestView items={items} start={start} end={end} test={test} /> : <TestList />;
 }
 
 // ---------- Saved tests ----------
 
+// Saved tests whose results load on the list (newest first), a few at a time.
+const LIST_RESULTS = 25;
+const LIST_AT_ONCE = 3;
+
+type Loaded = { data: TestData | null; error: string | null };
+
+// Each URL's results: from the response cache when they loaded in the last few
+// minutes, else fetched a few at a time.
+function useResults(urls: (string | null)[]): Record<string, Loaded> {
+  // Tests with the same images and dates share one request.
+  const joined = [...new Set(urls.filter(Boolean))].join("\n");
+  const cached = useMemo(() => {
+    const out: Record<string, Loaded> = {};
+    for (const url of joined ? joined.split("\n") : []) {
+      const data = getCached<TestData>(url);
+      if (data) out[url] = { data, error: null };
+    }
+    return out;
+  }, [joined]);
+  const [loaded, setLoaded] = useState<Record<string, Loaded>>({});
+
+  useEffect(() => {
+    const todo = (joined ? joined.split("\n") : []).filter((url) => !cached[url]);
+    if (!todo.length) return;
+    const ac = new AbortController();
+    const done = (url: string, value: Loaded) => {
+      if (!ac.signal.aborted) setLoaded((prev) => ({ ...prev, [url]: value }));
+    };
+    let next = 0;
+    const worker = async () => {
+      while (next < todo.length && !ac.signal.aborted) {
+        const url = todo[next++];
+        try {
+          const r = await fetch(url, { signal: ac.signal });
+          const d = await r.json().catch(() => ({}));
+          if (!r.ok) {
+            done(url, { data: null, error: typeof d.error === "string" ? d.error : "Couldn't load the results." });
+            continue;
+          }
+          // Not the setup notice: it should go as soon as the migration runs.
+          if (d.state !== "setup") setCached(url, d);
+          done(url, { data: d as TestData, error: null });
+        } catch {
+          done(url, { data: null, error: "Couldn't load the results." });
+        }
+      }
+    };
+    for (let i = 0; i < LIST_AT_ONCE; i++) void worker();
+    return () => ac.abort();
+  }, [joined, cached]);
+
+  return useMemo(() => ({ ...cached, ...loaded }), [cached, loaded]);
+}
+
 function TestList() {
   const to = useClientPath();
   const me = useMe();
   const canEdit = me ? atLeast(me.role, "analyst") : false;
   const [tests, update] = useSavedTests();
+  const [today] = useState(localToday);
+  // The results URL of each test the list loads (none past the first few, or
+  // for a test that has kept updating for more than a year).
+  const plans = useMemo(
+    () =>
+      tests.map((t, i) => {
+        const end = lastDay(t.start, t.end, today);
+        const long = rangeTooLong(t.start, end);
+        if (i >= LIST_RESULTS || long) return { url: null, long };
+        const parsed = parseTestItems(t.items.join(","));
+        return { url: "error" in parsed ? null : resultsUrl(parsed.keys, t.start, end), long };
+      }),
+    [tests, today]
+  );
+  const results = useResults(useMemo(() => plans.map((p) => p.url), [plans]));
+  const newTest = `${to("/media")}?select=1`;
 
   function remove(t: SavedTest) {
     if (!window.confirm(`Delete the test "${t.name}"? The images and their results stay as they are.`)) return;
@@ -135,63 +222,202 @@ function TestList() {
 
   return (
     <>
-      <Header title="Impact tests" subtitle="Compare images that ran over the same dates" />
-      <main className="flex-1 space-y-4 px-4 py-6 sm:px-6">
-        <BackLink href={to("/media")}>Media Library</BackLink>
-        {tests.length === 0 ? (
-          <Card>
-            <div className="flex flex-col items-center gap-3 py-10 text-center">
-              <FlaskConical size={32} className="text-zinc-300" aria-hidden />
-              <div>
-                <h2 className="text-base font-semibold text-zinc-900">No saved tests yet</h2>
-                <p className="mt-1 max-w-md text-sm text-zinc-500">
-                  In the Media Library, choose Select to compare, pick 2 to 6 images that ran over the same dates, and click Compare.
-                  {canEdit ? " Save a test to come back to it as results come in." : ""}
-                </p>
+      <Header
+        title="Impact Test"
+        subtitle="Saved tests of images that ran over the same dates"
+        actions={
+          <Link href={newTest} className={primaryButton}>
+            <Plus size={16} aria-hidden /> New test
+          </Link>
+        }
+      />
+      <main className="flex-1 px-4 py-6 sm:px-6">
+        {/* A plain wrapper, so the card fits its content instead of the page height. */}
+        <div>
+          {tests.length === 0 ? (
+            <Card>
+              <div className="flex flex-col items-center gap-3 py-10 text-center">
+                <FlaskConical size={32} className="text-zinc-300" aria-hidden />
+                <div>
+                  <h2 className="text-base font-semibold text-zinc-900">No saved tests yet</h2>
+                  <p className="mt-1 max-w-md text-sm text-zinc-500">
+                    Pick 2 to 6 images in the Media Library that ran over the same dates, then click Compare.
+                    {canEdit ? " Save a test to come back to it as results come in." : ""}
+                  </p>
+                </div>
+                <Link href={newTest} className={primaryButton}>
+                  Pick images to compare
+                </Link>
               </div>
-              <Link href={to("/media")} className={primaryButton}>
-                Go to the Media Library
-              </Link>
-            </div>
-          </Card>
-        ) : (
-          <Card title="Saved tests" description="Each test shows its latest results when you open it. Everyone on the team with access to this client sees them.">
-            <ul className="divide-y divide-zinc-100">
-              {tests.map((t) => {
-                const kind = testKindOf(t.items[0]) === "google" ? "Google Ads images" : "uploads";
-                const labels = t.labels.map((l, i) => l || nameOfIndex(i));
-                return (
-                  <li key={t.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
-                    <div className="min-w-0 flex-1 basis-64">
-                      <Link
-                        href={`${to("/media/test")}?${testQuery({ items: t.items, start: t.start, end: t.end, test: t.id })}`}
-                        className="font-medium text-zinc-900 hover:text-green-700 hover:underline"
-                      >
-                        {t.name}
-                      </Link>
-                      <p className="mt-0.5 truncate text-xs text-zinc-500" title={listText(labels)}>
-                        {t.items.length} {kind}: {listText(labels)}
-                      </p>
-                    </div>
-                    <span className="text-xs text-zinc-500">{datesText(t)}</span>
-                    {canEdit && (
-                      <button
-                        type="button"
-                        onClick={() => remove(t)}
-                        aria-label={`Delete ${t.name}`}
-                        className="rounded p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-600"
-                      >
-                        <Trash2 size={16} aria-hidden />
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </Card>
-        )}
+            </Card>
+          ) : (
+            <Card
+              title="Saved tests"
+              description="Where each test stands with the latest results. Everyone on the team who can see this client sees them."
+            >
+              <ul className="divide-y divide-zinc-100">
+                {tests.map((t, i) => {
+                  const { url, long } = plans[i];
+                  return (
+                    <TestRow
+                      key={t.id}
+                      test={t}
+                      href={`${to("/impact-test")}?${testQuery({ items: t.items, start: t.start, end: t.end, test: t.id })}`}
+                      loaded={url ? results[url] : null}
+                      long={long}
+                      canEdit={canEdit}
+                      onDelete={() => remove(t)}
+                    />
+                  );
+                })}
+              </ul>
+              {tests.length > LIST_RESULTS && (
+                <p className="mt-3 text-xs text-zinc-500">{`Results show for the ${LIST_RESULTS} newest tests. Open an older one to see where it stands.`}</p>
+              )}
+            </Card>
+          )}
+        </div>
       </main>
     </>
+  );
+}
+
+// Long image names, shortened for a verdict line.
+const shortName = (name: string) => (name.length > 40 ? `${name.slice(0, 39).trimEnd()}…` : name);
+
+// One saved test: its images, dates and where it stands. loaded: undefined
+// while its results load, null when the list doesn't load them (long: because
+// it now covers more than a year).
+function TestRow({
+  test,
+  href,
+  loaded,
+  long,
+  canEdit,
+  onDelete,
+}: {
+  test: SavedTest;
+  href: string;
+  loaded: Loaded | null | undefined;
+  long: boolean;
+  canEdit: boolean;
+  onDelete: () => void;
+}) {
+  const d = loaded?.data ?? null;
+  const ok: OkData | null = d?.state === "ok" ? d : null;
+  const analysis = useMemo(() => (ok ? (ok.kind === "google" ? analyzeGoogle(ok, "") : analyzeUploads(ok)) : null), [ok]);
+  // Today's names where the images still exist, else the names when it was
+  // saved (keys as the results name them).
+  const keys = test.items.map((k) => k.toLowerCase());
+  const labels = keys.map((key, i) => {
+    const arm = analysis?.arms.find((a) => a.key === key);
+    return (arm?.found && arm.name) || test.labels[i] || nameOfIndex(i);
+  });
+  const kind = testKindOf(test.items[0]) === "google" ? "Google Ads images" : "uploads";
+
+  let status: React.ReactNode = null;
+  if (long) {
+    status = <p className="text-xs text-zinc-500">This test now covers more than a year. Open it to pick up to a year of dates.</p>;
+  } else if (loaded === null) {
+    status = <p className="text-xs text-zinc-500">Open the test to see where it stands.</p>;
+  } else if (loaded === undefined) {
+    status = (
+      <p className="flex items-center gap-2 text-xs text-zinc-400">
+        <Loader2 size={14} className="animate-spin" aria-hidden /> Loading results…
+      </p>
+    );
+  } else if (!d) {
+    status = <p className="text-xs text-red-700">{loaded.error ?? "Couldn't load the results."}</p>;
+  } else if (d.state === "setup") {
+    status = <p className="text-xs text-zinc-500">The Media Library isn&apos;t set up yet.</p>;
+  } else if (ok?.kind === "upload" && ok.ga4.state !== "ok") {
+    status = (
+      <p className="text-xs text-zinc-500">
+        {ok.ga4.state === "not_connected"
+          ? "Connect Google Analytics to see how these uploads did."
+          : ok.ga4.state === "no_property"
+            ? "Pick a GA4 property for this client to see how these uploads did."
+            : "GA4 results couldn't load."}
+      </p>
+    );
+  } else if (analysis) {
+    const currency = analysis.currency;
+    const words: Words = {
+      nameOf: (key) => {
+        const i = keys.indexOf(key);
+        return shortName(i >= 0 ? labels[i] : nameOfIndex(analysis.arms.find((a) => a.key === key)?.index ?? 0));
+      },
+      volume: analysis.volumeWord,
+      money: currency ? (n) => wholeMoney(n, currency) : undefined,
+    };
+    status = <VerdictLine verdict={summarize(analysis.result, words)} />;
+  }
+
+  return (
+    <li className="flex flex-col gap-3 py-4 lg:flex-row lg:items-center lg:gap-6">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <Thumbs arms={analysis?.arms ?? null} />
+        <div className="min-w-0">
+          <Link href={href} className="font-medium text-zinc-900 hover:text-green-700 hover:underline">
+            {test.name}
+          </Link>
+          <p className="mt-0.5 truncate text-xs text-zinc-500" title={listText(labels)}>
+            {test.items.length} {kind}: {listText(labels)}
+          </p>
+          <p className="text-xs text-zinc-500">{datesText(test)}</p>
+        </div>
+      </div>
+      <div className="flex items-start gap-2 lg:w-[28rem] lg:shrink-0">
+        <div className="min-w-0 flex-1">{status}</div>
+        {canEdit && (
+          <button
+            type="button"
+            onClick={onDelete}
+            aria-label={`Delete ${test.name}`}
+            className="rounded p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-600"
+          >
+            <Trash2 size={16} aria-hidden />
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}
+
+// Up to 3 of a test's images, overlapping (the names are in the text beside them).
+function Thumbs({ arms }: { arms: ArmView[] | null }) {
+  const shown = (arms ?? []).slice(0, 3);
+  return (
+    <div className="flex h-10 w-[88px] shrink-0 items-center" aria-hidden>
+      {shown.length ? (
+        shown.map((a, i) => (
+          <span
+            key={a.key}
+            className={`relative h-10 w-10 shrink-0 overflow-hidden rounded-md border border-zinc-200 bg-zinc-50 ring-2 ring-white ${i ? "-ml-4" : ""}`}
+          >
+            <Picture src={a.thumb} alt="" sizes="40px" google={a.google} small />
+          </span>
+        ))
+      ) : (
+        <span className="flex h-10 w-10 items-center justify-center rounded-md border border-zinc-200 bg-zinc-50">
+          <FlaskConical size={16} className="text-zinc-300" />
+        </span>
+      )}
+    </div>
+  );
+}
+
+// A test's verdict in a line, for the list.
+function VerdictLine({ verdict }: { verdict: Verdict }) {
+  const s = VERDICT_STYLE[verdict.tone];
+  return (
+    <div className={`flex items-start gap-2 rounded-lg border px-3 py-2 ${s.box}`}>
+      <s.Icon size={16} className={`mt-0.5 shrink-0 ${s.icon}`} aria-hidden />
+      <div className="min-w-0">
+        <p className="text-sm font-medium text-zinc-900">{verdict.title}</p>
+        <p className="text-xs text-zinc-600">{verdict.detail}</p>
+      </div>
+    </div>
   );
 }
 
@@ -340,9 +566,8 @@ function TestView({ items, start, end, test }: { items: string; start: string | 
   const keys = "error" in parsed ? null : parsed.keys;
   // end null: up to the latest full day, so a saved test keeps updating.
   const [range, setRange] = useState(() => initialRange(start, end, today));
-  const latest = addDaysIso(today, -1);
-  const endDate = range.end ?? (range.start > latest ? range.start : latest);
-  const url = keys ? api(`/api/media/test?items=${keys.join(",")}&startDate=${range.start}&endDate=${endDate}`) : null;
+  const endDate = lastDay(range.start, range.end, today);
+  const url = keys ? resultsUrl(keys, range.start, endDate) : null;
   const [state, setState] = useState<{ url: string; data: TestData | null; error: string | null } | null>(null);
   const [placement, setPlacement] = useState<Placement | "">("");
   const [chartId, setChartId] = useState<string | null>(null);
@@ -366,7 +591,8 @@ function TestView({ items, start, end, test }: { items: string; start: string | 
           setState({ url, data: null, error: typeof d.error === "string" ? d.error : "Couldn't load this test." });
           return;
         }
-        setCached(url, d);
+        // Not the setup notice: it should go as soon as the migration runs.
+        if (d.state !== "setup") setCached(url, d);
         setState({ url, data: d as TestData, error: null });
       })
       .catch((e) => {
@@ -515,7 +741,7 @@ function TestView({ items, start, end, test }: { items: string; start: string | 
       />
       <main className="flex-1 px-4 py-6 sm:px-6" inert={saving}>
         <div className="mb-6 flex flex-wrap items-center gap-2">
-          <BackLink href={to("/media/test")}>Impact tests</BackLink>
+          <BackLink href={to("/impact-test")}>Impact Test</BackLink>
           {analysis && analysis.placements.length > 0 && (
             <select
               value={analysis.placement}
@@ -1188,7 +1414,7 @@ function SaveDialog({
           <p className="mt-3 text-xs text-zinc-500">Saved tests are shared with everyone on the team who can see this client.</p>
           {full && (
             <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
-              {`There are already ${MAX_SAVED_TESTS} saved tests. Delete one on the Impact tests page to save another.`}
+              {`There are already ${MAX_SAVED_TESTS} saved tests. Delete one on the Impact Test page to save another.`}
             </p>
           )}
           <div className="mt-5 flex justify-end gap-2">

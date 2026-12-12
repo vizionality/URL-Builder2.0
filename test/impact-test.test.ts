@@ -14,6 +14,7 @@ import {
   normalQuantile,
   parseTestItems,
   placementsOf,
+  rangeTooLong,
   runImpactTest,
   SESSION_METRICS,
   suggestTestName,
@@ -477,5 +478,11 @@ describe("saved tests", () => {
     expect(testQuery({ items: ["g:1:2", "g:1:3"], start: "2026-10-01", end: null, test: "t1" })).toBe("items=g:1:2,g:1:3&start=2026-10-01&test=t1");
     expect(testQuery({ items: ["g:1:2", "bad,key"], end: "2026-10-31" })).toBe("items=g:1:2&end=2026-10-31");
     expect(listText(["A", "B", "C"])).toBe("A, B and C");
+  });
+
+  it("loads up to a year of dates", () => {
+    expect(rangeTooLong("2025-12-11", "2026-12-11")).toBe(false);
+    expect(rangeTooLong("2025-12-10", "2026-12-11")).toBe(true);
+    expect(rangeTooLong("2023-12-12", "2024-12-12")).toBe(true);
   });
 });

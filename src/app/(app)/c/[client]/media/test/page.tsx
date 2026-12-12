@@ -1,11 +1,18 @@
-import { ImpactTest } from "@/components/media/ImpactTest";
+import { redirect } from "next/navigation";
 
-const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : null);
-
-// Impact tests: the saved tests, or one test (?items=, from the Media Library's
-// Compare or a saved test). A new set of images starts the page afresh.
-export default async function ImpactTestPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const p = await searchParams;
-  const items = one(p.items);
-  return <ImpactTest key={items ?? ""} items={items} start={one(p.start)} end={one(p.end)} test={one(p.test)} />;
+// Impact tests moved to /c/<client>/impact-test; keeps older links working.
+export default async function OldImpactTestPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ client: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { client } = await params;
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(await searchParams)) {
+    for (const one of Array.isArray(v) ? v : v == null ? [] : [v]) qs.append(k, one);
+  }
+  const query = qs.toString();
+  redirect(`/c/${encodeURIComponent(client)}/impact-test${query ? `?${query}` : ""}`);
 }

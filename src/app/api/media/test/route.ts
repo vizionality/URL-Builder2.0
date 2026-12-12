@@ -15,7 +15,7 @@ import {
 } from "@/lib/google-ads-store";
 import { adsDataStart } from "@/lib/google-ads-report";
 import { googleStatus, imageRole } from "@/lib/media-library";
-import { adRows, parseTestItems, type GoogleArm, type SessionDay, type TestGa4State, type UploadArm } from "@/lib/impact-test";
+import { adRows, parseTestItems, rangeTooLong, type GoogleArm, type SessionDay, type TestGa4State, type UploadArm } from "@/lib/impact-test";
 import { MEDIA_MIGRATION, MediaSetupError, getUploads, viewUrls, type MediaAssetRow } from "@/lib/media-store";
 import { getGa4Connection } from "@/lib/ga4-connection";
 import { getAccessToken } from "@/lib/google-oauth";
@@ -24,9 +24,6 @@ import { pageFilterExpr, parsePageFilters } from "@/lib/ga4-filters";
 import { applyBotFilter } from "@/lib/bot-filter";
 
 export const maxDuration = 60;
-
-// Image results are kept 120 days; a year is plenty.
-const MAX_RANGE_DAYS = 366;
 
 // An Impact Test's daily results: 2 to 6 Google Ads images (from the nightly
 // sync, never live from Google Ads) or uploads (GA4 sessions from links tagged
@@ -44,7 +41,7 @@ export async function GET(req: NextRequest) {
   if (!isIsoDate(startDate) || !isIsoDate(endDate) || startDate > endDate) {
     return NextResponse.json({ error: "Invalid date range." }, { status: 400 });
   }
-  if ((Date.parse(endDate) - Date.parse(startDate)) / 86_400_000 >= MAX_RANGE_DAYS) {
+  if (rangeTooLong(startDate, endDate)) {
     return NextResponse.json({ error: "Pick a range of up to a year." }, { status: 400 });
   }
   const client = await getClientBySlug(me.id, clientParam(req)).catch(() => null);
