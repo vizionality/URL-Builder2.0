@@ -1,6 +1,8 @@
-// Google Ads API over REST, read-only: requests that respect the app's daily
-// operation limit (every call is counted and logged, and retried with backoff
-// on rate limits and outages), account discovery, and the daily campaign sync.
+// Google Ads API over REST: requests that respect the app's daily operation
+// limit (every call is counted and logged, and retried with backoff on rate
+// limits and outages), account discovery, and the daily campaign and search
+// term sync. Read-only, except the one change a person can make on the
+// Campaigns page: Pause / Undo adds or removes one negative keyword.
 // Server-only. No developer token: Google retired them on 2026-09-09, and API
 // access now comes from the Cloud project that owns the OAuth client.
 import {
@@ -10,11 +12,20 @@ import {
   MAX_RETRY_WAIT_MS,
   backoffMs,
   campaignDailyQuery,
+  campaignLevelOnly,
+  campaignSearchTermQuery,
+  changeProblem,
+  changeProblemMessage,
   classifyAdsError,
+  criterionRemove,
   dailyOpsLimit,
   discoverAccounts,
+  isCriterionOf,
+  mutateResourceNames,
+  negativeKeywordCreate,
   normalizeCustomerId,
   parseCustomerClients,
+  searchTermQuery,
   statusForKind,
   streamHasError,
   streamRequestId,
@@ -22,19 +33,25 @@ import {
   syncOrder,
   syncWindow,
   toDailyRows,
+  toSearchTermRows,
   withinBudget,
   type AdsAccountStatus,
   type AdsErrorKind,
   type CallPurpose,
+  type ChangeProblem,
   type Discovery,
+  type NegativeMatch,
   type SyncMode,
 } from "@/lib/google-ads-core";
 import {
   AdsSetupError,
   callsInLast24h,
+  hasTermsColumns,
   linkedAccounts,
   logAdsCall,
   replaceDailyRows,
+  replaceSearchTermRows,
+  termParts,
   updateAccount,
   type AdsAccountRow,
 } from "@/lib/google-ads-store";
@@ -55,7 +72,12 @@ export class AdsApiError extends Error {
   }
 }
 
-type Call = { kind: "list_customers" | "accounts" | "sync"; purpose: CallPurpose; ownerId?: string | null; customerId?: string | null };
+type Call = {
+  kind: "list_customers" | "accounts" | "sync" | "terms" | "mutate";
+  purpose: CallPurpose;
+  ownerId?: string | null;
+  customerId?: string | null;
+};
 
 export async function adsUsage(): Promise<{ used: number; limit: number }> {
   return { used: await callsInLast24h(), limit: dailyOpsLimit(process.env.GOOGLE_ADS_DAILY_OPS) };
@@ -63,11 +85,12 @@ export async function adsUsage(): Promise<{ used: number; limit: number }> {
 
 // One Google Ads request. Checks the app's 24-hour budget before every attempt
 // (retries count too), logs each attempt, and retries rate limits and outages
-// up to MAX_RETRIES times with backoff.
+// up to MAX_RETRIES times with backoff. retryTransient: false for changes,
+// which an outage may have let through: only rate limits are retried then.
 async function adsRequest(
   path: string,
   token: string,
-  { loginCustomerId, body }: { loginCustomerId?: string | null; body?: unknown },
+  { loginCustomerId, body, retryTransient = true }: { loginCustomerId?: string | null; body?: unknown; retryTransient?: boolean },
   call: Call
 ): Promise<unknown> {
   const limit = dailyOpsLimit(process.env.GOOGLE_ADS_DAILY_OPS);
@@ -110,7 +133,7 @@ async function adsRequest(
       : { kind: "transient" as const, code: "NETWORK", message: "Couldn't reach Google Ads.", retryAfterMs: null, requestId: null };
     await logAdsCall({ ...log, errorCode: err.code ?? err.kind, requestId: requestId ?? err.requestId });
     const retryable =
-      (err.kind === "transient" || err.kind === "rate_limited") &&
+      ((err.kind === "transient" && retryTransient) || err.kind === "rate_limited") &&
       attempt < MAX_RETRIES &&
       (err.retryAfterMs ?? 0) <= MAX_RETRY_WAIT_MS;
     if (!retryable) {
@@ -179,19 +202,22 @@ export type SyncOutcome = {
   status: AdsAccountStatus;
   mode: SyncMode;
   rows: number;
+  termRows: number;
   // A problem every other account would hit too (quota, project setup).
   stopRun: boolean;
 };
 
 const STOP_RUN: ReadonlySet<AdsAccountStatus> = new Set(["quota", "not_approved", "api_disabled"]);
 
+const errorDetail = (e: AdsApiError) => [e.code, e.message, e.requestId && `request ${e.requestId}`].filter(Boolean).join(": ").slice(0, 300);
+
 // Pulls one account's daily campaign metrics with a single searchStream
-// request and replaces those days in the database.
+// request and replaces those days in the database, then its search terms.
 export async function syncAdsAccount(account: AdsAccountRow, purpose: CallPurpose, now = new Date()): Promise<SyncOutcome> {
   const win = syncWindow({ timeZone: account.time_zone, backfilledAt: account.backfilled_at, deepSyncedAt: account.deep_synced_at }, now);
   const finish = async (status: AdsAccountStatus, lastError: string | null): Promise<SyncOutcome> => {
     await updateAccount(account.owner_id, account.customer_id, { status, last_error: lastError });
-    return { customerId: account.customer_id, status, mode: win.mode, rows: 0, stopRun: STOP_RUN.has(status) };
+    return { customerId: account.customer_id, status, mode: win.mode, rows: 0, termRows: 0, stopRun: STOP_RUN.has(status) };
   };
 
   const login = await getGoogleAccount(account.owner_id, account.google_account_id).catch(() => null);
@@ -218,18 +244,125 @@ export async function syncAdsAccount(account: AdsAccountRow, purpose: CallPurpos
       last_synced_at: at,
       ...(win.mode === "backfill" ? { backfilled_at: at, deep_synced_at: at } : win.mode === "deep" ? { deep_synced_at: at } : {}),
     });
-    return { customerId: account.customer_id, status: "ok", mode: win.mode, rows: rows.length, stopRun: false };
+    const terms = await syncSearchTerms(account, access.token, purpose, now);
+    return { customerId: account.customer_id, status: "ok", mode: win.mode, rows: rows.length, termRows: terms.rows, stopRun: terms.stopRun };
   } catch (e) {
     if (e instanceof AdsApiError) {
       if (e.kind === "auth") {
         await markNeedsReconnect(account.owner_id, login.id, "Google Ads rejected the saved access.").catch(() => {});
       }
-      const detail = [e.code, e.message, e.requestId && `request ${e.requestId}`].filter(Boolean).join(": ");
-      return finish(statusForKind(e.kind), detail.slice(0, 300));
+      return finish(statusForKind(e.kind), errorDetail(e));
     }
     console.error("google ads sync:", e instanceof Error ? e.message : e);
     return finish("error", "Saving the synced data failed.");
   }
+}
+
+// Search terms for an account whose campaigns just synced: one searchStream
+// for Search and Shopping (search_term_view) and one for Performance Max
+// (campaign_search_term_view), each only when the account's campaigns of that
+// kind got clicks in the window. Its own window and timestamps, so accounts
+// synced before this existed still get 90 days. Never fails the campaign
+// sync: a problem goes to terms_error, and the same window is tried again.
+async function syncSearchTerms(
+  account: AdsAccountRow,
+  token: string,
+  purpose: CallPurpose,
+  now: Date
+): Promise<{ rows: number; stopRun: boolean }> {
+  // The search-term migration hasn't run yet.
+  if (!hasTermsColumns(account)) return { rows: 0, stopRun: false };
+  const { owner_id: ownerId, customer_id: customerId } = account;
+  const win = syncWindow(
+    { timeZone: account.time_zone, backfilledAt: account.terms_backfilled_at ?? null, deepSyncedAt: account.terms_deep_synced_at ?? null },
+    now
+  );
+  const call: Call = { kind: "terms", purpose, ownerId, customerId };
+  // Google answers a query it can't run (a field the view doesn't allow) with
+  // a bad request: the plainer query is tried once.
+  const stream = async (query: string, plainer: string) => {
+    try {
+      return await searchStream(customerId, query, token, account.login_customer_id, call);
+    } catch (e) {
+      if (!(e instanceof AdsApiError) || e.kind !== "bad_request") throw e;
+      return searchStream(customerId, plainer, token, account.login_customer_id, call);
+    }
+  };
+  try {
+    const parts = await termParts(ownerId, customerId, win.start, win.end).catch(() => ({ search: true, pmax: true }));
+    const search = parts.search
+      ? toSearchTermRows(await stream(searchTermQuery(win.start, win.end), searchTermQuery(win.start, win.end, false)))
+      : [];
+    await replaceSearchTermRows(ownerId, customerId, win.start, win.end, "search", search);
+    const pmax = parts.pmax
+      ? campaignLevelOnly(
+          search,
+          toSearchTermRows(await stream(campaignSearchTermQuery(win.start, win.end), campaignSearchTermQuery(win.start, win.end, false)))
+        )
+      : [];
+    await replaceSearchTermRows(ownerId, customerId, win.start, win.end, "pmax", pmax);
+    const at = now.toISOString();
+    await updateAccount(ownerId, customerId, {
+      terms_error: null,
+      terms_synced_at: at,
+      ...(win.mode === "backfill" ? { terms_backfilled_at: at, terms_deep_synced_at: at } : win.mode === "deep" ? { terms_deep_synced_at: at } : {}),
+    });
+    return { rows: search.length + pmax.length, stopRun: false };
+  } catch (e) {
+    if (!(e instanceof AdsApiError)) console.error("google ads search terms:", e instanceof Error ? e.message : e);
+    const detail = e instanceof AdsApiError ? errorDetail(e) : e instanceof AdsSetupError ? e.message : "Saving the search terms failed.";
+    await updateAccount(ownerId, customerId, { terms_error: detail }).catch(() => {});
+    return { rows: 0, stopRun: e instanceof AdsApiError && STOP_RUN.has(statusForKind(e.kind)) };
+  }
+}
+
+export type NegativeChange = { ok: true; resourceName: string | null } | { ok: false; problem: ChangeProblem; message: string };
+
+// The only changes the app makes in Google Ads, and only when a person clicks
+// Pause or Undo on the Campaigns page: one negative keyword added to, or
+// removed from, one campaign (one campaignCriteria:mutate operation), with
+// the account's own login. Not retried after an outage, which may have let
+// it through.
+async function mutateCampaignCriteria(account: AdsAccountRow, body: unknown): Promise<{ ok: true; json: unknown } | Extract<NegativeChange, { ok: false }>> {
+  const fail = (problem: ChangeProblem, email?: string | null) => ({ ok: false as const, problem, message: changeProblemMessage(problem, email) });
+  const login = await getGoogleAccount(account.owner_id, account.google_account_id).catch(() => null);
+  if (!login) return fail("needs_reconnect");
+  const access = await adsAccess(account.owner_id, login);
+  if ("problem" in access) return fail(access.problem === "needs_reconnect" ? "needs_reconnect" : "other", login.email);
+  if (!access.hasAds) return fail("missing_scope", login.email);
+  try {
+    const json = await adsRequest(
+      `/customers/${account.customer_id}/campaignCriteria:mutate`,
+      access.token,
+      { loginCustomerId: account.login_customer_id, body, retryTransient: false },
+      { kind: "mutate", purpose: "interactive", ownerId: account.owner_id, customerId: account.customer_id }
+    );
+    return { ok: true, json };
+  } catch (e) {
+    if (!(e instanceof AdsApiError)) throw e;
+    if (e.kind === "auth") await markNeedsReconnect(account.owner_id, login.id, "Google Ads rejected the saved access.").catch(() => {});
+    return fail(changeProblem(e), login.email);
+  }
+}
+
+// Adds `keyword` as a negative keyword (exact or phrase) to one campaign.
+// resourceName is what Undo removes; null if Google didn't return a usable one.
+export async function addNegativeKeyword(
+  account: AdsAccountRow,
+  campaignId: string,
+  keyword: string,
+  matchType: NegativeMatch
+): Promise<NegativeChange> {
+  const r = await mutateCampaignCriteria(account, negativeKeywordCreate(account.customer_id, campaignId, keyword, matchType));
+  if (!r.ok) return r;
+  const name = mutateResourceNames(r.json)[0] ?? null;
+  return { ok: true, resourceName: isCriterionOf(name, account.customer_id, campaignId) ? name : null };
+}
+
+// Removes a negative keyword the app added, by its resource name.
+export async function removeNegativeKeyword(account: AdsAccountRow, resourceName: string): Promise<NegativeChange> {
+  const r = await mutateCampaignCriteria(account, criterionRemove(resourceName));
+  return r.ok ? { ok: true, resourceName } : r;
 }
 
 // Syncs accounts one at a time, most overdue first, until done, out of time

@@ -110,6 +110,36 @@ export function campaignDailyQuery(start: string, end: string): string {
   ].join(" ");
 }
 
+// Search terms with clicks (others cost nothing), per day, campaign, ad group
+// and match type. search_term_view covers Search and Shopping but not
+// Performance Max. Without the match type when Google rejects that segment.
+export function searchTermQuery(start: string, end: string, withMatchType = true): string {
+  if (!isIsoDate(start) || !isIsoDate(end) || start > end) throw new Error("Invalid date range.");
+  return [
+    "SELECT segments.date, campaign.id, campaign.name, campaign.advertising_channel_type, ad_group.id,",
+    "search_term_view.search_term, search_term_view.status,",
+    ...(withMatchType ? ["segments.search_term_match_type,"] : []),
+    "metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, metrics.conversions_value",
+    "FROM search_term_view",
+    `WHERE segments.date BETWEEN '${start}' AND '${end}' AND metrics.clicks > 0`,
+  ].join(" ");
+}
+
+// Performance Max search terms, per campaign (it has no ad groups or keywords;
+// keyword segments would drop its rows). The fallback leaves out the campaign
+// type, and campaignLevelOnly then drops campaigns search_term_view already has.
+export function campaignSearchTermQuery(start: string, end: string, onlyPerformanceMax = true): string {
+  if (!isIsoDate(start) || !isIsoDate(end) || start > end) throw new Error("Invalid date range.");
+  return [
+    `SELECT segments.date, campaign.id, campaign.name,${onlyPerformanceMax ? " campaign.advertising_channel_type," : ""}`,
+    "campaign_search_term_view.search_term,",
+    "metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, metrics.conversions_value",
+    "FROM campaign_search_term_view",
+    `WHERE segments.date BETWEEN '${start}' AND '${end}' AND metrics.clicks > 0`,
+    ...(onlyPerformanceMax ? ["AND campaign.advertising_channel_type = 'PERFORMANCE_MAX'"] : []),
+  ].join(" ");
+}
+
 // An account itself (level 0) and, for a manager, its direct children (level 1).
 export const HIERARCHY_QUERY = [
   "SELECT customer_client.id, customer_client.descriptive_name, customer_client.manager, customer_client.level,",
@@ -179,6 +209,192 @@ export function toDailyRows(results: Json[]): DailyRow[] {
       for (const k of ["cost_micros", "impressions", "clicks", "conversions", "conversions_value"] as const) prev[k] += row[k];
   }
   return [...byKey.values()];
+}
+
+// ---------- Search terms ----------
+
+export type SearchTermRow = {
+  date: string;
+  campaign_id: string;
+  // "" for Performance Max (campaign-level terms).
+  ad_group_id: string;
+  search_term: string;
+  // Google's segments.search_term_match_type ("BROAD", ...); "" when unknown.
+  match_type: string;
+  campaign_name: string;
+  channel_type: string | null;
+  // search_term_view.status: ADDED, EXCLUDED, ADDED_EXCLUDED, NONE.
+  term_status: string | null;
+  cost_micros: number;
+  impressions: number;
+  clicks: number;
+  conversions: number;
+  conversions_value: number;
+};
+
+// Longer terms are skipped: they can't become keywords and bloat the index.
+export const MAX_TERM_CHARS = 400;
+
+// "  Free  CRM " -> "free crm": the form terms are stored, compared and added in.
+export function cleanKeyword(text: string): string {
+  return text.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+const idOf = (v: unknown): string | null => str(v) ?? (typeof v === "number" ? String(v) : null);
+
+// searchStream rows from search_term_view or campaign_search_term_view.
+// Duplicate keys (the same term twice in a response) are summed.
+export function toSearchTermRows(results: Json[]): SearchTermRow[] {
+  const byKey = new Map<string, SearchTermRow>();
+  for (const r of results) {
+    const date = str(obj(r.segments)?.date);
+    const campaign = obj(r.campaign);
+    const campaignId = idOf(campaign?.id);
+    const view = obj(r.searchTermView) ?? obj(r.campaignSearchTermView);
+    const term = cleanKeyword(str(view?.searchTerm) ?? "");
+    if (!isIsoDate(date) || !campaignId || !term || term.length > MAX_TERM_CHARS) continue;
+    const m = obj(r.metrics) ?? {};
+    const row: SearchTermRow = {
+      date,
+      campaign_id: campaignId,
+      ad_group_id: idOf(obj(r.adGroup)?.id) ?? "",
+      search_term: term,
+      match_type: str(obj(r.segments)?.searchTermMatchType) ?? "",
+      campaign_name: str(campaign?.name) ?? campaignId,
+      channel_type: str(campaign?.advertisingChannelType),
+      term_status: str(obj(r.searchTermView)?.status),
+      cost_micros: num(m.costMicros),
+      impressions: num(m.impressions),
+      clicks: num(m.clicks),
+      conversions: num(m.conversions),
+      conversions_value: num(m.conversionsValue),
+    };
+    const key = [date, campaignId, row.ad_group_id, term, row.match_type].join("|");
+    const prev = byKey.get(key);
+    if (!prev) byKey.set(key, row);
+    else
+      for (const k of ["cost_micros", "impressions", "clicks", "conversions", "conversions_value"] as const) prev[k] += row[k];
+  }
+  return [...byKey.values()];
+}
+
+// The campaign_search_term_view rows search_term_view doesn't already cover
+// (Performance Max), so no term counts twice.
+export function campaignLevelOnly(search: SearchTermRow[], campaignLevel: SearchTermRow[]): SearchTermRow[] {
+  const covered = new Set(search.map((r) => r.campaign_id));
+  return campaignLevel.filter((r) => !covered.has(r.campaign_id) && (r.channel_type === null || r.channel_type === "PERFORMANCE_MAX"));
+}
+
+// ---------- Negative keywords (Pause on the Campaigns page) ----------
+
+// KeywordInfo.text: "at most 80 characters and 10 words".
+export const KEYWORD_MAX_CHARS = 80;
+export const KEYWORD_MAX_WORDS = 10;
+// Symbols Google Ads rejects in keyword text, plus the match-type marks.
+const KEYWORD_BAD_CHARS = /[!@%,*()={};~`<>?\\|^"[\]]/;
+
+// Campaign types a negative keyword is added to from the page. Performance
+// Max takes its negatives in Google Ads itself.
+export const PAUSABLE_CHANNELS: ReadonlySet<string> = new Set(["SEARCH", "SHOPPING"]);
+
+// Why a text can't be added as a negative keyword, or null when it can.
+export function keywordProblem(text: string): string | null {
+  const t = cleanKeyword(text);
+  if (!t) return "There's no text to add.";
+  if (t.length > KEYWORD_MAX_CHARS) return `Google Ads keywords can be at most ${KEYWORD_MAX_CHARS} characters.`;
+  if (t.split(" ").length > KEYWORD_MAX_WORDS) return `Google Ads keywords can be at most ${KEYWORD_MAX_WORDS} words.`;
+  if (KEYWORD_BAD_CHARS.test(t)) return "It has a symbol Google Ads doesn't allow in keywords.";
+  return null;
+}
+
+export type NegativeMatch = "EXACT" | "PHRASE";
+
+// campaignCriteria:mutate body adding one negative keyword to a campaign.
+export function negativeKeywordCreate(customerId: string, campaignId: string, text: string, matchType: NegativeMatch) {
+  return {
+    operations: [
+      {
+        create: {
+          campaign: `customers/${customerId}/campaigns/${campaignId}`,
+          negative: true,
+          keyword: { text: cleanKeyword(text), matchType },
+        },
+      },
+    ],
+  };
+}
+
+// campaignCriteria:mutate body removing one criterion by its resource name.
+export function criterionRemove(resourceName: string) {
+  return { operations: [{ remove: resourceName }] };
+}
+
+// "customers/{customer_id}/campaignCriteria/{campaign_id}~{criterion_id}" for
+// this account and campaign (only those are ever removed).
+export function isCriterionOf(resourceName: unknown, customerId: string, campaignId: string): resourceName is string {
+  const m = typeof resourceName === "string" ? /^customers\/(\d{10})\/campaignCriteria\/(\d+)~(\d+)$/.exec(resourceName) : null;
+  return Boolean(m && m[1] === customerId && m[2] === campaignId);
+}
+
+// results[].resourceName of a mutate response.
+export function mutateResourceNames(body: unknown): string[] {
+  const results = obj(body)?.results;
+  return Array.isArray(results) ? results.map((r) => str(obj(r)?.resourceName)).filter((n): n is string => n !== null) : [];
+}
+
+export type ChangeProblem =
+  | "read_only"
+  | "exists"
+  | "not_found"
+  | "invalid_keyword"
+  | "no_access"
+  | "needs_reconnect"
+  | "missing_scope"
+  | "project"
+  | "quota"
+  | "other";
+
+// What a failed change means. AuthorizationError.ACTION_NOT_PERMITTED: "The
+// user does not have permission to perform this action"; the duplicate and
+// missing cases are read from the code's wording.
+export function changeProblem(e: { kind: string; code: string | null }): ChangeProblem {
+  const code = e.code ?? "";
+  if (code === "ACTION_NOT_PERMITTED") return "read_only";
+  if (/ALREADY_EXISTS|DUPLICATE/.test(code)) return "exists";
+  if (/NOT_FOUND$/.test(code) && code !== "CUSTOMER_NOT_FOUND") return "not_found";
+  if (/^KEYWORD_|INVALID_KEYWORD_TEXT/.test(code)) return "invalid_keyword";
+  if (e.kind === "auth") return "needs_reconnect";
+  if (e.kind === "scope") return "missing_scope";
+  if (e.kind === "no_access" || e.kind === "not_enabled") return "no_access";
+  if (e.kind === "not_approved" || e.kind === "api_disabled") return "project";
+  if (e.kind === "quota" || e.kind === "rate_limited") return "quota";
+  return "other";
+}
+
+export function changeProblemMessage(p: ChangeProblem, email?: string | null): string {
+  const who = email || "The Google login for this account";
+  switch (p) {
+    case "read_only":
+      return `Google Ads didn't allow the change. ${who} may only have read-only access to this account; it needs Standard or Admin access. If it already has that, the app's Google Cloud project may not be approved to make changes.`;
+    case "exists":
+      return "That negative keyword is already in the campaign.";
+    case "not_found":
+      return "That negative keyword is no longer in the campaign.";
+    case "invalid_keyword":
+      return "Google Ads doesn't accept this text as a keyword.";
+    case "no_access":
+      return `${who} can't open this Ads account anymore.`;
+    case "needs_reconnect":
+      return "Google access for this account expired or was revoked. An admin needs to reconnect it on Integrations > Google Ads.";
+    case "missing_scope":
+      return "This Google login hasn't allowed Google Ads access. An admin can add it on Integrations > Google Ads.";
+    case "project":
+      return "The app's Google Cloud project isn't allowed to make changes in Google Ads. An admin can check its Google Ads API access in Cloud Console.";
+    case "quota":
+      return "The app reached its daily Google Ads request limit. Try again later.";
+    default:
+      return "Google Ads couldn't make the change. Try again shortly.";
+  }
 }
 
 export type CustomerClient = {

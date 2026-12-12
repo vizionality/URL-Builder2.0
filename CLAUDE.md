@@ -6,7 +6,7 @@ with real GA4 reporting.
 
 ## Shared layout (match the mockups)
 - Left sidebar: green logo block "UTMBuilder", subtitle "Campaign Tracker".
-  Nav items with lucide-react icons (`lib/nav.ts`), in order: Dashboard, UTM Builder, Bulk Builder,
+  Nav items with lucide-react icons (`lib/nav.ts`), in order: Dashboard, UTM Builder, Campaigns, Bulk Builder,
   Campaign Creator, Campaign Sessions, UTM Options, Clients, Signals, Screener, Integrations, Team
   (items below a person's role are hidden). Active item highlighted light green.
 - Top header per page: title + subtitle left; Export and Save buttons right (Save = green primary).
@@ -176,9 +176,14 @@ with real GA4 reporting.
   (GA4 connect, property, BigQuery link test, Reconnect), /integrations/search-console and
   /integrations/google-ads. OAuth start takes `?return=` to land back on the right page.
 
-### Google Ads (read-only reporting)
+### Google Ads (read-only except Pause on the Campaigns page)
 - Direct Google Ads API v26 over REST (`lib/google-ads.ts`; pure helpers in `lib/google-ads-core.ts`, unit-tested).
-  Read-only: only listAccessibleCustomers and searchStream, nothing is ever created or changed in Google Ads.
+  Read-only except Pause on the Campaigns page: otherwise only listAccessibleCustomers and searchStream. The one write
+  is campaignCriteria:mutate (`addNegativeKeyword` / `removeNegativeKeyword`, called only from
+  `/api/google-ads/negatives`), sent only when an analyst or admin clicks Pause or Undo there and confirms it in a
+  dialog: it adds one negative keyword per campaign, or removes one the app added. Nothing is ever changed
+  automatically (no auto-pause, no writes from the sync or cron), and nothing else in an Ads account is ever created
+  or changed. The route takes JSON requests only, so other sites can't trigger it.
   No developer token (Google retired them on 2026-09-09): access comes from the Cloud project that owns the OAuth
   client (Explorer access: 2,880 operations a day; `GOOGLE_ADS_DAILY_OPS` raises the app's budget after an upgrade).
 - OAuth: the adwords scope is asked for only from the Google Ads page (`/api/ga4/oauth/start?ads=1`, incremental via
@@ -197,11 +202,21 @@ with real GA4 reporting.
   request, never tokens; the budget counts the last 24 hours, the nightly cron deletes rows older than 30 days).
   Only `lib/google-ads-store.ts` queries these tables, always with the service role. updated_at has no trigger:
   every write that changes a row sets it.
+- Search terms (migration `20261009_google_ads_search_terms.sql`, RLS-no-policies): `google_ads_search_terms` (day x
+  campaign x ad group x term x match type, with Google's term status; Performance Max rows have ad_group_id '') and
+  `google_ads_negatives` (negatives added from the Campaigns page: keyword, EXACT / PHRASE, source term / pattern, the
+  criterion resource name Undo removes, status active / existing (already in Google Ads, never removed) / removed,
+  who and when; one live row per campaign + keyword + match type). `google_ads_accounts` gains terms_backfilled_at,
+  terms_deep_synced_at, terms_synced_at and terms_error.
 - Sync: Vercel Cron (`vercel.json`, 10:00 UTC) calls `/api/cron/google-ads` with `CRON_SECRET`. One searchStream per
   account: 90 days the first time, 30 days once a week (late conversions), otherwise the last 3 days; those days are
   replaced. The nightly run stops 480 operations short of the daily limit, setup screens 80 short. Rate limits and
   outages retry with backoff (3 tries); quota, project-not-approved and API-disabled stop the run. Errors become
   statuses with plain-language messages (`adsStatusMessage`).
+  After the campaigns, the same sync reads search terms on their own 90 / 30 / 3 day schedule: `search_term_view`
+  (Search and Shopping) and `campaign_search_term_view` for Performance Max, each part skipped when the account had
+  no clicks in that kind of campaign and replaced on its own. A failure is saved in terms_error and never fails the
+  campaign sync. Search terms are kept 120 days (the nightly cron deletes older rows).
 - Google Ads tab (/dashboard/ads, after Attribution, `?account=<customer ID>` opens one account; `components/dashboard/GoogleAdsReport.tsx`): `GET /api/google-ads/report`
   reads the synced rows only (never Google Ads; `reportRows` pages through them). Scorecards (spend, impressions, clicks,
   CTR, avg. CPC, conversions, cost per conversion, ROAS) with %Δ vs the previous period, a Day/Week/Month/Quarter trend
@@ -210,6 +225,23 @@ with real GA4 reporting.
   before the first sync's 90-day window are left out and a previous period that reaches before it isn't compared.
   Sums, derived metrics (ratios from sums, cost in micros until then), buckets, sorting and formats live in
   `lib/google-ads-report.ts` (unit-tested).
+- Campaigns page (`/c/<slug>/search-terms`, sidebar after UTM Builder; `components/search-terms/SearchTermsReport.tsx`):
+  `GET /api/google-ads/search-terms` reads the synced terms only (never Google Ads; same account / currency scope as the
+  Google Ads tab) and applies `lib/search-term-waste.ts` (pure, unit-tested). A term is flagged with 3+ clicks and
+  either no conversions on spend of at least the usual cost per conversion, or a cost per conversion and spend of at
+  least 2x it (the usual: the campaign's when it has 5+ conversions, else the account's); nothing is flagged in a
+  range without conversions. Waste patterns: one- and two-word phrases that pass the same tests across 2+ terms against
+  the overall cost per conversion (low-intent ones such as free, jobs, how to, diy from one term with half that spend),
+  pruned so a pair and a word covering the same terms show once, with cautions when a pattern would also block
+  converting terms or covers 25%+ of spend.
+  Scorecards, the patterns list and a To review / All terms / Paused table (search, channel and campaign filters,
+  sortable; stacked rows on phones), Copy in Google Ads' paste format (`[exact]`, `"phrase"`) and Export (CSV).
+  Pause adds an exact match negative for a term in its campaign, or a phrase match negative for a pattern in each
+  Search / Shopping campaign where it spent; Undo removes only negatives the page added. Both open a confirm dialog
+  listing the campaigns first (the page behind it is inert while it's open). `POST/DELETE
+  /api/google-ads/negatives` (analyst+, up to 20 campaigns a request, only accounts linked to the client and terms the
+  synced data has in that campaign). Performance Max takes negatives only in Google Ads itself, so its terms get Copy
+  only. Viewers see the page without Pause / Undo.
 - Local check: `node --env-file=.env.local scripts/google-ads-check.mjs you@example.com [customer-id]`.
 - Google Analytics 4 card: GA4 Property ID input (numeric, e.g. 123456789).
   Display the service account email with instructions: "Add this email as a Viewer in
