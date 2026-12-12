@@ -1,9 +1,11 @@
-// Google Ads tables (migration 20261005_google_ads.sql). Server-only: every
-// read and write goes through the service role. updated_at has no trigger, so
-// every write that changes a row sets it here.
+// Google Ads tables (migrations 20261005_google_ads.sql and
+// 20261009_google_ads_search_terms.sql). Server-only: every read and write
+// goes through the service role. updated_at has no trigger, so every write
+// that changes a row sets it here.
 import { createAdminClient } from "@/lib/supabase/admin";
-import { adsCallsCutoff, type DailyRow } from "@/lib/google-ads-core";
+import { addDaysIso, adsCallsCutoff, type DailyRow, type NegativeMatch, type SearchTermRow } from "@/lib/google-ads-core";
 import type { AdsStoredRow } from "@/lib/google-ads-report";
+import { containsPhrase, type Negative, type StoredTermRow } from "@/lib/search-term-waste";
 
 export type AdsAccountRow = {
   owner_id: string;
@@ -20,7 +22,18 @@ export type AdsAccountRow = {
   last_synced_at: string | null;
   // When it was first linked (read with select *).
   created_at?: string | null;
+  // The search-term sync (20261009 migration; absent before it runs).
+  terms_backfilled_at?: string | null;
+  terms_deep_synced_at?: string | null;
+  terms_synced_at?: string | null;
+  terms_error?: string | null;
 };
+
+// Rows are read with select *, so the search-term columns are present exactly
+// when the 20261009 migration has run.
+export function hasTermsColumns(a: AdsAccountRow): boolean {
+  return "terms_backfilled_at" in a;
+}
 
 // An Ads account picked on the setup page, as the picker listed it.
 export type LinkInput = {
@@ -31,18 +44,51 @@ export type LinkInput = {
   timeZone: string | null;
 };
 
+export const ADS_MIGRATION = "20261005_google_ads.sql";
+export const TERMS_MIGRATION = "20261009_google_ads_search_terms.sql";
+
 // The Google Ads tables don't exist yet: the migration hasn't been run.
 export class AdsSetupError extends Error {
-  constructor() {
-    super("Google Ads tables are missing. Run supabase/migrations/20261005_google_ads.sql in Supabase.");
+  constructor(readonly migration: string = ADS_MIGRATION) {
+    super(`Google Ads tables are missing. Run supabase/migrations/${migration} in Supabase.`);
     this.name = "AdsSetupError";
   }
 }
 
-function check(error: { code?: string } | null): void {
+function check(error: { code?: string } | null, migration = ADS_MIGRATION): void {
   if (!error) return;
-  if (["42P01", "PGRST205", "PGRST204", "42703"].includes(error.code ?? "")) throw new AdsSetupError();
+  if (["42P01", "PGRST205", "PGRST204", "42703"].includes(error.code ?? "")) throw new AdsSetupError(migration);
   throw error;
+}
+
+type Page = { data: unknown[] | null; error: { code?: string } | null; count?: number | null };
+
+// Every row of a query, page by page (Supabase returns a limited number of
+// rows per request): the first page with its count, then the rest a few at a
+// time. `page` must order the rows the same way on every call.
+async function readAllPages<T>(
+  page: (from: number, to: number, withCount: boolean) => PromiseLike<Page>,
+  max: number,
+  tooLarge: () => Error,
+  migration = ADS_MIGRATION
+): Promise<T[]> {
+  const first = await page(0, 999, true);
+  check(first.error, migration);
+  const rows = (first.data ?? []) as T[];
+  const total = first.count ?? rows.length;
+  if (total > max) throw tooLarge();
+  const size = rows.length;
+  if (!size || size >= total) return rows;
+  const offsets: number[] = [];
+  for (let from = size; from < total; from += size) offsets.push(from);
+  for (let i = 0; i < offsets.length; i += 4) {
+    const pages = await Promise.all(offsets.slice(i, i + 4).map((from) => page(from, from + size - 1, false)));
+    for (const p of pages) {
+      check(p.error, migration);
+      rows.push(...((p.data ?? []) as T[]));
+    }
+  }
+  return rows;
 }
 
 // The Ads accounts a client's dashboard shows.
@@ -180,36 +226,275 @@ export class AdsReportTooLargeError extends Error {
 export async function reportRows(ownerId: string, customerIds: string[], start: string, end: string): Promise<AdsStoredRow[]> {
   if (!customerIds.length || start > end) return [];
   const admin = createAdminClient();
-  const page = (from: number, to: number, withCount = false) =>
-    admin
+  return readAllPages<AdsStoredRow>(
+    (from, to, withCount) =>
+      admin
+        .from("google_ads_campaign_daily")
+        .select(REPORT_COLUMNS, withCount ? { count: "exact" } : undefined)
+        .eq("owner_id", ownerId)
+        .in("customer_id", customerIds)
+        .gte("date", start)
+        .lte("date", end)
+        .order("customer_id")
+        .order("date")
+        .order("campaign_id")
+        .range(from, to),
+    MAX_REPORT_ROWS,
+    () => new AdsReportTooLargeError()
+  );
+}
+
+// ---------- Search terms (the Campaigns page) ----------
+
+// Days kept: the nightly cron deletes older ones (the first sync pulls 90).
+export const TERMS_RETENTION_DAYS = 120;
+// A big account can have thousands of search terms a day.
+export const MAX_TERM_ROWS = 150_000;
+
+// Which parts of the search-term sync an account needs, from the campaigns
+// that got clicks in the window: Search and Shopping (search_term_view) and
+// Performance Max (campaign_search_term_view). Saves a Google Ads request for
+// each part an account doesn't use.
+export async function termParts(ownerId: string, customerId: string, start: string, end: string): Promise<{ search: boolean; pmax: boolean }> {
+  const admin = createAdminClient();
+  const has = async (types: string[]) => {
+    const { data, error } = await admin
       .from("google_ads_campaign_daily")
-      .select(REPORT_COLUMNS, withCount ? { count: "exact" } : undefined)
+      .select("campaign_id")
       .eq("owner_id", ownerId)
-      .in("customer_id", customerIds)
+      .eq("customer_id", customerId)
+      .in("channel_type", types)
       .gte("date", start)
       .lte("date", end)
-      .order("customer_id")
-      .order("date")
-      .order("campaign_id")
-      .range(from, to);
+      .gt("clicks", 0)
+      .limit(1);
+    check(error);
+    return (data ?? []).length > 0;
+  };
+  const [search, pmax] = await Promise.all([has(["SEARCH", "SHOPPING"]), has(["PERFORMANCE_MAX"])]);
+  return { search, pmax };
+}
 
-  const first = await page(0, 999, true);
-  check(first.error);
-  const rows = (first.data ?? []) as AdsStoredRow[];
-  const total = first.count ?? rows.length;
-  if (total > MAX_REPORT_ROWS) throw new AdsReportTooLargeError();
-  const size = rows.length;
-  if (!size || size >= total) return rows;
-  const offsets: number[] = [];
-  for (let from = size; from < total; from += size) offsets.push(from);
-  for (let i = 0; i < offsets.length; i += 4) {
-    const pages = await Promise.all(offsets.slice(i, i + 4).map((from) => page(from, from + size - 1)));
-    for (const p of pages) {
-      check(p.error);
-      rows.push(...((p.data ?? []) as AdsStoredRow[]));
-    }
+// Replaces one part of an account's search terms for the days in [start, end]:
+// "search" rows always have an ad group, Performance Max ("pmax") rows don't,
+// so a part that failed to load keeps its earlier rows.
+export async function replaceSearchTermRows(
+  ownerId: string,
+  customerId: string,
+  start: string,
+  end: string,
+  part: "search" | "pmax",
+  rows: SearchTermRow[]
+): Promise<void> {
+  const admin = createAdminClient();
+  const del = admin
+    .from("google_ads_search_terms")
+    .delete()
+    .eq("owner_id", ownerId)
+    .eq("customer_id", customerId)
+    .gte("date", start)
+    .lte("date", end);
+  const { error } = await (part === "pmax" ? del.eq("ad_group_id", "") : del.neq("ad_group_id", ""));
+  check(error, TERMS_MIGRATION);
+  const now = new Date().toISOString();
+  const own = rows.filter((r) => (part === "pmax") === (r.ad_group_id === ""));
+  for (let i = 0; i < own.length; i += 500) {
+    const chunk = own.slice(i, i + 500).map((r) => ({ ...r, owner_id: ownerId, customer_id: customerId, updated_at: now }));
+    const { error: e2 } = await admin
+      .from("google_ads_search_terms")
+      .upsert(chunk, { onConflict: "owner_id,customer_id,date,campaign_id,ad_group_id,search_term,match_type" });
+    check(e2, TERMS_MIGRATION);
   }
-  return rows;
+}
+
+const TERM_COLUMNS =
+  "customer_id, date, campaign_id, campaign_name, channel_type, ad_group_id, search_term, match_type, term_status, cost_micros, impressions, clicks, conversions, conversions_value";
+
+export class TermsTooLargeError extends Error {
+  constructor() {
+    super("This range has too many search terms to show at once. Pick a shorter range or one account.");
+    this.name = "TermsTooLargeError";
+  }
+}
+
+// Daily search-term rows of some of an owner's accounts in [start, end].
+export async function searchTermRows(ownerId: string, customerIds: string[], start: string, end: string): Promise<StoredTermRow[]> {
+  if (!customerIds.length || start > end) return [];
+  const admin = createAdminClient();
+  return readAllPages<StoredTermRow>(
+    (from, to, withCount) =>
+      admin
+        .from("google_ads_search_terms")
+        .select(TERM_COLUMNS, withCount ? { count: "exact" } : undefined)
+        .eq("owner_id", ownerId)
+        .in("customer_id", customerIds)
+        .gte("date", start)
+        .lte("date", end)
+        .order("customer_id")
+        .order("date")
+        .order("campaign_id")
+        .order("ad_group_id")
+        .order("search_term")
+        .order("match_type")
+        .range(from, to),
+    MAX_TERM_ROWS,
+    () => new TermsTooLargeError(),
+    TERMS_MIGRATION
+  );
+}
+
+// Which of an account's campaigns have search terms in the kept days that the
+// negative keyword would block: the term itself when exact, else terms with
+// the phrase in them. Pause only ever targets what the page showed.
+export async function termCampaigns(
+  ownerId: string,
+  customerId: string,
+  campaignIds: string[],
+  keyword: string,
+  exact: boolean
+): Promise<{ campaignId: string; campaignName: string; channelType: string | null; terms: string[] }[]> {
+  const admin = createAdminClient();
+  const since = addDaysIso(new Date().toISOString().slice(0, 10), -TERMS_RETENTION_DAYS);
+  const escaped = keyword.replace(/[\\%_]/g, (c) => `\\${c}`);
+  const found = await Promise.all(
+    campaignIds.map(async (campaignId) => {
+      const q = admin
+        .from("google_ads_search_terms")
+        .select("campaign_name, channel_type, search_term")
+        .eq("owner_id", ownerId)
+        .eq("customer_id", customerId)
+        .eq("campaign_id", campaignId)
+        .gte("date", since)
+        .order("date", { ascending: false })
+        .limit(1000);
+      const { data, error } = await (exact ? q.eq("search_term", keyword) : q.like("search_term", `%${escaped}%`));
+      check(error, TERMS_MIGRATION);
+      const rows = ((data ?? []) as { campaign_name: string; channel_type: string | null; search_term: string }[]).filter(
+        (r) => exact || containsPhrase(r.search_term, keyword)
+      );
+      if (!rows.length) return null;
+      return {
+        campaignId,
+        campaignName: rows[0].campaign_name,
+        channelType: rows[0].channel_type,
+        terms: [...new Set(rows.map((r) => r.search_term))],
+      };
+    })
+  );
+  return found.filter((c) => c !== null);
+}
+
+// Deletes search-term days older than TERMS_RETENTION_DAYS; returns how many rows went.
+export async function pruneSearchTerms(now = new Date()): Promise<number> {
+  const admin = createAdminClient();
+  const cutoff = addDaysIso(now.toISOString().slice(0, 10), -TERMS_RETENTION_DAYS);
+  const { count, error } = await admin.from("google_ads_search_terms").delete({ count: "exact" }).lt("date", cutoff);
+  check(error, TERMS_MIGRATION);
+  return count ?? 0;
+}
+
+// ---------- Negative keywords added from the Campaigns page ----------
+
+export type NegativeRow = {
+  id: string;
+  owner_id: string;
+  client_id: string | null;
+  customer_id: string;
+  campaign_id: string;
+  campaign_name: string | null;
+  keyword: string;
+  match_type: NegativeMatch;
+  source: "term" | "pattern";
+  resource_name: string | null;
+  // active: added by the app; existing: already in Google Ads (nothing added);
+  // removed: undone.
+  status: "active" | "existing" | "removed";
+  added_by: string | null;
+  added_at: string;
+  removed_by: string | null;
+  removed_at: string | null;
+};
+
+// As the page gets it.
+export function toNegative(n: NegativeRow): Negative {
+  return {
+    id: n.id,
+    customerId: n.customer_id,
+    campaignId: n.campaign_id,
+    campaignName: n.campaign_name,
+    keyword: n.keyword,
+    matchType: n.match_type,
+    source: n.source,
+    status: n.status === "existing" ? "existing" : "active",
+    addedBy: n.added_by,
+    addedAt: n.added_at,
+  };
+}
+
+const NEGATIVE_COLUMNS =
+  "id, owner_id, client_id, customer_id, campaign_id, campaign_name, keyword, match_type, source, resource_name, status, added_by, added_at, removed_by, removed_at";
+
+// The negatives in place (active or existing) in some of an owner's accounts.
+export async function liveNegatives(ownerId: string, customerIds: string[]): Promise<NegativeRow[]> {
+  if (!customerIds.length) return [];
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("google_ads_negatives")
+    .select(NEGATIVE_COLUMNS)
+    .eq("owner_id", ownerId)
+    .in("customer_id", customerIds)
+    .neq("status", "removed")
+    .order("added_at", { ascending: false })
+    .limit(5000);
+  check(error, TERMS_MIGRATION);
+  return (data ?? []) as NegativeRow[];
+}
+
+export async function getNegatives(ownerId: string, ids: string[]): Promise<NegativeRow[]> {
+  if (!ids.length) return [];
+  const admin = createAdminClient();
+  const { data, error } = await admin.from("google_ads_negatives").select(NEGATIVE_COLUMNS).eq("owner_id", ownerId).in("id", ids);
+  check(error, TERMS_MIGRATION);
+  return (data ?? []) as NegativeRow[];
+}
+
+// Records a negative in place. Null when the same one is already recorded as
+// in place (two clicks at once: the unique index keeps one).
+export async function insertNegative(row: {
+  owner_id: string;
+  client_id: string | null;
+  customer_id: string;
+  campaign_id: string;
+  campaign_name: string | null;
+  keyword: string;
+  match_type: NegativeMatch;
+  source: "term" | "pattern";
+  resource_name: string | null;
+  status: "active" | "existing";
+  added_by: string;
+}): Promise<NegativeRow | null> {
+  const admin = createAdminClient();
+  const { data, error } = await admin.from("google_ads_negatives").insert(row).select(NEGATIVE_COLUMNS).single();
+  if (error?.code === "23505") return null;
+  check(error, TERMS_MIGRATION);
+  return data as NegativeRow;
+}
+
+export async function updateNegative(
+  ownerId: string,
+  id: string,
+  fields: Partial<Pick<NegativeRow, "status" | "resource_name" | "removed_by" | "removed_at" | "source" | "added_by" | "added_at">>
+): Promise<NegativeRow | null> {
+  const admin = createAdminClient();
+  const { data, error } = await admin
+    .from("google_ads_negatives")
+    .update({ ...fields, updated_at: new Date().toISOString() })
+    .eq("owner_id", ownerId)
+    .eq("id", id)
+    .select(NEGATIVE_COLUMNS)
+    .maybeSingle();
+  check(error, TERMS_MIGRATION);
+  return (data as NegativeRow | null) ?? null;
 }
 
 // ---------- API call log (the daily operation limit) ----------

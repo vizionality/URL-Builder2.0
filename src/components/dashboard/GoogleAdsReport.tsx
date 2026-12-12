@@ -70,7 +70,7 @@ const selectClass =
   "max-w-full rounded-md border border-zinc-200 bg-white px-2 py-1.5 text-sm text-zinc-900 focus:border-green-500 focus:outline-none";
 const linkButton = "inline-flex items-center gap-2 rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700";
 
-const accountName = (a: Pick<Account, "customerId" | "name">) => a.name || formatCustomerId(a.customerId);
+export const accountName = (a: Pick<Account, "customerId" | "name">) => a.name || formatCustomerId(a.customerId);
 const names = (list: Account[]) => list.map(accountName).join(", ");
 
 function formatUpdated(iso: string): string {
@@ -248,7 +248,7 @@ export function GoogleAdsReport() {
   );
 }
 
-function Notice({ children }: { children: React.ReactNode }) {
+export function Notice({ children }: { children: React.ReactNode }) {
   return (
     <p className="mb-4 flex items-start gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
       <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden />
@@ -257,15 +257,17 @@ function Notice({ children }: { children: React.ReactNode }) {
   );
 }
 
+type AccountOption = Pick<Account, "customerId" | "name" | "currencyCode">;
+
 // One account, or all accounts in one currency (totals never add up
-// different currencies).
-function AccountSelect({
+// different currencies). Also on the Campaigns page.
+export function AccountSelect({
   accounts,
   scope,
   value,
   onChange,
 }: {
-  accounts: Account[];
+  accounts: AccountOption[];
   scope: AdsScope;
   value: string;
   onChange: (v: string) => void;
@@ -276,7 +278,7 @@ function AccountSelect({
     ? groups.some((g) => `cur:${g.currency}` === value)
     : accounts.some((a) => a.customerId === value);
   const shown = valid ? value : (scope.account ?? (multi ? `cur:${scope.currency}` : ""));
-  const options = (list: Account[]) =>
+  const options = (list: AccountOption[]) =>
     list.map((a) => (
       <option key={a.customerId} value={a.customerId}>
         {accountName(a)}

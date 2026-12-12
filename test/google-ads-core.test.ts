@@ -28,8 +28,21 @@ import {
   toDailyRows,
   todayIn,
   withinBudget,
+  campaignLevelOnly,
+  campaignSearchTermQuery,
+  changeProblem,
+  changeProblemMessage,
+  cleanKeyword,
+  criterionRemove,
+  isCriterionOf,
+  keywordProblem,
+  mutateResourceNames,
+  negativeKeywordCreate,
+  searchTermQuery,
+  toSearchTermRows,
   type AdsErrorKind,
   type CustomerClient,
+  type SearchTermRow,
 } from "@/lib/google-ads-core";
 
 describe("customer IDs", () => {
@@ -494,5 +507,178 @@ describe("account status", () => {
     expect(adsStatusMessage("missing_scope", null)).toContain("This Google login");
     expect(adsStatusMessage("needs_reconnect", null)).toContain("Google access for this Google login");
     expect(adsStatusMessage("something_new")).toBe(adsStatusMessage("error"));
+  });
+});
+
+describe("search terms", () => {
+  it("builds the search term queries", () => {
+    const q = searchTermQuery("2026-09-01", "2026-09-30");
+    expect(q).toContain("FROM search_term_view");
+    expect(q).toContain("segments.search_term_match_type");
+    expect(q).toContain("search_term_view.status");
+    expect(q).toContain("ad_group.id");
+    expect(q).toContain("WHERE segments.date BETWEEN '2026-09-01' AND '2026-09-30' AND metrics.clicks > 0");
+    expect(searchTermQuery("2026-09-01", "2026-09-30", false)).not.toContain("search_term_match_type");
+    const pmax = campaignSearchTermQuery("2026-09-01", "2026-09-30");
+    expect(pmax).toContain("FROM campaign_search_term_view");
+    expect(pmax).toContain("AND campaign.advertising_channel_type = 'PERFORMANCE_MAX'");
+    // No keyword segments: they'd drop Performance Max rows.
+    expect(pmax).not.toContain("search_term_match_type");
+    const plain = campaignSearchTermQuery("2026-09-01", "2026-09-30", false);
+    expect(plain).not.toContain("advertising_channel_type");
+    expect(() => searchTermQuery("2026-09-30", "2026-09-01")).toThrow();
+    expect(() => campaignSearchTermQuery("2026-09-01", "x' OR 1=1")).toThrow();
+  });
+
+  it("cleans terms the way they're stored and added", () => {
+    expect(cleanKeyword("  Free   CRM ")).toBe("free crm");
+    expect(cleanKeyword("")).toBe("");
+  });
+
+  it("parses search_term_view and campaign_search_term_view rows", () => {
+    const rows = toSearchTermRows([
+      {
+        segments: { date: "2026-09-01", searchTermMatchType: "BROAD" },
+        campaign: { id: "11", name: "Brand", advertisingChannelType: "SEARCH" },
+        adGroup: { id: "21" },
+        searchTermView: { searchTerm: "Free  CRM", status: "NONE" },
+        metrics: { costMicros: "1500000", impressions: "40", clicks: "3", conversions: 0, conversionsValue: 0 },
+      },
+      // The same term again (another case): summed.
+      {
+        segments: { date: "2026-09-01", searchTermMatchType: "BROAD" },
+        campaign: { id: "11", name: "Brand", advertisingChannelType: "SEARCH" },
+        adGroup: { id: "21" },
+        searchTermView: { searchTerm: "free crm", status: "NONE" },
+        metrics: { costMicros: "500000", impressions: "10", clicks: "1", conversions: 1, conversionsValue: 20 },
+      },
+      {
+        segments: { date: "2026-09-01" },
+        campaign: { id: "12", name: "PMax", advertisingChannelType: "PERFORMANCE_MAX" },
+        campaignSearchTermView: { searchTerm: "crm software" },
+        metrics: { costMicros: "2000000", impressions: "90", clicks: "4", conversions: 0.5, conversionsValue: 10 },
+      },
+      // Unusable: no term, a bad date, a term too long to keep.
+      { segments: { date: "2026-09-01" }, campaign: { id: "11" }, searchTermView: { searchTerm: "  " } },
+      { segments: { date: "2026-13-01" }, campaign: { id: "11" }, searchTermView: { searchTerm: "x" } },
+      { segments: { date: "2026-09-01" }, campaign: { id: "11" }, searchTermView: { searchTerm: "a".repeat(401) } },
+    ]);
+    expect(rows).toEqual([
+      {
+        date: "2026-09-01",
+        campaign_id: "11",
+        ad_group_id: "21",
+        search_term: "free crm",
+        match_type: "BROAD",
+        campaign_name: "Brand",
+        channel_type: "SEARCH",
+        term_status: "NONE",
+        cost_micros: 2000000,
+        impressions: 50,
+        clicks: 4,
+        conversions: 1,
+        conversions_value: 20,
+      },
+      {
+        date: "2026-09-01",
+        campaign_id: "12",
+        ad_group_id: "",
+        search_term: "crm software",
+        match_type: "",
+        campaign_name: "PMax",
+        channel_type: "PERFORMANCE_MAX",
+        term_status: null,
+        cost_micros: 2000000,
+        impressions: 90,
+        clicks: 4,
+        conversions: 0.5,
+        conversions_value: 10,
+      },
+    ]);
+  });
+
+  it("keeps campaign-level rows only for campaigns search_term_view doesn't cover", () => {
+    const row = (campaign_id: string, channel_type: string | null): SearchTermRow => ({
+      date: "2026-09-01",
+      campaign_id,
+      ad_group_id: "",
+      search_term: "crm",
+      match_type: "",
+      campaign_name: campaign_id,
+      channel_type,
+      term_status: null,
+      cost_micros: 1,
+      impressions: 1,
+      clicks: 1,
+      conversions: 0,
+      conversions_value: 0,
+    });
+    const search = [{ ...row("1", "SEARCH"), ad_group_id: "9" }];
+    expect(campaignLevelOnly(search, [row("1", null), row("2", "PERFORMANCE_MAX"), row("3", null), row("4", "DISPLAY")]).map((r) => r.campaign_id)).toEqual([
+      "2",
+      "3",
+    ]);
+  });
+});
+
+describe("negative keywords", () => {
+  it("checks keyword text against Google Ads' limits", () => {
+    expect(keywordProblem("free crm")).toBeNull();
+    expect(keywordProblem("joe's plumbing & heating")).toBeNull();
+    expect(keywordProblem("  ")).toMatch(/no text/);
+    expect(keywordProblem("a".repeat(81))).toMatch(/80 characters/);
+    expect(keywordProblem("one two three four five six seven eight nine ten eleven")).toMatch(/10 words/);
+    for (const bad of ["crm!", "50% off", "a, b", "[crm]", '"crm"', "crm (free)", "a=b", "c++?", "x|y", "a^b", "~crm", "<crm>", "a@b"]) {
+      expect(keywordProblem(bad)).toMatch(/symbol/);
+    }
+  });
+
+  it("builds the mutate bodies", () => {
+    expect(negativeKeywordCreate("1234567890", "55", " Free CRM ", "EXACT")).toEqual({
+      operations: [
+        { create: { campaign: "customers/1234567890/campaigns/55", negative: true, keyword: { text: "free crm", matchType: "EXACT" } } },
+      ],
+    });
+    expect(criterionRemove("customers/1234567890/campaignCriteria/55~77")).toEqual({
+      operations: [{ remove: "customers/1234567890/campaignCriteria/55~77" }],
+    });
+  });
+
+  it("only accepts resource names of that account and campaign", () => {
+    expect(isCriterionOf("customers/1234567890/campaignCriteria/55~77", "1234567890", "55")).toBe(true);
+    expect(isCriterionOf("customers/1234567890/campaignCriteria/56~77", "1234567890", "55")).toBe(false);
+    expect(isCriterionOf("customers/1234567891/campaignCriteria/55~77", "1234567890", "55")).toBe(false);
+    expect(isCriterionOf("customers/1234567890/adGroupCriteria/55~77", "1234567890", "55")).toBe(false);
+    expect(isCriterionOf(null, "1234567890", "55")).toBe(false);
+  });
+
+  it("reads the resource names of a mutate response", () => {
+    expect(mutateResourceNames({ results: [{ resourceName: "customers/1/campaignCriteria/2~3" }, {}] })).toEqual([
+      "customers/1/campaignCriteria/2~3",
+    ]);
+    expect(mutateResourceNames(null)).toEqual([]);
+    expect(mutateResourceNames({ results: "x" })).toEqual([]);
+  });
+
+  it("says what a failed change means", () => {
+    const p = (kind: AdsErrorKind, code: string | null) => changeProblem({ kind, code });
+    expect(p("not_approved", "ACTION_NOT_PERMITTED")).toBe("read_only");
+    expect(p("not_approved", "CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION")).toBe("project");
+    expect(p("api_disabled", "SERVICE_DISABLED")).toBe("project");
+    expect(p("bad_request", "RESOURCE_ALREADY_EXISTS")).toBe("exists");
+    expect(p("bad_request", "DUPLICATE_KEYWORD")).toBe("exists");
+    expect(p("bad_request", "RESOURCE_NOT_FOUND")).toBe("not_found");
+    expect(p("no_access", "CUSTOMER_NOT_FOUND")).toBe("no_access");
+    expect(p("bad_request", "KEYWORD_HAS_INVALID_CHARS")).toBe("invalid_keyword");
+    expect(p("bad_request", "INVALID_KEYWORD_TEXT")).toBe("invalid_keyword");
+    expect(p("auth", "OAUTH_TOKEN_REVOKED")).toBe("needs_reconnect");
+    expect(p("scope", "ACCESS_TOKEN_SCOPE_INSUFFICIENT")).toBe("missing_scope");
+    expect(p("quota", "APP_DAILY_BUDGET")).toBe("quota");
+    expect(p("transient", "INTERNAL_ERROR")).toBe("other");
+    expect(changeProblemMessage("read_only", "ads@example.com")).toContain("ads@example.com may only have read-only access");
+    expect(changeProblemMessage("exists")).toBe("That negative keyword is already in the campaign.");
+    for (const msg of ["read_only", "exists", "not_found", "invalid_keyword", "no_access", "needs_reconnect", "missing_scope", "project", "quota", "other"] as const) {
+      expect(changeProblemMessage(msg)).not.toMatch(/\u2014/);
+    }
   });
 });
