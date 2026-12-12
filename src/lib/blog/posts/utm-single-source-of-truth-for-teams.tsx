@@ -30,7 +30,8 @@ function Content() {
       </p>
       <ul>
         <li>
-          <strong>Tribal knowledge.</strong> The convention lives in one
+          <strong>Tribal knowledge.</strong>{" "}
+          The convention lives in one
           person&apos;s skull, or in a Slack message that scrolled into the abyss
           eight months ago.
         </li>

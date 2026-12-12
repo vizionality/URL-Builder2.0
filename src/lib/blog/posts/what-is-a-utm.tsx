@@ -162,7 +162,8 @@ function Content() {
           <code>/page#pricing?utm_source=x</code>.
         </li>
         <li>
-          <strong>Stop inventing a new name every time.</strong> &quot;fb,&quot;
+          <strong>Stop inventing a new name every time.</strong>{" "}
+          &quot;fb,&quot;
           &quot;facebook,&quot; &quot;FB-ads,&quot; and &quot;Facebook&quot; each
           get their own lonely row in your report. Choose one and write it in
           blood.
@@ -221,7 +222,8 @@ function Content() {
           <code>utm_content</code> for the fine print.
         </li>
         <li>
-          <strong>No shared source of truth.</strong> Leave the tags in five
+          <strong>No shared source of truth.</strong>{" "}
+          Leave the tags in five
           people&apos;s heads and you get five naming systems and one headache.
           Keep them in one place.
         </li>

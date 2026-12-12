@@ -447,7 +447,7 @@ function Report({
       )}
       {problems.length > 0 && (
         <Notice>
-          Search terms for {problems.length === 1 ? accountName(problems[0]) : `${problems.length} accounts`} couldn&apos;t update at the
+          Search terms for {problems.length === 1 ? accountName(problems[0]) : `${problems.length} accounts`}{" "}couldn&apos;t update at the
           last sync, so recent days may be missing.
           {problems.some((a) => a.detail) && <> ({problems.map((a) => a.detail).filter(Boolean).join("; ")})</>}{" "}
           <Link href={setupHref} className="font-medium underline">

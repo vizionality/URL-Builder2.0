@@ -12,6 +12,7 @@ import {
   Users,
   UsersRound,
   Megaphone,
+  Images,
 } from "lucide-react";
 
 export type NavItem = {
@@ -29,6 +30,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", scoped: true, label: "Dashboard", icon: LayoutDashboard },
   { href: "/app", scoped: true, minRole: "analyst", label: "UTM Builder", icon: Link2 },
   { href: "/search-terms", scoped: true, label: "Campaigns", icon: Megaphone },
+  { href: "/media", scoped: true, label: "Media Library", icon: Images },
   { href: "/bulk", scoped: true, minRole: "analyst", label: "Bulk Builder", icon: Table2 },
   { href: "/campaigns", scoped: true, minRole: "analyst", label: "Campaign Creator", icon: Sparkles },
   { href: "/campaign-sessions", scoped: true, label: "Campaign Sessions", icon: Activity },

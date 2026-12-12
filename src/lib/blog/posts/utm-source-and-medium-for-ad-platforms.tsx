@@ -96,7 +96,8 @@ function Content() {
       </div>
       <p>
         This is the whole reason <code>paid_social</code> earns its keep. Tag a
-        Facebook ad as plain <code>social</code> and GA4 dumps your ad budget in
+        Facebook ad as plain <code>social</code>{" "}
+        and GA4 dumps your ad budget in
         the same barrel as your free organic posts, and now you cannot tell what
         the money did versus what the intern&apos;s meme did. Tag it{" "}
         <code>paid_social</code> and it marches straight into Paid Social, clean

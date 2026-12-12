@@ -78,7 +78,7 @@ export function VersionHistory({
   return (
     <div>
       <p className="mb-3 text-xs text-zinc-500">
-        The last {state.versions.length} saved layouts, with who changed them. One person&apos;s changes within 10
+        The last {state.versions.length}{" "}saved layouts, with who changed them. One person&apos;s changes within 10
         minutes are grouped into one version. Restoring can be undone.
       </p>
       <ul className="space-y-1.5">

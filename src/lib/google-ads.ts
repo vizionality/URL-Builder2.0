@@ -1,15 +1,19 @@
 // Google Ads API over REST: requests that respect the app's daily operation
 // limit (every call is counted and logged, and retried with backoff on rate
-// limits and outages), account discovery, and the daily campaign and search
-// term sync. Read-only, except the one change a person can make on the
+// limits and outages), account discovery, and the daily campaign, search term
+// and image sync. Read-only, except the one change a person can make on the
 // Campaigns page: Pause / Undo adds or removes one negative keyword.
 // Server-only. No developer token: Google retired them on 2026-09-09, and API
 // access now comes from the Cloud project that owns the OAuth client.
 import {
   ADS_API_VERSION,
+  DEEP_DAYS,
   HIERARCHY_QUERY,
+  IMAGE_PART_CHANNELS,
+  MAX_CATALOG_IMAGES,
   MAX_RETRIES,
   MAX_RETRY_WAIT_MS,
+  addDaysIso,
   backoffMs,
   campaignDailyQuery,
   campaignLevelOnly,
@@ -20,11 +24,16 @@ import {
   criterionRemove,
   dailyOpsLimit,
   discoverAccounts,
+  displayLinksQuery,
+  imageCatalogQuery,
+  imageDailyQuery,
+  imagePartsFor,
   isCriterionOf,
   mutateResourceNames,
   negativeKeywordCreate,
   normalizeCustomerId,
   parseCustomerClients,
+  pmaxLinksQuery,
   searchTermQuery,
   statusForKind,
   streamHasError,
@@ -33,6 +42,10 @@ import {
   syncOrder,
   syncWindow,
   toDailyRows,
+  toDisplayLinks,
+  toImageCatalog,
+  toImageDailyRows,
+  toPmaxLinks,
   toSearchTermRows,
   withinBudget,
   type AdsAccountStatus,
@@ -40,17 +53,23 @@ import {
   type CallPurpose,
   type ChangeProblem,
   type Discovery,
+  type ImagePart,
   type NegativeMatch,
   type SyncMode,
 } from "@/lib/google-ads-core";
 import {
   AdsSetupError,
   callsInLast24h,
+  hasImageColumns,
   hasTermsColumns,
+  imageChannels,
   linkedAccounts,
   logAdsCall,
   replaceDailyRows,
+  replaceImageDaily,
+  replaceImageLinks,
   replaceSearchTermRows,
+  saveImageCatalog,
   termParts,
   updateAccount,
   type AdsAccountRow,
@@ -73,7 +92,7 @@ export class AdsApiError extends Error {
 }
 
 type Call = {
-  kind: "list_customers" | "accounts" | "sync" | "terms" | "mutate";
+  kind: "list_customers" | "accounts" | "sync" | "terms" | "images" | "mutate";
   purpose: CallPurpose;
   ownerId?: string | null;
   customerId?: string | null;
@@ -203,6 +222,8 @@ export type SyncOutcome = {
   mode: SyncMode;
   rows: number;
   termRows: number;
+  // Image result rows saved (0 when the images didn't sync in this run).
+  imageRows: number;
   // A problem every other account would hit too (quota, project setup).
   stopRun: boolean;
 };
@@ -213,11 +234,18 @@ const errorDetail = (e: AdsApiError) => [e.code, e.message, e.requestId && `requ
 
 // Pulls one account's daily campaign metrics with a single searchStream
 // request and replaces those days in the database, then its search terms.
-export async function syncAdsAccount(account: AdsAccountRow, purpose: CallPurpose, now = new Date()): Promise<SyncOutcome> {
+// `tokens` keeps the access token per Google login for the rest of the run
+// (the image sync after it), in memory only.
+export async function syncAdsAccount(
+  account: AdsAccountRow,
+  purpose: CallPurpose,
+  now = new Date(),
+  tokens?: Map<string, string>
+): Promise<SyncOutcome> {
   const win = syncWindow({ timeZone: account.time_zone, backfilledAt: account.backfilled_at, deepSyncedAt: account.deep_synced_at }, now);
   const finish = async (status: AdsAccountStatus, lastError: string | null): Promise<SyncOutcome> => {
     await updateAccount(account.owner_id, account.customer_id, { status, last_error: lastError });
-    return { customerId: account.customer_id, status, mode: win.mode, rows: 0, termRows: 0, stopRun: STOP_RUN.has(status) };
+    return { customerId: account.customer_id, status, mode: win.mode, rows: 0, termRows: 0, imageRows: 0, stopRun: STOP_RUN.has(status) };
   };
 
   const login = await getGoogleAccount(account.owner_id, account.google_account_id).catch(() => null);
@@ -227,6 +255,7 @@ export async function syncAdsAccount(account: AdsAccountRow, purpose: CallPurpos
     return access.problem === "needs_reconnect" ? finish("needs_reconnect", null) : finish("error", "Couldn't reach Google to refresh access.");
   }
   if (!access.hasAds) return finish("missing_scope", null);
+  tokens?.set(login.id, access.token);
 
   try {
     const results = await searchStream(account.customer_id, campaignDailyQuery(win.start, win.end), access.token, account.login_customer_id, {
@@ -245,7 +274,15 @@ export async function syncAdsAccount(account: AdsAccountRow, purpose: CallPurpos
       ...(win.mode === "backfill" ? { backfilled_at: at, deep_synced_at: at } : win.mode === "deep" ? { deep_synced_at: at } : {}),
     });
     const terms = await syncSearchTerms(account, access.token, purpose, now);
-    return { customerId: account.customer_id, status: "ok", mode: win.mode, rows: rows.length, termRows: terms.rows, stopRun: terms.stopRun };
+    return {
+      customerId: account.customer_id,
+      status: "ok",
+      mode: win.mode,
+      rows: rows.length,
+      termRows: terms.rows,
+      imageRows: 0,
+      stopRun: terms.stopRun,
+    };
   } catch (e) {
     if (e instanceof AdsApiError) {
       if (e.kind === "auth") {
@@ -316,6 +353,132 @@ async function syncSearchTerms(
   }
 }
 
+// What each part of the image sync is called in images_error.
+const IMAGE_PART_LABEL: Record<ImagePart, string> = {
+  catalog: "Image library",
+  pmax: "Performance Max results",
+  pmax_links: "Performance Max asset groups",
+  ads: "Demand Gen and App results",
+  account: "Account image assets",
+  campaign: "Campaign image assets",
+  ad_group: "Ad group image assets",
+  display_links: "Display ads",
+};
+const IMAGE_RESULT_PARTS: ReadonlySet<ImagePart> = new Set(["pmax", "ads", "account", "campaign", "ad_group"]);
+
+// Runs tasks that never throw, at most `limit` at a time.
+async function inParallel(tasks: (() => Promise<void>)[], limit: number): Promise<void> {
+  let next = 0;
+  const worker = async () => {
+    while (next < tasks.length) await tasks[next++]();
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, tasks.length) }, worker));
+}
+
+// Image assets for the Media Library, read-only: the account's image library,
+// each image's daily results (Performance Max asset groups, Demand Gen and App
+// ads, image assets on Search) and where images are set up (Performance Max
+// asset groups, Responsive Display ads). Each part only when the account ran
+// that kind of campaign in the window or the last 30 days, three requests at
+// a time. Parts save on their own, so one Google rejects doesn't lose the
+// others; problems go to images_error and the window is tried again until
+// every results part has loaded.
+async function syncImages(
+  account: AdsAccountRow,
+  token: string,
+  purpose: CallPurpose,
+  now: Date
+): Promise<{ rows: number; stopRun: boolean }> {
+  const { owner_id: ownerId, customer_id: customerId } = account;
+  const win = syncWindow(
+    { timeZone: account.time_zone, backfilledAt: account.images_backfilled_at ?? null, deepSyncedAt: account.images_deep_synced_at ?? null },
+    now
+  );
+  const call: Call = { kind: "images", purpose, ownerId, customerId };
+  // A query Google can't run (a field the view doesn't allow) is tried once
+  // more in its plainer form.
+  const stream = async (query: string, plainer: string) => {
+    try {
+      return await searchStream(customerId, query, token, account.login_customer_id, call);
+    } catch (e) {
+      if (!(e instanceof AdsApiError) || e.kind !== "bad_request") throw e;
+      return searchStream(customerId, plainer, token, account.login_customer_id, call);
+    }
+  };
+  const lately = addDaysIso(win.end, -DEEP_DAYS);
+  const channels = await imageChannels(ownerId, customerId, win.start < lately ? win.start : lately, win.end).catch(
+    () => new Set<string>(IMAGE_PART_CHANNELS)
+  );
+
+  const failed = new Map<ImagePart, string>();
+  let rows = 0;
+  let catalogSaved = false;
+  let stopRun = false;
+  const runPart = async (part: ImagePart) => {
+    if (stopRun) return;
+    try {
+      if (part === "catalog") {
+        const catalog = toImageCatalog(await stream(imageCatalogQuery(), imageCatalogQuery(true)));
+        await saveImageCatalog(ownerId, customerId, catalog, catalog.length < MAX_CATALOG_IMAGES);
+        catalogSaved = true;
+      } else if (part === "pmax_links") {
+        await replaceImageLinks(ownerId, customerId, "pmax", toPmaxLinks(await stream(pmaxLinksQuery(), pmaxLinksQuery(true))));
+      } else if (part === "display_links") {
+        await replaceImageLinks(ownerId, customerId, "display", toDisplayLinks(await stream(displayLinksQuery(), displayLinksQuery(true))));
+      } else {
+        const results = await stream(imageDailyQuery(part, win.start, win.end), imageDailyQuery(part, win.start, win.end, true));
+        const daily = toImageDailyRows(results, part);
+        await replaceImageDaily(ownerId, customerId, win.start, win.end, part, daily);
+        rows += daily.length;
+      }
+    } catch (e) {
+      if (!(e instanceof AdsApiError) && !(e instanceof AdsSetupError)) {
+        console.error(`google ads images (${part}):`, e instanceof Error ? e.message : e);
+      }
+      const detail = e instanceof AdsApiError ? errorDetail(e).slice(0, 160) : e instanceof AdsSetupError ? e.message : "saving failed";
+      failed.set(part, `${IMAGE_PART_LABEL[part]}: ${detail}`);
+      if (e instanceof AdsApiError && STOP_RUN.has(statusForKind(e.kind))) stopRun = true;
+    }
+  };
+  await inParallel(
+    imagePartsFor(channels).map((part) => () => runPart(part)),
+    3
+  );
+
+  const at = now.toISOString();
+  const resultsLoaded = ![...failed.keys()].some((p) => IMAGE_RESULT_PARTS.has(p));
+  await updateAccount(ownerId, customerId, {
+    images_error: failed.size ? [...failed.values()].join("; ").slice(0, 600) : null,
+    ...(catalogSaved ? { images_synced_at: at } : {}),
+    ...(resultsLoaded
+      ? win.mode === "backfill"
+        ? { images_backfilled_at: at, images_deep_synced_at: at }
+        : win.mode === "deep"
+          ? { images_deep_synced_at: at }
+          : {}
+      : {}),
+  }).catch(() => {});
+  return { rows, stopRun };
+}
+
+// The image sync for an account whose campaigns just synced, with the access
+// token that sync got (or a fresh one).
+async function syncAccountImages(
+  account: AdsAccountRow,
+  purpose: CallPurpose,
+  tokens: Map<string, string>,
+  now = new Date()
+): Promise<{ rows: number; stopRun: boolean }> {
+  let token = account.google_account_id ? tokens.get(account.google_account_id) : undefined;
+  if (!token) {
+    const login = await getGoogleAccount(account.owner_id, account.google_account_id).catch(() => null);
+    const access = login ? await adsAccess(account.owner_id, login) : null;
+    if (!access || "problem" in access || !access.hasAds) return { rows: 0, stopRun: false };
+    token = access.token;
+  }
+  return syncImages(account, token, purpose, now);
+}
+
 export type NegativeChange = { ok: true; resourceName: string | null } | { ok: false; problem: ChangeProblem; message: string };
 
 // The only changes the app makes in Google Ads, and only when a person clicks
@@ -366,7 +529,10 @@ export async function removeNegativeKeyword(account: AdsAccountRow, resourceName
 }
 
 // Syncs accounts one at a time, most overdue first, until done, out of time
-// (budgetMs) or stopped by a problem every account would hit.
+// (budgetMs) or stopped by a problem every account would hit: campaigns and
+// search terms first, then the images of the accounts that synced, with the
+// time left (longest since their last image sync first). `remaining` counts
+// accounts whose campaigns didn't sync; images left over sync on a later run.
 export async function syncAccounts(
   accounts: AdsAccountRow[],
   purpose: CallPurpose,
@@ -375,11 +541,23 @@ export async function syncAccounts(
   const started = Date.now();
   const ordered = syncOrder(accounts);
   const outcomes: SyncOutcome[] = [];
+  const synced = new Map<AdsAccountRow, SyncOutcome>();
+  const tokens = new Map<string, string>();
   for (let i = 0; i < ordered.length; i++) {
     if (Date.now() - started > budgetMs) return { outcomes, remaining: ordered.length - i };
-    const outcome = await syncAdsAccount(ordered[i], purpose);
+    const outcome = await syncAdsAccount(ordered[i], purpose, new Date(), tokens);
     outcomes.push(outcome);
     if (outcome.stopRun) return { outcomes, remaining: ordered.length - i - 1 };
+    if (outcome.status === "ok") synced.set(ordered[i], outcome);
+  }
+
+  const forImages = [...synced.keys()].filter(hasImageColumns);
+  const imageOrder = syncOrder(forImages.map((a) => ({ a, backfilled_at: a.images_synced_at ?? null, last_synced_at: a.images_synced_at ?? null })));
+  for (const { a } of imageOrder) {
+    if (Date.now() - started > budgetMs) break;
+    const images = await syncAccountImages(a, purpose, tokens);
+    synced.get(a)!.imageRows = images.rows;
+    if (images.stopRun) break;
   }
   return { outcomes, remaining: 0 };
 }

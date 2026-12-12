@@ -1,10 +1,22 @@
-// Google Ads tables (migrations 20261005_google_ads.sql and
-// 20261009_google_ads_search_terms.sql). Server-only: every read and write
-// goes through the service role. updated_at has no trigger, so every write
-// that changes a row sets it here.
+// Google Ads tables (migrations 20261005_google_ads.sql,
+// 20261009_google_ads_search_terms.sql and 20261010_media_library.sql).
+// Server-only: every read and write goes through the service role. updated_at
+// has no trigger, so every write that changes a row sets it here.
 import { createAdminClient } from "@/lib/supabase/admin";
-import { addDaysIso, adsCallsCutoff, type DailyRow, type NegativeMatch, type SearchTermRow } from "@/lib/google-ads-core";
+import {
+  IMAGE_PART_CHANNELS,
+  addDaysIso,
+  adsCallsCutoff,
+  type DailyRow,
+  type ImageCatalogRow,
+  type ImageDailyRow,
+  type ImageLinkRow,
+  type ImageSource,
+  type NegativeMatch,
+  type SearchTermRow,
+} from "@/lib/google-ads-core";
 import type { AdsStoredRow } from "@/lib/google-ads-report";
+import type { StoredImage, StoredImageDaily, StoredImageLink } from "@/lib/media-library";
 import { containsPhrase, type Negative, type StoredTermRow } from "@/lib/search-term-waste";
 
 export type AdsAccountRow = {
@@ -27,6 +39,11 @@ export type AdsAccountRow = {
   terms_deep_synced_at?: string | null;
   terms_synced_at?: string | null;
   terms_error?: string | null;
+  // The image sync (20261010 migration; absent before it runs).
+  images_backfilled_at?: string | null;
+  images_deep_synced_at?: string | null;
+  images_synced_at?: string | null;
+  images_error?: string | null;
 };
 
 // Rows are read with select *, so the search-term columns are present exactly
@@ -390,6 +407,199 @@ export async function pruneSearchTerms(now = new Date()): Promise<number> {
   const cutoff = addDaysIso(now.toISOString().slice(0, 10), -TERMS_RETENTION_DAYS);
   const { count, error } = await admin.from("google_ads_search_terms").delete({ count: "exact" }).lt("date", cutoff);
   check(error, TERMS_MIGRATION);
+  return count ?? 0;
+}
+
+// ---------- Images (the Media Library) ----------
+
+export const IMAGES_MIGRATION = "20261010_media_library.sql";
+// Days of image results kept: the nightly cron deletes older ones.
+export const IMAGES_RETENTION_DAYS = 120;
+// Far more than a client's accounts normally hold for any range.
+export const MAX_IMAGE_ROWS = 300_000;
+const MAX_IMAGE_LIST_ROWS = 100_000;
+
+// Rows are read with select *, so the image columns are present exactly when
+// the 20261010 migration has run.
+export function hasImageColumns(a: AdsAccountRow): boolean {
+  return "images_backfilled_at" in a;
+}
+
+export class ImagesTooLargeError extends Error {
+  constructor() {
+    super("This range has too many image results to show at once. Pick a shorter range.");
+    this.name = "ImagesTooLargeError";
+  }
+}
+
+// The campaign types (of IMAGE_PART_CHANNELS) with impressions in [start, end].
+export async function imageChannels(ownerId: string, customerId: string, start: string, end: string): Promise<Set<string>> {
+  const admin = createAdminClient();
+  const found = await Promise.all(
+    IMAGE_PART_CHANNELS.map(async (type) => {
+      const { data, error } = await admin
+        .from("google_ads_campaign_daily")
+        .select("campaign_id")
+        .eq("owner_id", ownerId)
+        .eq("customer_id", customerId)
+        .eq("channel_type", type)
+        .gte("date", start)
+        .lte("date", end)
+        .gt("impressions", 0)
+        .limit(1);
+      check(error);
+      return (data ?? []).length > 0 ? type : null;
+    })
+  );
+  return new Set(found.filter((t): t is (typeof IMAGE_PART_CHANNELS)[number] => t !== null));
+}
+
+// Saves an account's image library. When Google listed all of it (fewer than
+// the cap), images it no longer lists are deleted: every saved row gets this
+// run's updated_at, so older ones weren't listed.
+export async function saveImageCatalog(ownerId: string, customerId: string, rows: ImageCatalogRow[], complete: boolean): Promise<void> {
+  const admin = createAdminClient();
+  const at = new Date().toISOString();
+  for (let i = 0; i < rows.length; i += 500) {
+    const chunk = rows.slice(i, i + 500).map((r) => ({ ...r, owner_id: ownerId, customer_id: customerId, updated_at: at }));
+    const { error } = await admin.from("google_ads_images").upsert(chunk, { onConflict: "owner_id,customer_id,asset_id" });
+    check(error, IMAGES_MIGRATION);
+  }
+  if (!complete) return;
+  const { error } = await admin.from("google_ads_images").delete().eq("owner_id", ownerId).eq("customer_id", customerId).lt("updated_at", at);
+  check(error, IMAGES_MIGRATION);
+}
+
+// Replaces where an account's images are set up, for one source.
+export async function replaceImageLinks(ownerId: string, customerId: string, source: "pmax" | "display", rows: ImageLinkRow[]): Promise<void> {
+  const admin = createAdminClient();
+  const { error } = await admin.from("google_ads_image_links").delete().eq("owner_id", ownerId).eq("customer_id", customerId).eq("source", source);
+  check(error, IMAGES_MIGRATION);
+  const now = new Date().toISOString();
+  const own = rows.filter((r) => r.source === source);
+  for (let i = 0; i < own.length; i += 500) {
+    const chunk = own.slice(i, i + 500).map((r) => ({ ...r, owner_id: ownerId, customer_id: customerId, updated_at: now }));
+    const { error: e2 } = await admin
+      .from("google_ads_image_links")
+      .upsert(chunk, { onConflict: "owner_id,customer_id,asset_id,source,campaign_id,group_id,ad_id,field_type" });
+    check(e2, IMAGES_MIGRATION);
+  }
+}
+
+// Replaces one source's image results for the days in [start, end], so a
+// source that failed to load keeps its earlier rows.
+export async function replaceImageDaily(
+  ownerId: string,
+  customerId: string,
+  start: string,
+  end: string,
+  source: ImageSource,
+  rows: ImageDailyRow[]
+): Promise<void> {
+  const admin = createAdminClient();
+  const { error } = await admin
+    .from("google_ads_image_daily")
+    .delete()
+    .eq("owner_id", ownerId)
+    .eq("customer_id", customerId)
+    .eq("source", source)
+    .gte("date", start)
+    .lte("date", end);
+  check(error, IMAGES_MIGRATION);
+  const now = new Date().toISOString();
+  const own = rows.filter((r) => r.source === source);
+  for (let i = 0; i < own.length; i += 500) {
+    const chunk = own.slice(i, i + 500).map((r) => ({ ...r, owner_id: ownerId, customer_id: customerId, updated_at: now }));
+    const { error: e2 } = await admin
+      .from("google_ads_image_daily")
+      .upsert(chunk, { onConflict: "owner_id,customer_id,date,asset_id,source,campaign_id,field_type" });
+    check(e2, IMAGES_MIGRATION);
+  }
+}
+
+const IMAGE_COLUMNS =
+  "customer_id, asset_id, name, url, width, height, file_size, mime_type, source, approval_status, review_status, first_seen_at";
+const IMAGE_LINK_COLUMNS = "customer_id, asset_id, source, campaign_id, group_id, ad_id, field_type, campaign_name, group_name, status";
+const IMAGE_DAILY_COLUMNS =
+  "customer_id, date, asset_id, source, campaign_id, field_type, campaign_name, channel_type, impressions, clicks, cost_micros, conversions, conversions_value";
+
+// The image libraries of some of an owner's accounts.
+export async function imageCatalogRows(ownerId: string, customerIds: string[]): Promise<StoredImage[]> {
+  if (!customerIds.length) return [];
+  const admin = createAdminClient();
+  return readAllPages<StoredImage>(
+    (from, to, withCount) =>
+      admin
+        .from("google_ads_images")
+        .select(IMAGE_COLUMNS, withCount ? { count: "exact" } : undefined)
+        .eq("owner_id", ownerId)
+        .in("customer_id", customerIds)
+        .order("customer_id")
+        .order("asset_id")
+        .range(from, to),
+    MAX_IMAGE_LIST_ROWS,
+    () => new ImagesTooLargeError(),
+    IMAGES_MIGRATION
+  );
+}
+
+// Where the images of some of an owner's accounts are set up.
+export async function imageLinkRows(ownerId: string, customerIds: string[]): Promise<StoredImageLink[]> {
+  if (!customerIds.length) return [];
+  const admin = createAdminClient();
+  return readAllPages<StoredImageLink>(
+    (from, to, withCount) =>
+      admin
+        .from("google_ads_image_links")
+        .select(IMAGE_LINK_COLUMNS, withCount ? { count: "exact" } : undefined)
+        .eq("owner_id", ownerId)
+        .in("customer_id", customerIds)
+        .order("customer_id")
+        .order("asset_id")
+        .order("source")
+        .order("campaign_id")
+        .order("group_id")
+        .order("ad_id")
+        .order("field_type")
+        .range(from, to),
+    MAX_IMAGE_LIST_ROWS,
+    () => new ImagesTooLargeError(),
+    IMAGES_MIGRATION
+  );
+}
+
+// Daily image results of some of an owner's accounts in [start, end].
+export async function imageDailyRows(ownerId: string, customerIds: string[], start: string, end: string): Promise<StoredImageDaily[]> {
+  if (!customerIds.length || start > end) return [];
+  const admin = createAdminClient();
+  return readAllPages<StoredImageDaily>(
+    (from, to, withCount) =>
+      admin
+        .from("google_ads_image_daily")
+        .select(IMAGE_DAILY_COLUMNS, withCount ? { count: "exact" } : undefined)
+        .eq("owner_id", ownerId)
+        .in("customer_id", customerIds)
+        .gte("date", start)
+        .lte("date", end)
+        .order("customer_id")
+        .order("date")
+        .order("asset_id")
+        .order("source")
+        .order("campaign_id")
+        .order("field_type")
+        .range(from, to),
+    MAX_IMAGE_ROWS,
+    () => new ImagesTooLargeError(),
+    IMAGES_MIGRATION
+  );
+}
+
+// Deletes image result days older than IMAGES_RETENTION_DAYS; returns how many rows went.
+export async function pruneImageDaily(now = new Date()): Promise<number> {
+  const admin = createAdminClient();
+  const cutoff = addDaysIso(now.toISOString().slice(0, 10), -IMAGES_RETENTION_DAYS);
+  const { count, error } = await admin.from("google_ads_image_daily").delete({ count: "exact" }).lt("date", cutoff);
+  check(error, IMAGES_MIGRATION);
   return count ?? 0;
 }
 
