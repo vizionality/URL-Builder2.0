@@ -3,7 +3,7 @@ import { getAppUser } from "@/lib/team";
 import { clientParam } from "@/lib/clients";
 import { rateLimit, sweepExpired } from "@/lib/rate-limit";
 import { addDays } from "@/lib/indicators/dates";
-import { adsLine, isExplainMetric, isIsoDate, periodDays, suggestPeriods } from "@/lib/explain";
+import { adsLine, isExplainMetric, isIsoDate, MAX_PERIOD_DAYS, periodDays, suggestPeriods } from "@/lib/explain";
 import {
   ExplainError,
   explainContext,
@@ -11,7 +11,6 @@ import {
   explainFilters,
   fetchSeries,
   loadExplain,
-  MAX_PERIOD_DAYS,
   parseAsk,
   parseFocus,
   resolveClient,

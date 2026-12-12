@@ -20,6 +20,7 @@ export function SortableWidget({
   span,
   onResize,
   onAsk,
+  askOpen = false,
   askAt = "top",
   children,
 }: {
@@ -29,8 +30,11 @@ export function SortableWidget({
   // Width in 12ths of the row (wide screens); omitted for scorecards.
   span?: number;
   onResize?: (span: Span) => void;
-  // Ask AI about this card (team members; never on a client share link).
-  onAsk?: () => void;
+  // Ask AI about this card (team members; never on a client share link). The
+  // chat opens next to the button.
+  onAsk?: (button: HTMLElement) => void;
+  // This card's chat is open.
+  askOpen?: boolean;
   // Scorecards have narrow labels, so their button sits at the bottom.
   askAt?: "top" | "bottom";
   children: React.ReactNode;
@@ -123,12 +127,18 @@ export function SortableWidget({
       {onAsk && (
         <button
           type="button"
-          onClick={onAsk}
+          // The chat finds its button by this, and clicks on it toggle the chat.
+          data-ask-for={id}
+          onClick={(e) => onAsk(e.currentTarget)}
           aria-label={`Ask AI about ${title}`}
+          aria-haspopup="dialog"
+          aria-expanded={askOpen}
           title="Ask AI about this card"
-          className={`absolute z-10 rounded p-1 text-green-600/50 hover:bg-green-50 hover:text-green-700 focus-visible:text-green-700 group-hover:text-green-600 ${
-            askAt === "bottom" ? "bottom-2 right-2" : readOnly ? "right-2 top-2" : "right-9 top-2"
-          }`}
+          className={`absolute z-10 rounded p-1 ${
+            askOpen
+              ? "bg-green-100 text-green-700 ring-2 ring-green-200"
+              : "text-green-600/50 hover:bg-green-50 hover:text-green-700 focus-visible:text-green-700 group-hover:text-green-600"
+          } ${askAt === "bottom" ? "bottom-2 right-2" : readOnly ? "right-2 top-2" : "right-9 top-2"}`}
         >
           <Sparkles className="h-4 w-4" />
         </button>

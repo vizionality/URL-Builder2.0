@@ -34,6 +34,7 @@ import {
   isBreakdownId,
   isExplainMetric,
   isIsoDate,
+  MAX_PERIOD_DAYS,
   metricKeys,
   normalizeFilterQs,
   partsOf,
@@ -60,8 +61,6 @@ export class ExplainError extends Error {
 
 // GA4 returns at most this many rows per breakdown (segment x date range).
 const ROW_LIMIT = 1000;
-// Longest period a "What changed" compares (and how far back suggestions look).
-export const MAX_PERIOD_DAYS = 400;
 
 // The dashboard filters of a request, with the client's bot filter applied.
 export type ExplainFilters = {

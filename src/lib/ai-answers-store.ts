@@ -2,10 +2,12 @@
 // and write goes through the service role, always filtered by owner and client.
 import { createAdminClient } from "@/lib/supabase/admin";
 
-// The table doesn't exist yet: the migration hasn't been run.
+// The table or its newest column doesn't exist yet: a migration hasn't been run.
 export class AiSetupError extends Error {
   constructor() {
-    super("Ask AI needs its table. Run supabase/migrations/20261007_ai_answers.sql in Supabase.");
+    super(
+      "Ask AI needs its table. Run supabase/migrations/20261007_ai_answers.sql and 20261008_ai_answers_card.sql in Supabase."
+    );
     this.name = "AiSetupError";
   }
 }
@@ -22,6 +24,8 @@ export type AiAnswerRow = {
   client_id: string;
   parent_id: string | null;
   cache_key: string;
+  // The dashboard card it was asked on (null: before the chat).
+  widget_id: string | null;
   metric: string;
   start_date: string;
   end_date: string;
@@ -37,8 +41,9 @@ export type AiAnswerRow = {
   created_at: string;
 };
 
+// Every read selects widget_id, so a missing migration shows up before any AI call.
 const COLUMNS =
-  "id, owner_id, client_id, parent_id, cache_key, metric, start_date, end_date, filters, question, answer, status, model, input_tokens, output_tokens, cost_usd, asked_by, created_at";
+  "id, owner_id, client_id, parent_id, cache_key, widget_id, metric, start_date, end_date, filters, question, answer, status, model, input_tokens, output_tokens, cost_usd, asked_by, created_at";
 
 // The newest answer saved under a cache key.
 export async function latestAnswer(ownerId: string, clientId: string, cacheKey: string): Promise<AiAnswerRow | null> {
@@ -69,21 +74,20 @@ export async function getAnswer(ownerId: string, clientId: string, id: string): 
   return (data as AiAnswerRow | null) ?? null;
 }
 
-// Answers about one metric, period and set of filters, newest first.
-export async function listAnswers(
+// One card's chat with one set of filters: its latest answers, newest first.
+export async function listCardAnswers(
   ownerId: string,
   clientId: string,
-  q: { metric: string; start: string; end: string; filters: string }
+  widgetId: string,
+  filters: string
 ): Promise<AiAnswerRow[]> {
   const { data, error } = await createAdminClient()
     .from("ai_answers")
     .select(COLUMNS)
     .eq("owner_id", ownerId)
     .eq("client_id", clientId)
-    .eq("metric", q.metric)
-    .eq("start_date", q.start)
-    .eq("end_date", q.end)
-    .eq("filters", q.filters)
+    .eq("widget_id", widgetId)
+    .eq("filters", filters)
     .eq("status", "ok")
     .order("created_at", { ascending: false })
     .limit(30);
