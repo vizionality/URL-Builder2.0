@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronRight as Caret } from "lucide-react";
 import { PRESET_GROUPS, presetLabel, presetRange, type DatePreset } from "@/lib/report";
 
@@ -23,6 +23,19 @@ export function formatDay(iso: string): string {
   return `${MONTHS[m - 1]} ${d}, ${y}`;
 }
 
+const noSubscribe = () => () => {};
+
+// False in the server HTML and while the page hydrates, then true. The range
+// comes from "today" in the browser, which the server (UTC) can't know: in a US
+// evening the server is already a day ahead, so its dates would not match.
+function useInBrowser(): boolean {
+  return useSyncExternalStore(
+    noSubscribe,
+    () => true,
+    () => false
+  );
+}
+
 // Looker Studio-style date control: a preset menu (with "This ..." and
 // "Last ..." submenus), Include today, and Start/End calendars. Changes are
 // drafted in the panel and only applied with Apply.
@@ -35,6 +48,7 @@ export function DateRangePicker({
   today: string;
   onChange: (v: DateValue) => void;
 }) {
+  const inBrowser = useInBrowser();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -89,7 +103,15 @@ export function DateRangePicker({
         className="flex items-center gap-2 rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-sm text-zinc-700 hover:bg-zinc-50"
       >
         <CalendarDays className="h-4 w-4 text-zinc-400" />
-        <span className="font-medium">{formatDay(shown.startDate)} - {formatDay(shown.endDate)}</span>
+        {inBrowser ? (
+          <span className="font-medium">
+            {formatDay(shown.startDate)} - {formatDay(shown.endDate)}
+          </span>
+        ) : (
+          <span className="inline-block h-4 w-40 animate-pulse rounded bg-zinc-100">
+            <span className="sr-only">Date range</span>
+          </span>
+        )}
         <ChevronDown className="h-4 w-4 text-zinc-400" />
       </button>
 
