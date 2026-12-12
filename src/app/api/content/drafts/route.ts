@@ -37,6 +37,7 @@ import {
   updateDraft,
   type DraftPatch,
 } from "@/lib/content-store";
+import { UTM_CONTENT_RE } from "@/lib/utm";
 
 // Saved drafts: save one (POST, optionally sending it for approval or
 // approving it at once), edit it and/or take a step (PATCH: send for
@@ -45,9 +46,6 @@ import {
 // rights (lib/content.ts planChange) and recorded in the draft's history.
 // JSON requests only.
 export const maxDuration = 60;
-
-// The app's own utm_content format (li_b2b_video_k3x9q).
-const UTM_CONTENT_RE = /^[a-z0-9_]{1,100}$/;
 
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 

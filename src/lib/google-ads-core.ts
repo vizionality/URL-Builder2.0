@@ -1,5 +1,6 @@
 // Google Ads API (read-only reporting): pure helpers with no I/O, shared by the
 // server and the setup page. Unit-tested.
+import { addDays, isIsoDate, todayIn } from "@/lib/dates";
 
 // REST version. v26 was released 2026-10-14 and is supported until about
 // November 2027; Google aims for at most two upgrades a year.
@@ -16,6 +17,9 @@ const num = (v: unknown): number => {
 
 // ---------- Customer IDs ----------
 
+// Google Ads accounts one client can show.
+export const MAX_LINKED_ACCOUNTS = 25;
+
 // "388-193-2458", "3881932458" or "customers/3881932458" -> "3881932458"; null otherwise.
 export function normalizeCustomerId(v: unknown): string | null {
   if (typeof v !== "string" && typeof v !== "number") return null;
@@ -30,18 +34,6 @@ export function formatCustomerId(id: string): string {
 
 // ---------- Dates ----------
 
-export function isIsoDate(s: unknown): s is string {
-  if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
-  const d = new Date(`${s}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
-}
-
-export function addDaysIso(date: string, days: number): string {
-  const d = new Date(`${date}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
 export function isTimeZone(tz: unknown): tz is string {
   if (typeof tz !== "string" || !tz || tz.length > 64) return false;
   try {
@@ -49,16 +41,6 @@ export function isTimeZone(tz: unknown): tz is string {
     return true;
   } catch {
     return false;
-  }
-}
-
-// Today in an account's time zone ("America/New_York"), as YYYY-MM-DD. Google
-// Ads reports each day in the account's own time zone. Unknown zones use UTC.
-export function todayIn(timeZone: string | null | undefined, now = new Date()): string {
-  try {
-    return new Intl.DateTimeFormat("en-CA", { timeZone: timeZone || "UTC", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
-  } catch {
-    return now.toISOString().slice(0, 10);
   }
 }
 
@@ -81,10 +63,10 @@ export function syncWindow(
   now = new Date()
 ): SyncWindow {
   const end = todayIn(a.timeZone, now);
-  if (!a.backfilledAt) return { mode: "backfill", start: addDaysIso(end, -BACKFILL_DAYS), end };
+  if (!a.backfilledAt) return { mode: "backfill", start: addDays(end, -BACKFILL_DAYS), end };
   const deepAge = a.deepSyncedAt ? now.getTime() - Date.parse(a.deepSyncedAt) : NaN;
-  if (!(deepAge < DEEP_EVERY_DAYS * 86_400_000)) return { mode: "deep", start: addDaysIso(end, -DEEP_DAYS), end };
-  return { mode: "nightly", start: addDaysIso(end, -NIGHTLY_DAYS), end };
+  if (!(deepAge < DEEP_EVERY_DAYS * 86_400_000)) return { mode: "deep", start: addDays(end, -DEEP_DAYS), end };
+  return { mode: "nightly", start: addDays(end, -NIGHTLY_DAYS), end };
 }
 
 // The order a sync run works through accounts: ones never filled first, then

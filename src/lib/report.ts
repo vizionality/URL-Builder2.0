@@ -1,4 +1,5 @@
 // Pure helpers for the GA4 report page. No IO, so they are unit-testable.
+import { addDays } from "@/lib/dates";
 
 // Percent change of current vs previous. Null when there is no baseline to
 // compare against (previous is zero), so the UI can show a dash instead of a
@@ -133,10 +134,6 @@ export function presetLabel(id: DatePreset): string {
 // The Hearthside Looker report's default.
 export const DEFAULT_PRESET: DatePreset = "thisYearToDate";
 
-function addDaysIso(iso: string, n: number): string {
-  const ms = Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000;
-  return new Date(ms).toISOString().slice(0, 10);
-}
 function ymd(y: number, m: number, d: number): string {
   return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
@@ -159,13 +156,13 @@ export function presetRange(
 ): { startDate: string; endDate: string } | null {
   const [y, m] = today.split("-").map(Number);
   const dow = new Date(`${today}T00:00:00Z`).getUTCDay(); // 0 = Sunday
-  const yesterday = addDaysIso(today, -1);
+  const yesterday = addDays(today, -1);
   const last = includeToday ? today : yesterday;
   const r = (startDate: string, endDate: string) => ({ startDate, endDate });
   const toDate = (start: string) => r(start, last < start ? today : last);
-  const lastN = (n: number) => r(addDaysIso(last, -(n - 1)), last);
-  const sunStart = addDaysIso(today, -dow);
-  const monStart = addDaysIso(today, -((dow + 6) % 7));
+  const lastN = (n: number) => r(addDays(last, -(n - 1)), last);
+  const sunStart = addDays(today, -dow);
+  const monStart = addDays(today, -((dow + 6) % 7));
   const qStartMonth = Math.floor((m - 1) / 3) * 3 + 1;
   const thisQuarter = ymd(y, qStartMonth, 1);
 
@@ -173,13 +170,13 @@ export function presetRange(
     case "custom": return null;
     case "today": return r(today, today);
     case "yesterday": return r(yesterday, yesterday);
-    case "thisWeekSun": return r(sunStart, addDaysIso(sunStart, 6));
+    case "thisWeekSun": return r(sunStart, addDays(sunStart, 6));
     case "thisWeekToDateSun": return toDate(sunStart);
-    case "thisWeekMon": return r(monStart, addDaysIso(monStart, 6));
+    case "thisWeekMon": return r(monStart, addDays(monStart, 6));
     case "thisWeekToDateMon": return toDate(monStart);
-    case "thisMonth": return r(ymd(y, m, 1), addDaysIso(monthFirst(y, m, 1), -1));
+    case "thisMonth": return r(ymd(y, m, 1), addDays(monthFirst(y, m, 1), -1));
     case "thisMonthToDate": return toDate(ymd(y, m, 1));
-    case "thisQuarter": return r(thisQuarter, addDaysIso(monthFirst(y, qStartMonth, 3), -1));
+    case "thisQuarter": return r(thisQuarter, addDays(monthFirst(y, qStartMonth, 3), -1));
     case "thisQuarterToDate": return toDate(thisQuarter);
     case "thisYear": return r(ymd(y, 1, 1), ymd(y, 12, 31));
     case "thisYearToDate": return toDate(ymd(y, 1, 1));
@@ -188,10 +185,10 @@ export function presetRange(
     case "last28": return lastN(28);
     case "last30": return lastN(30);
     case "last90": return lastN(90);
-    case "lastWeekSun": return r(addDaysIso(sunStart, -7), addDaysIso(sunStart, -1));
-    case "lastWeekMon": return r(addDaysIso(monStart, -7), addDaysIso(monStart, -1));
-    case "lastMonth": return r(monthFirst(y, m, -1), addDaysIso(ymd(y, m, 1), -1));
-    case "lastQuarter": return r(monthFirst(y, qStartMonth, -3), addDaysIso(thisQuarter, -1));
+    case "lastWeekSun": return r(addDays(sunStart, -7), addDays(sunStart, -1));
+    case "lastWeekMon": return r(addDays(monStart, -7), addDays(monStart, -1));
+    case "lastMonth": return r(monthFirst(y, m, -1), addDays(ymd(y, m, 1), -1));
+    case "lastQuarter": return r(monthFirst(y, qStartMonth, -3), addDays(thisQuarter, -1));
     case "lastYear": return r(ymd(y - 1, 1, 1), ymd(y - 1, 12, 31));
   }
 }
@@ -275,7 +272,7 @@ export function bucketStart(iso: string, grain: TimeGrain): string {
   if (grain === "month") return ymd(y, m, 1);
   if (grain === "quarter") return ymd(y, Math.floor((m - 1) / 3) * 3 + 1, 1);
   const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-  return addDaysIso(iso, -dow);
+  return addDays(iso, -dow);
 }
 
 // Roll daily rows ({ date, s0, s1, ... }) up to the grain by summing each
@@ -322,11 +319,11 @@ export function bucketRanges(
     const key = bucketStart(cur, grain);
     const [y, m] = key.split("-").map(Number);
     const next =
-      grain === "day" ? addDaysIso(key, 1)
-      : grain === "week" ? addDaysIso(key, 7)
+      grain === "day" ? addDays(key, 1)
+      : grain === "week" ? addDays(key, 7)
       : grain === "month" ? monthFirst(y, m, 1)
       : monthFirst(y, m, 3);
-    const last = addDaysIso(next, -1);
+    const last = addDays(next, -1);
     out.push({ key, startDate: cur, endDate: last < end ? last : end });
     cur = next;
   }

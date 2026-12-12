@@ -7,6 +7,7 @@ import { batchRunReports, currentKeyEvents, detectKeyMetric, limitAll } from "@/
 import { searchAnalytics } from "@/lib/gsc";
 import { totalsOf } from "@/lib/gsc-report";
 import { healthFlags, last28, type Metric } from "@/lib/client-health";
+import { todayUtc } from "@/lib/dates";
 
 // Clients overview: per client, 28-day sessions, key events (leads) and
 // Search Console clicks with the previous 28 days, a daily sessions line, and
@@ -17,7 +18,7 @@ export async function GET() {
   const clients = await listClients(user.id).catch(() => null);
   if (!clients) return NextResponse.json({ error: "Couldn't load clients." }, { status: 500 });
 
-  const w = last28(new Date().toISOString().slice(0, 10));
+  const w = last28(todayUtc());
   const both = [{ startDate: w.start, endDate: w.end }, { startDate: w.prevStart, endDate: w.prevEnd }];
 
   const results = await limitAll(

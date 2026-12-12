@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { runCusum } from "@/lib/indicators/cusum";
 import type { Point } from "@/lib/indicators/types";
-import { addDays } from "@/lib/indicators/dates";
+import { addDays } from "@/lib/dates";
 
 // Build a consecutive daily series from a start date.
 function seriesFrom(start: string, values: number[]): Point[] {

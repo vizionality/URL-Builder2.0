@@ -36,8 +36,7 @@ export const metadata: Metadata = {
   },
 };
 
-// NOTE: The "GA4 reporting" row is marked "Coming soon". Remove or update it
-// the day that feature ships or is dropped, per the campaign policy notes.
+// Every "us" claim must be true of the app today (ad campaigns point here).
 const ROWS: ComparisonRow[] = [
   { label: "Build a single tagged link", us: true, them: true },
   { label: "Correct URL encoding every time", us: true, them: true },
@@ -49,7 +48,7 @@ const ROWS: ComparisonRow[] = [
   { label: "Copy all links or export to CSV", us: true, them: false },
   { label: "Try it with no signup", us: true, them: "Sometimes" },
   { label: "Free to start, no credit card", us: true, them: "Varies" },
-  { label: "Real GA4 reporting", us: "Coming soon", them: false },
+  { label: "Real GA4 reporting", us: true, them: false },
 ];
 
 export default function BestUtmBuilderLanding() {

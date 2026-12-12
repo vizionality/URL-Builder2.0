@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { addDays, weekdayOf } from "@/lib/indicators/dates";
+import { addDays, weekdayOf } from "@/lib/dates";
 import {
   adsLine,
   aiDataText,
@@ -8,6 +8,7 @@ import {
   baselineFor,
   breakdownsFor,
   buildDrivers,
+  builtLinks,
   clean,
   cleanAnswer,
   cleanBlock,
@@ -21,7 +22,6 @@ import {
   gaName,
   isExplainMetric,
   isFreshAnswer,
-  isIsoDate,
   metricKeys,
   monthlyBudget,
   monthStartIso,
@@ -133,12 +133,6 @@ describe("baselines", () => {
     expect(usualIndices("views", c(1000))).toEqual([0]);
     const rate = (r: number) => ({ num: r * 1000, den: 1000 });
     expect(usualIndices("engagementRate", [rate(0.6), rate(0.62), rate(0.2)])).toEqual([0, 1]);
-  });
-
-  it("validates dates", () => {
-    expect(isIsoDate("2026-02-28")).toBe(true);
-    expect(isIsoDate("2026-02-30")).toBe(false);
-    expect(isIsoDate("20261027")).toBe(false);
   });
 });
 
@@ -535,5 +529,67 @@ describe("answers", () => {
     expect(monthlyBudget("abc")).toBe(20);
     expect(monthlyBudget("-1")).toBe(20);
     expect(monthlyBudget("5")).toBe(5);
+  });
+});
+
+describe("UTM links built around a period", () => {
+  const row = (over: Record<string, unknown>) => ({
+    id: "r",
+    baseUrl: "https://example.com/",
+    source: "facebook",
+    medium: "paid_social",
+    campaign: "2026_q4_sale",
+    generatedUrl: "https://example.com/?utm_source=facebook",
+    ...over,
+  });
+  const period = { start: "2026-11-15", end: "2026-11-21" };
+
+  it("lists links made from 2 weeks before the period to its end, newest first", () => {
+    const value = {
+      projects: [
+        {
+          rows: [
+            row({ generatedUrl: "a", builtAt: "2026-11-01T09:00:00.000Z" }), // 14 days before: in
+            row({ generatedUrl: "b", builtAt: "2026-10-31T23:00:00.000Z" }), // 15 days before: out
+            row({ generatedUrl: "c", builtAt: "2026-11-21T08:00:00.000Z", campaign: "late" }),
+            row({ generatedUrl: "d", builtAt: "2026-11-22T08:00:00.000Z" }), // after the period: out
+          ],
+        },
+      ],
+    };
+    const links = builtLinks(value, period);
+    expect(links.map((l) => l.createdAt)).toEqual(["2026-11-21T08:00:00.000Z", "2026-11-01T09:00:00.000Z"]);
+    expect(links[0]).toEqual({
+      createdAt: "2026-11-21T08:00:00.000Z",
+      source: "facebook",
+      medium: "paid_social",
+      campaign: "late",
+      url: "https://example.com/",
+    });
+  });
+
+  it("leaves out rows without a link or without a time, and lists each link once", () => {
+    const value = {
+      projects: [
+        { rows: [row({ builtAt: "2026-11-16T10:00:00.000Z" }), row({ generatedUrl: "", builtAt: "2026-11-16T10:00:00.000Z" })] },
+        { rows: [row({ builtAt: "2026-11-18T10:00:00.000Z", campaign: "copy" }), row({ generatedUrl: "old" })] },
+      ],
+    };
+    const links = builtLinks(value, period);
+    expect(links).toHaveLength(1);
+    expect(links[0].campaign).toBe("copy");
+  });
+
+  it("keeps the newest 5", () => {
+    const rows = Array.from({ length: 8 }, (_, i) => row({ generatedUrl: `u${i}`, builtAt: `2026-11-1${i}T00:00:00.000Z` }));
+    const links = builtLinks({ projects: [{ rows }] }, period);
+    expect(links.map((l) => l.createdAt.slice(0, 10))).toEqual(["2026-11-17", "2026-11-16", "2026-11-15", "2026-11-14", "2026-11-13"]);
+  });
+
+  it("reads anything else as no links", () => {
+    for (const v of [null, [], "x", { projects: "x" }, { projects: [null, { rows: "x" }, { rows: [null, 5] }] }]) {
+      expect(builtLinks(v, period)).toEqual([]);
+    }
+    expect(builtLinks({ projects: [{ rows: [row({ builtAt: "not a date" })] }] }, period)).toEqual([]);
   });
 });

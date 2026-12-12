@@ -11,7 +11,7 @@ import { DateRangePicker, formatDay, resolveRange, type DateValue } from "@/comp
 import { Picture, StatusChip } from "@/components/media/MediaLibrary";
 import { api, useClientPath } from "@/lib/client-scope";
 import { downloadCsv } from "@/lib/csv";
-import { addDaysIso, isIsoDate } from "@/lib/google-ads-core";
+import { addDays, isIsoDate, localToday } from "@/lib/dates";
 import { formatMoney } from "@/lib/google-ads-report";
 import { presetRange } from "@/lib/report";
 import { getCached, setCached } from "@/lib/response-cache";
@@ -66,11 +66,6 @@ const inputClass =
   "w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-green-500 focus:outline-none";
 const labelClass = "mb-1 block text-xs font-medium text-zinc-600";
 
-function localToday(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
 const count = (n: number) => Math.round(n).toLocaleString("en-US");
 const decimals = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 1 });
 const pct = (v: number) => `${(v * 100).toFixed(v < 0.1 ? 2 : 1)}%`;
@@ -80,13 +75,7 @@ const axisPct = (v: number) => {
 };
 const shortDay = (iso: string) => formatDay(iso).replace(/, \d{4}$/, "");
 // Whole currency units, for estimates in sentences ("about $19,283 more spend").
-function wholeMoney(n: number, currency: string): string {
-  try {
-    return new Intl.NumberFormat("en-US", { style: "currency", currency, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(n);
-  } catch {
-    return count(n);
-  }
-}
+const wholeMoney = (n: number, currency: string) => formatMoney(Math.round(n), currency, "text");
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const nameOfIndex = (index: number) => `Image ${TEST_LETTERS[index]}`;
 
@@ -127,7 +116,7 @@ function resultsUrl(keys: string[], start: string, end: string): string {
 // keeps updating.
 function lastDay(start: string, end: string | null, today: string): string {
   if (end) return end > today ? today : end;
-  const latest = addDaysIso(today, -1);
+  const latest = addDays(today, -1);
   return start > latest ? start : latest;
 }
 

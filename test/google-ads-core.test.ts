@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
+import { addDays } from "@/lib/dates";
 import {
   ADS_CALL_RETENTION_DAYS,
   BACKFILL_DAYS,
   DEFAULT_DAILY_OPS,
-  addDaysIso,
   adsCallsCutoff,
   adsStatusMessage,
   backoffMs,
@@ -13,7 +13,6 @@ import {
   dailyOpsLimit,
   discoverAccounts,
   formatCustomerId,
-  isIsoDate,
   isLinkable,
   isTimeZone,
   normalizeCustomerId,
@@ -26,7 +25,6 @@ import {
   syncOrder,
   syncWindow,
   toDailyRows,
-  todayIn,
   withinBudget,
   campaignLevelOnly,
   campaignSearchTermQuery,
@@ -73,32 +71,12 @@ describe("customer IDs", () => {
   });
 });
 
-describe("dates", () => {
-  it("accepts only real calendar dates", () => {
-    expect(isIsoDate("2026-12-11")).toBe(true);
-    expect(isIsoDate("2026-02-30")).toBe(false);
-    expect(isIsoDate("2026-1-1")).toBe(false);
-    expect(isIsoDate(20261211)).toBe(false);
-  });
-
-  it("adds days across month and year ends", () => {
-    expect(addDaysIso("2026-12-30", 3)).toBe("2027-01-02");
-    expect(addDaysIso("2026-03-01", -1)).toBe("2026-02-28");
-  });
-
+describe("time zones", () => {
   it("checks time zones", () => {
     expect(isTimeZone("America/New_York")).toBe(true);
     expect(isTimeZone("Not/AZone")).toBe(false);
     expect(isTimeZone("")).toBe(false);
     expect(isTimeZone(5)).toBe(false);
-  });
-
-  it("gives today's date in the account's time zone", () => {
-    const now = new Date("2026-12-11T03:00:00Z");
-    expect(todayIn("America/Los_Angeles", now)).toBe("2026-12-10");
-    expect(todayIn("Asia/Tokyo", now)).toBe("2026-12-11");
-    expect(todayIn(null, now)).toBe("2026-12-11");
-    expect(todayIn("Not/AZone", now)).toBe("2026-12-11");
   });
 });
 
@@ -109,7 +87,7 @@ describe("sync windows", () => {
   it("fills 90 days the first time", () => {
     expect(syncWindow({ timeZone: "UTC", backfilledAt: null, deepSyncedAt: null }, now)).toEqual({
       mode: "backfill",
-      start: addDaysIso("2026-12-11", -BACKFILL_DAYS),
+      start: addDays("2026-12-11", -BACKFILL_DAYS),
       end: "2026-12-11",
     });
   });

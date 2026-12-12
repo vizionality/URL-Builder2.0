@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isCrossSiteWrite, isPortalRead } from "@/lib/request-guard";
+import { isCrossSiteWrite, isJsonRequest, isPortalRead } from "@/lib/request-guard";
 
 describe("isCrossSiteWrite", () => {
   it("refuses writes to the API from other sites", () => {
@@ -36,5 +36,23 @@ describe("isPortalRead", () => {
     expect(isPortalRead("DELETE", "/api/clients/shares", true)).toBe(false);
     expect(isPortalRead("GET", "/api/ga4/overview", false)).toBe(false);
     expect(isPortalRead("GET", "/c/acme/dashboard", true)).toBe(false);
+  });
+});
+
+describe("isJsonRequest", () => {
+  const req = (type?: string) => new Request("https://app.example/api/x", { method: "POST", headers: type ? { "content-type": type } : {} });
+
+  it("takes the app's own JSON requests", () => {
+    expect(isJsonRequest(req("application/json"))).toBe(true);
+    expect(isJsonRequest(req("application/json; charset=utf-8"))).toBe(true);
+    expect(isJsonRequest(req("Application/JSON"))).toBe(true);
+  });
+
+  it("refuses what a form or plain request from another site can send", () => {
+    expect(isJsonRequest(req("application/x-www-form-urlencoded"))).toBe(false);
+    expect(isJsonRequest(req("multipart/form-data; boundary=x"))).toBe(false);
+    expect(isJsonRequest(req("text/plain"))).toBe(false);
+    expect(isJsonRequest(req("application/jsonp"))).toBe(false);
+    expect(isJsonRequest(req())).toBe(false);
   });
 });

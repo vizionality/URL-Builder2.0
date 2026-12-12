@@ -109,7 +109,7 @@ export default function UtmOptionsPage() {
     setImportError(null);
     try {
       const { startDate, endDate } = defaultDateRange(90);
-      const found = await fetchUtmBreakdown({ propertyId, startDate, endDate });
+      const found = await fetchUtmBreakdown({ startDate, endDate });
 
       // Count what's actually new before merging, for the summary message.
       const addedSources = found.sources.filter(
@@ -143,7 +143,7 @@ export default function UtmOptionsPage() {
       const total = addedSources + addedMediums + addedCampaigns;
       setImportMessage(
         total === 0
-          ? "Already up to date — no new values found in GA4."
+          ? "Already up to date: no new values found in GA4."
           : `Imported ${addedSources} source${addedSources === 1 ? "" : "s"}, ${addedMediums} medium${addedMediums === 1 ? "" : "s"}, and ${addedCampaigns} campaign${addedCampaigns === 1 ? "" : "s"} from GA4.`
       );
     } catch (err) {
@@ -253,15 +253,15 @@ export default function UtmOptionsPage() {
           <Card title="About UTM Parameters">
             <div className="space-y-3 text-sm text-zinc-600">
               <p>
-                <span className="font-medium text-zinc-900">utm_source</span> —
+                <span className="font-medium text-zinc-900">utm_source</span>:
                 where the traffic comes from, e.g. google, facebook, newsletter.
               </p>
               <p>
-                <span className="font-medium text-zinc-900">utm_medium</span> —
+                <span className="font-medium text-zinc-900">utm_medium</span>:
                 the marketing medium, e.g. cpc, email, social, banner.
               </p>
               <p>
-                <span className="font-medium text-zinc-900">utm_campaign</span> —
+                <span className="font-medium text-zinc-900">utm_campaign</span>:
                 the specific campaign name, e.g. spring_sale, product_launch.
               </p>
               <p>

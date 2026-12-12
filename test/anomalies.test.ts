@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { addDays, weekdayOf } from "@/lib/indicators/dates";
+import { addDays, weekdayOf } from "@/lib/dates";
 import type { AdsStoredRow } from "@/lib/google-ads-report";
 import {
   ADS_READ_DAYS,

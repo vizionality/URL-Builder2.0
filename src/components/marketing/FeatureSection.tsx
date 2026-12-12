@@ -13,7 +13,7 @@ export type FeatureSectionProps = {
   reverse?: boolean;
   /** Tint the section background for alternating rhythm. */
   tint?: boolean;
-  /** Optional badge, e.g. "Coming soon". */
+  /** Optional badge, e.g. "New". */
   badge?: string;
 };
 

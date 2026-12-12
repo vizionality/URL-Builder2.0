@@ -8,16 +8,13 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { BulkProjectsState, BulkRow, SavedUrl, UtmOptions } from "@/lib/types";
+import type { BulkProjectsState, BulkRow, UtmOptions } from "@/lib/types";
 import { asCopy, changes, keepLocal, saveQueue } from "@/lib/storage-merge";
 
 const EVENT_PREFIX = "utm-builder:event:";
 
 export const STORAGE_KEYS = {
   utmOptions: "utm-builder:utmOptions",
-  savedUrls: "utm-builder:savedUrls",
-  bulkRows: "utm-builder:bulkRows",
-  ga4PropertyId: "utm-builder:ga4PropertyId",
   bulkProjects: "bulk-utm-projects",
 } as const;
 
@@ -78,16 +75,12 @@ function subscribe(key: string, callback: () => void) {
 // instant reads.
 const SYNCED = new Set([
   "utm-builder:utmOptions",
-  "utm-builder:savedUrls",
-  "utm-builder:bulkRows",
   "bulk-utm-projects",
   "dashboardPages",
   "impactTests",
 ]);
 const SERVER_KEY: Record<string, string> = {
   "utm-builder:utmOptions": "utmOptions",
-  "utm-builder:savedUrls": "savedUrls",
-  "utm-builder:bulkRows": "bulkRows",
   "bulk-utm-projects": "bulkProjects",
   dashboardPages: "dashboardPages",
   impactTests: "impactTests",
@@ -280,16 +273,11 @@ export function useUtmOptions() {
   return useStoredState<UtmOptions>(STORAGE_KEYS.utmOptions, DEFAULT_UTM_OPTIONS);
 }
 
-export function useSavedUrls() {
-  return useStoredState<SavedUrl[]>(STORAGE_KEYS.savedUrls, []);
-}
-
-export function useBulkRows() {
-  return useStoredState<BulkRow[]>(STORAGE_KEYS.bulkRows, []);
-}
-
 // Fixed (non-random) ids so the default state is identical on the server
 // and client render, avoiding a hydration mismatch.
+// Bulk Builder projects per client.
+export const MAX_PROJECTS = 5;
+
 const DEFAULT_BULK_PROJECTS_STATE: BulkProjectsState = {
   projects: [
     {
@@ -317,9 +305,8 @@ export function useBulkProjects() {
   );
 }
 
-// The selected GA4 property now lives server-side with the user's OAuth
-// connection. This hook reads it from /api/ga4/connection so existing pages
-// can keep gating "real vs sample" data on a property-id string.
+// The client's GA4 property ID ("" until it loads, or when none is
+// connected), from /api/ga4/connection.
 export function useGa4PropertyId() {
   const [propertyId, setPropertyId] = useState("");
   useEffect(() => {
@@ -342,18 +329,4 @@ export function useGa4PropertyId() {
 // All rows across every bulk project, for stats that summarize bulk data.
 export function allBulkProjectRows(state: BulkProjectsState): BulkRow[] {
   return state.projects.flatMap((project) => project.rows);
-}
-
-export function distinctCampaignCount(
-  savedUrls: SavedUrl[],
-  bulkRows: BulkRow[]
-): number {
-  const names = new Set<string>();
-  for (const row of bulkRows) {
-    if (row.campaign.trim()) names.add(row.campaign.trim().toLowerCase());
-  }
-  for (const row of savedUrls) {
-    if (row.campaign.trim()) names.add(row.campaign.trim().toLowerCase());
-  }
-  return names.size;
 }

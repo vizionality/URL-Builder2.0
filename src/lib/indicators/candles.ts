@@ -4,7 +4,8 @@
 // GA4 has only partly filled.
 
 import type { Point, Candle } from "./types";
-import { isoWeekKey, isoWeekMonday, addDays } from "./dates";
+import { addDays } from "@/lib/dates";
+import { isoWeekKey, isoWeekMonday } from "./dates";
 
 export type CandlePeriod = "week" | "month";
 

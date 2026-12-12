@@ -4,6 +4,7 @@ import { clientParam, getClientBySlug } from "@/lib/clients";
 import { rateLimit } from "@/lib/rate-limit";
 import { MAX_FILES_PER_UPLOAD, MAX_UPLOADS_PER_CLIENT, uploadProblem, type UploadType } from "@/lib/media-library";
 import { MediaSetupError, countUploads, signUploads, uploadPaths } from "@/lib/media-store";
+import { isJsonRequest } from "@/lib/request-guard";
 
 // Step one of an upload to the Media Library: the server picks where each
 // image and its thumbnail go (the client's own folder in the private bucket)
@@ -11,8 +12,7 @@ import { MediaSetupError, countUploads, signUploads, uploadPaths } from "@/lib/m
 // uploads the files with them, then saves the images with POST /api/media/assets.
 // Analysts and admins.
 export async function POST(req: NextRequest) {
-  // Only the page's own JSON requests.
-  if (!/^application\/json\b/i.test(req.headers.get("content-type") ?? "")) {
+  if (!isJsonRequest(req)) {
     return NextResponse.json({ error: "Invalid request." }, { status: 415 });
   }
   const me = await getAppUser();

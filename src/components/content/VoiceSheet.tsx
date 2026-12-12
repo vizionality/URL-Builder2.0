@@ -6,7 +6,8 @@
 import { useState } from "react";
 import { Loader2, X } from "lucide-react";
 import { VOICE_LIMITS, cleanVoice, normalizeHashtag, type Voice } from "@/lib/content";
-import { Sheet, inputClass, labelClass, primaryButton, secondaryButton, sendJson, when } from "./ui";
+import { Sheet, inputClass, labelClass, primaryButton, secondaryButton, sendJson } from "./ui";
+import { formatWhen } from "@/lib/dates";
 
 export type StoredVoice = Voice & { updatedBy: string | null; updatedAt: string | null };
 
@@ -153,7 +154,7 @@ export function VoiceSheet({
       subtitle={
         <span>
           {clientName}
-          {voice.updatedAt ? ` · Updated ${when(voice.updatedAt)}${voice.updatedBy ? ` by ${voice.updatedBy}` : ""}` : ""}
+          {voice.updatedAt ? ` · Updated ${formatWhen(voice.updatedAt)}${voice.updatedBy ? ` by ${voice.updatedBy}` : ""}` : ""}
         </span>
       }
       onClose={close}

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAppUser } from "@/lib/team";
 import { atLeast } from "@/lib/roles";
 import { clientParam, getClientBySlug } from "@/lib/clients";
-import { addDaysIso, isIsoDate } from "@/lib/google-ads-core";
+import { addDays, isIsoDate, todayUtc } from "@/lib/dates";
 import {
   AdsSetupError,
   IMAGES_MIGRATION,
@@ -133,7 +133,7 @@ async function googleImages(ownerId: string, clientId: string, isAdmin: boolean,
   const synced = accounts.filter((a) => a.synced);
   if (!synced.length) return { state: "waiting", ...empty, accounts };
 
-  const kept = addDaysIso(new Date().toISOString().slice(0, 10), -IMAGES_RETENTION_DAYS);
+  const kept = addDays(todayUtc(), -IMAGES_RETENTION_DAYS);
   let dataStart = kept;
   let updatedAt: string | null = null;
   for (const a of synced) {

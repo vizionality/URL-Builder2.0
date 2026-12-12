@@ -621,10 +621,6 @@ export const STATUS_LABELS: Record<DraftStatus, string> = {
   posted: "Posted",
 };
 
-export function isDraftStatus(v: unknown): v is DraftStatus {
-  return typeof v === "string" && (DRAFT_STATUSES as string[]).includes(v);
-}
-
 export type DraftAction = "submit" | "withdraw" | "approve" | "request_changes" | "post" | "unpost";
 export const DRAFT_ACTIONS: DraftAction[] = ["submit", "withdraw", "approve", "request_changes", "post", "unpost"];
 

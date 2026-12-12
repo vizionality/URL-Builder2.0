@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { AlertTriangle, ChevronRight, Loader2, Send, Sparkles, X } from "lucide-react";
 import { api } from "@/lib/client-scope";
 import { getCached, setCached } from "@/lib/response-cache";
+import { formatWhen, isIsoDate } from "@/lib/dates";
 import {
   cleanAnswer,
   EXPLAIN_METRICS,
@@ -12,7 +13,6 @@ import {
   focusFor,
   formatPeriod,
   isExplainMetric,
-  isIsoDate,
   linkLine,
   moverLine,
   type Drivers,
@@ -139,11 +139,6 @@ async function readLines(body: ReadableStream<Uint8Array>, onLine: (o: Record<st
   take(buf + dec.decode());
 }
 
-function when(iso: string): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "" : d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-}
-
 function turnOf(a: Answer, today: string): Turn {
   const period = { start: a.start, end: a.end };
   return {
@@ -255,7 +250,7 @@ function Numbers({ metric, data }: { metric: ExplainMetricId; data: Explain }) {
       {data.adsLine && <p>{data.adsLine}</p>}
       {data.links.length > 0 && (
         <div>
-          <p className="font-medium">UTM links saved around then</p>
+          <p className="font-medium">UTM links built around then</p>
           <ul className="mt-0.5 space-y-0.5">
             {data.links.map((l) => <li key={`${l.createdAt}:${l.url}`} className="break-words">{linkLine(l)}</li>)}
           </ul>
@@ -651,7 +646,7 @@ export function AskAiChat({
                     <p className="mt-1.5 text-[11px] text-zinc-500">
                       {[
                         t.answer.askedBy ? `Asked by ${myEmail && t.answer.askedBy === myEmail ? "you" : t.answer.askedBy}` : null,
-                        when(t.answer.createdAt),
+                        formatWhen(t.answer.createdAt),
                         t.answer.cached ? "Saved answer" : null,
                         t.answer.stale ? "GA4 may have updated these days since" : null,
                         isAdmin && t.answer.cost != null && !t.answer.cached ? `$${t.answer.cost.toFixed(3)}` : null,

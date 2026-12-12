@@ -14,7 +14,6 @@ export const META_PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID ?? "";
 
 export const HAS_GTM = Boolean(GTM_ID);
 export const HAS_META_PIXEL = Boolean(META_PIXEL_ID);
-export const HAS_ANALYTICS = HAS_GTM || HAS_META_PIXEL;
 
 type FbqFn = (...args: unknown[]) => void;
 
@@ -39,7 +38,7 @@ export function trackEvent(
 }
 
 /**
- * Primary conversion — a completed sign-up. Mirrored into GA4 and used to fire
+ * Primary conversion: a completed sign-up. Mirrored into GA4 and used to fire
  * the Google Ads sign-up conversion (with Enhanced Conversions) via GTM.
  */
 export function trackAccountCreated(
@@ -52,17 +51,17 @@ export function trackAccountCreated(
   }
 }
 
-/** Primary activation — the first time a signed-in user saves a UTM link. */
+/** Primary activation: the first time a signed-in user saves a UTM link. */
 export function trackFirstUtmSaved(userId?: string): void {
   trackEvent("first_utm_saved", { user_id: userId });
 }
 
-/** Secondary — the homepage try-it widget produced a valid URL (anonymous). */
+/** Secondary: the homepage try-it widget produced a valid URL (anonymous). */
 export function trackBuilderUsedNoSignup(): void {
   trackEvent("builder_used_no_signup");
 }
 
-/** Secondary — a bulk project was saved (strong team-tier predictor). */
+/** Secondary: a bulk project was saved (strong team-tier predictor). */
 export function trackBulkBuilderUsed(params: {
   userId?: string;
   projectId?: string;

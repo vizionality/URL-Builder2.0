@@ -87,17 +87,17 @@ export default function PrivacyPage() {
       </p>
       <ul>
         <li>
-          <strong>Supabase</strong> — authentication and database hosting.
+          <strong>Supabase</strong>: authentication and database hosting.
         </li>
         <li>
-          <strong>Vercel</strong> — application hosting.
+          <strong>Vercel</strong>: application hosting.
         </li>
         <li>
-          <strong>Google</strong> — sign-in and, if you connect it, Google
+          <strong>Google</strong>: sign-in and, if you connect it, Google
           Analytics data access.
         </li>
         <li>
-          <strong>Anthropic</strong> — processing AI suggestion requests.
+          <strong>Anthropic</strong>: processing AI suggestion requests.
         </li>
       </ul>
       <p>

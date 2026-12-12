@@ -6,6 +6,7 @@ import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
 import { api } from "@/lib/client-scope";
 import { hasRole, useMe } from "@/lib/use-me";
+import { copyText } from "@/lib/clipboard";
 
 type Share = { id: string; token: string; hasPassword: boolean; createdAt: string };
 
@@ -64,12 +65,9 @@ export default function ClientPortalSettings() {
   }
 
   async function copy(token: string) {
-    try {
-      await navigator.clipboard.writeText(linkFor(token));
+    if (await copyText(linkFor(token), "Copy this link:")) {
       setCopied(token);
       setTimeout(() => setCopied(null), 1500);
-    } catch {
-      window.prompt("Copy this link:", linkFor(token));
     }
   }
 

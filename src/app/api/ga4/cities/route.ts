@@ -3,6 +3,7 @@ import { requestUser } from "@/lib/portal";
 import { NextResponse } from "next/server";
 import { getGa4Connection } from "@/lib/ga4-connection";
 import { getAccessToken } from "@/lib/google-oauth";
+import { dateParam, todayUtc } from "@/lib/dates";
 import {
   breakdownMetricNames,
   detectKeyMetric,
@@ -38,16 +39,12 @@ function cityAt(coords: CityCoords[string] | undefined, city: string): [number, 
 }
 import { exactFilter, pageFilterExpr, parsePageFilters } from "@/lib/ga4-filters";
 
-function isoDay(v: string | null, fallback: string): string {
-  return v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : fallback;
-}
-
 // City metrics within one US state, for the Geo Map drill-down.
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const today = new Date().toISOString().slice(0, 10);
-  const end = isoDay(url.searchParams.get("endDate"), today);
-  const start = isoDay(url.searchParams.get("startDate"), `${end.slice(0, 4)}-01-01`);
+  const today = todayUtc();
+  const end = dateParam(url.searchParams.get("endDate"), today);
+  const start = dateParam(url.searchParams.get("startDate"), `${end.slice(0, 4)}-01-01`);
   const region = (url.searchParams.get("region") ?? "").trim();
   // The state's country: the US (default) or Canada.
   const country = url.searchParams.get("country") === "Canada" ? "Canada" : "United States";

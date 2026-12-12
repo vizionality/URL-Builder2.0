@@ -11,17 +11,9 @@ export const SITE_URL: string =
     ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
     : "http://localhost:3000");
 
-// Feature flag: the blog is built and ready but hidden for now. Flip to
-// `true` to reveal it. This restores the nav links, sitemap entries, and
-// public /blog pages, and drops the robots.txt disallow.
-export const BLOG_ENABLED = true;
-
 export const SITE_NAME = "UTMBuilder";
 
 export const SITE_TAGLINE = "Campaign Tracker";
-
-export const SITE_DESCRIPTION =
-  "Build, standardize, and track UTM campaign URLs with real GA4 reporting.";
 
 // Absolute URL helper for canonical links, sitemaps, and JSON-LD.
 export function absoluteUrl(path = "/"): string {

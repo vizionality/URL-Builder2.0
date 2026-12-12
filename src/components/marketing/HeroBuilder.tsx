@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, Check, Copy } from "lucide-react";
 import { buildUtmUrl } from "@/lib/utm";
 import { trackEvent, trackBuilderUsedNoSignup } from "@/lib/analytics";
+import { copyText } from "@/lib/clipboard";
 
 const inputClass =
   "w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500";
@@ -35,7 +36,7 @@ export function HeroBuilder() {
 
   async function handleCopy() {
     if (!result.ok) return;
-    await navigator.clipboard.writeText(result.url);
+    if (!(await copyText(result.url, "Copy this URL:"))) return;
     setCopied(true);
     trackEvent("copy_utm", {
       source,

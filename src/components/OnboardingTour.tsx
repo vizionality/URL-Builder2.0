@@ -33,7 +33,7 @@ const STEPS: Step[] = [
     path: "/app",
     selector: '[data-tour="nav"]',
     title: "Your toolkit",
-    body: "Switch between the UTM Builder, Bulk Builder, Campaign Creator and more from this sidebar. Greyed-out items are coming soon.",
+    body: "Switch between the UTM Builder, Bulk Builder, Campaign Creator and more from this sidebar.",
     placement: "right",
   },
   {
@@ -54,7 +54,7 @@ const STEPS: Step[] = [
     path: "/app",
     selector: '[data-tour="generated"]',
     title: "Copy or organize",
-    body: "As you fill in the form, your finished UTM URL appears here — ready to copy in one click, or add straight to a Bulk Builder project.",
+    body: "As you fill in the form, your finished UTM URL appears here, ready to copy in one click or add straight to a Bulk Builder project.",
     placement: "left",
   },
   // Bulk Builder
@@ -62,7 +62,7 @@ const STEPS: Step[] = [
     path: "/bulk",
     selector: '[data-tour="bulk-toolbar"]',
     title: "Projects & actions",
-    body: "Group your URLs into Projects — switch, rename or create them here (up to five). Add Row, Clear All, or Copy All URLs at once.",
+    body: "Group your URLs into Projects: switch, rename or create them here (up to five). Add Row, Clear All, or Copy All URLs at once.",
     placement: "bottom",
   },
   {
@@ -84,7 +84,7 @@ const STEPS: Step[] = [
     path: "/campaigns",
     selector: '[data-tour="campaign-ai"]',
     title: "Need ideas?",
-    body: "Describe the campaign and let AI suggest snake_case initiatives — click a suggestion to use it.",
+    body: "Describe the campaign and let AI suggest snake_case initiatives, then click a suggestion to use it.",
     placement: "right",
   },
   {
@@ -99,7 +99,7 @@ const STEPS: Step[] = [
     path: "/campaign-sessions",
     selector: '[data-tour="sessions-table"]',
     title: "See real sessions",
-    body: "Connect Google Analytics on the Integrations page, and each campaign you've built shows its live GA4 session count here — so you can tell which campaigns are actually getting traffic.",
+    body: "Connect Google Analytics on the Integrations page, and each campaign you've built shows its live GA4 session count here, so you can tell which campaigns are actually getting traffic.",
     placement: "top",
   },
   // UTM Options
@@ -107,7 +107,7 @@ const STEPS: Step[] = [
     path: "/options",
     selector: '[data-tour="options-lists"]',
     title: "Manage your values",
-    body: "Add or remove Sources, Mediums and Campaigns. These populate the dropdowns in the Bulk Builder, keeping your tracking consistent. That's the tour — happy tracking!",
+    body: "Add or remove Sources, Mediums and Campaigns. These populate the dropdowns in the Bulk Builder, keeping your tracking consistent. That's the tour. Happy tracking!",
     placement: "top",
   },
 ];
@@ -184,8 +184,8 @@ export function OnboardingTour({ completed = false }: { completed?: boolean }) {
     const s = STEPS[step];
     if (!s) return;
 
-    // If the step lives on another page, navigate there. The layout — and this
-    // component — persist across the client navigation, so when `pathname`
+    // If the step lives on another page, navigate there. The layout (and this
+    // component) persist across the client navigation, so when `pathname`
     // updates this effect re-runs and proceeds to measure.
     if (pathname !== s.path) {
       const id = requestAnimationFrame(() => setRect(null));

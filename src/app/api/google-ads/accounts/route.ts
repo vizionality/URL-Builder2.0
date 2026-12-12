@@ -14,11 +14,9 @@ import {
   syncAccounts,
 } from "@/lib/google-ads";
 import { AdsSetupError, linkedAccounts, saveClientAccounts, type LinkInput } from "@/lib/google-ads-store";
-import { adsStatusMessage, formatCustomerId, isTimeZone, normalizeCustomerId, statusForKind } from "@/lib/google-ads-core";
+import { MAX_LINKED_ACCOUNTS, adsStatusMessage, formatCustomerId, isTimeZone, normalizeCustomerId, statusForKind } from "@/lib/google-ads-core";
 
 export const maxDuration = 60;
-
-const MAX_ACCOUNTS = 25;
 
 async function adminAndClient(req: NextRequest) {
   const me = await getAppUser();
@@ -127,7 +125,7 @@ export async function PUT(req: NextRequest) {
   const login = logins.find((l) => l.id === body?.loginId);
   if (!login) return NextResponse.json({ error: "Pick a Google login." }, { status: 400 });
   const raw: unknown[] = Array.isArray(body?.accounts) ? body.accounts : [];
-  if (raw.length > MAX_ACCOUNTS) return NextResponse.json({ error: `Link up to ${MAX_ACCOUNTS} Ads accounts per client.` }, { status: 400 });
+  if (raw.length > MAX_LINKED_ACCOUNTS) return NextResponse.json({ error: `Link up to ${MAX_LINKED_ACCOUNTS} Ads accounts per client.` }, { status: 400 });
 
   const accounts = new Map<string, LinkInput>();
   for (const item of raw) {
@@ -153,8 +151,8 @@ export async function PUT(req: NextRequest) {
     const keep = (Array.isArray(body?.keep) ? body.keep : [])
       .map(normalizeCustomerId)
       .filter((id: string | null): id is string => id !== null && before.has(id) && !accounts.has(id));
-    if (accounts.size + keep.length > MAX_ACCOUNTS) {
-      return NextResponse.json({ error: `Link up to ${MAX_ACCOUNTS} Ads accounts per client.` }, { status: 400 });
+    if (accounts.size + keep.length > MAX_LINKED_ACCOUNTS) {
+      return NextResponse.json({ error: `Link up to ${MAX_LINKED_ACCOUNTS} Ads accounts per client.` }, { status: 400 });
     }
     await saveClientAccounts(me.id, client.id, login.id, [...accounts.values()], keep);
     const after = await linkedAccounts(me.id, client.id);

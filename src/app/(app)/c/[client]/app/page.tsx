@@ -11,6 +11,7 @@ import { TemplatePicker } from "@/components/TemplatePicker";
 import { useBulkProjects, useUtmOptions } from "@/lib/storage";
 import { trackFirstUtmSavedOnce } from "@/lib/track-first-save";
 import type { BulkRow } from "@/lib/types";
+import { copyText } from "@/lib/clipboard";
 
 const inputClass =
   "w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500";
@@ -97,13 +98,9 @@ export default function Home() {
 
   async function handleCopy() {
     if (!result.ok) return;
-    try {
-      await navigator.clipboard.writeText(result.url);
+    if (await copyText(result.url, "Copy this URL:")) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // Clipboard can be unavailable (insecure context / denied permission).
-      window.prompt("Copy this URL:", result.url);
     }
   }
 
@@ -119,6 +116,7 @@ export default function Home() {
       medium: medium.trim(),
       campaign: campaign.trim(),
       generatedUrl: result.url,
+      builtAt: new Date().toISOString(),
     };
     setProjectsState((prev) => ({
       ...prev,

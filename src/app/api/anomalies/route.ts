@@ -6,10 +6,11 @@ import { TokenRefreshError, getAccessToken } from "@/lib/google-oauth";
 import { listGoogleAccounts, markNeedsReconnect } from "@/lib/google-accounts";
 import { applyBotFilter } from "@/lib/bot-filter";
 import { pageFilterExpr, parsePageFilters } from "@/lib/ga4-filters";
-import { addDays, parseGa4Date } from "@/lib/indicators/dates";
+import { addDays, todayIn, todayUtc } from "@/lib/dates";
+import { parseGa4Date } from "@/lib/indicators/dates";
 import { loadSignals, persistSignals } from "@/lib/indicators/store";
-import { LOOKBACK_DAYS, Ga4ReportError, detectKeyMetric, runReportWithMeta, todayUtcIso } from "@/lib/signals-ga4";
-import { todayIn } from "@/lib/google-ads-core";
+import { LOOKBACK_DAYS } from "@/lib/signals-ga4";
+import { Ga4Error, detectKeyMetric, runReportWithMeta } from "@/lib/ga4-api";
 import { AdsSetupError, linkedAccounts, reportRows, type AdsAccountRow } from "@/lib/google-ads-store";
 import { AnomalySetupError, listAnomalyAcks, type AnomalyAck } from "@/lib/anomaly-store";
 import {
@@ -61,7 +62,7 @@ async function ga4Part(userId: string, client: ClientRecord): Promise<Ga4Part> {
 
   const filters = parsePageFilters(new URLSearchParams());
   await applyBotFilter(filters, userId, client.slug);
-  const end = todayUtcIso();
+  const end = todayUtc();
   const start = addDays(end, -(LOOKBACK_DAYS - 1));
   let rows;
   let timeZone: string | null;
@@ -74,7 +75,7 @@ async function ga4Part(userId: string, client: ClientRecord): Promise<Ga4Part> {
       ...pageFilterExpr(filters),
     }));
   } catch (e) {
-    if (e instanceof Ga4ReportError && e.status === 403) return none("no_access", conn.email);
+    if (e instanceof Ga4Error && e.status === 403) return none("no_access", conn.email);
     console.error("anomalies: GA4 report failed:", e instanceof Error ? e.message : e);
     return none("error");
   }

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { randomUUID } from "node:crypto";
-import { rateLimit, sweepExpired } from "@/lib/rate-limit";
+import { rateLimit } from "@/lib/rate-limit";
 import { bigQueryConfigured, insertRows } from "@/lib/bigquery";
 
 // Collector for the one-line tracking snippet (/t.js). Public: called from
@@ -50,7 +50,6 @@ export async function POST(req: Request) {
   const visitor = str(body.v, 64);
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(key) || !/^[A-Za-z0-9_-]{8,64}$/.test(visitor)) return ok();
 
-  sweepExpired();
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
   // Per address first, so made-up keys can't each get a fresh allowance (and
   // a database read).

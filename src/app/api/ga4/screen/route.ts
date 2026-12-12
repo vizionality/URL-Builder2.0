@@ -5,7 +5,8 @@ import { clientParam } from "@/lib/clients";
 import { NextResponse } from "next/server";
 import { getGa4Connection } from "@/lib/ga4-connection";
 import { getAccessToken } from "@/lib/google-oauth";
-import { parseGa4Date, addDays } from "@/lib/indicators/dates";
+import { addDays, todayIn, todayUtc } from "@/lib/dates";
+import { parseGa4Date } from "@/lib/indicators/dates";
 import {
   screen,
   settledThrough,
@@ -14,8 +15,8 @@ import {
   type ScreenItem,
 } from "@/lib/indicators/screen";
 import type { Point } from "@/lib/indicators/types";
-import { LOOKBACK_DAYS, detectKeyMetric, runReportWithMeta, todayUtcIso, type RawRow } from "@/lib/signals-ga4";
-import { todayIn } from "@/lib/google-ads-core";
+import { LOOKBACK_DAYS } from "@/lib/signals-ga4";
+import { detectKeyMetric, ga4FailureMessage, runReportWithMeta, type RawRow } from "@/lib/ga4-api";
 
 const TOP_N = 100; // cap values scanned per run to bound GA4 cost
 
@@ -103,13 +104,13 @@ export async function GET(request: Request) {
     }));
   } catch (err) {
     console.error("screen: GA4 report failed:", err);
-    return NextResponse.json({ error: "GA4 report failed. Try again shortly." }, { status: 502 });
+    return NextResponse.json({ error: ga4FailureMessage(err) }, { status: 502 });
   }
 
   // The property's today (GA4's dates are in its time zone). Without the time
   // zone, assume the property is a day behind UTC, so no unfinished day is
   // ever judged as settled.
-  const end = timeZone ? todayIn(timeZone) : addDays(todayUtcIso(), -1);
+  const end = timeZone ? todayIn(timeZone) : addDays(todayUtc(), -1);
   const start = addDays(end, -(LOOKBACK_DAYS - 1));
 
   // Group into per-value daily maps plus a running total for ranking and floor.

@@ -148,7 +148,7 @@ function Stat({ label, m }: { label: string; m: Metric | null }) {
   return (
     <div>
       <p className="text-[11px] text-zinc-500">{label}</p>
-      <p className="text-lg font-semibold tabular-nums text-zinc-900">{m ? compact(m.current) : "—"}</p>
+      <p className="text-lg font-semibold tabular-nums text-zinc-900">{m ? compact(m.current) : "-"}</p>
       {d != null ? (
         <p className={`flex items-center gap-0.5 text-[11px] ${d >= 0 ? "text-green-600" : "text-red-600"}`}>
           {d >= 0 ? <TrendingUp size={11} /> : <TrendingDown size={11} />}

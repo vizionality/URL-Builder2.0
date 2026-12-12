@@ -4,16 +4,6 @@ export type UtmOptions = {
   campaigns: string[];
 };
 
-export type SavedUrl = {
-  id: string;
-  baseUrl: string;
-  source: string;
-  medium: string;
-  campaign: string;
-  generatedUrl: string;
-  createdAt: string;
-};
-
 export type BulkRow = {
   id: string;
   baseUrl: string;
@@ -21,6 +11,9 @@ export type BulkRow = {
   medium: string;
   campaign: string;
   generatedUrl: string;
+  // When the row's current link was made (ISO time), for Ask AI's "UTM links
+  // built around then". Rows from before it was recorded have none.
+  builtAt?: string;
 };
 
 export type BulkProject = {

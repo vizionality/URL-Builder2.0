@@ -25,3 +25,11 @@ export function isPortalRead(method: string, pathname: string, hasShareToken: bo
   const m = method.toUpperCase();
   return hasShareToken && pathname.startsWith("/api/") && (m === "GET" || m === "HEAD");
 }
+
+// The app's own pages send their changes as JSON. A form or plain request from
+// another site can't send that type without the browser asking first, which no
+// route allows, so the routes that change Google Ads accounts, stored images or
+// Content take JSON only (and answer 415 to anything else).
+export function isJsonRequest(req: Pick<Request, "headers">): boolean {
+  return /^application\/json\b/i.test(req.headers.get("content-type") ?? "");
+}

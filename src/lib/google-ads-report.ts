@@ -2,7 +2,8 @@
 // the metrics derived from them, trend buckets, campaign sorting, display
 // formats and CSV rows. No IO, unit-tested. Cost stays in micros through every
 // sum and is divided by 1,000,000 only when the metrics are derived.
-import { BACKFILL_DAYS, addDaysIso, formatCustomerId, todayIn } from "@/lib/google-ads-core";
+import { addDays, todayIn } from "@/lib/dates";
+import { BACKFILL_DAYS, formatCustomerId } from "@/lib/google-ads-core";
 import { bucketStart, compact, pctDelta, type TimeGrain } from "@/lib/report";
 
 // ---------- Sums ----------
@@ -78,7 +79,7 @@ export function buildAdsReport(
   const totals = { ...EMPTY_BASE };
   const previous = { ...EMPTY_BASE };
   const days = new Map<string, AdsDay>();
-  for (let d = dataStart > o.start ? dataStart : o.start; d <= o.end; d = addDaysIso(d, 1)) days.set(d, { date: d, ...EMPTY_BASE });
+  for (let d = dataStart > o.start ? dataStart : o.start; d <= o.end; d = addDays(d, 1)) days.set(d, { date: d, ...EMPTY_BASE });
   const campaigns = new Map<string, AdsCampaign>();
   const lastDates = new Map<string, string>();
 
@@ -129,7 +130,7 @@ export function adsDataStart(timeZone: string | null, backfilledAt: string | nul
   if (!backfilledAt) return null;
   const at = new Date(backfilledAt);
   if (Number.isNaN(at.getTime())) return null;
-  return addDaysIso(todayIn(timeZone, at), -BACKFILL_DAYS);
+  return addDays(todayIn(timeZone, at), -BACKFILL_DAYS);
 }
 
 // For the accounts in view that have synced: the first day all of them have
@@ -340,21 +341,29 @@ export function sortCampaigns(rows: AdsCampaign[], key: CampaignSortKey, dir: "a
 // down a column), a scorecard (big amounts without cents) or a chart axis (short).
 export type FormatStyle = "table" | "card" | "axis";
 
+// Money can also sit in a sentence: whole units from 100 up and for round
+// amounts ("$2,140", "$40"), cents otherwise ("$3.10").
+export type MoneyStyle = FormatStyle | "text";
+
 // Money in the account's currency, with the currency's own decimals. Without
-// a usable currency code it's a plain number.
-export function formatMoney(v: number, currency: string | null, style: FormatStyle = "table"): string {
+// a usable currency code it's a plain number. The one money format for every
+// page and message.
+export function formatMoney(v: number, currency: string | null, style: MoneyStyle = "table"): string {
   const abs = Math.abs(v);
-  const whole = { minimumFractionDigits: 0, maximumFractionDigits: 0 };
-  const digits =
+  const compactAxis = style === "axis" && abs >= 1000;
+  const whole =
     style === "axis"
-      ? abs >= 1000
-        ? { notation: "compact" as const, minimumFractionDigits: 0, maximumFractionDigits: 1 }
-        : abs >= 10 || v === 0
-          ? whole
-          : {}
-      : style === "card" && abs >= 10_000
-        ? whole
-        : {};
+      ? abs >= 10 || v === 0
+      : style === "card"
+        ? abs >= 10_000
+        : style === "text"
+          ? abs >= 100 || Number.isInteger(Math.round(v * 100) / 100)
+          : false;
+  const digits = compactAxis
+    ? { notation: "compact" as const, minimumFractionDigits: 0, maximumFractionDigits: 1 }
+    : whole
+      ? { minimumFractionDigits: 0, maximumFractionDigits: 0 }
+      : {};
   if (currency) {
     try {
       return new Intl.NumberFormat("en-US", { style: "currency", currency, ...digits }).format(v);
@@ -362,8 +371,8 @@ export function formatMoney(v: number, currency: string | null, style: FormatSty
       // An invalid code: fall through to a plain number.
     }
   }
-  if (style === "axis" && abs >= 1000) return compact(v);
-  const fraction = (style === "axis" && (abs >= 10 || v === 0)) || (style === "card" && abs >= 10_000) ? 0 : 2;
+  if (compactAxis) return compact(v);
+  const fraction = whole ? 0 : 2;
   return v.toLocaleString("en-US", { minimumFractionDigits: fraction, maximumFractionDigits: fraction });
 }
 

@@ -36,6 +36,7 @@ import {
 } from "@/lib/google-ads-report";
 import { bucketLabel, presetRange, TIME_GRAINS, type TimeGrain } from "@/lib/report";
 import { getCached, setCached } from "@/lib/response-cache";
+import { formatWhen, localToday } from "@/lib/dates";
 
 type Account = {
   customerId: string;
@@ -61,11 +62,6 @@ type Data =
       updatedAt: string | null;
     } & AdsReport);
 
-function localToday(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
 const selectClass =
   "max-w-full rounded-md border border-zinc-200 bg-white px-2 py-1.5 text-sm text-zinc-900 focus:border-green-500 focus:outline-none";
 const linkButton = "inline-flex items-center gap-2 rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700";
@@ -73,13 +69,9 @@ const linkButton = "inline-flex items-center gap-2 rounded-md bg-green-600 px-4 
 export const accountName = (a: Pick<Account, "customerId" | "name">) => a.name || formatCustomerId(a.customerId);
 const names = (list: Account[]) => list.map(accountName).join(", ");
 
-function formatUpdated(iso: string): string {
-  return new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-}
-
-// A link can open the tab on one account (?account=<customer ID>), e.g. from
-// an anomaly alert. Read once on the client.
-function initialAccount(): string {
+// A link can open the Google Ads tab or the Campaigns page on one account
+// (?account=<customer ID>), e.g. from an anomaly alert. Read once on the client.
+export function initialAccount(): string {
   if (typeof window === "undefined") return "";
   const id = new URLSearchParams(window.location.search).get("account") ?? "";
   return /^\d{10}$/.test(id) ? id : "";
@@ -233,7 +225,7 @@ export function GoogleAdsReport() {
             {d && d.accounts.length > 1 && <AccountSelect accounts={d.accounts} scope={d.scope} value={filter} onChange={setFilter} />}
             {ok?.updatedAt && (
               <span className="inline-flex items-center gap-1 text-xs text-zinc-500" title="Google Ads data is synced every night.">
-                <Clock size={12} aria-hidden /> Updated {formatUpdated(ok.updatedAt)}
+                <Clock size={12} aria-hidden /> Updated {formatWhen(ok.updatedAt)}
               </span>
             )}
             <div className="ml-auto flex items-center gap-2">

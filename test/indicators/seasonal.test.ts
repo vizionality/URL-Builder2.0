@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { seasonalAdjust } from "@/lib/indicators/seasonal";
 import type { Point } from "@/lib/indicators/types";
-import { addDays, weekdayOf } from "@/lib/indicators/dates";
+import { addDays, weekdayOf } from "@/lib/dates";
 
 // Weekday = 1000, weekend (Sat/Sun) = 400, for a known 5:2 weekly shape.
 function seasonalValue(iso: string): number {

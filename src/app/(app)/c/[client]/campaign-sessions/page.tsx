@@ -10,7 +10,6 @@ import {
   allBulkProjectRows,
   useBulkProjects,
   useGa4PropertyId,
-  useSavedUrls,
   useUtmOptions,
 } from "@/lib/storage";
 import { defaultDateRange, useGa4CampaignSessions } from "@/lib/ga4";
@@ -23,14 +22,13 @@ type Row = { campaign: string; sessions: number | null };
 export default function CampaignSessionsPage() {
   const to = useClientPath();
   const [propertyId] = useGa4PropertyId();
-  const [savedUrls] = useSavedUrls();
   const [projectsState] = useBulkProjects();
   const [options] = useUtmOptions();
 
   const [range, setRange] = useState(() => defaultDateRange());
   const ga4 = useGa4CampaignSessions(propertyId, range.startDate, range.endDate);
 
-  // Distinct campaign names the user has built, from every source.
+  // Distinct campaign names from the Bulk Builder projects and UTM Options.
   const myCampaigns = useMemo(() => {
     const map = new Map<string, string>(); // lowercase -> display
     const add = (value: string) => {
@@ -39,11 +37,10 @@ export default function CampaignSessionsPage() {
         map.set(name.toLowerCase(), name);
       }
     };
-    for (const row of savedUrls) add(row.campaign);
     for (const row of allBulkProjectRows(projectsState)) add(row.campaign);
     for (const name of options.campaigns) add(name);
     return map;
-  }, [savedUrls, projectsState, options.campaigns]);
+  }, [projectsState, options.campaigns]);
 
   const connected = Boolean(propertyId);
   const sessions = ga4.sessionsByCampaign;
@@ -57,7 +54,7 @@ export default function CampaignSessionsPage() {
       .sort((a, b) => (b.sessions ?? 0) - (a.sessions ?? 0));
   }, [myCampaigns, sessions]);
 
-  // Campaigns GA4 reports sessions for that aren't in the user's built list —
+  // Campaigns GA4 reports sessions for that aren't in the user's built list:
   // usually a naming typo worth catching.
   const unmatched = useMemo(() => {
     if (!sessions) return [] as [string, number][];
@@ -154,7 +151,7 @@ export default function CampaignSessionsPage() {
                         {row.campaign}
                       </td>
                       <td className="px-2 py-3 text-right tabular-nums text-zinc-900">
-                        {row.sessions === null ? "—" : row.sessions.toLocaleString()}
+                        {row.sessions === null ? "-" : row.sessions.toLocaleString()}
                       </td>
                       <td className="px-2 py-3 text-right">
                         {row.sessions === null ? (
@@ -183,7 +180,7 @@ export default function CampaignSessionsPage() {
           <div className="mt-6">
             <Card
               title="Other campaigns in GA4"
-              description="Campaigns with sessions that don't match one you built here — often a naming mismatch."
+              description="Campaigns with sessions that don't match one you built here, often a naming mismatch."
             >
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-sm">

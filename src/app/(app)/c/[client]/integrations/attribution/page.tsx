@@ -8,6 +8,7 @@ import { BackToIntegrations } from "@/components/integrations/IntegrationIcons";
 import { api } from "@/lib/client-scope";
 import { useMe } from "@/lib/use-me";
 import { atLeast } from "@/lib/roles";
+import { copyText } from "@/lib/clipboard";
 
 type Settings = { key: string | null; events: string[]; storageReady?: boolean; storageError?: string | null; lastTouch: string | null; lastConversion: string | null };
 
@@ -66,12 +67,9 @@ export default function AttributionTrackingPage() {
     load();
   }
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(snippet);
+    if (await copyText(snippet, "Copy the snippet:")) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
-    } catch {
-      window.prompt("Copy the snippet:", snippet);
     }
   }
 

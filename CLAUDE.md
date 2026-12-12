@@ -1,8 +1,9 @@
 # Project: UTM Builder Dashboard
 
 ## Goal
-A 6-page dashboard app for building, standardizing, and tracking UTM campaign URLs,
-with real GA4 reporting.
+An agency dashboard for building, standardizing and tracking UTM campaign URLs, with real reporting from GA4, Search
+Console and Google Ads, AI help (Ask AI, Content drafts, campaign name suggestions) and a public marketing site.
+`README.md` covers setup; this file is the spec.
 
 ## Shared layout (match the mockups)
 - Left sidebar: green logo block "UTMBuilder", subtitle "Campaign Tracker".
@@ -10,27 +11,35 @@ with real GA4 reporting.
   Impact Test, Bulk Builder, Campaign Creator, Content, Campaign Sessions, UTM Options, Clients, Signals, Screener,
   Integrations, Team
   (items below a person's role are hidden). Active item highlighted light green.
-- Top header per page: title + subtitle left; Export and Save buttons right (Save = green primary).
+- Top header per page: title + subtitle left; Export and Save buttons right where the page has them (Save = green
+  primary).
 - Light theme, rounded cards, soft borders, subtle shadows, green accent. Mobile-friendly.
 
 ## Pages
-### UTM Builder (/)
-- Three stat cards: Active Campaigns (real, distinct campaigns from saved/bulk data,
-  label "From bulk builder"), Clicks (from GA4 if connected, else labeled sample),
-  Engagement Rate (from GA4 if connected, else labeled sample).
-- Two columns: "Build Your UTM URL" form (Website URL*, UTM Source*, UTM Medium*,
-  UTM Campaign*, free-text with helper text, Clear Form) and "Generated UTM URL" card
-  (live assembled URL + copy; empty state when blank).
+Builder and report pages are per client, under `/c/<slug>/` (see Clients); the paths below are relative to it.
+
+### UTM Builder (/app)
+- Two columns: "Build Your UTM URL" form (Quick Template, Website URL*, UTM Source*, UTM Medium*, UTM Campaign*,
+  UTM Content, helper text, Clear Form) and "Generated UTM URL" card (live assembled URL, copy, and add it to a Bulk
+  Builder project, which records the row's `builtAt`; empty state when blank).
+- Quick Template (`components/TemplatePicker.tsx`, templates in `lib/utmTemplates.ts`) fills source, medium and
+  content for a platform and placement (Instagram, Google Ads, email, ...).
 
 ### Bulk Builder (/bulk)
-- "Bulk UTM Builder" spreadsheet-style table. Columns: Website URL (text),
-  UTM Source (dropdown from options), UTM Medium (dropdown from options),
-  UTM Campaign (text), Generated URL (auto, read-only), Actions (delete).
-- Buttons: Add Row, Clear All, Copy All URLs. Generated URL updates live per row.
+- Projects: up to `MAX_PROJECTS` (5, `lib/storage.ts`) per client to switch, rename, create and delete, with stat
+  cards (Projects, UTMs in This Project, Total UTMs). Rows save as they change; the header's Save also fires
+  `bulk_builder_used`.
+- "Bulk UTM Builder" spreadsheet-style table. Columns: Website URL (text), UTM Source, UTM Medium and UTM Campaign
+  (dropdowns from UTM Options; a value since removed from the options shows as "(removed)"), Generated URL (auto,
+  read-only), Actions (copy, delete).
+- Buttons: Add Row, Clear All, Copy All URLs, Share; Export (CSV). Generated URL updates live per row, and a row whose
+  link is new or changed records when (`builtAt`, for Ask AI).
+- Share: `POST /api/projects/share` (analyst+) saves a snapshot of the project (name and up to 500 rows) in
+  `shared_projects` (migration `20260820_shared_projects.sql`, server-only, never updated) and returns its id for the
+  link `/shared/<id>`. Signed-in visitors see it read-only (`components/SharedProjectView.tsx`): copy all URLs, or
+  import a copy as one of their own projects.
 
 ### Campaign Creator (/campaigns)
-- Three stat cards: Active Campaigns (from bulk), Campaign Types (4, quarterly),
-  Name Format (Standard, year_quarter_initiative).
 - Two columns: "Create Campaign Name" form (Year dropdown, Quarter dropdown Q1-Q4,
   Initiative text lowercased+underscored, "AI Initiative Suggestions" textarea +
   "Generate AI Suggestions" button, Clear Form) and "Generated Campaign Name" card
@@ -161,13 +170,13 @@ with real GA4 reporting.
   Top Pages and Campaigns tables. Specs in `lib/extra-widgets.ts` (unit-tested), served by
   `GET /api/ga4/widgets?ids=` (one report each, batched, only for widgets on the layout).
 - No property connected -> a connect-GA4 prompt, not sample data.
-- Pages: tabs under the header (`components/dashboard/DashboardTabs.tsx`): Google Analytics (/dashboard),
-  SEO Dashboard (/dashboard/seo), Social Media (/dashboard/social), and a More menu to create, name and
-  delete custom pages (/dashboard/p/[id], names kept in localStorage `dashboardPages`). Pages other than
-  Google Analytics are blank for now: grey dashed outlines where the GA cards sit.
+- Pages: tabs under the header (`components/dashboard/DashboardTabs.tsx`): Google Analytics (/dashboard), AI
+  Overview, Bot Detection, Attribution, Google Ads, SEO Dashboard, Social Media, and a More menu to create, name and
+  delete custom pages (/dashboard/p/[id], names in the browser data key `dashboardPages`, synced per client like the
+  other builder data). Social Media and custom pages are blank for now: grey dashed outlines where the GA cards sit.
 - SEO Dashboard (/dashboard/seo): Google Search Console via the same Google OAuth connection (scope
-  webmasters.readonly; older connections reconnect once). The site is picked on Integrations and saved in
-  `ga4_connections.gsc_site_url` (migration `20260927_gsc_site.sql`). `GET /api/gsc/sites`, `POST /api/gsc/site`,
+  webmasters.readonly; older connections reconnect once). Each client's site is picked on Integrations and saved in
+  `clients.gsc_site_url`. `GET /api/gsc/sites`, `POST /api/gsc/site`,
   `GET /api/gsc/report` (totals + previous period, daily, queries, pages, countries, devices). Pure helpers
   in `lib/gsc-report.ts` (unit-tested), API calls in `lib/gsc.ts`.
 
@@ -184,7 +193,8 @@ with real GA4 reporting.
   as suggested questions. `GET /api/ga4/explain` compares a period with its baseline (up to 7 days: the same days
   of the 3 weeks before, leaving out a week far from the others; longer: the period before), split by up to 12
   breakdowns, ranks what moved (rates split mix-aware so the parts add up), flags bot-like segments, and adds
-  synced Google Ads totals and UTM links saved around then (each answer's free "Numbers from GA4" fold). Pure
+  synced Google Ads totals and the UTM links built in the Bulk Builder around then (rows' `builtAt`, `builtLinks`)
+  (each answer's free "Numbers from GA4" fold). Pure
   logic in `lib/explain.ts` (unit-tested), GA4 reads in `lib/explain-ga4.ts`.
   Typed questions name their own dates and metric ("in October", "last week", "Q3", "leads"), read by
   `lib/ask-question.ts` (no AI, unit-tested); otherwise the chat's last dates, else the dashboard's. A line above
@@ -247,8 +257,9 @@ with real GA4 reporting.
 
 ### Integrations (/integrations)
 - A tile per platform (icon, name, status) linking to its setup page: /integrations/google-analytics
-  (GA4 connect, property, BigQuery link test, Reconnect), /integrations/search-console and
-  /integrations/google-ads. OAuth start takes `?return=` to land back on the right page.
+  (GA4 connect, property, BigQuery link test, Reconnect), /integrations/search-console,
+  /integrations/google-ads and /integrations/attribution (the tracking snippet). OAuth start takes `?return=` to
+  land back on the right page.
 - Admins only, the reads too: OAuth start and callback (a non-admin lands back with `?ga4=forbidden`), the
   property and Search Console site lists (`/api/ga4/properties`, `/api/gsc/sites`: every property or site of
   the login, other clients' too), the BigQuery link and saving a property or site (needs a client the admin
@@ -405,45 +416,67 @@ with real GA4 reporting.
 ### UTM Options (/options)
 - Three cards (Sources, Mediums, Campaigns): "Add new" input + add button, value chips
   with x to remove, Reset to Defaults. "About UTM Parameters" explainer section.
+- Import from GA4 (with a property connected): the last 90 days' session sources, mediums and campaigns
+  (`/api/ga4/report` utm-breakdown; GA4's placeholders such as "(not set)" and "(direct)" left out) are added to the
+  lists.
 - These values populate the Bulk Builder dropdowns.
+
+### Campaign Sessions (/campaign-sessions)
+- GA4 sessions in a date range (default the last 28 days) for each campaign name in the client's Bulk Builder
+  projects and UTM Options, then the campaigns GA4 reports that aren't in that list (often a naming mismatch).
+  `/api/ga4/report` campaign-sessions (`useGa4CampaignSessions`, `lib/ga4.ts`).
 
 ## GA4 integration (real data)
 - Reading GA4 uses the Google Analytics Data API over REST with the client's Google login (OAuth refresh
   token from `getGa4Connection`, exchanged by `getAccessToken`) and its numeric Property ID (NOT the
   Measurement ID, which only sends data). No service account and no GA4 client library.
-- /api/ga4/report: POST { startDate, endDate, reportType } for the client in `client=`; returns rows.
-- Dashboard mapping:
-  - Active Campaigns: dims [date, sessionCampaignName], metric [sessions].
-  - Clicks (line, daily): dim [date], metric [sessions].
-  - Engagement Rate by source (pie): dim [sessionSource], metric [engagementRate].
-  - Summary: total sessions, distinct active campaigns, avg engagementRate.
-  - No Property ID saved -> labeled sample data.
+- Every server GA4 report goes through `lib/ga4-api.ts` (`runReport`, or `runReportWithMeta` for the property's time
+  zone: retries 429 and 503, `Ga4Error`, `ga4FailureMessage`, `detectKeyMetric`).
+- /api/ga4/report: POST { startDate, endDate, reportType } for the client in `client=`, with the client's bot filter;
+  reportType `campaign-sessions` (sessionCampaignName x sessions, for Campaign Sessions) or `utm-breakdown` (campaign,
+  source and medium x sessions, for UTM Options' Import from GA4). Returns rows.
+- No property connected -> a connect prompt, never sample data.
 
-## Data model (localStorage v1)
-- utmOptions { sources[], mediums[], campaigns[] }. Defaults:
-  sources [google, facebook, newsletter, twitter]; mediums [cpc, banner, email, social];
-  campaigns [spring_sale, product_launch, black_friday].
-- savedUrls [{ baseUrl, source, medium, campaign, generatedUrl, createdAt }]
-- bulkRows [{ id, baseUrl, source, medium, campaign, generatedUrl }]
-- ga4PropertyId string
+## Builder data (browser, synced per client)
+- `useStoredState` keys (`lib/storage.ts`), stored as "<key>@<slug>" and synced to `client_data` (see Clients):
+  - utmOptions { sources[], mediums[], campaigns[] }. Defaults:
+    sources [google, facebook, newsletter, twitter]; mediums [cpc, banner, email, social];
+    campaigns [spring_sale, product_launch, black_friday].
+  - bulkProjects { projects: [{ id, name, rows: [{ id, baseUrl, source, medium, campaign, generatedUrl, builtAt? }] }],
+    activeProjectId }. `builtAt` is when the row's current link was made (older rows have none).
+  - dashboardPages (custom dashboard page names) and impactTests (saved Impact Tests).
+- `/api/client-data` takes only those four keys. The GA4 property comes from the server (`useGa4PropertyId` reads
+  `/api/ga4/connection`), never from browser storage.
 
 ## URL assembly rules (must be correct)
 - encodeURIComponent all values; if base already has a query, append with &;
   keep UTMs before any #fragment; trim whitespace; validate base is http(s).
 
-## Env vars (Vercel, server-only)
-- ANTHROPIC_API_KEY: Campaign Creator AI, Ask AI and Content.
-- AI_MONTHLY_BUDGET_USD: optional, Ask AI, Content and Campaign Creator suggestions spending cap per account per
-  month (default 20).
-- CRON_SECRET: Vercel sends it to cron routes (Google Ads nightly sync). GOOGLE_ADS_DAILY_OPS: optional, the
-  Cloud project's Google Ads operations a day (default 2880, Explorer).
+## Env vars (Vercel; `.env.example` explains each)
+- Public: NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, NEXT_PUBLIC_TURNSTILE_SITE_KEY,
+  NEXT_PUBLIC_SITE_URL (else VERCEL_PROJECT_PRODUCTION_URL, which Vercel sets), NEXT_PUBLIC_GTM_ID,
+  NEXT_PUBLIC_META_PIXEL_ID.
+- Server-only: SUPABASE_SERVICE_ROLE_KEY. GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET (GOOGLE_OAUTH_REDIRECT_URI
+  optional). BIGQUERY_SA_KEY (BIGQUERY_PROJECT_ID optional): attribution storage. ANTHROPIC_API_KEY: Campaign Creator
+  AI, Ask AI and Content. AI_MONTHLY_BUDGET_USD: optional, Ask AI, Content and Campaign Creator suggestions spending
+  cap per account per month (default 20). CRON_SECRET: Vercel sends it to cron routes (Google Ads nightly sync).
+  GOOGLE_ADS_DAILY_OPS: optional, the Cloud project's Google Ads operations a day (default 2880, Explorer).
 
 ## Rules
 - Next.js App Router, Tailwind, recharts; Google APIs over REST. Keep other deps light;
   custom table, no heavy grid libs. One-click copy everywhere.
-- Save persists to localStorage; Export downloads relevant data as CSV.
-- Any metric not from the app's own data must come from GA4 when connected, or be
+- Save persists the page's data (browser storage, synced per client); Export downloads relevant data as CSV.
+- Any metric not from the app's own data must come from GA4 (or Search Console / Google Ads) when connected, or be
   clearly labeled sample data when not. Never present fake numbers as real.
+- No em or en dashes in the app, its copy or its docs: a colon, comma, parentheses or "to" instead
+  (`test/no-dashes.test.ts` checks src, README.md, CLAUDE.md and .env.example; place names in `src/data` are exempt).
+- One shared copy of each helper: calendar dates (`lib/dates.ts`: `isIsoDate`, `dateParam`, `addDays`, `daysBetween`,
+  `weekdayOf`, `todayUtc`, `todayIn`; in the browser `localToday` and `formatWhen`), money (`formatMoney` in
+  `lib/google-ads-report.ts`, with a "text" style for sentences), copy to clipboard (`copyText`, `lib/clipboard.ts`,
+  which falls back to a prompt), Escape to close (`lib/use-escape.ts`), JSON-only requests (`isJsonRequest`,
+  `lib/request-guard.ts`; 415 otherwise) and the utm_content rule (`UTM_CONTENT_RE` / `cleanUtmContent`, `lib/utm.ts`).
+- Rate limits: `rateLimit` (`lib/rate-limit.ts`, in memory per server instance, best effort) drops its own expired
+  windows once a minute; routes only call `rateLimit`.
 - JSX text: the compiler (SWC) drops the space at the start of text that follows an element or {expression} on the
   same line when the text runs onto another line and contains an entity such as &apos;. Put {" "} before such text
   (`test/jsx-text-spaces.test.ts` fails on it).
@@ -451,9 +484,22 @@ with real GA4 reporting.
   page's height. A row whose cards share the tallest one's height stretches them itself: a grid stretches its own
   cells, and a dashboard cell (`SortableWidget`) or a wrapped grid item sets h-full on the `[data-card]` inside.
 
+## Marketing site (public)
+- Home (`app/page.tsx`: the live `HeroBuilder`, features in `components/marketing/FeatureSections.tsx`), landing
+  pages for ad campaigns (`app/lp/*`: every claim must be true of the app today), the blog (`app/blog`, posts in
+  `lib/blog/posts`), privacy and terms, `sitemap.ts` and `robots.ts` (the app, its API and client pages disallowed).
+- Conversion events go to the GTM dataLayer and the Meta Pixel (`lib/analytics.ts`; `SiteAnalytics` loads GTM and
+  the Pixel only when NEXT_PUBLIC_GTM_ID / NEXT_PUBLIC_META_PIXEL_ID are set): account_created, first_utm_saved,
+  builder_used_no_signup, bulk_builder_used and copy_utm.
+- Testimonials (`lib/marketing/testimonials.ts`) show only once real ones are added. Never invent quotes.
+- Onboarding: `components/OnboardingTour.tsx` walks a new person through UTM Builder, Bulk Builder, Campaign Creator,
+  Campaign Sessions and UTM Options the first time they sign in; finishing or skipping saves `tour_completed_v1` in
+  their user metadata (and a flag in the browser).
+
 ## Auth (accounts)
 - Supabase Auth, two methods: email + password, and Continue with Google.
-- Use @supabase/ssr for Next.js App Router: browser + server clients, middleware session.
+- Use @supabase/ssr for Next.js App Router: browser + server clients; the session is refreshed in the proxy
+  (`src/proxy.ts`, which calls `lib/supabase/middleware.ts`).
 - Pages: sign-up, sign-in, sign-out. Protect the app so only logged-in users reach it;
   redirect logged-out visitors to sign-in (and back to that page after). Otherwise sign-in lands on the
   Dashboard (`/dashboard`, the last client's), as do `/`, `/sign-in` and `/sign-up` while signed in.
@@ -482,9 +528,11 @@ with real GA4 reporting.
 ## Clients (agency mode)
 - One user, many clients. `clients` (migration `20260928_clients.sql`, RLS-no-policies; seeds each
   user's current GA4 property / Search Console site as their first client) holds slug, name, domain,
-  property_id/name and gsc_site_url. The Google login (refresh token) stays in `ga4_connections`.
-- Client-scoped pages live under `/c/<slug>/` (dashboard and its tabs, signals, screener, campaign
-  sessions, integrations; `app/(app)/c/[client]/layout.tsx` checks ownership). Old paths
+  property_id/name and gsc_site_url. The Google login (refresh token) stays in `ga4_connections`, whose own
+  property_id, property_name and gsc_site_url (the account-wide selection from before clients) only seed a user's
+  first client (`listClients`) and are never used for reports.
+- Client-scoped pages live under `/c/<slug>/` (every sidebar page except Clients and Team, plus the dashboard's
+  tabs and the portal manager; `app/(app)/c/[client]/layout.tsx` checks ownership). Old paths
   (`/dashboard`, ...) are catch-all redirects to the last client (cookie `lastClient`) or the first.
 - Browser API calls go through `api()` (`lib/client-scope.ts`), which adds `client=<slug>` from the
   URL, so response caches never mix clients. Routes pass `clientParam(request)` to
@@ -518,8 +566,8 @@ with real GA4 reporting.
   "Locked by admin" without Customize, undo or drag (Share stays).
 - Signals and saved scans stay keyed by property.
 - Builder pages (UTM Builder, Bulk Builder, Campaign Creator, UTM Options) are client-scoped too
-  (`/c/<slug>/app`, ...). Their browser data (`useStoredState` in `lib/storage.ts`: saved URLs, bulk
-  projects, UTM options, custom dashboard pages) is stored per client as "<key>@<slug>" (outside /c/,
+  (`/c/<slug>/app`, ...). Their browser data (`useStoredState` in `lib/storage.ts`: bulk projects, UTM
+  options, custom dashboard pages, saved Impact Tests) is stored per client as "<key>@<slug>" (outside /c/,
   the last client). The oldest client adopts data saved before clients existed, once. It also syncs to
   the account per client (`client_data`, migration `20260930_client_data_and_shares.sql`,
   `GET/PUT /api/client-data`): read from the account when a page that shows it opens and when the tab
@@ -567,7 +615,7 @@ with real GA4 reporting.
 
 ## Measurement / Signals (indicator engine)
 A statistical indicator engine over the connected GA4 property's daily series,
-surfaced on `/measurement/signals` under the `(app)` shell.
+surfaced on `/c/<slug>/measurement/signals` under the `(app)` shell.
 
 - Ownership is per-user + `property_id` (this repo has no workspaces / `site_id`).
   Every server query filters on `user_id` and `property_id`.
@@ -585,7 +633,8 @@ surfaced on `/measurement/signals` under the `(app)` shell.
   from signal generation (GA4 restates recent days) and rendered as provisional.
 - Anomalies tab (after Conversion rate; `?view=anomalies`, `components/signals/AnomalyFeed.tsx`): one feed of unusual
   changes, computed on read by `GET /api/anomalies` (detectors in `lib/anomaly-detect.ts`, shared types and helpers in
-  `lib/anomalies.ts`, both unit-tested; GA4 reads shared with the Signals route in `lib/signals-ga4.ts`). GA4 (same
+  `lib/anomalies.ts`, both unit-tested; the lookback and gap filling shared with the Signals route in
+  `lib/signals-ga4.ts`, GA4 reads through `lib/ga4-api.ts`). GA4 (same
   400 days, bot filter and engine as the charts): level shifts in sessions, conversions and conversion rate (settled
   CUSUM signals grouped into episodes, stored in `indicator_signals` like the Signals tab does), conversions at zero
   while sessions come in, and days with no data (both against the same weekdays of the 4 weeks before, up to the
@@ -599,7 +648,7 @@ surfaced on `/measurement/signals` under the `(app)` shell.
   marks its `indicator_signals` rows. Nothing is ever changed in an Ads account.
 
 ## Screener (indicator scan)
-`/screener` runs the indicator engine across many GA4 dimension values (campaign,
+`/c/<slug>/screener` runs the indicator engine across many GA4 dimension values (campaign,
 source, medium, landing page) and returns the ones triggering a condition (CUSUM
 break, percent off baseline, SMA crossover), ranked, with a volume floor.
 

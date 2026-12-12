@@ -21,7 +21,6 @@ export type NavItem = {
   href: string;
   label: string;
   icon: typeof Link2;
-  comingSoon?: boolean;
   // Client-scoped: lives under /c/<client>/ (agency mode).
   scoped?: boolean;
   // Hidden below this team role (the server enforces it too).

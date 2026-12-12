@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { screen, settledThrough, SCREEN_DEFAULTS, type ScreenItem } from "@/lib/indicators/screen";
 import type { Point } from "@/lib/indicators/types";
-import { addDays, weekdayOf } from "@/lib/indicators/dates";
+import { addDays, weekdayOf } from "@/lib/dates";
 
 function series(start: string, values: number[]): Point[] {
   return values.map((value, i) => ({ date: addDays(start, i), value }));

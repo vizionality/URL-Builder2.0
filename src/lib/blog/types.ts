@@ -10,7 +10,7 @@ export type BlogPost = {
   slug: string;
   /** Page <h1> and SEO title. */
   title: string;
-  /** Meta description (aim for ~150–160 characters). */
+  /** Meta description (aim for about 150 to 160 characters). */
   description: string;
   /** Short summary shown on the blog index card. */
   excerpt: string;

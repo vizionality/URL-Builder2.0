@@ -1,36 +1,93 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# UTMBuilder
 
-## Getting Started
+A campaign tracking app for agencies and marketing teams: build and standardize UTM links, then see how the campaigns
+perform with real data from Google Analytics 4, Search Console and Google Ads.
 
-First, run the development server:
+- **Build**: UTM Builder, Bulk Builder (projects, templates, share links), Campaign Creator (naming format plus AI
+  suggestions) and UTM Options, the team's shared list of sources, mediums and campaigns.
+- **Report**: a customizable GA4 dashboard (AI Overview, Bot Detection, Attribution, Google Ads, SEO), Ask AI on each
+  card, Campaign Sessions, Signals and Anomalies, and the Screener.
+- **Google Ads**: nightly sync, a Campaigns page that finds wasted search terms (Pause adds a negative keyword, only
+  after a click and a confirm), the Media Library and Impact Tests for ad images.
+- **Content**: on-brand LinkedIn and Facebook drafts with Claude, an approval flow and GA4 results per post.
+- **Agency mode**: many clients, team members with roles, Google logins per client and view-only client portals.
+
+[CLAUDE.md](CLAUDE.md) is the detailed spec: every page, route, table and rule.
+
+## Stack
+
+Next.js (App Router) with React and TypeScript, Tailwind CSS, recharts, Supabase (auth, Postgres, storage), Google
+APIs over REST (GA4 Data and Admin, Search Console, Google Ads, BigQuery), the Anthropic SDK for Claude, and Vitest.
+Deployed on Vercel.
+
+## Run it locally
+
+Needs Node 20.9 or later.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local   # then fill it in, see below
+npm run dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### Configuration
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+`.env.example` lists every variable with what it's for. The minimum to sign in and build links is the three Supabase
+values. Each other group turns on a feature:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Feature | Variables | Also needed |
+| --- | --- | --- |
+| Sign-in and storage | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Run the migrations (below). For Continue with Google, turn on the Google provider in Supabase: Authentication > Providers. |
+| GA4, Search Console, Google Ads | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | In the Google Cloud project: enable the Google Analytics Data API, Google Analytics Admin API, Google Search Console API and Google Ads API; add `<app URL>/api/ga4/oauth/callback` as a redirect URI. |
+| Attribution | `BIGQUERY_SA_KEY` (`BIGQUERY_PROJECT_ID` optional) | The BigQuery API enabled in that project. Tables are created on first use. |
+| AI (Campaign Creator, Ask AI, Content) | `ANTHROPIC_API_KEY` (`AI_MONTHLY_BUDGET_USD` optional) | |
+| Nightly Google Ads sync | `CRON_SECRET` | Vercel Cron, set up by `vercel.json`. |
+| Bot protection on sign-up | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | The secret key in Supabase: Authentication > Attack Protection. |
 
-## Learn More
+### Database
 
-To learn more about Next.js, take a look at the following resources:
+The schema is in `supabase/migrations`, one file per feature, named by date. Run them in order on a new project, either
+in the Supabase SQL editor or with `supabase db push`. Each later feature's migration must run before (or right after)
+the deploy that uses it; the app shows a setup notice until it has. New tables have row-level security turned on with no
+policies: only the server reads and writes them, with the service role key.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Scripts
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Development server |
+| `npm run build` / `npm start` | Production build and server |
+| `npm run lint` | ESLint |
+| `npm test` | Unit tests (Vitest, `test/**/*.test.ts`) |
+| `npx tsc --noEmit` | Type check |
 
-## Deploy on Vercel
+The rules and calculations live in pure modules under `src/lib` (URL assembly, dates, report math, the indicator engine,
+waste detection, attribution models, Impact Test statistics, Content approval steps and more), each with tests in
+`test/`. Two tests guard the copy: `jsx-text-spaces` (a compiler quirk that drops spaces in JSX text) and `no-dashes`
+(no em or en dashes in the app or its docs).
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+`scripts/google-ads-check.mjs` checks the Google Ads API end to end with a Google login saved in the app, read-only:
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+node --env-file=.env.local scripts/google-ads-check.mjs you@example.com [customer-id]
+```
+
+## Layout
+
+| Path | What's there |
+| --- | --- |
+| `src/app/(app)` | The signed-in app. Client pages live under `/c/<client slug>/` |
+| `src/app/(auth)`, `auth`, `invite` | Sign-up, sign-in, the OAuth callback and team invites |
+| `src/app/api` | Route handlers (every server read and write) |
+| `src/app/portal`, `t.js` | Client portal links and the attribution tracking script |
+| `src/app/page.tsx`, `lp`, `blog`, `privacy`, `terms` | The public site, with `sitemap.ts` and `robots.ts` |
+| `src/components` | UI, grouped by page (`dashboard/`, `content/`, `media/`, ...) |
+| `src/lib` | Shared logic: pure, unit-tested helpers plus the stores and API clients |
+| `supabase/migrations` | Database schema |
+| `test` | Unit tests |
+
+## Deploying
+
+Push to `main` and Vercel deploys it. Set the environment variables in Vercel first, and run any new migration in
+Supabase. Secrets (API keys, the service role key, the BigQuery key, OAuth client secret) stay server-only: never commit
+them or give them a `NEXT_PUBLIC_` prefix.

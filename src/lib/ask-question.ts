@@ -4,7 +4,7 @@
 // metric it names ("sessions", "leads"). Nothing named: null, and the chat
 // keeps the dates and metric it had. As on the dashboard's date picker, weeks
 // start Sunday and a period that reaches today ends yesterday.
-import { addDays, daysBetween, weekdayOf } from "@/lib/indicators/dates";
+import { addDays, daysBetween, weekdayOf } from "@/lib/dates";
 import {
   baselineFor,
   formatPeriod,

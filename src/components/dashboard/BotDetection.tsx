@@ -11,6 +11,7 @@ import { api } from "@/lib/client-scope";
 import { compact, presetRange } from "@/lib/report";
 import { getCached, setCached } from "@/lib/response-cache";
 import type { BotDimension, Scored } from "@/lib/bot-signals";
+import { localToday } from "@/lib/dates";
 
 type Data = {
   totals: { sessions: number; engagedSessions: number };
@@ -29,10 +30,6 @@ const SECTIONS: { id: BotDimension; title: string; label: string }[] = [
   { id: "landingPage", title: "Landing pages", label: "Landing page" },
 ];
 
-function localToday(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
 
 // Bot Detection tab: GA4 traffic segments scored on bot signals.

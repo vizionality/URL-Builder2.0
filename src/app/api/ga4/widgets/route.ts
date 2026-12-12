@@ -3,6 +3,7 @@ import { requestUser } from "@/lib/portal";
 import { NextResponse } from "next/server";
 import { getGa4Connection } from "@/lib/ga4-connection";
 import { getAccessToken } from "@/lib/google-oauth";
+import { dateParam, todayUtc } from "@/lib/dates";
 import { comparisonRange } from "@/lib/report";
 import { pageFilterExpr, parsePageFilters } from "@/lib/ga4-filters";
 import { batchRunReports, detectKeyMetric, ga4FailureMessage, Ga4Error, type RawRow } from "@/lib/ga4-api";
@@ -10,17 +11,13 @@ import { EXTRA_WIDGET_IDS } from "@/lib/dashboard-widgets";
 import { EXTRA_SPECS, finishPageTitles, type ListData, type TableData, type WidgetData } from "@/lib/extra-widgets";
 import { bucketedTimeSpec, chartSpec, isChartWidget, isTimeChart, splitRequestId, subdivisionsSpec, type ChartData } from "@/lib/chart-widgets";
 
-function isoDay(v: string | null, fallback: string): string {
-  return v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : fallback;
-}
-
 // Data for the extra dashboard widgets in `ids` (one GA4 report each, batched),
 // with the page's dates and filters. Computed on read, never stored.
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const today = new Date().toISOString().slice(0, 10);
-  const end = isoDay(url.searchParams.get("endDate"), today);
-  const start = isoDay(url.searchParams.get("startDate"), `${end.slice(0, 4)}-01-01`);
+  const today = todayUtc();
+  const end = dateParam(url.searchParams.get("endDate"), today);
+  const start = dateParam(url.searchParams.get("startDate"), `${end.slice(0, 4)}-01-01`);
   const compare = url.searchParams.get("compare") === "year" ? "year" : "period";
   // Extra widgets by id; chart-type widgets as "id" or "id~metric" (the card's
   // chosen metric). Unknown ids are dropped.

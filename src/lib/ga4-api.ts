@@ -1,4 +1,5 @@
-// Shared GA4 Data API plumbing for the Dashboard routes.
+// Shared GA4 Data API plumbing: every server read of GA4 reports goes
+// through here (the Dashboard, Signals, Screener, Anomalies, Ask AI, ...).
 //
 // GA4 limits each property to about 10 concurrent requests (plus hourly and
 // daily token budgets). A Dashboard load fires a dozen reports and a filter
@@ -41,12 +42,13 @@ export async function withRetry<T>(
 export const isTransient = (err: unknown) =>
   err instanceof Ga4Error && (err.status === 429 || err.status === 503);
 
-export async function runReport(
+// One report: its rows plus the property's time zone, which GA4's dates are in.
+export async function runReportWithMeta(
   propertyId: string,
   token: string,
   body: unknown,
   signal?: AbortSignal
-): Promise<RawRow[]> {
+): Promise<{ rows: RawRow[]; timeZone: string | null }> {
   return withRetry(async () => {
     const res = await fetch(`${DATA_API}/properties/${propertyId}:runReport`, {
       method: "POST",
@@ -56,8 +58,18 @@ export async function runReport(
     });
     if (!res.ok) throw new Ga4Error(res.status, await res.text());
     const data = await res.json();
-    return (data.rows ?? []) as RawRow[];
+    const timeZone = typeof data?.metadata?.timeZone === "string" ? (data.metadata.timeZone as string) : null;
+    return { rows: (data.rows ?? []) as RawRow[], timeZone };
   }, isTransient);
+}
+
+export async function runReport(
+  propertyId: string,
+  token: string,
+  body: unknown,
+  signal?: AbortSignal
+): Promise<RawRow[]> {
+  return (await runReportWithMeta(propertyId, token, body, signal)).rows;
 }
 
 // GA4 runs up to 5 reports in one batchRunReports call, and a batch counts as

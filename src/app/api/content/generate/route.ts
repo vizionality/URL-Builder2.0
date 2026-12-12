@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { randomBytes } from "node:crypto";
 import { after, NextResponse } from "next/server";
 import { atLeast } from "@/lib/roles";
-import { rateLimit, sweepExpired } from "@/lib/rate-limit";
+import { rateLimit } from "@/lib/rate-limit";
 import { aiMonthUsage } from "@/lib/ai-budget";
 import { usageCost } from "@/lib/explain";
 import {
@@ -57,7 +57,6 @@ export async function POST(req: Request) {
   if ("error" in ctx) return ctx.error;
   const { me, client, body } = ctx;
 
-  sweepExpired();
   const limit = rateLimit(`content-generate:${me.sessionUserId}`, RATE_LIMIT, 60_000);
   if (!limit.allowed) {
     return NextResponse.json(

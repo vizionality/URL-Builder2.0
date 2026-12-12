@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAppUser } from "@/lib/team";
 import { clientParam, getClientBySlug } from "@/lib/clients";
-import { isIsoDate } from "@/lib/google-ads-core";
+import { isIsoDate } from "@/lib/dates";
 import { AdsReportTooLargeError, AdsSetupError, linkedAccounts, reportRows } from "@/lib/google-ads-store";
 import { buildAdsReport, pickScope, scopeCoverage } from "@/lib/google-ads-report";
 import { previousPeriod } from "@/lib/report";

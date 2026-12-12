@@ -32,7 +32,8 @@ import { refreshContentAttention } from "@/lib/use-content-attention";
 import { DraftChecklist } from "./DraftChecklist";
 import { PostPreview, foldNote } from "./PostPreview";
 import { DraftHistory, PostResults, ReviewBox, type StepBusy } from "./ReviewBox";
-import { CopyButton, PlatformMark, Sheet, StatusBadge, ViewToggle, inputClass, labelClass, secondaryButton, selectClass, sendJson, when } from "./ui";
+import { CopyButton, PlatformMark, Sheet, StatusBadge, ViewToggle, inputClass, labelClass, secondaryButton, selectClass, sendJson } from "./ui";
+import { formatWhen } from "@/lib/dates";
 
 type Form = { platform: Platform; topic: string; body: string; linkUrl: string; campaign: string };
 
@@ -410,7 +411,7 @@ export function DraftSheet({
               <>
                 <dt className="text-zinc-500">Created</dt>
                 <dd className="text-zinc-900">
-                  {when(current.createdAt)}
+                  {formatWhen(current.createdAt)}
                   {current.createdBy ? ` by ${current.createdBy}` : ""}
                   {current.generationId && (
                     <span className="ml-1 inline-flex items-center gap-0.5 text-xs text-violet-700">
@@ -422,7 +423,7 @@ export function DraftSheet({
                   <>
                     <dt className="text-zinc-500">Last change</dt>
                     <dd className="text-zinc-900">
-                      {when(current.updatedAt)}
+                      {formatWhen(current.updatedAt)}
                       {current.updatedBy ? ` by ${current.updatedBy}` : ""}
                     </dd>
                   </>
