@@ -7,8 +7,8 @@ with real GA4 reporting.
 ## Shared layout (match the mockups)
 - Left sidebar: green logo block "UTMBuilder", subtitle "Campaign Tracker".
   Nav items with lucide-react icons (`lib/nav.ts`), in order: Dashboard, UTM Builder, Campaigns, Media Library,
-  Impact Test, Bulk Builder, Campaign Creator, Campaign Sessions, UTM Options, Clients, Signals, Screener, Integrations,
-  Team
+  Impact Test, Bulk Builder, Campaign Creator, Content, Campaign Sessions, UTM Options, Clients, Signals, Screener,
+  Integrations, Team
   (items below a person's role are hidden). Active item highlighted light green.
 - Top header per page: title + subtitle left; Export and Save buttons right (Save = green primary).
 - Light theme, rounded cards, soft borders, subtle shadows, green accent. Mobile-friendly.
@@ -37,6 +37,36 @@ with real GA4 reporting.
   (output year_quarter_initiative, e.g. 2026_q1_summer_sale; copy).
 - AI: POST description to /api/suggest-initiatives, which calls the Anthropic API
   server-side (ANTHROPIC_API_KEY) and returns 3-5 snake_case names. Never client-side.
+
+### Content (/c/<slug>/content)
+- Drafts on-brand LinkedIn and Facebook posts with Claude, to copy and post by hand (no publishing yet). Sidebar after
+  Campaign Creator; `/content` redirects to the client. `components/content/ContentStudio.tsx`; pure helpers in
+  `lib/content.ts` (unit-tested), route helpers in `lib/content-api.ts`.
+- Data (migration `20261011_content.sql`, RLS-no-policies, only `lib/content-store.ts` queries it): `content_voices`
+  (one per client: messaging pillars, tone, words to avoid, hashtags, a sample post, the "posting as" name and
+  LinkedIn headline), `content_generations` (each Claude call: topic, link, campaign, the drafts, status ok / refused /
+  cut, tokens, cost) and `content_drafts` (saved drafts: platform, topic, angle, post, link, utm_campaign, utm_content
+  unique per client, status draft / approved, who and when; up to 500 per client).
+- Composer: platform, the pillars to lean on, topic, optional key points, link and campaign, 1 to 3 drafts.
+  `POST /api/content/generate` (analyst+, 10 a minute per person) is one Claude call (same pattern as Ask AI: the
+  route's `MODEL`, server-side fallbacks, effort low) that streams JSON lines: `start` (link, campaign and each draft's
+  utm_content), `text` pieces, then `done` or `error`. Claude invents no facts ([placeholders] instead) and writes
+  `{{link}}` where the link goes; the app fills it with the tagged link: utm_source linkedin / facebook, utm_medium
+  social, utm_campaign typed or `yyyy_qN_<topic words>`, and a utm_content per draft (`li_<topic words>_<5 random
+  characters>`), so GA4 can tell the posts apart. The person's last generation from the past 24 hours shows again
+  after a reload.
+- Each draft: a LinkedIn / Facebook style preview (Desktop / Phone, folded at "see more": LinkedIn about 210
+  characters or 3 lines on desktop and 140 on phones, Facebook about 477 and 125) and a checklist the app works out:
+  length, opening line before the fold, words to avoid, hashtag count (LinkedIn 5, Facebook 3), the tagged link in the
+  post, links without UTMs, [placeholders] and markdown. Which pillars a draft covers is Claude's read, not re-read
+  after edits. Copy post copies the text with the tagged link filled in.
+- Saved drafts: search, platform and status filters, copy, edit in a side sheet (Insert link puts `{{link}}` back),
+  delete, Write your own, Export (CSV). Approval is optional: Approve records who and when; changing the platform,
+  post, link or campaign takes it back. Saves send the version they read (`expectedUpdatedAt`); if someone changed it
+  since, the sheet shows their version (409). `GET /api/content`, `PUT /api/content/voice`, `POST / PATCH / DELETE
+  /api/content/drafts` (writes analyst+, JSON only). Viewers read and copy; share links get nothing.
+- Budget: one monthly AI budget per account shared with Ask AI (`lib/ai-budget.ts`, `AI_MONTHLY_BUDGET_USD`); admins
+  see "AI this month" under the composer, nobody else sees costs.
 
 ### Dashboard (/dashboard)
 - A GA4 report modeled on the Hearthside Looker Studio dashboard. Header: session medium
@@ -130,9 +160,9 @@ with real GA4 reporting.
   RLS-no-policies, only `lib/ai-answers-store.ts` queries it); `GET /api/ai/explain?widget=` lists a card's chat
   (same filters) when it reopens. The same metric, dates, filters, bot rules, question and earlier answer reuse a
   saved answer at no cost (a period ending in the last 3 days is redone after 6 hours, as GA4 fills those days in).
-  Monthly cap per account (`AI_MONTHLY_BUDGET_USD`, default $20) and 10 asks a minute per person; admins see the
-  month's spend in the bubble's header and each answer's cost; nobody else sees costs. Any signed-in team member
-  (viewers too), never share links. No Search Console data yet.
+  Monthly cap per account (`AI_MONTHLY_BUDGET_USD`, default $20, shared with Content through `lib/ai-budget.ts`) and
+  10 asks a minute per person; admins see the month's spend in the bubble's header and each answer's cost; nobody
+  else sees costs. Any signed-in team member (viewers too), never share links. No Search Console data yet.
 - AI Overview (/dashboard/ai): the same GA4 report (`components/dashboard/GaDashboard.tsx`, `aiOnly`)
   limited to sessions from AI assistants: every request carries `ai=1`, which `lib/ga4-filters.ts` turns
   into a case-insensitive regex on sessionSource (`AI_SOURCE_PATTERNS`: chatgpt, openai, perplexity,
@@ -354,8 +384,8 @@ with real GA4 reporting.
   keep UTMs before any #fragment; trim whitespace; validate base is http(s).
 
 ## Env vars (Vercel, server-only)
-- GA4_SA_KEY: service account JSON. ANTHROPIC_API_KEY: Campaign Creator AI and Ask AI.
-- AI_MONTHLY_BUDGET_USD: optional, Ask AI spending cap per account per month (default 20).
+- GA4_SA_KEY: service account JSON. ANTHROPIC_API_KEY: Campaign Creator AI, Ask AI and Content.
+- AI_MONTHLY_BUDGET_USD: optional, Ask AI and Content spending cap per account per month (default 20).
 - CRON_SECRET: Vercel sends it to cron routes (Google Ads nightly sync). GOOGLE_ADS_DAILY_OPS: optional, the
   Cloud project's Google Ads operations a day (default 2880, Explorer).
 

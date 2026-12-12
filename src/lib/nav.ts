@@ -14,6 +14,7 @@ import {
   Megaphone,
   Images,
   FlaskConical,
+  SquarePen,
 } from "lucide-react";
 
 export type NavItem = {
@@ -35,6 +36,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/impact-test", scoped: true, label: "Impact Test", icon: FlaskConical },
   { href: "/bulk", scoped: true, minRole: "analyst", label: "Bulk Builder", icon: Table2 },
   { href: "/campaigns", scoped: true, minRole: "analyst", label: "Campaign Creator", icon: Sparkles },
+  { href: "/content", scoped: true, label: "Content", icon: SquarePen },
   { href: "/campaign-sessions", scoped: true, label: "Campaign Sessions", icon: Activity },
   { href: "/options", scoped: true, minRole: "analyst", label: "UTM Options", icon: SlidersHorizontal },
   { href: "/clients", label: "Clients", icon: Users },
