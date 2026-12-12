@@ -22,7 +22,7 @@ export async function GET(request: NextRequest) {
   const next =
     nextParam && nextParam.startsWith("/") && !nextParam.startsWith("//")
       ? nextParam
-      : "/app";
+      : "/dashboard";
 
   if (oauthError) {
     // The provider itself refused (denied consent, not a test user, etc.).

@@ -22,7 +22,7 @@ function safeRedirect(value: string | null): string {
   if (value && value.startsWith("/") && !value.startsWith("//")) {
     return value;
   }
-  return "/app";
+  return "/dashboard";
 }
 
 export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
