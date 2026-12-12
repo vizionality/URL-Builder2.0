@@ -11,9 +11,9 @@ import {
   latestAnswer,
   listCardAnswers,
   saveAnswer,
-  spendSince,
   type AiAnswerRow,
 } from "@/lib/ai-answers-store";
+import { aiMonthUsage } from "@/lib/ai-budget";
 import {
   adsLine,
   aiDataText,
@@ -26,8 +26,6 @@ import {
   isExplainMetric,
   isFreshAnswer,
   isSettled,
-  monthlyBudget,
-  monthStartIso,
   normalizeFilterQs,
   questionPrompt,
   SYSTEM_PROMPT,
@@ -78,11 +76,8 @@ function publicAnswer(r: AiAnswerRow, isAdmin: boolean, o: { cached?: boolean; s
   };
 }
 
-async function monthUsage(ownerId: string): Promise<{ spent: number; cap: number }> {
-  const cap = monthlyBudget(process.env.AI_MONTHLY_BUDGET_USD);
-  const spent = await spendSince(ownerId, monthStartIso(new Date()));
-  return { spent: Math.round(spent * 10_000) / 10_000, cap };
-}
+// Shared with Content: one budget for the account's AI calls.
+const monthUsage = (ownerId: string) => aiMonthUsage(ownerId);
 
 function failure(err: unknown, signal: AbortSignal) {
   if (err instanceof AiSetupError) return NextResponse.json({ error: err.message, setup: true }, { status: 503 });

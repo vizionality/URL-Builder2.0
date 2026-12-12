@@ -1,0 +1,23 @@
+// One monthly AI budget per account (AI_MONTHLY_BUDGET_USD, default $20),
+// shared by Ask AI and Content. Server-only.
+import { AiSetupError, spendSince } from "@/lib/ai-answers-store";
+import { ContentSetupError, contentSpendSince } from "@/lib/content-store";
+import { monthlyBudget, monthStartIso } from "@/lib/explain";
+
+// What the account's AI calls cost this month, and the cap. A feature whose
+// table isn't set up yet has spent nothing.
+export async function aiMonthUsage(ownerId: string, now = new Date()): Promise<{ spent: number; cap: number }> {
+  const cap = monthlyBudget(process.env.AI_MONTHLY_BUDGET_USD);
+  const since = monthStartIso(now);
+  const [ask, content] = await Promise.all([
+    spendSince(ownerId, since).catch((err) => {
+      if (err instanceof AiSetupError) return 0;
+      throw err;
+    }),
+    contentSpendSince(ownerId, since).catch((err) => {
+      if (err instanceof ContentSetupError) return 0;
+      throw err;
+    }),
+  ]);
+  return { spent: Math.round((ask + content) * 10_000) / 10_000, cap };
+}
