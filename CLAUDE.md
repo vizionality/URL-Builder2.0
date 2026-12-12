@@ -262,7 +262,8 @@ with real GA4 reporting.
 - Supabase Auth, two methods: email + password, and Continue with Google.
 - Use @supabase/ssr for Next.js App Router: browser + server clients, middleware session.
 - Pages: sign-up, sign-in, sign-out. Protect the app so only logged-in users reach it;
-  redirect logged-out visitors to sign-in.
+  redirect logged-out visitors to sign-in (and back to that page after). Otherwise sign-in lands on the
+  Dashboard (`/dashboard`, the last client's), as do `/`, `/sign-in` and `/sign-up` while signed in.
 - Env: NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY.
 - Bot protection: Cloudflare Turnstile (@marsidev/react-turnstile) on the email sign-up and sign-in form
   (`components/auth/AuthForm.tsx`), token passed as `options.captchaToken`; submit stays disabled until a

@@ -73,7 +73,7 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  // Logged-in user on the landing or auth pages -> send into the app.
+  // Logged-in user on the landing or auth pages -> send to the Dashboard.
   if (
     user &&
     (pathname === "/" ||
@@ -81,7 +81,7 @@ export async function updateSession(request: NextRequest) {
       pathname === "/sign-up")
   ) {
     const url = request.nextUrl.clone();
-    url.pathname = "/app";
+    url.pathname = "/dashboard";
     url.search = "";
     return NextResponse.redirect(url);
   }
