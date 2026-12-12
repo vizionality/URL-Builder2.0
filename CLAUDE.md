@@ -310,9 +310,6 @@ with real GA4 reporting.
   synced data has in that campaign). Performance Max takes negatives only in Google Ads itself, so its terms get Copy
   only. Viewers see the page without Pause / Undo.
 - Local check: `node --env-file=.env.local scripts/google-ads-check.mjs you@example.com [customer-id]`.
-- Google Analytics 4 card: GA4 Property ID input (numeric, e.g. 123456789).
-  Display the service account email with instructions: "Add this email as a Viewer in
-  GA4 Admin > Property Access Management." Save Settings and Clear. Store Property ID.
 
 ### Media Library (/c/<slug>/media)
 - Every image asset of a client: the images in its Google Ads accounts (synced, read-only) and images the team uploads
@@ -394,11 +391,10 @@ with real GA4 reporting.
 - These values populate the Bulk Builder dropdowns.
 
 ## GA4 integration (real data)
-- Reading GA4 uses the Google Analytics Data API + a service account + numeric Property ID
-  (NOT the Measurement ID, which only sends data).
-- /api/ga4/report: Next.js route using @google-analytics/data, authenticated by the
-  service-account JSON in env (GA4_SA_KEY). Accepts propertyId, startDate, endDate,
-  reportType; returns rows.
+- Reading GA4 uses the Google Analytics Data API over REST with the client's Google login (OAuth refresh
+  token from `getGa4Connection`, exchanged by `getAccessToken`) and its numeric Property ID (NOT the
+  Measurement ID, which only sends data). No service account and no GA4 client library.
+- /api/ga4/report: POST { startDate, endDate, reportType } for the client in `client=`; returns rows.
 - Dashboard mapping:
   - Active Campaigns: dims [date, sessionCampaignName], metric [sessions].
   - Clicks (line, daily): dim [date], metric [sessions].
@@ -419,13 +415,13 @@ with real GA4 reporting.
   keep UTMs before any #fragment; trim whitespace; validate base is http(s).
 
 ## Env vars (Vercel, server-only)
-- GA4_SA_KEY: service account JSON. ANTHROPIC_API_KEY: Campaign Creator AI, Ask AI and Content.
+- ANTHROPIC_API_KEY: Campaign Creator AI, Ask AI and Content.
 - AI_MONTHLY_BUDGET_USD: optional, Ask AI and Content spending cap per account per month (default 20).
 - CRON_SECRET: Vercel sends it to cron routes (Google Ads nightly sync). GOOGLE_ADS_DAILY_OPS: optional, the
   Cloud project's Google Ads operations a day (default 2880, Explorer).
 
 ## Rules
-- Next.js App Router, Tailwind, recharts, @google-analytics/data. Keep other deps light;
+- Next.js App Router, Tailwind, recharts; Google APIs over REST. Keep other deps light;
   custom table, no heavy grid libs. One-click copy everywhere.
 - Save persists to localStorage; Export downloads relevant data as CSV.
 - Any metric not from the app's own data must come from GA4 when connected, or be
