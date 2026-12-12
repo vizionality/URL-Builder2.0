@@ -387,6 +387,12 @@ export const MAX_LINKS = 25;
 
 const imageKey = (customerId: string, assetId: string) => `g:${customerId}:${assetId}`;
 
+// A logo when every place it's used (field types) is a logo slot.
+export function imageRole(fieldTypes: Iterable<string>): "image" | "logo" {
+  const list = [...fieldTypes].filter(Boolean);
+  return list.length > 0 && list.every((f) => LOGO_FIELD_TYPES.has(f)) ? "logo" : "image";
+}
+
 // Every image of the accounts in view (their library, plus any that has
 // results but wasn't in it), with its results in [start, end] and its score:
 // click-through and conversion rates in its main placement, against the
@@ -475,8 +481,7 @@ export function buildGoogleImages(
     const imageLinks = (linksByKey.get(key) ?? []).sort(
       (x, y) => Number(x.status !== "ENABLED") - Number(y.status !== "ENABLED") || (x.campaignName ?? "").localeCompare(y.campaignName ?? "")
     );
-    const fieldTypes = a ? [...a.fieldTypes] : [];
-    const role = fieldTypes.length > 0 && fieldTypes.every((f) => LOGO_FIELD_TYPES.has(f)) ? "logo" : "image";
+    const role = imageRole(a?.fieldTypes ?? []);
     let placement: Placement | null = null;
     let best = 0;
     for (const p of PLACEMENT_ORDER) {

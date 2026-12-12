@@ -290,6 +290,29 @@ with real GA4 reporting.
 - Images: Google's go through the app's image optimizer (`next.config.ts` remotePatterns: tpc.googlesyndication.com
   /simgad and *.googleusercontent.com; cached 31 days), then Google's own URL, then a placeholder. Uploads use plain
   `<img>` with their signed URLs.
+- Impact tests (`/c/<slug>/media/test`, `components/media/ImpactTest.tsx`; pure logic in `lib/impact-test.ts`,
+  unit-tested): compare 2 to 6 images of one kind (Google Ads images with each other, or uploads with uploads). In the
+  Media Library, "Select to compare" (grid or table) picks them, lettered A to F in pick order, and Compare opens
+  `?items=g:<customer>:<asset>,...|u:<uuid>,...&start=&end=` (`testQuery`). Without `items` the page lists saved tests.
+  `GET /api/media/test` (items, startDate, endDate up to a year, `client=`; any team member): Google images from the
+  synced rows only (never Google Ads), only in the client's linked accounts, as daily rows per placement; uploads get
+  daily GA4 sessions, engaged sessions and key events by `sessionManualAdContent` (utm_content, case-insensitive, the
+  client's bot filter). The browser runs the test, so the placement filter (All, or one placement 2+ images ran in) is
+  instant.
+- Test rules (`runImpactTest`): only the days every image ran are compared (from the latest first day with results to
+  the earliest last day); an image with no results in the dates is left out. Metrics: Google images CTR (binomial),
+  conversion rate (per click, Poisson) and cost per conversion (conversions per unit of spend, shown inverted; only when
+  every image's account has one currency); uploads engagement rate (binomial) and key event rate (per session,
+  Poisson). Day-to-day swings beyond chance (Pearson X2 / df of an image x day fit, at least 1) widen everything.
+  A metric needs 7+ days together and 5+ expected events per image, then every pair is tested and Holm-corrected at
+  95%: the leader is the winner only when it's clearly ahead of every other image. Otherwise "Keep testing" with
+  roughly how many more days (and impressions, clicks, spend or sessions) at the current pace give an 80% chance of a
+  clear result, or "Too close to call" when that's over 180 days. Each card shows each image's value with its 95%
+  interval (Wilson / Poisson score), and a chart shows each image's running value. Warnings when images ran mostly in
+  different placements, mix logos and images, or uploads ran on different channels. Export (CSV).
+- Saved tests: what to compare (items, the names then, start, and an end date or null to keep updating), never results,
+  in the browser data key "impactTests" (`useStoredState`, synced per client to `client_data`; analyst+ save and
+  delete, everyone with the client sees them; up to 100, `cleanSavedTests`).
 
 ### UTM Options (/options)
 - Three cards (Sources, Mediums, Campaigns): "Add new" input + add button, value chips

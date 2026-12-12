@@ -74,13 +74,21 @@ function subscribe(key: string, callback: () => void) {
 
 // Keys whose data also syncs to the account (per client), so it follows the
 // user between devices. The local copy stays for instant reads.
-const SYNCED = new Set(["utm-builder:utmOptions", "utm-builder:savedUrls", "utm-builder:bulkRows", "bulk-utm-projects", "dashboardPages"]);
+const SYNCED = new Set([
+  "utm-builder:utmOptions",
+  "utm-builder:savedUrls",
+  "utm-builder:bulkRows",
+  "bulk-utm-projects",
+  "dashboardPages",
+  "impactTests",
+]);
 const SERVER_KEY: Record<string, string> = {
   "utm-builder:utmOptions": "utmOptions",
   "utm-builder:savedUrls": "savedUrls",
   "utm-builder:bulkRows": "bulkRows",
   "bulk-utm-projects": "bulkProjects",
   dashboardPages: "dashboardPages",
+  impactTests: "impactTests",
 };
 const pushTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const pulled = new Set<string>();

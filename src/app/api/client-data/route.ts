@@ -4,9 +4,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { clientParam, getClientBySlug } from "@/lib/clients";
 
 // Builder data per client (saved URLs, bulk projects, UTM options, custom
-// dashboard pages), so it follows the user between devices. The browser keeps
-// a local copy and syncs through here.
-const KEYS = new Set(["utmOptions", "savedUrls", "bulkRows", "bulkProjects", "dashboardPages"]);
+// dashboard pages, saved Impact Tests), so it follows the user between
+// devices. The browser keeps a local copy and syncs through here.
+const KEYS = new Set(["utmOptions", "savedUrls", "bulkRows", "bulkProjects", "dashboardPages", "impactTests"]);
 const MAX_BYTES = 900_000;
 
 async function owner(req: NextRequest) {
