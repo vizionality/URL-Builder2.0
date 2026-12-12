@@ -27,12 +27,15 @@ export default function GoogleAnalyticsIntegrationPage() {
   const [selected, setSelected] = useState("");
   const [saving, setSaving] = useState(false);
   const [savedFeedback, setSavedFeedback] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [banner] = useState<string | null>(() => {
     if (typeof window === "undefined") return null;
     const status = new URLSearchParams(window.location.search).get("ga4");
     if (status === "connected") return "Google Analytics connected.";
     if (status === "norefresh")
-      return "Connection failed — Google didn't return access. Try again.";
+      return "Connection failed: Google didn't return access. Try again.";
+    if (status === "forbidden")
+      return "Only an admin can connect a Google account.";
     if (status === "plan_limit")
       return "Your Business plan includes one Google account. Upgrade to Agency to connect more.";
     if (status === "error")
@@ -72,13 +75,19 @@ export default function GoogleAnalyticsIntegrationPage() {
   async function handleSaveProperty() {
     if (!selected) return;
     setSaving(true);
+    setActionError(null);
     try {
       const prop = properties.find((p) => p.id === selected);
-      await fetch(api("/api/ga4/property"), {
+      const res = await fetch(api("/api/ga4/property"), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ propertyId: selected, propertyName: prop?.name }),
-      });
+      }).catch(() => null);
+      if (!res?.ok) {
+        const d = await res?.json().catch(() => null);
+        setActionError(d?.error ?? "Couldn't save the property.");
+        return;
+      }
       setSavedFeedback(true);
       setTimeout(() => setSavedFeedback(false), 1500);
       setConnection((c) => (c ? { ...c, propertyId: selected } : c));
@@ -87,9 +96,27 @@ export default function GoogleAnalyticsIntegrationPage() {
     }
   }
 
+  // The login is shared: disconnecting it stops every client and Google Ads
+  // account that reads with it, so the confirm says so.
   async function handleDisconnect() {
-    if (!window.confirm("Disconnect Google Analytics?")) return;
-    await fetch(api("/api/ga4/disconnect"), { method: "POST" });
+    const login = connection?.email ?? "this Google login";
+    if (
+      !window.confirm(
+        `Disconnect ${login}? Google revokes the app's access, and every client and Google Ads account that uses this login stops getting data until a Google account is connected again.`
+      )
+    )
+      return;
+    setActionError(null);
+    const res = await fetch(api("/api/ga4/disconnect"), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    }).catch(() => null);
+    if (!res?.ok) {
+      const d = await res?.json().catch(() => null);
+      setActionError(d?.error ?? "Couldn't disconnect.");
+      return;
+    }
     setProperties([]);
     setSelected("");
     setConnection({ connected: false });
@@ -168,6 +195,7 @@ export default function GoogleAnalyticsIntegrationPage() {
 
               {connection.propertyId && <BigQueryLinkTest propertyId={connection.propertyId} />}
 
+              {actionError && <p className="text-sm text-red-600">{actionError}</p>}
               <div className="flex gap-2">
                 <button
                   type="button"

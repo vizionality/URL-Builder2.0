@@ -52,6 +52,7 @@ const BANNERS: Record<string, { text: string; ok: boolean }> = {
   norefresh: { text: "Google didn't return access. Try again and allow Google Ads on the consent screen.", ok: false },
   plan_limit: { text: "Your Business plan includes one Google login. Upgrade to Agency to connect another.", ok: false },
   error: { text: "Something went wrong connecting to Google. Try again.", ok: false },
+  forbidden: { text: "Only an admin can connect a Google account.", ok: false },
 };
 
 const primaryClass =

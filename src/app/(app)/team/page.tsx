@@ -97,7 +97,12 @@ export default function TeamPage() {
 
   async function remove(m: Member) {
     if (!window.confirm(`Remove ${m.email} from the team?`)) return;
-    await fetch(`/api/team?id=${encodeURIComponent(m.id)}`, { method: "DELETE" }).catch(() => null);
+    setError(null);
+    const r = await fetch(`/api/team?id=${encodeURIComponent(m.id)}`, { method: "DELETE" }).catch(() => null);
+    if (!r?.ok) {
+      const d = await r?.json().catch(() => null);
+      setError(d?.error ?? "Couldn't remove.");
+    }
     load();
   }
 

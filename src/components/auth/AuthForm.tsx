@@ -5,25 +5,16 @@ import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
+import { safeNextPath } from "@/lib/safe-redirect";
 
 const inputClass =
   "w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500";
 const labelClass = "block text-sm font-medium text-zinc-700 mb-1";
 
-// Only allow same-origin, relative redirect targets — reject absolute URLs and
-// protocol-relative "//host" values so a crafted ?redirectedFrom can't bounce a
-// just-authenticated user off-site.
 // Cloudflare Turnstile guards the email forms against bot signups (Supabase
 // verifies the token when CAPTCHA protection is on). Unset in local dev: no
 // widget and no token required.
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
-
-function safeRedirect(value: string | null): string {
-  if (value && value.startsWith("/") && !value.startsWith("//")) {
-    return value;
-  }
-  return "/dashboard";
-}
 
 export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
   const router = useRouter();
@@ -47,7 +38,9 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
   }
 
   const isSignUp = mode === "sign-up";
-  const redirectedFrom = safeRedirect(searchParams.get("redirectedFrom"));
+  // Only a path on this app, so a crafted ?redirectedFrom can't send someone
+  // who just signed in to another site.
+  const redirectedFrom = safeNextPath(searchParams.get("redirectedFrom"));
 
   // Strip a one-time `error` param from the URL after capturing it into state,
   // so a stale error (e.g. from a replayed OAuth code) doesn't reappear on

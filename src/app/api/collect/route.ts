@@ -10,6 +10,8 @@ import { bigQueryConfigured, insertRows } from "@/lib/bigquery";
 // text/plain JSON, so there is no CORS preflight.
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "content-type" };
 const KEY_TTL_MS = 5 * 60_000;
+// Capped, since callers choose the keys: made-up ones would otherwise fill it.
+const KEY_CACHE_MAX = 1_000;
 const keyCache = new Map<string, { at: number; owner: { userId: string; slug: string } | null }>();
 
 async function ownerOf(key: string) {
@@ -17,6 +19,8 @@ async function ownerOf(key: string) {
   if (hit && Date.now() - hit.at < KEY_TTL_MS) return hit.owner;
   const { data } = await createAdminClient().from("clients").select("user_id, slug").eq("tracking_key", key).maybeSingle();
   const owner = data ? { userId: data.user_id as string, slug: data.slug as string } : null;
+  keyCache.delete(key);
+  if (keyCache.size >= KEY_CACHE_MAX) keyCache.delete(keyCache.keys().next().value as string);
   keyCache.set(key, { at: Date.now(), owner });
   return owner;
 }
@@ -48,6 +52,9 @@ export async function POST(req: Request) {
 
   sweepExpired();
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  // Per address first, so made-up keys can't each get a fresh allowance (and
+  // a database read).
+  if (!rateLimit(`collect-ip:${ip}`, 600, 60_000).allowed) return ok();
   if (!rateLimit(`collect:${key}:${ip}`, 120, 60_000).allowed) return ok();
 
   const owner = await ownerOf(key).catch(() => null);

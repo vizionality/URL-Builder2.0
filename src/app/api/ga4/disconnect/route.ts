@@ -1,24 +1,32 @@
 import { forbidUnless, getAppUser } from "@/lib/team";
-import { clientParam } from "@/lib/clients";
+import { clientParam, getClientBySlug } from "@/lib/clients";
 import { NextResponse } from "next/server";
-import { deleteGa4Connection, getGa4Connection } from "@/lib/ga4-connection";
-import { revokeToken } from "@/lib/google-oauth";
+import { clientGoogleLogin, removeGoogleLogin } from "@/lib/ga4-connection";
 
-// Revokes the Google token and removes the stored connection.
+// Disconnects the Google login the client in the URL reads Google Analytics
+// with: Google revokes its access and the app forgets it, for every client and
+// Google Ads account that uses it. Admins with access to every client only,
+// since the login is shared across the account.
 export async function POST(request: Request) {
-  // Team roles: needs at least admin.
   const me = await getAppUser();
-  const denied = me ? forbidUnless(me, "admin") : null;
+  if (!me) return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
+  const denied = forbidUnless(me, "admin");
   if (denied) return denied;
-  const user = await getAppUser();
-  if (!user) {
-    return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
+  if (me.clients !== null) {
+    return NextResponse.json(
+      { error: "Only an admin with access to every client can disconnect a Google login.", code: "forbidden" },
+      { status: 403 }
+    );
   }
-
-  const conn = await getGa4Connection(user.id, clientParam(request));
-  if (conn?.refresh_token) {
-    await revokeToken(conn.refresh_token);
+  const client = await getClientBySlug(me.id, clientParam(request));
+  if (!client) return NextResponse.json({ error: "Unknown client." }, { status: 404 });
+  const login = await clientGoogleLogin(me.id, client);
+  if (!login) return NextResponse.json({ ok: true, email: null });
+  try {
+    await removeGoogleLogin(me.id, login);
+  } catch (err) {
+    console.error("ga4 disconnect: remove failed:", err);
+    return NextResponse.json({ error: "Google revoked access, but the login couldn't be removed here. Try again." }, { status: 500 });
   }
-  await deleteGa4Connection(user.id);
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, email: login.email });
 }

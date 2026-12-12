@@ -18,9 +18,12 @@ type BigQueryLink = {
   createTime?: string;
 };
 
+// Admins only (a data source setting), like the Integrations page itself.
 async function context(request: Request) {
   const user = await getAppUser();
   if (!user) return { error: NextResponse.json({ error: "Not authenticated." }, { status: 401 }) };
+  const denied = forbidUnless(user, "admin");
+  if (denied) return { error: denied };
   const conn = await getGa4Connection(user.id, clientParam(request)).catch(() => null);
   if (!conn?.property_id) return { error: NextResponse.json({ error: "Save a GA4 property first." }, { status: 400 }) };
   let token: string;
@@ -59,10 +62,6 @@ export async function GET(request: Request) {
 
 // Create the link to BIGQUERY_PROJECT_ID.
 export async function POST(request: Request) {
-  // Team roles: needs at least admin.
-  const me = await getAppUser();
-  const denied = me ? forbidUnless(me, "admin") : null;
-  if (denied) return denied;
   const project = process.env.BIGQUERY_PROJECT_ID;
   if (!project) return NextResponse.json({ error: "BIGQUERY_PROJECT_ID is not set." }, { status: 500 });
   const ctx = await context(request);

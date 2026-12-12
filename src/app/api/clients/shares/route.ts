@@ -5,9 +5,13 @@ import { clientParam, getClientBySlug } from "@/lib/clients";
 import { hashPassword, newToken } from "@/lib/portal";
 
 // A client's read-only portal links: list, create (optional password), revoke.
+// Analysts and up only, listing too: a link shows the client's dashboards to
+// anyone who has it, so a viewer could pass one on.
 async function owner(req: NextRequest) {
   const user = await getAppUser();
   if (!user) return { error: NextResponse.json({ error: "Not authenticated." }, { status: 401 }) };
+  const denied = forbidUnless(user, "analyst");
+  if (denied) return { error: denied };
   const client = await getClientBySlug(user.id, clientParam(req)).catch(() => null);
   if (!client) return { error: NextResponse.json({ error: "Unknown client." }, { status: 404 }) };
   return { userId: user.id, slug: client.slug };
@@ -33,10 +37,6 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  // Team roles: needs at least analyst.
-  const me = await getAppUser();
-  const denied = me ? forbidUnless(me, "analyst") : null;
-  if (denied) return denied;
   const o = await owner(req);
   if ("error" in o) return o.error;
   const body = await req.json().catch(() => ({}));
@@ -57,10 +57,6 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  // Team roles: needs at least analyst.
-  const me = await getAppUser();
-  const denied = me ? forbidUnless(me, "analyst") : null;
-  if (denied) return denied;
   const o = await owner(req);
   if ("error" in o) return o.error;
   const id = req.nextUrl.searchParams.get("id") ?? "";

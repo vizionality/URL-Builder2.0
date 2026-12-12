@@ -1,31 +1,29 @@
 import { forbidUnless, getAppUser } from "@/lib/team";
 import { requestUser } from "@/lib/portal";
 import { NextRequest, NextResponse } from "next/server";
-import { getGa4Connection } from "@/lib/ga4-connection";
 import { getClientBySlug } from "@/lib/clients";
 import { atLeast } from "@/lib/roles";
 import { getLayout, recordVersion, resetLayout, saveLayout } from "@/lib/dashboard-layout-store";
 import { DEFAULT_LAYOUT, sanitizeLayout } from "@/lib/dashboard-widgets";
 
-// The account and the layout's key: per client ("client:<slug>"), or per GA4
-// property outside a client. "?page=ai" (AI Overview) keeps its own (":ai").
-// `legacyKey` is the per-property key, read when a client has no layout yet.
+// The account and the layout's key, per client ("client:<slug>"; the client
+// must be one the person can see). "?page=ai" (AI Overview) keeps its own
+// (":ai"). `legacyKey` is the per-property key from before clients, read
+// when a client has no layout yet.
 async function owner(req: NextRequest) {
   // GET also serves read-only client portal links; saving needs a session.
   const { user, clientSlug } = await requestUser(req, { allowShare: req.method === "GET" });
   if (!user) return { error: NextResponse.json({ error: "Not authenticated." }, { status: 401 }) };
-  const conn = await getGa4Connection(user.id, clientSlug);
-  if (!conn?.property_id) {
+  const client = clientSlug ? await getClientBySlug(user.id, clientSlug).catch(() => null) : null;
+  if (!client?.property_id) {
     return { error: NextResponse.json({ error: "No GA4 property selected." }, { status: 400 }) };
   }
   const suffix = req.nextUrl.searchParams.get("page") === "ai" ? ":ai" : "";
-  const legacyKey = `${conn.property_id}${suffix}`;
-  const client = clientSlug ? await getClientBySlug(user.id, clientSlug).catch(() => null) : null;
   return {
     userId: user.id,
-    propertyId: client ? `client:${client.slug}${suffix}` : legacyKey,
-    legacyKey,
-    locked: Boolean(client?.layout_locked),
+    propertyId: `client:${client.slug}${suffix}`,
+    legacyKey: `${client.property_id}${suffix}`,
+    locked: Boolean(client.layout_locked),
   };
 }
 

@@ -155,12 +155,12 @@ export async function fetchUserEmail(accessToken: string): Promise<string | null
   return (data.email as string) ?? null;
 }
 
+// Best effort. The token goes in the body, never the URL, which proxies and
+// request logs may keep.
 export async function revokeToken(token: string): Promise<void> {
-  await fetch(
-    `https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(token)}`,
-    {
-      method: "POST",
-      headers: { "content-type": "application/x-www-form-urlencoded" },
-    }
-  ).catch(() => {});
+  await fetch("https://oauth2.googleapis.com/revoke", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ token }).toString(),
+  }).catch(() => {});
 }

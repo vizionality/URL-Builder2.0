@@ -2,7 +2,9 @@
 // touch when a visit's source changes (UTMs, click ids, referrer; a new touch
 // after 30 idle minutes), and conversions from dataLayer events. Waits for
 // Google consent (analytics_storage) when a consent mode is in use. Stores only
-// a random visitor id and the recent touches in localStorage. ES5 on purpose.
+// a random visitor id and the recent touches in localStorage. Withdrawn
+// consent (or a consent mode that loads after the script and denies) stops
+// all sending. ES5 on purpose.
 
 export type TrackerConfig = { key: string; endpoint: string; events: string[] };
 
@@ -39,9 +41,11 @@ function touch(){var p=new URLSearchParams(location.search),g=function(k){return
  if(isNew){last={s:t.s,m:t.m,c:t.c,ts:now};send({type:"touch",s:t.s,m:t.m,c:t.c,id:id,p:location.pathname});}
  last.seen=now;try{LS.setItem("vz_last",JSON.stringify(last));}catch(e){}}
 function num(v){v=parseFloat(v);return isFinite(v)?v:0;}
+// Before consent: queued (sent if it's granted). After consent was withdrawn: dropped.
 function onEvent(name,params){if(CFG.events.indexOf(name)<0)return;params=params||{};var ec=params.ecommerce||params;
  var c={type:"conversion",e:name,value:num(ec.value),cur:ec.currency||"",txn:ec.transaction_id||""};
- if(started)send(c);else queue.push(c);}
+ if(granted===false&&started)return;
+ if(started)send(c);else if(queue.length<20)queue.push(c);}
 function consentOf(x){return x&&x.analytics_storage;}
 function inspect(a){if(!a)return;
  if(a[0]==="consent"&&(a[1]==="default"||a[1]==="update")){var s=consentOf(a[2]);if(s)setConsent(s==="granted");return;}

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { isCrossSiteWrite, isPortalRead } from "@/lib/request-guard";
 
 // Paths that an unauthenticated visitor is allowed to reach. "/" is the
 // public marketing landing page (the ad destination); "/blog" is the public,
@@ -30,6 +31,14 @@ function isPublicPath(pathname: string): boolean {
 }
 
 export async function updateSession(request: NextRequest) {
+  // Writes to the API only from the app's own pages (see request-guard.ts).
+  if (isCrossSiteWrite(request.method, request.nextUrl.pathname, request.headers.get("sec-fetch-site"))) {
+    return NextResponse.json(
+      { error: "Requests from other sites can't change anything here.", code: "cross_site" },
+      { status: 403 }
+    );
+  }
+
   let supabaseResponse = NextResponse.next({ request });
 
   const supabase = createServerClient(
@@ -63,9 +72,9 @@ export async function updateSession(request: NextRequest) {
   // Logged-out visitor trying to reach a protected app page -> send to
   // sign-in, preserving where they were headed. (The public landing at "/"
   // is reached directly, with no redirect, so ad params stay intact.)
-  // Data calls from a client portal carry the link's token; the API route
+  // Data reads from a client portal carry the link's token; the API route
   // checks it (only read-only routes accept it).
-  const portalApiCall = pathname.startsWith("/api/") && request.nextUrl.searchParams.has("share");
+  const portalApiCall = isPortalRead(request.method, pathname, request.nextUrl.searchParams.has("share"));
   if (!user && !isPublicPath(pathname) && !portalApiCall) {
     const url = request.nextUrl.clone();
     url.pathname = "/sign-in";

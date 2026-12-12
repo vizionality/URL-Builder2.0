@@ -1,0 +1,27 @@
+// Changes to the app come only from the app's own pages: a page on another
+// site can't make a signed-in browser save, delete or send anything here
+// (cross-site request forgery). Browsers say where a request comes from in
+// Sec-Fetch-Site; a request without it isn't from a browser page, so it
+// carries nobody's sign-in by accident. Pure and unit-tested.
+
+const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+// Called from other sites on purpose: the tracking snippet's collector, which
+// takes no sign-in.
+const OPEN_TO_OTHER_SITES = ["/api/collect"];
+
+export function isCrossSiteWrite(method: string, pathname: string, secFetchSite: string | null): boolean {
+  if (!WRITE_METHODS.has(method.toUpperCase())) return false;
+  if (!pathname.startsWith("/api/")) return false;
+  if (OPEN_TO_OTHER_SITES.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return false;
+  // "same-site" too: another subdomain of the app's domain is still another app.
+  return secFetchSite === "cross-site" || secFetchSite === "same-site";
+}
+
+// Client portal links read data with ?share=<token> instead of a sign-in. Only
+// reads qualify; every route that takes a token is read-only, and anything
+// else still needs a sign-in.
+export function isPortalRead(method: string, pathname: string, hasShareToken: boolean): boolean {
+  const m = method.toUpperCase();
+  return hasShareToken && pathname.startsWith("/api/") && (m === "GET" || m === "HEAD");
+}
