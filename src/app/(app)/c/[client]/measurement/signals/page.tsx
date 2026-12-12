@@ -295,7 +295,8 @@ export default function SignalsPage({ searchParams }: { searchParams: Promise<Se
             <p className="py-6 text-sm text-red-600">{error}</p>
           </Card>
         ) : !data ? null : (
-          <div className="grid gap-6 lg:grid-cols-3">
+          // Both cards take the row's height.
+          <div className="grid gap-6 lg:grid-cols-3 [&>*>[data-card]]:h-full">
             <div className="lg:col-span-2">
               <Card
                 title={`${data.metricLabel} indicators`}

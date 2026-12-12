@@ -11,9 +11,12 @@ export function Card({
 }) {
   return (
     <div
+      // A card fits its content. In a page's main, h-full would stretch every card to the
+      // page's height. Where cards in a row share the tallest one's height, the row does it:
+      // a grid stretches its own cells, and a dashboard cell stretches the [data-card] inside.
+      data-card=""
       data-tour={dataTour}
-      // h-full: in a grid row, every card stretches to the tallest one.
-      className="h-full rounded-xl border border-zinc-200 bg-white p-5 shadow-sm sm:p-6"
+      className="rounded-xl border border-zinc-200 bg-white p-5 shadow-sm sm:p-6"
     >
       {title && <h2 className="text-base font-semibold text-zinc-900">{title}</h2>}
       {description && (

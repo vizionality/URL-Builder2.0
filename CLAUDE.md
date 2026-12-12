@@ -424,6 +424,9 @@ with real GA4 reporting.
 - JSX text: the compiler (SWC) drops the space at the start of text that follows an element or {expression} on the
   same line when the text runs onto another line and contains an entity such as &apos;. Put {" "} before such text
   (`test/jsx-text-spaces.test.ts` fails on it).
+- Cards (`components/Card.tsx`) fit their content: no h-full on Card, which stretches every card in a page's main to the
+  page's height. A row whose cards share the tallest one's height stretches them itself: a grid stretches its own
+  cells, and a dashboard cell (`SortableWidget`) or a wrapped grid item sets h-full on the `[data-card]` inside.
 
 ## Auth (accounts)
 - Supabase Auth, two methods: email + password, and Continue with Google.
