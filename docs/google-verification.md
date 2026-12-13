@@ -31,45 +31,67 @@ Until the app is verified:
 
 ### 1. Sign in with Google goes through supabase.co
 
-"Continue with Google" uses Supabase, so Google sends people back to `https://<project-ref>.supabase.co/auth/v1/callback`.
-Google verifies the domain of every redirect URI in the project. `supabase.co` is on the public suffix list, so
-Google would ask you to verify `<project-ref>.supabase.co` itself, which you can't.
+"Continue with Google" uses Supabase, so Google sends people back to `https://<project-ref>.supabase.co/auth/v1/callback`
+(the ref is the first part of `NEXT_PUBLIC_SUPABASE_URL`). Google verifies the domain of every redirect URI in the
+project. `supabase.co` is on the public suffix list, so Google would ask you to verify `<project-ref>.supabase.co`
+itself, which you can't.
 
-First check: in Google Cloud, Google Auth Platform, Clients, open each OAuth client and look at its authorized
-redirect URIs. If the project that holds the Analytics, Search Console and Ads client also lists a `supabase.co`
-callback, pick one fix:
+The options were:
 
-- **A. Move sign-in to its own Google Cloud project** (free, no code change, recommended to start). Create a project
-  with only `openid`, `email` and `profile`, make a web client with the `supabase.co` callback, put its client ID and
-  secret in Supabase (Authentication, Sign In / Providers, Google) and remove the `supabase.co` URI from the main
-  project. Projects that only ask for those three scopes don't need verification. Google's sign-in screen will name
-  the `supabase.co` address rather than your app and logo, since branding can't be verified on that domain. Google
-  gives an account the same ID in every project, so existing users keep their accounts.
+- **A. Move sign-in to its own Google Cloud project** (free, no code change). Chosen; steps below.
 - **B. Supabase custom domain** (a paid Supabase add-on, no code change). Serve Supabase from a subdomain such as
   `auth.vizionality.com`, then update `NEXT_PUBLIC_SUPABASE_URL` and the redirect URI. Sign-in then shows your own
-  domain.
+  domain. Worth doing later if the sign-in screen should show the app's name.
 - **C. Google's sign-in button in the app** (code change, free). The app gets an ID token from Google itself and
   passes it to `supabase.auth.signInWithIdToken`, so no redirect goes through `supabase.co`.
 
-Adding redirect URIs after verification means verifying again, so settle this before you submit.
+Projects that only ask for `openid`, `email` and `profile` don't need verification and have no user cap. Google's
+sign-in screen will name the `supabase.co` address rather than your app and logo, since branding can't be verified on
+that domain. Google gives an account the same ID in every project, so existing users keep their accounts.
 
-### 2. Analytics and ad tags run inside the app
+**Steps for A** (the client secret goes only into Supabase, never into chat, code or email):
+1. Google Cloud console, the project picker, New project: name it `UTMBuilder Sign-in`.
+2. In that project, Google Auth Platform, Get started: app name `UTMBuilder`, user support email, Audience External,
+   your contact email.
+3. Branding: application home page `https://utmbuilder.vizionality.com`, privacy policy
+   `https://utmbuilder.vizionality.com/privacy`, terms `https://utmbuilder.vizionality.com/terms`. Authorized domains:
+   `vizionality.com` and `<project-ref>.supabase.co`. Leave the logo empty (a logo asks for brand verification, which
+   can't pass with a `supabase.co` domain).
+4. Data Access: add `openid`, `.../auth/userinfo.email` and `.../auth/userinfo.profile` only (all non-sensitive).
+5. Audience: Publish app, so it's In production (no verification needed for these scopes).
+6. Clients, Create client, Web application, name `Supabase sign-in`. Authorized JavaScript origin
+   `https://utmbuilder.vizionality.com`; authorized redirect URI: the Callback URL Supabase shows under Google
+   (`https://<project-ref>.supabase.co/auth/v1/callback`). Create, then copy the client ID and secret.
+7. Supabase dashboard, Authentication, Sign In / Providers, Google: replace Client IDs with the new client ID and
+   paste the new Client Secret. Save.
+8. Test in a private window: Continue with Google with an account that already exists. It should land in that same
+   account. Optionally sign up with a spare Google account: it should pass through the welcome page (delete that test
+   account afterwards in Supabase, Authentication, Users).
+9. Back in the main project (the one with `GOOGLE_OAUTH_CLIENT_ID`): Google Auth Platform, Clients. If its client
+   lists the `supabase.co` callback, remove that redirect URI; if a separate client only served sign-in, delete it.
+   Then Branding: if Authorized domains lists `<project-ref>.supabase.co`, remove it, leaving `vizionality.com`.
+   Until step 7 is saved, sign-in still uses the old client, so do this step last.
 
-`SiteAnalytics` (Google Tag Manager and the Meta Pixel) and `ClickTracker` are mounted in the root layout
-(`src/app/layout.tsx`), so when `NEXT_PUBLIC_GTM_ID` or `NEXT_PUBLIC_META_PIXEL_ID` is set they run on every
-signed-in page too. Those pages carry data from Google in their addresses and buttons:
-- `?account=<Google Ads customer ID>` on the Google Ads tab
-- Signals links with a GA4 campaign or landing page in `?value=`
-- Impact Test links with Google Ads asset IDs in `?items=`
-- buttons and links whose text is a campaign name, search term, image name or page path (`ClickTracker` sends up to
-  120 characters of the clicked element's text to the dataLayer)
+Adding redirect URIs after verification means verifying again, so finish this before you submit.
 
-The Pixel sends the page address to Meta, an advertising platform, and Limited Use forbids passing Google data to
-advertising platforms. Suggested fix (needs your OK, as it changes ad tracking): load the tags and `ClickTracker` only
-on the public site (home, blog, landing pages, legal pages, sign-in and sign-up), and fire the sign-up conversion from
-a short public welcome step right after sign-up instead of from inside the app. A new account hasn't connected
-Google yet, so that step has nothing from Google to leak. Then update "Analytics and advertising tags" in the
-privacy policy to say the tags run only on the public site.
+### 2. Analytics and ad tags ran inside the app (fixed)
+
+Google Tag Manager, the Meta Pixel and click tracking were mounted in the root layout, so with `NEXT_PUBLIC_GTM_ID`
+or `NEXT_PUBLIC_META_PIXEL_ID` set they ran on every signed-in page, whose addresses and buttons carry data from Google
+(Google Ads customer IDs, campaigns, search terms, landing pages), and on client portal links, team invites and the
+unsubscribe page, whose addresses carry tokens. The Pixel sends page addresses to Meta, an advertising platform, and
+Limited Use forbids passing Google data to advertising platforms.
+
+Now the tags load only on the public pages listed in `TAGGED_PAGES` (`src/lib/tags.ts`): home, blog, landing pages,
+privacy, terms and `/welcome`, and only in a browser tab whose first page was one of them. On those pages every link
+to another page of the site loads it in full, so the tags never carry over into the app, and the Pixel doesn't follow
+page changes. Every page is sent with `Referrer-Policy: strict-origin`, so a tagged page opened from the app, a sign-in
+link or an unsubscribe link reads only `https://utmbuilder.vizionality.com/` as its referrer, never the address with
+the Ads account ID or token. The sign-up conversion fires from `/welcome`, which a new account sees once, right after
+signing up and before it has connected anything from Google. The sign-up and sign-in pages have no tags, since
+passwords are typed there. The privacy policy's "Analytics and advertising tags" section says all this. For the
+review, nothing else is needed; if the GTM container has triggers for the removed in-app events `first_utm_saved` or
+`bulk_builder_used`, delete them.
 
 ### 3. BigQuery links created by the old test button
 

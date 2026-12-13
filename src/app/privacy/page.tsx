@@ -37,6 +37,7 @@ export default function PrivacyPage() {
           We change something in a Google account only when someone on your team clicks a button that
           makes that change.
         </li>
+        <li>Our analytics and advertising tags run only on our public pages, never in the app.</li>
         <li>You can disconnect Google at any time and ask us to delete your account.</li>
       </ul>
 
@@ -100,10 +101,21 @@ export default function PrivacyPage() {
 
       <h3>Analytics and advertising tags</h3>
       <p>
-        When we turn them on, Google Tag Manager (with Google Analytics) and the Meta Pixel load on this
-        website and in the app. They show us how people find and use the Service and when someone creates
-        an account. Google and Meta receive the address of the page you&rsquo;re on, information about
-        your browser and device, and these events, and they set their own cookies.
+        When we turn them on, Google Tag Manager (with Google Analytics) and the Meta Pixel load on our
+        public pages only: the home page, the blog, our landing pages, this privacy policy and the terms,
+        and the welcome page you see once, after creating an account. They never load in the app, on the
+        sign-up and sign-in pages, in client portal links, in team invites or on the unsubscribe page, so
+        they never see your password, your clients, data from your Google accounts or anything you do in
+        the app.
+      </p>
+      <p>
+        They show us how people find the Service and when someone creates an account. Google and Meta
+        receive the address of the page you&rsquo;re on, the site you came from (for our own pages, only
+        our site&rsquo;s name, never the page), information about your browser and device, and these
+        events: using the home page&rsquo;s try-it builder (with the link, when you copy one), and,
+        on the welcome page, that an account was created, whether with email or Google, with a random ID
+        that stands for the account. Google Tag Manager also receives which links and buttons are clicked
+        on those pages. The tags set their own cookies.
       </p>
 
       <h2>How we use information</h2>
@@ -114,7 +126,10 @@ export default function PrivacyPage() {
         </li>
         <li>To keep it secure: sign you in, check for bots, limit abusive traffic and investigate problems.</li>
         <li>To contact you about your account or the Service.</li>
-        <li>To understand how our website is used and to improve the Service.</li>
+        <li>
+          To understand how people find and use our public website, to measure our own advertising and to
+          improve the Service.
+        </li>
         <li>To comply with the law.</li>
       </ul>
       <p>We use data from Google APIs only as described in the next section.</p>
@@ -302,8 +317,8 @@ export default function PrivacyPage() {
           </ul>
         </li>
         <li>
-          <strong>Google and Meta</strong>, when the analytics and advertising tags are on, as described
-          above.
+          <strong>Google and Meta</strong>, when the analytics and advertising tags are on, from our public
+          pages only, as described above.
         </li>
         <li>
           <strong>The law and safety</strong>: when the law requires it, or to protect the rights, property
@@ -329,12 +344,17 @@ export default function PrivacyPage() {
           (10 minutes).
         </li>
         <li>A cookie that remembers you entered a client portal link&rsquo;s password (30 days).</li>
+        <li>
+          <code>welcome_next</code>, which remembers the page to open after the welcome page you see once,
+          after creating an account (10 minutes), and <code>welcome_done</code>, set only if we
+          couldn&rsquo;t save that you&rsquo;ve seen it, so it doesn&rsquo;t show again (30 days).
+        </li>
       </ul>
       <p>
         Your browser also stores a copy of your builder data and a few settings, such as chart choices and
         whether you&rsquo;ve taken the tour. When they&rsquo;re on, the analytics and advertising tags set
-        their own cookies. You can block or delete cookies in your browser settings, but you can&rsquo;t
-        sign in without the sign-in cookies.
+        their own cookies on our public pages. You can block or delete cookies in your browser settings, but
+        you can&rsquo;t sign in without the sign-in cookies.
       </p>
 
       <h2>How long we keep information</h2>

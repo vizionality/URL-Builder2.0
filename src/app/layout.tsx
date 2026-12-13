@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { SITE_URL } from "@/lib/site";
 import { SiteAnalytics, GtmNoScript } from "@/components/analytics/SiteAnalytics";
-import { ClickTracker } from "@/components/analytics/ClickTracker";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -35,11 +34,11 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full bg-zinc-50 text-zinc-900">
+        {/* Analytics and advertising tags: public pages only (lib/tags.ts). */}
         <GtmNoScript />
-        <ClickTracker />
         {children}
+        <SiteAnalytics />
       </body>
-      <SiteAnalytics />
     </html>
   );
 }
