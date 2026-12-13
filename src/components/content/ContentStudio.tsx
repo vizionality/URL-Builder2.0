@@ -14,7 +14,8 @@ import { Header } from "@/components/Header";
 import { Notice } from "@/components/dashboard/GoogleAdsReport";
 import { api, clientPath, useClientSlug } from "@/lib/client-scope";
 import { downloadCsv } from "@/lib/csv";
-import { useUtmOptions } from "@/lib/storage";
+import { PREFILL_PARAMS, composerSuggestions, readDraftPrefill, type DraftPrefill } from "@/lib/content-bulk";
+import { useBulkProjects, useUtmOptions } from "@/lib/storage";
 import {
   MAX_DRAFT_COUNT,
   MAX_NOTE,
@@ -150,6 +151,8 @@ export function ContentStudio() {
   const [genError, setGenError] = useState<string | null>(null);
   const [draftTab, setDraftTab] = useState(0);
   const [platform, setPlatform] = useState<Platform>("linkedin");
+  // What the composer starts with when a Bulk row's Draft a post opened the page.
+  const [prefill, setPrefill] = useState<(DraftPrefill & { key: number }) | null>(null);
 
   const [voiceOpen, setVoiceOpen] = useState(false);
   // The open draft sheet: a saved draft's id, or null for one being written
@@ -174,13 +177,20 @@ export function ContentStudio() {
           setGeneration(data.latest);
           setUsage(data.usage);
           // A link to one draft (?draft=<id>, from the Bulk Builder's Social
-          // posts) opens it, once.
+          // posts) opens it, and a Bulk row's Draft a post (?link=&campaign=
+          // &platform=) fills in the composer, once.
           const url = new URL(window.location.href);
           const wanted = url.searchParams.get("draft");
-          if (wanted) {
-            url.searchParams.delete("draft");
+          const fill = readDraftPrefill(url.searchParams);
+          const used = ["draft", ...PREFILL_PARAMS].filter((k) => url.searchParams.has(k));
+          if (used.length) {
+            for (const k of used) url.searchParams.delete(k);
             window.history.replaceState(window.history.state, "", url);
-            if (data.drafts.some((x) => x.id === wanted)) setSheet({ id: wanted, key: wanted });
+          }
+          if (wanted && data.drafts.some((x) => x.id === wanted)) setSheet({ id: wanted, key: wanted });
+          if (fill && data.canEdit) {
+            setPrefill({ ...fill, key: Date.now() });
+            if (fill.platform) setPlatform(fill.platform);
           }
         }
       })
@@ -353,7 +363,9 @@ export function ContentStudio() {
         <NeedsYou here={here} elsewhere={elsewhere} onShow={showTab} />
         {ok.canEdit ? (
           <Composer
-            key={slug}
+            key={`${slug}:${prefill?.key ?? 0}`}
+            prefill={prefill}
+            drafts={drafts}
             platform={platform}
             onPlatform={setPlatform}
             clientName={clientName}
@@ -448,6 +460,8 @@ export function ContentStudio() {
 // ---------- Composer ----------
 
 function Composer({
+  prefill,
+  drafts,
   platform,
   onPlatform,
   clientName,
@@ -459,6 +473,10 @@ function Composer({
   onVoice,
   onGenerate,
 }: {
+  // The link and campaign from a Bulk row's Draft a post.
+  prefill: DraftPrefill | null;
+  // The saved drafts, whose links the Link field suggests.
+  drafts: SavedDraft[];
   platform: Platform;
   onPlatform: (p: Platform) => void;
   clientName: string;
@@ -472,11 +490,14 @@ function Composer({
 }) {
   const [topic, setTopic] = useState("");
   const [points, setPoints] = useState("");
-  const [link, setLink] = useState("");
-  const [campaign, setCampaign] = useState("");
+  const [link, setLink] = useState(prefill?.link ?? "");
+  const [campaign, setCampaign] = useState(prefill?.campaign ?? "");
   const [picked, setPicked] = useState<string[]>([]);
   const [count, setCount] = useState(MAX_DRAFT_COUNT);
   const [options] = useUtmOptions();
+  const [bulk] = useBulkProjects();
+  // Pages and campaigns already used in the Bulk Builder (and pages in drafts).
+  const suggestions = useMemo(() => composerSuggestions(bulk?.projects ?? [], options, drafts), [bulk, options, drafts]);
   const linkCheck = checkLink(link);
   const pillars = picked.filter((p) => voice.pillars.includes(p));
   const overBudget = usage !== null && usage.spent >= usage.cap;
@@ -516,6 +537,11 @@ function Composer({
       </div>
 
       <h2 className="mt-5 text-2xl font-semibold tracking-tight text-zinc-900">Draft on-brand content.</h2>
+      {prefill && (
+        <p className="mt-2 text-sm text-zinc-600">
+          From the Bulk Builder: {prefill.campaign ? "the link and campaign are" : "the link is"} filled in. Add a topic, then Generate.
+        </p>
+      )}
 
       {!hasVoice(voice) && (
         <div className="mt-4 flex flex-wrap items-center gap-3 rounded-lg bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
@@ -570,6 +596,7 @@ function Composer({
         <div className="flex flex-col gap-2 sm:flex-row">
           <input
             id="content-topic"
+            autoFocus={prefill !== null}
             value={topic}
             maxLength={MAX_TOPIC}
             onChange={(e) => setTopic(e.target.value)}
@@ -607,6 +634,7 @@ function Composer({
               id="content-link"
               type="url"
               inputMode="url"
+              list="content-links"
               value={link}
               onChange={(e) => setLink(e.target.value)}
               className={inputClass}
@@ -614,6 +642,11 @@ function Composer({
               aria-invalid={!linkCheck.ok}
               aria-describedby="content-link-help"
             />
+            <datalist id="content-links">
+              {suggestions.links.map((l) => (
+                <option key={l} value={l} />
+              ))}
+            </datalist>
             <p id="content-link-help" className={`mt-1 text-[11px] ${linkCheck.ok ? "text-zinc-500" : "text-red-700"}`}>
               {linkCheck.ok
                 ? `Each draft gets it tagged: utm_source=${PLATFORMS[platform].utmSource}, utm_medium=social, its own utm_content.`
@@ -635,7 +668,7 @@ function Composer({
               placeholder={link.trim() ? defaultCampaign(topic || "social", new Date()) : "Add a link first"}
             />
             <datalist id="content-campaigns">
-              {options.campaigns.map((c) => (
+              {suggestions.campaigns.map((c) => (
                 <option key={c} value={c} />
               ))}
             </datalist>

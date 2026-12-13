@@ -58,6 +58,9 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   counts include both.
 - In any project, a row whose UTM Content a Content draft already uses in another link is flagged
   (`reusesPostContent`, ignoring case): GA4 would mix their results.
+- Draft a post (analyst+, rows of the regular projects whose website URL a post can link to): opens Content with the
+  row's website URL (its UTM tags removed), campaign and, for a linkedin / facebook source, the platform filled in
+  (`draftPostQuery`, `lib/content-bulk.ts`, unit-tested).
 - Share: `POST /api/projects/share` (analyst+) saves a snapshot of the project (name and up to 500 rows) in
   `shared_projects` (migration `20260820_shared_projects.sql`, server-only, never updated) and returns its id for the
   link `/shared/<id>`. Signed-in visitors see it read-only (`components/SharedProjectView.tsx`): copy all URLs, or
@@ -98,7 +101,10 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   `{{link}}` where the link goes; the app fills it with the tagged link: utm_source linkedin / facebook, utm_medium
   social, utm_campaign typed or `yyyy_qN_<topic words>`, and a utm_content per draft (`li_<topic words>_<5 random
   characters>`), so GA4 can tell the posts apart. The person's last generation from the past 24 hours shows again
-  after a reload.
+  after a reload. The Link field suggests the pages the client's Bulk Builder rows and earlier drafts link to, the
+  Campaign field the Bulk Builder's campaigns then UTM Options', the most recently used first (`composerSuggestions`,
+  `lib/content-bulk.ts`). A Bulk row's Draft a post opens the page with `?link=&campaign=&platform=`, read once and
+  checked again (`readDraftPrefill`), then taken out of the URL; the topic is left to the writer.
 - Each draft: a LinkedIn / Facebook style preview (Desktop / Phone, folded at "see more": LinkedIn about 210
   characters or 3 lines on desktop and 140 on phones, Facebook about 477 and 125) and a checklist the app works out:
   length, opening line before the fold, words to avoid, hashtag count (LinkedIn 5, Facebook 3), the tagged link in the

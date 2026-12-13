@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   Trash2,
   Plus,
@@ -14,6 +15,7 @@ import {
   Link as LinkIcon,
   Megaphone,
   Import,
+  SquarePen,
 } from "lucide-react";
 import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
@@ -31,6 +33,8 @@ import {
   type ImportRow,
 } from "@/lib/bulk-import";
 import { editRow, rowContent, rowLink, withOptionValues } from "@/lib/bulk-rows";
+import { useClientPath } from "@/lib/client-scope";
+import { draftPostQuery } from "@/lib/content-bulk";
 import { downloadCsv } from "@/lib/csv";
 import { localToday } from "@/lib/dates";
 import { MAX_PROJECTS, useBulkProjects, useUtmOptions } from "@/lib/storage";
@@ -49,6 +53,7 @@ import {
   withoutProject,
 } from "@/lib/social-posts";
 import { useContentLinks } from "@/lib/use-content-links";
+import { hasRole, useMe } from "@/lib/use-me";
 import { trackBulkBuilderUsed } from "@/lib/analytics";
 import type { ContentPost } from "@/lib/content";
 import type { BulkProject, BulkRow } from "@/lib/types";
@@ -115,6 +120,10 @@ export default function BulkBuilderPage() {
     () => (isSocial ? posts.map((p) => p.link) : []),
     [isSocial, posts]
   );
+  // Draft a post opens Content with a row's link and campaign, for those who
+  // write there (analysts and admins).
+  const to = useClientPath();
+  const canDraft = hasRole(useMe(), "analyst");
 
   // A row counts as a UTM once it produces a valid generated URL.
   const countUtms = (projectRows: BulkRow[]) =>
@@ -727,34 +736,49 @@ export default function BulkBuilderPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {rows.map((row) => (
-                      <tr
-                        key={row.id}
-                        className="border-b border-zinc-100 align-top"
-                      >
-                        <RowInputCells
-                          row={row}
-                          options={options}
-                          reused={reusesPostContent(row, taken)}
-                          onChange={(patch) => updateRow(row.id, patch)}
-                        />
-                        <LinkCell
-                          url={row.generatedUrl}
-                          copied={copiedId === row.id}
-                          onCopy={() => copyUrl(row.id, row.generatedUrl)}
-                        />
-                        <td className="px-2 py-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => deleteRow(row.id)}
-                            aria-label="Delete row"
-                            className="rounded-md border border-zinc-200 p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-600"
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
+                    {rows.map((row) => {
+                      const draftQuery = canDraft ? draftPostQuery(row) : null;
+                      return (
+                        <tr
+                          key={row.id}
+                          className="border-b border-zinc-100 align-top"
+                        >
+                          <RowInputCells
+                            row={row}
+                            options={options}
+                            reused={reusesPostContent(row, taken)}
+                            onChange={(patch) => updateRow(row.id, patch)}
+                          />
+                          <LinkCell
+                            url={row.generatedUrl}
+                            copied={copiedId === row.id}
+                            onCopy={() => copyUrl(row.id, row.generatedUrl)}
+                          />
+                          <td className="px-2 py-3">
+                            <div className="flex items-center justify-end gap-1.5">
+                              {draftQuery && (
+                                <Link
+                                  href={to(`/content?${draftQuery}`)}
+                                  title="Write a LinkedIn or Facebook post for this page in Content"
+                                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-zinc-200 px-2 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
+                                >
+                                  <SquarePen size={14} aria-hidden />
+                                  Draft a post
+                                </Link>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => deleteRow(row.id)}
+                                aria-label="Delete row"
+                                className="rounded-md border border-zinc-200 p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-600"
+                              >
+                                <Trash2 size={16} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
                 {rows.length === 0 && (
