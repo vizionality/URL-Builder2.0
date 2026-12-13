@@ -39,6 +39,18 @@ export async function resetLayout(userId: string, propertyId: string): Promise<v
   if (error) throw error;
 }
 
+// A deleted custom page: its layout, then its version history (best effort,
+// as the history table may not exist yet).
+export async function deleteLayoutAndHistory(userId: string, propertyId: string): Promise<void> {
+  await resetLayout(userId, propertyId);
+  const { error } = await createAdminClient()
+    .from("dashboard_layout_versions")
+    .delete()
+    .eq("user_id", userId)
+    .eq("property_id", propertyId);
+  if (error) console.error("dashboard layout: deleting version history failed:", error);
+}
+
 // ---- Version history -----------------------------------------------------------
 
 export type LayoutVersion = { id: string; widgets: string[]; created_at: string; updated_at: string; edited_by?: string | null };

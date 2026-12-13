@@ -48,8 +48,11 @@ export function WidgetSidebar({
   savedLayout,
   onRestore,
   layoutQuery = "",
+  resetLabel = "Reset to default",
 }: {
   layoutQuery?: string;
+  // A custom page's default is empty: "Remove all widgets".
+  resetLabel?: string;
   open: boolean;
   layout: string[];
   // The on-screen layout as saved entries (with widths), for version history.
@@ -284,7 +287,7 @@ export function WidgetSidebar({
             onClick={onReset}
             className="inline-flex items-center gap-1.5 text-sm font-medium text-zinc-600 hover:text-zinc-900"
           >
-            <RotateCcw className="h-4 w-4" /> Reset to default
+            <RotateCcw className="h-4 w-4" /> {resetLabel}
           </button>
         </div>
       </aside>

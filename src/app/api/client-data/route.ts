@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { clientParam, getClientBySlug } from "@/lib/clients";
 import { MAX_SAVE_CHARS } from "@/lib/storage-merge";
+import { atLeast } from "@/lib/roles";
 
 // Builder data per client (saved URLs, bulk projects, UTM options, custom
 // dashboard pages, saved Impact Tests), so it follows the user between
@@ -17,7 +18,7 @@ async function owner(req: NextRequest) {
   if (!KEYS.has(key)) return { error: NextResponse.json({ error: "Unknown key." }, { status: 400 }) };
   const client = await getClientBySlug(user.id, slug).catch(() => null);
   if (!client) return { error: NextResponse.json({ error: "Unknown client." }, { status: 404 }) };
-  return { userId: user.id, slug: client.slug, key };
+  return { userId: user.id, role: user.role, slug: client.slug, key, locked: Boolean(client.layout_locked) };
 }
 
 export async function GET(req: NextRequest) {
@@ -70,6 +71,11 @@ export async function PUT(req: NextRequest) {
   if (denied) return denied;
   const o = await owner(req);
   if ("error" in o) return o.error;
+  // The dashboard lock covers its custom pages: while it's on, only an admin
+  // (or the owner) adds, renames or deletes them.
+  if (o.key === "dashboardPages" && o.locked && !atLeast(o.role, "admin")) {
+    return NextResponse.json({ error: "This dashboard is locked. Ask an admin to unlock it.", code: "locked" }, { status: 403 });
+  }
   const text = await req.text();
   if (text.length > MAX_SAVE_CHARS) return NextResponse.json({ error: "Too much data to save." }, { status: 413 });
   let body: { value?: unknown; expectedUpdatedAt?: unknown };
