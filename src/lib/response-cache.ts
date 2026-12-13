@@ -31,3 +31,8 @@ export function setCached(key: string, value: unknown, now = Date.now()): void {
 export function clearCache(): void {
   store.clear();
 }
+
+// Forgets the responses whose key starts with `prefix` (after a change they show).
+export function dropCached(prefix: string): void {
+  for (const key of [...store.keys()]) if (key.startsWith(prefix)) store.delete(key);
+}
