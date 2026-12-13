@@ -519,6 +519,23 @@ export async function postedLinks(ownerId: string, clientId: string, fromIso: st
   return ((data ?? []) as LinkRow[]).map(linkOf);
 }
 
+// The client's posted drafts, with or without a link, posted from `fromIso`
+// up to (not including) `toIso`, newest first (the Dashboard's Social Media tab).
+export async function postedInRange(ownerId: string, clientId: string, fromIso: string, toIso: string, limit: number): Promise<DraftLinkInput[]> {
+  const { data, error } = await createAdminClient()
+    .from("content_drafts")
+    .select(LINK_COLUMNS)
+    .eq("owner_id", ownerId)
+    .eq("client_id", clientId)
+    .eq("status", "posted")
+    .gte("posted_at", fromIso)
+    .lt("posted_at", toIso)
+    .order("posted_at", { ascending: false })
+    .limit(limit);
+  check(error);
+  return ((data ?? []) as LinkRow[]).map(linkOf);
+}
+
 // Drafts that need someone (waiting, sent back, ready to post) in these
 // clients, for the "needs you" counts.
 export async function attentionRows(ownerId: string, clientIds: string[]): Promise<AttentionRow[]> {
