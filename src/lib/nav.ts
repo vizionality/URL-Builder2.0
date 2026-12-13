@@ -17,6 +17,7 @@ import {
   SquarePen,
   FileText,
   History,
+  ClipboardList,
 } from "lucide-react";
 
 export type NavItem = {
@@ -37,6 +38,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/impact-test", scoped: true, label: "Impact Test", icon: FlaskConical },
   { href: "/bulk", scoped: true, minRole: "analyst", label: "Bulk Builder", icon: Table2 },
   { href: "/campaigns", scoped: true, minRole: "analyst", label: "Campaign Creator", icon: Sparkles },
+  { href: "/campaign-plans", scoped: true, label: "Campaign Plans", icon: ClipboardList },
   { href: "/content", scoped: true, label: "Content", icon: SquarePen },
   { href: "/campaign-performance", scoped: true, label: "Campaign Performance", icon: Activity },
   { href: "/reports", scoped: true, label: "Reports", icon: FileText },

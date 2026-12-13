@@ -9,6 +9,7 @@ import { GOAL_INFO, GOAL_METRICS, monthLabel, type GoalValues } from "@/lib/goal
 import { formatMoney } from "@/lib/google-ads-report";
 import { formatCustomerId } from "@/lib/google-ads-core";
 import { isSlug } from "@/lib/client-slug";
+import { STATUS_LABELS as PLAN_STATUS_LABELS, isPlanStatus, type PlanStatus } from "@/lib/campaign-plans";
 
 // ---------- What gets recorded ----------
 
@@ -21,6 +22,7 @@ export const ACTIVITY_GROUPS = [
   { id: "bots", label: "Bot filter" },
   { id: "reports", label: "Goals and reports" },
   { id: "content", label: "Content and images" },
+  { id: "plans", label: "Campaign plans" },
 ] as const;
 export type ActivityGroup = (typeof ACTIVITY_GROUPS)[number]["id"];
 
@@ -75,6 +77,9 @@ export type ActivityDetails = {
   "content.images_uploaded": { count: number; names: string[]; channel: UploadChannel };
   "content.image_edited": { name: string; changes: ImageChanges };
   "content.images_deleted": { count: number; names: string[] };
+  "plans.created": { title: string; copiedFrom: string | null; datesMoved: boolean };
+  "plans.status": { title: string; from: PlanStatus; to: PlanStatus };
+  "plans.deleted": { title: string; status: PlanStatus };
 };
 export type ActivityAction = keyof ActivityDetails;
 
@@ -357,7 +362,29 @@ const SENTENCES: { [A in ActivityAction]: (d: Details, ctx: Ctx) => string } = {
     const n = count(d.count, names.length);
     return `Deleted ${plural(n, "image")} from the Media Library: ${listOf(names, 3, n)}`;
   },
+  "plans.created": (d) => {
+    const from = str(d.copiedFrom);
+    const copy = from ? ` from a copy of ${quote(from)}${d.datesMoved === true ? ", its dates moved a year later" : ""}` : "";
+    return `Created ${planRef(d.title)}${copy}`;
+  },
+  "plans.status": (d) => {
+    const to = planStatusText(d.to);
+    const from = planStatusText(d.from);
+    return to ? `Moved ${planRef(d.title)} ${from ? `from ${from} ` : ""}to ${to}` : `Changed the status of ${planRef(d.title)}`;
+  },
+  "plans.deleted": (d) => {
+    const status = planStatusText(d.status);
+    return `Deleted ${planRef(d.title)}${status ? ` (${status})` : ""}`;
+  },
 };
+
+function planRef(title: unknown): string {
+  return str(title) ? `the campaign plan ${quote(str(title))}` : "a campaign plan";
+}
+
+function planStatusText(v: unknown): string {
+  return isPlanStatus(v) ? PLAN_STATUS_LABELS[v] : "";
+}
 
 export const ACTIVITY_ACTIONS = Object.keys(SENTENCES) as ActivityAction[];
 

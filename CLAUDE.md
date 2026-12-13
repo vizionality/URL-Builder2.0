@@ -8,8 +8,8 @@ Console and Google Ads, AI help (Ask AI, Content drafts, campaign name suggestio
 ## Shared layout (match the mockups)
 - Left sidebar: green logo block "UTMBuilder", subtitle "Campaign Tracker".
   Nav items with lucide-react icons (`lib/nav.ts`), in order: Dashboard, UTM Builder, Campaigns, Media Library,
-  Impact Test, Bulk Builder, Campaign Creator, Content, Campaign Performance, Reports, UTM Options, Clients, Signals,
-  Screener, Integrations, Team, Activity
+  Impact Test, Bulk Builder, Campaign Creator, Campaign Plans, Content, Campaign Performance, Reports, UTM Options,
+  Clients, Signals, Screener, Integrations, Team, Activity
   (items below a person's role are hidden). Active item highlighted light green.
 - Top header per page: title + subtitle left; Export and Save buttons right where the page has them (Save = green
   primary).
@@ -79,10 +79,56 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   call's cost saves in `ai_usage` (migration `20261013_ai_usage.sql`, RLS-no-policies, only `lib/ai-usage-store.ts`
   queries it; until the migration runs, suggestions work but aren't counted).
 
+### Campaign Plans (/c/<slug>/campaign-plans)
+- The campaigns a client will run, planned here before they go live: to send the client for approval, then to set
+  them up from. Sidebar after Campaign Creator; `/campaign-plans` redirects to the client. Pages in
+  `components/campaign-plans/`; pure logic, all unit-tested: `lib/campaign-plans.ts` (what a plan holds, cleaning what
+  the browser sends, the edit ops, budgets, the list summary, next year's copy), `lib/campaign-plan-specs.ts` (each
+  platform's campaign types, their level names and fields, and each ad format's text fields with the platforms'
+  published counts and character limits: `chars` is rejected, `recommended` a warning), `lib/campaign-plan-checks.ts`
+  and `lib/campaign-plan-text.ts` (dates, budgets, copy text, the Export's rows, the PDF's name).
+- A plan: title, subtitle, dates, budget currency, executive summary, objectives, measurement and tracking, a launch
+  checklist and team notes (never printed or shown to the client). Its campaigns: Google Ads (Search, Performance Max,
+  Demand Gen, Video, Display), Meta (Leads, Sales, Traffic, Awareness, Engagement, App promotion), LinkedIn, Microsoft
+  Ads (Search, Performance Max, Audience ads) or Other, each with its name, dates (else the plan's), budget a day, a
+  month or for the dates, bid strategy, conversion goals, final URL, locations, offer, notes, "Already running" (adds
+  to a live campaign: no budget or keywords needed) and "Set up paused"; Search and Google's Performance Max campaigns
+  add campaign negatives and sitelinks, callouts, structured snippets and promotions. Their groups (ad groups, asset
+  groups, ad sets; LinkedIn's campaigns) have a focus, audience, locations, keywords and negatives (exact, phrase,
+  broad), search themes, images, videos and ads; each ad its format's text (headlines, long headlines, descriptions,
+  primary text, ...), paths, call to action and final URL. Up to 500 plans per client, 50 campaigns a plan, 100
+  groups a campaign, 20 ads a group and 500 KB a plan. Plans read no Google data and nothing is ever sent to an ad
+  platform: campaigns are typed here.
+- Data (migration `20261020_campaign_plans.sql`, RLS-no-policies, only `lib/campaign-plan-store.ts` queries them):
+  `campaign_plans` (the plan as `content` JSON, cleaned by `cleanPlan`, beside its summary for the list: title,
+  status, dates, campaigns per platform, monthly and total budget, currency, who made it and who last changed it) and
+  `campaign_plan_events` (made, or copied from another plan, and each status change: who, when). Until the migration
+  runs, the pages say to run it (the routes answer 503 `setup`).
+- `GET /api/campaign-plans` (any team member who can see the client, not share links): the client's plans, newest
+  change first, or one with its steps (`id`). `POST` (analyst+, JSON only): a blank plan, or a copy of another (`from`;
+  `nextYear` moves its dates and the years in its title a year later). `PATCH`: one edit (`op`: a campaign or group
+  added, changed, moved or removed, or the plan's details) that carries the section as it was read; when someone
+  changed that section since, 409 with the plan as it is now, and the editor offers theirs or to save its own over it
+  (3 tries on a write race). Or `status` with `expectedStatus`. `DELETE` removes the plan and its steps.
+- Statuses, set by hand (analyst+): Draft, With client, Changes requested, Approved, Live, Ended; moving a plan with
+  errors to With client or Live asks first. The list: search, tabs by status with counts, each plan's dates,
+  campaigns, budget and platforms; New plan (blank or a copy). The plan: Edit details, Make a copy, Print, Export
+  (CSV: every keyword and line of ad text with its characters and the limit; a keyword's count leaves out its match
+  type's brackets or quotes), Delete; per campaign and group Edit, move, duplicate and delete. Three tabs: Plan (the
+  document; a budget table with each campaign a month and for its dates, by platform and in total, a daily budget
+  counting 30.4 days a month; copy buttons for each list in Google Ads' paste format; the History), Flow (the plan as
+  a tree of campaigns, groups and ads with budgets, counts and checks) and Checks (`checkPlan`: text over the limits,
+  too few or too many lines, repeats, negatives that block the plan's own keywords, missing names, links and dates
+  that don't add up; errors first, each with Show). The editors are side sheets that check as people type. Viewers
+  read, print and export.
+- Print: the Plan tab whichever tab is open (`usePrintTitle`: "<client>, <title>"), without the app, the editing
+  controls, copy buttons, checks, team notes or history; campaign and group headings stay with what follows; ends
+  "Prepared on <date>.".
+
 ### Content (/c/<slug>/content)
 - Drafts on-brand LinkedIn and Facebook posts with Claude, sends them for approval, then they're copied and posted by
   hand (no publishing yet: posting to LinkedIn company pages and Facebook Pages waits for those platforms to approve
-  the apps). Sidebar after Campaign Creator; `/content` redirects to the client. `components/content/ContentStudio.tsx`
+  the apps). Sidebar after Campaign Plans; `/content` redirects to the client. `components/content/ContentStudio.tsx`
   (the approval box, results and history in `ReviewBox.tsx`); pure helpers in `lib/content.ts` (unit-tested), route
   helpers in `lib/content-api.ts`.
 - Data (migrations `20261011_content.sql` and `20261012_content_approval.sql`, RLS-no-policies, only
@@ -825,7 +871,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   clients added, dashboards locked and unlocked; portal links created and turned off, report months shown and hidden
   in the portal, Bulk Builder projects shared (the Share request carries `client=`); bot filter rules added and
   removed, the filter turned on or off; monthly goals; report summaries written by Claude, edited and removed; the
-  brand voice; Media Library uploads, edits and deletes.
+  brand voice; Media Library uploads, edits and deletes; campaign plans created (or copied), their status changes and
+  deletes.
 - `GET /api/activity` (admins and the owner, not share links): newest first, 50 a page (`before` the last entry's
   id, `limit` up to 200), filtered by `client` (or `account=1` for the account's own changes), `group`, `person`
   (user id) and `q` (searches who, the client, the action and its details); `people=1` adds the people and clients

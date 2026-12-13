@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ClipboardList,
   FileText,
   Loader2,
   Megaphone,
@@ -46,6 +47,7 @@ const GROUP_ICON: Record<ActivityGroup, LucideIcon> = {
   bots: ShieldAlert,
   reports: FileText,
   content: SquarePen,
+  plans: ClipboardList,
 };
 
 const selectClass =
