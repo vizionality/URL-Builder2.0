@@ -8,7 +8,7 @@ Console and Google Ads, AI help (Ask AI, Content drafts, campaign name suggestio
 ## Shared layout (match the mockups)
 - Left sidebar: green logo block "UTMBuilder", subtitle "Campaign Tracker".
   Nav items with lucide-react icons (`lib/nav.ts`), in order: Dashboard, UTM Builder, Campaigns, Media Library,
-  Impact Test, Bulk Builder, Campaign Creator, Content, Campaign Sessions, UTM Options, Clients, Signals, Screener,
+  Impact Test, Bulk Builder, Campaign Creator, Content, Campaign Performance, UTM Options, Clients, Signals, Screener,
   Integrations, Team
   (items below a person's role are hidden). Active item highlighted light green.
 - Top header per page: title + subtitle left; Export and Save buttons right where the page has them (Save = green
@@ -115,7 +115,7 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   Undo posted first; DELETE answers 409 with the draft as it is), Write your own, Export (CSV, with the approval steps
   and results); `?draft=<id>` opens one. Saves send the version they read (`expectedUpdatedAt`); if someone changed it
   since, the sheet shows their version (409). `GET /api/content`, `GET /api/content/links` (the posted drafts' tagged
-  links and every draft's utm_content, for the Bulk Builder and Campaign Sessions), `PUT /api/content/voice`, `POST /
+  links and every draft's utm_content, for the Bulk Builder and Campaign Performance), `PUT /api/content/voice`, `POST /
   PATCH / DELETE /api/content/drafts` (JSON only). Viewers read and copy; share links get nothing.
 - Approval: writers (analyst+) write and send drafts; approvers are admins, the owner and anyone with "Can approve
   content" on the Team page (viewers too, who approve without editing), on the clients they can see. Send for approval
@@ -470,21 +470,41 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   lists.
 - These values populate the Bulk Builder dropdowns.
 
-### Campaign Sessions (/campaign-sessions)
-- GA4 sessions in a date range (default the last 28 days) for each campaign name in the client's Bulk Builder
-  projects, UTM Options and posts marked as posted in Content, then the campaigns GA4 reports that aren't in that list
-  (often a naming mismatch).
-  `/api/ga4/report` campaign-sessions (`useGa4CampaignSessions`, `lib/ga4.ts`).
+### Campaign Performance (/campaign-performance)
+- Each campaign's GA4 results next to its Google Ads spend, in a date range (default the last 28 days). It replaced
+  Campaign Sessions: `/campaign-sessions` links redirect here, query kept. `components/campaigns/CampaignPerformance.tsx`;
+  pure helpers in `lib/campaign-performance.ts` (unit-tested).
+- `GET /api/campaigns/performance` (any team member, not share links; up to 3 years; computed on read, never stored):
+  one GA4 report by sessionCampaignName (sessions, engaged sessions, key events, revenue; the client's bot filter; the
+  10,000 campaigns with most sessions, and GA4's totals so the tiles count every campaign) and the client's synced
+  Google Ads campaigns (never a Google Ads request; the accounts in the currency most of them use, as on the Google Ads
+  tab). With `campaign` (repeated for each GA4 spelling of one name) it answers for that campaign instead: sessions by
+  utm_content, source / medium, landing page and day, its Google Ads campaigns and their daily spend.
+- One row per name, ignoring case and spaces at the ends (`campaignKey`): GA4's spellings of a name add up (flagged
+  "N spellings", as GA4's own reports keep them apart), and a Google Ads campaign joins the row with its name (GA4
+  reports auto-tagged traffic under it). GA4's placeholders such as "(direct)" and "(organic)" aren't campaigns. Built
+  here: the Bulk Builder's rows (every project, Social posts too), UTM Options and posts marked as posted in Content.
+- Page: tiles (campaign sessions and their share of all sessions, engagement rate, key events, revenue when there is
+  any, campaigns built here with sessions, Google Ads spend), then the table, 25 a page: views All, Built here, Google
+  Ads and Not built here (sessions under a name that wasn't built here and didn't spend in Google Ads: often a naming
+  mismatch), search (names and spellings), sortable columns: sessions, engagement rate, key events, key event rate,
+  revenue, spend and cost per key event (Google Ads spend per GA4 key event, only when the synced data covers every day
+  of the dates). Badges: Built here, Google Ads, No sessions yet, No GA4 sessions (spend without GA4 sessions: check
+  auto-tagging and the GA4 link). Without GA4 the built campaigns and their spend still list. Notices for Google Ads
+  data still syncing, starting after the first day, failing or in other currencies. Export (CSV) writes the rows shown.
+- A campaign opens a side sheet: its numbers, a Day / Week / Month / Quarter chart (sessions, engaged sessions, key
+  events or Google Ads spend), UTM Content and links (GA4 sessions per utm_content, with the links built here for the
+  campaign: copy, Open in Content, Open in Bulk Builder for analyst+; a built link with no sessions yet still shows),
+  Source / medium, Landing pages and its Google Ads campaigns (Open in the Google Ads tab).
 
 ## GA4 integration (real data)
 - Reading GA4 uses the Google Analytics Data API over REST with the client's Google login (OAuth refresh
   token from `getGa4Connection`, exchanged by `getAccessToken`) and its numeric Property ID (NOT the
   Measurement ID, which only sends data). No service account and no GA4 client library.
 - Every server GA4 report goes through `lib/ga4-api.ts` (`runReport`, or `runReportWithMeta` for the property's time
-  zone: retries 429 and 503, `Ga4Error`, `ga4FailureMessage`, `detectKeyMetric`).
+  zone, currency, row count and totals: retries 429 and 503, `Ga4Error`, `ga4FailureMessage`, `detectKeyMetric`).
 - /api/ga4/report: POST { startDate, endDate, reportType } for the client in `client=`, with the client's bot filter;
-  reportType `campaign-sessions` (sessionCampaignName x sessions, for Campaign Sessions) or `utm-breakdown` (campaign,
-  source and medium x sessions, for UTM Options' Import from GA4). Returns rows.
+  reportType `utm-breakdown` (campaign, source and medium x sessions, for UTM Options' Import from GA4). Returns rows.
 - No property connected -> a connect prompt, never sample data.
 
 ## Builder data (browser, synced per client)
@@ -545,7 +565,7 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   builder_used_no_signup, bulk_builder_used and copy_utm.
 - Testimonials (`lib/marketing/testimonials.ts`) show only once real ones are added. Never invent quotes.
 - Onboarding: `components/OnboardingTour.tsx` walks a new person through UTM Builder, Bulk Builder, Campaign Creator,
-  Campaign Sessions and UTM Options the first time they sign in; finishing or skipping saves `tour_completed_v1` in
+  Campaign Performance and UTM Options the first time they sign in; finishing or skipping saves `tour_completed_v1` in
   their user metadata (and a flag in the browser).
 
 ## Auth (accounts)

@@ -264,6 +264,10 @@ export const TIME_GRAINS: { id: TimeGrain; label: string }[] = [
   { id: "quarter", label: "Quarter" },
 ];
 
+// The grain a chart of `days` days starts with, so long ranges stay readable
+// as bars (picking a grain overrides it).
+export const autoGrain = (days: number): TimeGrain => (days <= 92 ? "day" : days <= 731 ? "week" : "month");
+
 // First day (ISO) of the bucket an ISO date falls in. Weeks start Sunday,
 // like Looker Studio's default.
 export function bucketStart(iso: string, grain: TimeGrain): string {

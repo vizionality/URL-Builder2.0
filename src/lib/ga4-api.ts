@@ -42,13 +42,15 @@ export async function withRetry<T>(
 export const isTransient = (err: unknown) =>
   err instanceof Ga4Error && (err.status === 429 || err.status === 503);
 
-// One report: its rows plus the property's time zone, which GA4's dates are in.
+// One report: its rows plus the property's time zone (which GA4's dates are
+// in) and currency, how many rows the report has in all (more than `rows`
+// when its limit cut the list) and the totals metricAggregations asked for.
 export async function runReportWithMeta(
   propertyId: string,
   token: string,
   body: unknown,
   signal?: AbortSignal
-): Promise<{ rows: RawRow[]; timeZone: string | null }> {
+): Promise<{ rows: RawRow[]; timeZone: string | null; currencyCode: string | null; rowCount: number; totals: RawRow[] }> {
   return withRetry(async () => {
     const res = await fetch(`${DATA_API}/properties/${propertyId}:runReport`, {
       method: "POST",
@@ -59,7 +61,16 @@ export async function runReportWithMeta(
     if (!res.ok) throw new Ga4Error(res.status, await res.text());
     const data = await res.json();
     const timeZone = typeof data?.metadata?.timeZone === "string" ? (data.metadata.timeZone as string) : null;
-    return { rows: (data.rows ?? []) as RawRow[], timeZone };
+    const currencyCode = typeof data?.metadata?.currencyCode === "string" ? (data.metadata.currencyCode as string) : null;
+    const rows = (data.rows ?? []) as RawRow[];
+    const rowCount = Number(data?.rowCount);
+    return {
+      rows,
+      timeZone,
+      currencyCode,
+      rowCount: Number.isFinite(rowCount) ? rowCount : rows.length,
+      totals: (data.totals ?? []) as RawRow[],
+    };
   }, isTransient);
 }
 

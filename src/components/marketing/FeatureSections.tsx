@@ -263,7 +263,7 @@ export function Ga4Mock() {
         <div className="flex items-start justify-between">
           <div>
             <div className="text-xs font-medium text-zinc-500">
-              Campaign Sessions · last 30 days
+              Campaign sessions · last 30 days
             </div>
             <div className="mt-1 text-2xl font-bold text-zinc-900">4,218</div>
           </div>

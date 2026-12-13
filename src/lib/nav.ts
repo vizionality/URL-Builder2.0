@@ -36,7 +36,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/bulk", scoped: true, minRole: "analyst", label: "Bulk Builder", icon: Table2 },
   { href: "/campaigns", scoped: true, minRole: "analyst", label: "Campaign Creator", icon: Sparkles },
   { href: "/content", scoped: true, label: "Content", icon: SquarePen },
-  { href: "/campaign-sessions", scoped: true, label: "Campaign Sessions", icon: Activity },
+  { href: "/campaign-performance", scoped: true, label: "Campaign Performance", icon: Activity },
   { href: "/options", scoped: true, minRole: "analyst", label: "UTM Options", icon: SlidersHorizontal },
   { href: "/clients", label: "Clients", icon: Users },
   { href: "/measurement/signals", scoped: true, label: "Signals", icon: LineChart },
