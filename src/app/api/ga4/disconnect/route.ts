@@ -2,6 +2,7 @@ import { forbidUnless, getAppUser } from "@/lib/team";
 import { clientParam, getClientBySlug } from "@/lib/clients";
 import { NextResponse } from "next/server";
 import { clientGoogleLogin, removeGoogleLogin } from "@/lib/ga4-connection";
+import { recordActivity } from "@/lib/activity-store";
 
 // Disconnects the Google login the client in the URL reads Google Analytics
 // with: Google revokes its access and the app forgets it, for every client and
@@ -28,5 +29,6 @@ export async function POST(request: Request) {
     console.error("ga4 disconnect: remove failed:", err);
     return NextResponse.json({ error: "Google revoked access, but the login couldn't be removed here. Try again." }, { status: 500 });
   }
+  recordActivity(me, "sources.google_disconnected", { login: login.email });
   return NextResponse.json({ ok: true, email: login.email });
 }

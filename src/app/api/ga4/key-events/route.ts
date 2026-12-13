@@ -5,6 +5,7 @@ import { getGa4Connection } from "@/lib/ga4-connection";
 import { getAccessToken } from "@/lib/google-oauth";
 import { clearKeyEventsCache, currentKeyEvents, ga4FailureMessage, runReport } from "@/lib/ga4-api";
 import { isValidEventName, suggestKeyEvents } from "@/lib/key-event-suggestions";
+import { recordActivity } from "@/lib/activity-store";
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -83,5 +84,7 @@ export async function POST(req: NextRequest) {
     );
   }
   clearKeyEventsCache();
+  // The connection above was the client's own, so its slug is one the person can see.
+  if (me) recordActivity(me, "sources.key_event", { event: eventName }, clientParam(req));
   return NextResponse.json({ ok: true, eventName });
 }

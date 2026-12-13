@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { clientParam, getClientBySlug } from "@/lib/clients";
 import { hashPassword, listActiveShares, newToken } from "@/lib/portal";
+import { recordActivity } from "@/lib/activity-store";
 
 // A client's read-only portal links: list, create (optional password), revoke.
 // Analysts and up only, listing too: a link shows the client's dashboards to
@@ -14,7 +15,7 @@ async function owner(req: NextRequest) {
   if (denied) return { error: denied };
   const client = await getClientBySlug(user.id, clientParam(req)).catch(() => null);
   if (!client) return { error: NextResponse.json({ error: "Unknown client." }, { status: 404 }) };
-  return { userId: user.id, slug: client.slug };
+  return { userId: user.id, slug: client.slug, user, client };
 }
 
 export async function GET(req: NextRequest) {
@@ -45,6 +46,7 @@ export async function POST(req: NextRequest) {
     console.error("shares: create failed:", error);
     return NextResponse.json({ error: "Couldn't create the link." }, { status: 500 });
   }
+  recordActivity(o.user, "sharing.portal_link_created", { protected: Boolean(password) }, o.client);
   return NextResponse.json({ share: data });
 }
 
@@ -52,12 +54,17 @@ export async function DELETE(req: NextRequest) {
   const o = await owner(req);
   if ("error" in o) return o.error;
   const id = req.nextUrl.searchParams.get("id") ?? "";
-  const { error } = await createAdminClient()
+  // Only a link that's still on: one revoked before keeps its time.
+  const { data: revoked, error } = await createAdminClient()
     .from("client_shares")
     .update({ revoked_at: new Date().toISOString() })
     .eq("user_id", o.userId)
     .eq("client_slug", o.slug)
-    .eq("id", id);
+    .eq("id", id)
+    .is("revoked_at", null)
+    .select("created_at");
   if (error) return NextResponse.json({ error: "Couldn't revoke the link." }, { status: 500 });
+  const link = (revoked ?? [])[0] as { created_at: string | null } | undefined;
+  if (link) recordActivity(o.user, "sharing.portal_link_revoked", { createdAt: link.created_at ?? null }, o.client);
   return NextResponse.json({ ok: true });
 }

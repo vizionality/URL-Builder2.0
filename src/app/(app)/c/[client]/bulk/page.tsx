@@ -33,7 +33,7 @@ import {
   type ImportRow,
 } from "@/lib/bulk-import";
 import { editRow, rowContent, rowLink, withOptionValues } from "@/lib/bulk-rows";
-import { useClientPath } from "@/lib/client-scope";
+import { api, useClientPath } from "@/lib/client-scope";
 import { draftPostQuery } from "@/lib/content-bulk";
 import { downloadCsv } from "@/lib/csv";
 import { localToday } from "@/lib/dates";
@@ -180,7 +180,7 @@ export default function BulkBuilderPage() {
     setShareError(null);
     setShareUrl(null);
     try {
-      const res = await fetch("/api/projects/share", {
+      const res = await fetch(api("/api/projects/share"), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({

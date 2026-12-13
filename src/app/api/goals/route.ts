@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { contentContext } from "@/lib/content-api";
 import { todayUtc } from "@/lib/dates";
-import { goalsFor, isMonth, monthInRange, monthOf, parseGoalInput } from "@/lib/goals";
+import { GOAL_METRICS, goalsFor, isMonth, monthInRange, monthOf, parseGoalInput, valuesOf } from "@/lib/goals";
+import { recordActivity } from "@/lib/activity-store";
 import { goalsEdit, goalsView, saveCurrencyFor } from "@/lib/goals-progress";
 import { GoalsSetupError, goalRows, saveGoalRow } from "@/lib/goals-store";
 
@@ -55,8 +56,12 @@ export async function PUT(req: Request) {
         { status: 409 }
       );
     }
+    const inEffect = valuesOf(goalsFor(rows, input.month));
     const currency = await saveCurrencyFor(me.id, client.id, goalsFor(rows, input.month));
     await saveGoalRow(me.id, client.id, input.month, input.values, currency, me.email || null);
+    if (GOAL_METRICS.some((m) => inEffect[m] !== input.values[m])) {
+      recordActivity(me, "reports.goals_saved", { month: input.month, goals: input.values, currency }, client);
+    }
     return NextResponse.json({ edit: await goalsEdit(me.id, client, await goalRows(me.id, client.id), input.month, currency) }, noStore);
   } catch (err) {
     return failure(err, "save the goals");

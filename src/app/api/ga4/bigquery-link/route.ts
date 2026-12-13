@@ -3,6 +3,7 @@ import { clientParam } from "@/lib/clients";
 import { NextResponse } from "next/server";
 import { getGa4Connection } from "@/lib/ga4-connection";
 import { getAccessToken } from "@/lib/google-oauth";
+import { recordActivity } from "@/lib/activity-store";
 
 // Test: link the user's saved GA4 property to our BigQuery project (daily
 // export, US) through the GA4 Admin API. Google's own error text is passed
@@ -32,7 +33,7 @@ async function context(request: Request) {
   } catch {
     return { error: NextResponse.json({ error: "Google auth expired. Reconnect Google." }, { status: 401 }) };
   }
-  return { token, propertyId: conn.property_id };
+  return { token, propertyId: conn.property_id, user };
 }
 
 async function googleError(res: Response): Promise<string> {
@@ -81,5 +82,7 @@ export async function POST(request: Request) {
     console.error("BigQuery link failed:", res.status, error);
     return NextResponse.json({ error, status: res.status }, { status: 502 });
   }
+  // The connection above was the client's own, so its slug is one the person can see.
+  recordActivity(ctx.user, "sources.bigquery_link", { property: ctx.propertyId }, clientParam(request));
   return NextResponse.json({ link: (await res.json()) as BigQueryLink });
 }

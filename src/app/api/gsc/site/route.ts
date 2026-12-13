@@ -2,6 +2,7 @@ import { forbidUnless, getAppUser } from "@/lib/team";
 import { clientParam, getClientBySlug } from "@/lib/clients";
 import { NextRequest, NextResponse } from "next/server";
 import { getGa4Connection, setGscSite } from "@/lib/ga4-connection";
+import { recordActivity } from "@/lib/activity-store";
 
 // Saves (or clears, with siteUrl null) the Search Console site of the client in
 // the URL (admins, on clients they can see).
@@ -21,5 +22,6 @@ export async function POST(req: NextRequest) {
     console.error(e);
     return NextResponse.json({ error: "Couldn't save. Has the Search Console migration been run?" }, { status: 500 });
   }
+  if ((client.gsc_site_url ?? null) !== siteUrl) recordActivity(me, "sources.gsc_site", { from: client.gsc_site_url ?? null, to: siteUrl }, client);
   return NextResponse.json({ ok: true, siteUrl });
 }

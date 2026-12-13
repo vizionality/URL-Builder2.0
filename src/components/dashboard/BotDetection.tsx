@@ -10,7 +10,7 @@ import { DateRangePicker, resolveRange, type DateValue } from "@/components/dash
 import { api } from "@/lib/client-scope";
 import { compact, presetRange } from "@/lib/report";
 import { getCached, setCached } from "@/lib/response-cache";
-import type { BotDimension, Scored } from "@/lib/bot-signals";
+import { BOT_DIMENSION_LABEL, type BotDimension, type Scored } from "@/lib/bot-signals";
 import { localToday } from "@/lib/dates";
 
 type Data = {
@@ -269,15 +269,6 @@ function SegmentTable({
   );
 }
 
-const DIM_LABELS: Record<BotDimension, string> = {
-  country: "Country",
-  city: "City",
-  sourceMedium: "Source / medium",
-  browser: "Browser",
-  screenResolution: "Screen size",
-  landingPage: "Landing page",
-};
-
 // The client's bot filter: what every GA4 report leaves out, with an on/off
 // switch, remove, and adding a value by hand.
 function BotFilterPanel({ bf, canEdit }: { bf: BF; canEdit: boolean }) {
@@ -308,7 +299,7 @@ function BotFilterPanel({ bf, canEdit }: { bf: BF; canEdit: boolean }) {
                 bf.enabled ? "border-red-200 bg-red-50 text-red-800" : "border-zinc-200 bg-zinc-50 text-zinc-500"
               }`}
             >
-              <span className="opacity-70">{DIM_LABELS[r.dimension]}:</span>
+              <span className="opacity-70">{BOT_DIMENSION_LABEL[r.dimension]}:</span>
               <span className="truncate font-medium">{r.value}</span>
               {canEdit && (
                 <button type="button" onClick={() => bf.remove(r.id)} aria-label={`Remove ${r.value}`} className="rounded-full p-0.5 hover:bg-white">
@@ -330,7 +321,7 @@ function BotFilterPanel({ bf, canEdit }: { bf: BF; canEdit: boolean }) {
           }}
         >
           <select value={dim} onChange={(e) => setDim(e.target.value as BotDimension)} aria-label="Dimension" className="rounded-md border border-zinc-200 bg-white px-2 py-1.5 text-sm">
-            {(Object.keys(DIM_LABELS) as BotDimension[]).map((k) => <option key={k} value={k}>{DIM_LABELS[k]}</option>)}
+            {(Object.keys(BOT_DIMENSION_LABEL) as BotDimension[]).map((k) => <option key={k} value={k}>{BOT_DIMENSION_LABEL[k]}</option>)}
           </select>
           <input
             value={value}

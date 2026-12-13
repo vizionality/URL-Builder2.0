@@ -5,6 +5,7 @@ import { atLeast } from "@/lib/roles";
 import { isReportMonth } from "@/lib/client-report";
 import { ReportsSetupError, listReportShares, shareReport, unshareReport } from "@/lib/client-report-store";
 import { listActiveShares } from "@/lib/portal";
+import { recordActivity } from "@/lib/activity-store";
 
 const noStore = { headers: { "cache-control": "no-store" } };
 
@@ -42,7 +43,8 @@ export async function POST(req: Request) {
   const month = body.month;
   if (!isReportMonth(month, todayUtc())) return NextResponse.json({ error: "Pick a month." }, { status: 400 });
   try {
-    await shareReport(me.id, client.id, month, me.email || null);
+    const { created } = await shareReport(me.id, client.id, month, me.email || null);
+    if (created) recordActivity(me, "sharing.report_shown", { month }, client);
     return NextResponse.json({ months: await listReportShares(me.id, client.id) }, noStore);
   } catch (err) {
     return failure(err, "share the report");
@@ -58,7 +60,7 @@ export async function DELETE(req: Request) {
   const month = body.month;
   if (!isReportMonth(month, todayUtc())) return NextResponse.json({ error: "Pick a month." }, { status: 400 });
   try {
-    await unshareReport(me.id, client.id, month);
+    if (await unshareReport(me.id, client.id, month)) recordActivity(me, "sharing.report_hidden", { month }, client);
     return NextResponse.json({ months: await listReportShares(me.id, client.id) }, noStore);
   } catch (err) {
     return failure(err, "stop sharing the report");

@@ -16,6 +16,7 @@ import {
   FlaskConical,
   SquarePen,
   FileText,
+  History,
 } from "lucide-react";
 
 export type NavItem = {
@@ -45,4 +46,5 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/screener", scoped: true, label: "Screener", icon: Radar },
   { href: "/integrations", scoped: true, minRole: "admin", label: "Integrations", icon: Plug },
   { href: "/team", minRole: "admin", label: "Team", icon: UsersRound },
+  { href: "/activity", minRole: "admin", label: "Activity", icon: History },
 ];

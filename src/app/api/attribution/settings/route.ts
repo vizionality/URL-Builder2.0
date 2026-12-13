@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { forbidUnless, getAppUser } from "@/lib/team";
 import { clientParam, getClientBySlug } from "@/lib/clients";
 import { bigQueryConfigured, DATASET, query } from "@/lib/bigquery";
+import { recordActivity } from "@/lib/activity-store";
 
 // A client's attribution tracking setup: its snippet key, extra conversion
 // events, and whether data is arriving. Key and events are admin-only.
@@ -62,6 +63,7 @@ export async function POST(req: NextRequest) {
   const key = randomBytes(18).toString("base64url");
   const { error } = await createAdminClient().from("clients").update({ tracking_key: key }).eq("user_id", c.me.id).eq("slug", c.client.slug);
   if (error) return NextResponse.json({ error: HINT }, { status: 500 });
+  recordActivity(c.me, "sources.tracking_key", { replaced: Boolean(c.client.tracking_key) }, c.client);
   return NextResponse.json({ key });
 }
 
@@ -77,5 +79,7 @@ export async function PATCH(req: NextRequest) {
     .slice(0, 20);
   const { error } = await createAdminClient().from("clients").update({ conversion_events: events }).eq("user_id", c.me.id).eq("slug", c.client.slug);
   if (error) return NextResponse.json({ error: HINT }, { status: 500 });
+  const before = c.client.conversion_events ?? [];
+  if (before.join(",") !== events.join(",")) recordActivity(c.me, "sources.conversion_events", { from: before, to: events }, c.client);
   return NextResponse.json({ events });
 }
