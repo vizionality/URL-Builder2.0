@@ -173,6 +173,15 @@ export function ContentStudio() {
           setDrafts(data.drafts);
           setGeneration(data.latest);
           setUsage(data.usage);
+          // A link to one draft (?draft=<id>, from the Bulk Builder's Social
+          // posts) opens it, once.
+          const url = new URL(window.location.href);
+          const wanted = url.searchParams.get("draft");
+          if (wanted) {
+            url.searchParams.delete("draft");
+            window.history.replaceState(window.history.state, "", url);
+            if (data.drafts.some((x) => x.id === wanted)) setSheet({ id: wanted, key: wanted });
+          }
         }
       })
       .catch(() => {
@@ -654,7 +663,7 @@ function Composer({
       {!configured && <p className="mt-4 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">AI drafts aren&apos;t set up on the server yet. An admin needs to add ANTHROPIC_API_KEY.</p>}
       {usage && (
         <p className={`mt-4 text-xs ${overBudget ? "text-red-700" : "text-zinc-500"}`}>
-          AI this month: {money(usage.spent)} of {money(usage.cap)}, shared with Ask AI.
+          AI this month: {money(usage.spent)} of {money(usage.cap)}, shared with Ask AI and Campaign Creator.
           {overBudget ? " The budget is used up until the 1st." : ""}
         </p>
       )}

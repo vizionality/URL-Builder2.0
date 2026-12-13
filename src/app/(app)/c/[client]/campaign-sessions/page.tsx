@@ -13,6 +13,7 @@ import {
   useUtmOptions,
 } from "@/lib/storage";
 import { defaultDateRange, useGa4CampaignSessions } from "@/lib/ga4";
+import { useContentLinks } from "@/lib/use-content-links";
 
 const inputClass =
   "rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-sm text-zinc-900 focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500";
@@ -24,11 +25,13 @@ export default function CampaignSessionsPage() {
   const [propertyId] = useGa4PropertyId();
   const [projectsState] = useBulkProjects();
   const [options] = useUtmOptions();
+  const content = useContentLinks();
 
   const [range, setRange] = useState(() => defaultDateRange());
   const ga4 = useGa4CampaignSessions(propertyId, range.startDate, range.endDate);
 
-  // Distinct campaign names from the Bulk Builder projects and UTM Options.
+  // Distinct campaign names from the Bulk Builder projects, UTM Options and the
+  // posts marked as posted in Content.
   const myCampaigns = useMemo(() => {
     const map = new Map<string, string>(); // lowercase -> display
     const add = (value: string) => {
@@ -39,8 +42,9 @@ export default function CampaignSessionsPage() {
     };
     for (const row of allBulkProjectRows(projectsState)) add(row.campaign);
     for (const name of options.campaigns) add(name);
+    for (const post of content.links?.posts ?? []) add(post.campaign);
     return map;
-  }, [projectsState, options.campaigns]);
+  }, [projectsState, options.campaigns, content.links]);
 
   const connected = Boolean(propertyId);
   const sessions = ga4.sessionsByCampaign;
@@ -116,8 +120,8 @@ export default function CampaignSessionsPage() {
           title="Your campaigns"
           description={
             connected
-              ? "Sessions from GA4 for each campaign you've built."
-              : "Campaigns you've built. Connect GA4 to see their sessions."
+              ? "Sessions from GA4 for each campaign you've built or posted from Content."
+              : "Campaigns you've built or posted from Content. Connect GA4 to see their sessions."
           }
         >
           {connected && ga4.loading ? (

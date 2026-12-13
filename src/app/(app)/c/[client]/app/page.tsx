@@ -9,7 +9,10 @@ import { buildUtmUrl } from "@/lib/utm";
 import { utmTemplates, templatePlatformOrder } from "@/lib/utmTemplates";
 import { TemplatePicker } from "@/components/TemplatePicker";
 import { useBulkProjects, useUtmOptions } from "@/lib/storage";
+import { withOptionValues } from "@/lib/bulk-rows";
+import { SOCIAL_PROJECT_ID, regularProjects, socialProject, withProjectRows } from "@/lib/social-posts";
 import { trackFirstUtmSavedOnce } from "@/lib/track-first-save";
+import { localToday } from "@/lib/dates";
 import type { BulkRow } from "@/lib/types";
 import { copyText } from "@/lib/clipboard";
 
@@ -53,23 +56,9 @@ export default function Home() {
     nextMedium: string,
     nextCampaign: string
   ) {
-    const s = nextSource.trim();
-    const m = nextMedium.trim();
-    const c = nextCampaign.trim();
-    setOptions((prev) => {
-      const sources = s && !prev.sources.includes(s) ? [...prev.sources, s] : prev.sources;
-      const mediums = m && !prev.mediums.includes(m) ? [...prev.mediums, m] : prev.mediums;
-      const campaigns =
-        c && !prev.campaigns.includes(c) ? [...prev.campaigns, c] : prev.campaigns;
-      if (
-        sources === prev.sources &&
-        mediums === prev.mediums &&
-        campaigns === prev.campaigns
-      ) {
-        return prev;
-      }
-      return { sources, mediums, campaigns };
-    });
+    setOptions((prev) =>
+      withOptionValues(prev, { source: nextSource, medium: nextMedium, campaign: nextCampaign })
+    );
   }
 
   function handleTemplateChange(id: string) {
@@ -118,15 +107,12 @@ export default function Home() {
       content: content.trim(),
       generatedUrl: result.url,
       builtAt: new Date().toISOString(),
+      // Social posts rows say when the post went live: today, to change there.
+      ...(projectId === SOCIAL_PROJECT_ID ? { postedAt: localToday() } : {}),
     };
-    setProjectsState((prev) => ({
-      ...prev,
-      projects: prev.projects.map((project) =>
-        project.id === projectId
-          ? { ...project, rows: [...project.rows, newRow] }
-          : project
-      ),
-    }));
+    setProjectsState((prev) =>
+      withProjectRows(prev, projectId, (rows) => [...rows, newRow])
+    );
     setProjectMenuOpen(false);
     setAddedTo(projectName);
     setTimeout(() => setAddedTo((name) => (name === projectName ? null : name)), 2000);
@@ -302,8 +288,11 @@ export default function Home() {
                         Add this URL as a row in…
                       </p>
                       <ul className="max-h-64 overflow-y-auto">
-                        {projectsState.projects.map((project) => (
-                          <li key={project.id}>
+                        {[...regularProjects(projectsState), socialProject(projectsState)].map((project) => (
+                          <li
+                            key={project.id}
+                            className={project.id === SOCIAL_PROJECT_ID ? "mt-1 border-t border-zinc-100 pt-1" : undefined}
+                          >
                             <button
                               type="button"
                               onClick={() => addToProject(project.id, project.name)}
@@ -311,8 +300,9 @@ export default function Home() {
                             >
                               <span className="truncate">{project.name}</span>
                               <span className="shrink-0 text-xs text-zinc-400">
-                                {project.rows.length} row
-                                {project.rows.length === 1 ? "" : "s"}
+                                {project.id === SOCIAL_PROJECT_ID
+                                  ? "Posted today"
+                                  : `${project.rows.length} row${project.rows.length === 1 ? "" : "s"}`}
                               </span>
                             </button>
                           </li>

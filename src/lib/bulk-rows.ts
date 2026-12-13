@@ -1,5 +1,5 @@
 import { buildUtmUrl } from "@/lib/utm";
-import type { BulkRow } from "@/lib/types";
+import type { BulkRow, UtmOptions } from "@/lib/types";
 
 // A Bulk Builder row as the browser keeps it, or as read back from the
 // account's saved JSON, where any field may be missing.
@@ -62,4 +62,18 @@ export function editRow(row: BulkRow, patch: Partial<BulkRow>, now: string): Bul
   const generatedUrl = rowLink(next);
   const builtAt = generatedUrl && generatedUrl !== row.generatedUrl ? now : row.builtAt;
   return { ...next, generatedUrl, builtAt: generatedUrl ? builtAt : undefined };
+}
+
+// The UTM Options with these values added where they're missing (trimmed,
+// blanks skipped), so a row that uses them shows them in its dropdowns. The
+// same object when nothing is new.
+export function withOptionValues(prev: UtmOptions, values: { source?: string; medium?: string; campaign?: string }): UtmOptions {
+  const add = (list: string[], value = "") => {
+    const v = value.trim();
+    return v && !list.includes(v) ? [...list, v] : list;
+  };
+  const sources = add(prev.sources, values.source);
+  const mediums = add(prev.mediums, values.medium);
+  const campaigns = add(prev.campaigns, values.campaign);
+  return sources === prev.sources && mediums === prev.mediums && campaigns === prev.campaigns ? prev : { sources, mediums, campaigns };
 }

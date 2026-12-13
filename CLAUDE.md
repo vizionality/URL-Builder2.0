@@ -21,14 +21,15 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
 ### UTM Builder (/app)
 - Two columns: "Build Your UTM URL" form (Quick Template, Website URL*, UTM Source*, UTM Medium*, UTM Campaign*,
   UTM Content, helper text, Clear Form) and "Generated UTM URL" card (live assembled URL, copy, and add it to a Bulk
-  Builder project with its UTM Content, which records the row's `builtAt`; empty state when blank).
+  Builder project, or to Social posts dated today, with its UTM Content, which records the row's `builtAt`; empty
+  state when blank).
 - Quick Template (`components/TemplatePicker.tsx`, templates in `lib/utmTemplates.ts`) fills source, medium and
   content for a platform and placement (Instagram, Google Ads, email, ...).
 
 ### Bulk Builder (/bulk)
-- Projects: up to `MAX_PROJECTS` (5, `lib/storage.ts`) per client to switch, rename, create and delete, with stat
-  cards (Projects, UTMs in This Project, Total UTMs). Rows save as they change; the header's Save also fires
-  `bulk_builder_used`.
+- Projects: up to `MAX_PROJECTS` (5, `lib/storage.ts`) per client to switch, rename, create and delete, plus Social
+  posts (below), with stat cards (Projects, UTMs in This Project, Total UTMs). Rows save as they change; the header's
+  Save also fires `bulk_builder_used`. `/bulk?project=<id>` opens a project.
 - "Bulk UTM Builder" spreadsheet-style table. Columns: Website URL (text), UTM Source, UTM Medium and UTM Campaign
   (dropdowns from UTM Options; a value since removed from the options shows as "(removed)"), UTM Content (text,
   optional), Generated URL (auto, read-only), Actions (copy, delete). Rows saved before UTM Content existed read it
@@ -36,6 +37,16 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   unit-tested).
 - Buttons: Add Row, Clear All, Copy All URLs, Share; Export (CSV). Generated URL updates live per row, and a row whose
   link is new or changed records when (`builtAt`, for Ask AI).
+- Social posts (`lib/social-posts.ts`, unit-tested; `components/bulk/SocialPostsTable.tsx`): a project every client
+  has (id `social-posts`) beside the others, outside the 5, never renamed or deleted, saved once it's opened or gets a
+  row. It shows the drafts marked as posted in Content with the tagged links that went out, read from Content each
+  time (`GET /api/content/links`, `lib/use-content-links.ts`; never copied into the project): newest first, read-only,
+  with Open in Content and Copy to project (an editable row in another project, its values added to UTM Options).
+  Then rows added here for posts made elsewhere: the usual fields plus the Posted date (default today, not after it)
+  and the live post's link. Copy All URLs, Share, Export (`social-posts.csv`, saying where each row came from) and the
+  counts include both.
+- In any project, a row whose UTM Content a Content draft already uses in another link is flagged
+  (`reusesPostContent`, ignoring case): GA4 would mix their results.
 - Share: `POST /api/projects/share` (analyst+) saves a snapshot of the project (name and up to 500 rows) in
   `shared_projects` (migration `20260820_shared_projects.sql`, server-only, never updated) and returns its id for the
   link `/shared/<id>`. Signed-in visitors see it read-only (`components/SharedProjectView.tsx`): copy all URLs, or
@@ -83,10 +94,12 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   post, links without UTMs, [placeholders] and markdown. Which pillars a draft covers is Claude's read, not re-read
   after edits. Copy post copies the text with the tagged link filled in.
 - Saved drafts: status tabs with counts (All, Drafts, Waiting for approval, Changes requested, Ready to post, Posted),
-  search and platform filter, copy, edit in a side sheet (Insert link puts `{{link}}` back), delete, Write your own,
-  Export (CSV, with the approval steps and results). Saves send the version they read (`expectedUpdatedAt`); if someone
-  changed it since, the sheet shows their version (409). `GET /api/content`, `PUT /api/content/voice`, `POST / PATCH /
-  DELETE /api/content/drafts` (JSON only). Viewers read and copy; share links get nothing.
+  search and platform filter, copy, edit in a side sheet (Insert link puts `{{link}}` back), delete (not once posted:
+  Undo posted first; DELETE answers 409 with the draft as it is), Write your own, Export (CSV, with the approval steps
+  and results); `?draft=<id>` opens one. Saves send the version they read (`expectedUpdatedAt`); if someone changed it
+  since, the sheet shows their version (409). `GET /api/content`, `GET /api/content/links` (the posted drafts' tagged
+  links and every draft's utm_content, for the Bulk Builder and Campaign Sessions), `PUT /api/content/voice`, `POST /
+  PATCH / DELETE /api/content/drafts` (JSON only). Viewers read and copy; share links get nothing.
 - Approval: writers (analyst+) write and send drafts; approvers are admins, the owner and anyone with "Can approve
   content" on the Team page (viewers too, who approve without editing), on the clients they can see. Send for approval
   (optional note) -> Waiting for approval; an approver approves (optional note) or requests changes (note needed) ->
@@ -95,7 +108,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   them as its sender; viewer-approvers only approve drafts someone sent. Editing what gets posted (platform, post, link,
   campaign) takes an approval back. Approved drafts are Ready to post: copy it, post it by hand, then Mark as posted
   (the live post's link, optional, and when, default now, within the past year); Undo posted puts it back to Approved.
-  Posted drafts can't be edited. Every step is checked by `planChange` (rights, the current status, an empty or too
+  Posted drafts can't be edited or deleted; their sheet links to the Bulk Builder's Social posts, which lists their
+  tagged links. Every step is checked by `planChange` (rights, the current status, an empty or too
   long post) and recorded in `content_draft_events`; the sheet shows the History (`GET /api/content/history?id=`).
   `POST /api/content/drafts` takes `action` submit / approve; `PATCH` takes `action` submit / withdraw / approve /
   request_changes / post / unpost with `note`, `postUrl`, `postedAt` (steps need `expectedUpdatedAt`; edits need
@@ -195,8 +209,9 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   as suggested questions. `GET /api/ga4/explain` compares a period with its baseline (up to 7 days: the same days
   of the 3 weeks before, leaving out a week far from the others; longer: the period before), split by up to 12
   breakdowns, ranks what moved (rates split mix-aware so the parts add up), flags bot-like segments, and adds
-  synced Google Ads totals and the UTM links built in the Bulk Builder around then (rows' `builtAt`, `builtLinks`,
-  with their UTM Content)
+  synced Google Ads totals, the social posts that went live around then (Content's posted drafts, Social posts rows
+  by their Posted date) and the UTM links built in the Bulk Builder (rows' `builtAt`): from 2 weeks before the period
+  to its end, the newest 5 of each, each link once (`linksAround`), with their UTM Content
   (each answer's free "Numbers from GA4" fold). Pure
   logic in `lib/explain.ts` (unit-tested), GA4 reads in `lib/explain-ga4.ts`.
   Typed questions name their own dates and metric ("in October", "last week", "Q3", "leads"), read by
@@ -426,7 +441,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
 
 ### Campaign Sessions (/campaign-sessions)
 - GA4 sessions in a date range (default the last 28 days) for each campaign name in the client's Bulk Builder
-  projects and UTM Options, then the campaigns GA4 reports that aren't in that list (often a naming mismatch).
+  projects, UTM Options and posts marked as posted in Content, then the campaigns GA4 reports that aren't in that list
+  (often a naming mismatch).
   `/api/ga4/report` campaign-sessions (`useGa4CampaignSessions`, `lib/ga4.ts`).
 
 ## GA4 integration (real data)
@@ -446,8 +462,9 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
     sources [google, facebook, newsletter, twitter]; mediums [cpc, banner, email, social];
     campaigns [spring_sale, product_launch, black_friday].
   - bulkProjects { projects: [{ id, name, rows: [{ id, baseUrl, source, medium, campaign, content?, generatedUrl,
-    builtAt? }] }], activeProjectId }. `content` is the row's UTM Content and `builtAt` when its current link was made
-    (older rows have neither; `rowContent` reads their UTM Content from the link).
+    builtAt?, postedAt?, postUrl? }] }], activeProjectId }. `content` is the row's UTM Content and `builtAt` when its
+    current link was made (older rows have neither; `rowContent` reads their UTM Content from the link). Social posts
+    is the project with id `social-posts`, whose rows add `postedAt` (YYYY-MM-DD) and `postUrl`.
   - dashboardPages (custom dashboard page names) and impactTests (saved Impact Tests).
 - `/api/client-data` takes only those four keys. The GA4 property comes from the server (`useGa4PropertyId` reads
   `/api/ga4/connection`), never from browser storage.

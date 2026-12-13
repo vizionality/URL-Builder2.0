@@ -248,13 +248,19 @@ function Numbers({ metric, data }: { metric: ExplainMetricId; data: Explain }) {
       )}
       {d.provisional && <p className="text-zinc-500">Includes yesterday or today, which GA4 may still update.</p>}
       {data.adsLine && <p>{data.adsLine}</p>}
-      {data.links.length > 0 && (
-        <div>
-          <p className="font-medium">UTM links built around then</p>
-          <ul className="mt-0.5 space-y-0.5">
-            {data.links.map((l) => <li key={`${l.createdAt}:${l.url}`} className="break-words">{linkLine(l)}</li>)}
-          </ul>
-        </div>
+      {[
+        { title: "Social posts that went live around then", links: data.links.filter((l) => l.kind === "posted") },
+        { title: "UTM links built around then", links: data.links.filter((l) => l.kind !== "posted") },
+      ].map(
+        (group) =>
+          group.links.length > 0 && (
+            <div key={group.title}>
+              <p className="font-medium">{group.title}</p>
+              <ul className="mt-0.5 space-y-0.5">
+                {group.links.map((l) => <li key={`${l.createdAt}:${l.url}:${l.content}`} className="break-words">{linkLine(l)}</li>)}
+              </ul>
+            </div>
+          )
       )}
       {d.breakdowns.length > 0 && (
         <details>

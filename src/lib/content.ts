@@ -1050,3 +1050,64 @@ export function draftsCsv(drafts: SavedDraft[], results?: Record<string, PostRes
     };
   });
 }
+
+// ---------------------------------------------------------------------------
+// Posted links, for the Bulk Builder's Social posts project, Campaign Sessions
+// and Ask AI (GET /api/content/links)
+
+// A draft with just what its link needs.
+export type DraftLinkInput = {
+  id: string;
+  platform: Platform;
+  topic: string;
+  linkUrl: string | null;
+  campaign: string | null;
+  utmContent: string;
+  status: DraftStatus;
+  postedAt: string | null;
+  postUrl: string | null;
+};
+
+// A draft marked as posted, with the tagged link that went out.
+export type ContentPost = {
+  id: string;
+  platform: Platform;
+  topic: string;
+  linkUrl: string;
+  campaign: string;
+  utmContent: string;
+  link: string;
+  postedAt: string;
+  postUrl: string | null;
+};
+
+// A draft's utm_content and the tagged link it makes (null without a link).
+export type TakenContent = { utmContent: string; link: string | null };
+
+export type ContentLinks = { posts: ContentPost[]; contents: TakenContent[] };
+
+// The posted drafts that have a link, newest first, and every draft's
+// utm_content (a link built elsewhere with one of these would count toward
+// that draft's results).
+export function contentLinks(drafts: DraftLinkInput[]): ContentLinks {
+  const posts: ContentPost[] = [];
+  const contents: TakenContent[] = [];
+  for (const d of drafts) {
+    const link = draftLink(d);
+    contents.push({ utmContent: d.utmContent, link });
+    if (d.status !== "posted" || !link || !d.linkUrl || !d.campaign || !d.postedAt || !Number.isFinite(Date.parse(d.postedAt))) continue;
+    posts.push({
+      id: d.id,
+      platform: d.platform,
+      topic: d.topic,
+      linkUrl: d.linkUrl,
+      campaign: d.campaign,
+      utmContent: d.utmContent,
+      link,
+      postedAt: d.postedAt,
+      postUrl: d.postUrl,
+    });
+  }
+  posts.sort((a, b) => Date.parse(b.postedAt) - Date.parse(a.postedAt));
+  return { posts, contents };
+}

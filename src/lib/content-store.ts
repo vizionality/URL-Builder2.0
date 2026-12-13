@@ -10,6 +10,7 @@ import {
   type AttentionRow,
   type DraftEvent,
   type DraftEventKind,
+  type DraftLinkInput,
   type DraftStatus,
   type GeneratedDraft,
   type Generation,
@@ -444,6 +445,9 @@ export async function updateDraft(
   return data ? draftOf(data as DraftRow) : null;
 }
 
+// Deletes a draft unless it's marked as posted (its tagged link is in the Bulk
+// Builder's Social posts and its results in GA4: Undo posted first). False:
+// nothing deleted, because it's gone or posted.
 export async function deleteDraft(ownerId: string, clientId: string, id: string): Promise<boolean> {
   if (!isUuid(id)) return false;
   const { data, error } = await createAdminClient()
@@ -452,9 +456,67 @@ export async function deleteDraft(ownerId: string, clientId: string, id: string)
     .eq("owner_id", ownerId)
     .eq("client_id", clientId)
     .eq("id", id)
+    .neq("status", "posted")
     .select("id");
   check(error);
   return Boolean(data?.length);
+}
+
+type LinkRow = {
+  id: string;
+  platform: Platform;
+  topic: string;
+  link_url: string | null;
+  utm_campaign: string | null;
+  utm_content: string;
+  status: DraftStatus;
+  posted_at: string | null;
+  post_url: string | null;
+};
+
+const LINK_COLUMNS = "id, platform, topic, link_url, utm_campaign, utm_content, status, posted_at, post_url";
+
+const linkOf = (r: LinkRow): DraftLinkInput => ({
+  id: r.id,
+  platform: r.platform,
+  topic: r.topic,
+  linkUrl: r.link_url,
+  campaign: r.utm_campaign,
+  utmContent: r.utm_content,
+  status: r.status,
+  postedAt: r.posted_at,
+  postUrl: r.post_url,
+});
+
+// Every draft of the client with what its tagged link needs (contentLinks).
+export async function draftLinks(ownerId: string, clientId: string): Promise<DraftLinkInput[]> {
+  const { data, error } = await createAdminClient()
+    .from("content_drafts")
+    .select(LINK_COLUMNS)
+    .eq("owner_id", ownerId)
+    .eq("client_id", clientId)
+    .order("updated_at", { ascending: false })
+    .limit(MAX_DRAFTS_PER_CLIENT);
+  check(error);
+  return ((data ?? []) as LinkRow[]).map(linkOf);
+}
+
+// The client's posted drafts with a link, posted from `fromIso` up to (not
+// including) `toIso`, newest first (Ask AI's posts around a period).
+export async function postedLinks(ownerId: string, clientId: string, fromIso: string, toIso: string, limit: number): Promise<DraftLinkInput[]> {
+  const { data, error } = await createAdminClient()
+    .from("content_drafts")
+    .select(LINK_COLUMNS)
+    .eq("owner_id", ownerId)
+    .eq("client_id", clientId)
+    .eq("status", "posted")
+    .not("link_url", "is", null)
+    .gte("posted_at", fromIso)
+    .lt("posted_at", toIso)
+    .order("posted_at", { ascending: false })
+    .limit(limit);
+  check(error);
+  return ((data ?? []) as LinkRow[]).map(linkOf);
 }
 
 // Drafts that need someone (waiting, sent back, ready to post) in these
