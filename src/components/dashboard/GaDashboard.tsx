@@ -19,7 +19,7 @@ import {
   YAxis,
   Legend,
 } from "recharts";
-import { Filter, LayoutGrid, Loader2, Lock, LockOpen, Redo2, Share2, TrendingUp, TrendingDown, Undo2, X } from "lucide-react";
+import { Copy, Filter, LayoutGrid, Loader2, Lock, LockOpen, Redo2, Share2, TrendingUp, TrendingDown, Undo2, X } from "lucide-react";
 import { Header } from "@/components/Header";
 import { DashboardTabs } from "@/components/dashboard/DashboardTabs";
 import { Card } from "@/components/Card";
@@ -72,12 +72,12 @@ import {
   type Spans,
   extraParts,
   breakdownParts,
-  DEFAULT_LAYOUT,
   NEW_PREFIX,
   layoutBlocks,
   overviewParts,
   WIDGET_BY_ID,
 } from "@/lib/dashboard-widgets";
+import { defaultLayoutFor, isPageId, layoutPageQuery, type LayoutPage } from "@/lib/dashboard-pages";
 import { MetricSelect } from "@/components/dashboard/MetricSelect";
 import { MultiSelect, type FilterOption } from "@/components/dashboard/MultiSelect";
 import { Breakdowns, type BreakdownPart } from "@/components/dashboard/Breakdowns";
@@ -240,16 +240,39 @@ function Scorecard({
 }
 
 // The GA4 report. `aiOnly` (AI Overview tab) limits every report to sessions
-// from AI assistants and keeps its own saved layout.
+// from AI assistants and keeps its own saved layout, and so does each custom
+// page (`customPage`), which starts empty.
 export function GaDashboard({
   aiOnly = false,
   readOnly = false,
+  customPage = null,
 }: {
   aiOnly?: boolean;
   // Client portal: view only (no header, tabs, customizing or layout edits).
   readOnly?: boolean;
+  // A custom page from the More menu, with its name from this browser's copy
+  // of the page list (null until that has it).
+  customPage?: { id: string; name: string | null } | null;
 } = {}) {
-  const layoutQuery = aiOnly ? "?page=ai" : "";
+  const layoutPage: LayoutPage = customPage ? { kind: "custom", id: customPage.id } : aiOnly ? { kind: "ai" } : { kind: "main" };
+  const layoutQuery = layoutPageQuery(layoutPage);
+  const defaultLayout = defaultLayoutFor(layoutPage);
+  const badPageId = customPage != null && !isPageId(customPage.id);
+  // A custom page as the account's page list has it: undefined until the
+  // layout loads (or when the list couldn't be read), null when it isn't there.
+  const [serverPage, setServerPage] = useState<{ name: string } | null | undefined>(undefined);
+  const nameInList = customPage?.name ?? null;
+  const pageName = customPage ? (nameInList ?? serverPage?.name ?? null) : null;
+  // Whether this browser's page list has had the page while it's open: if the
+  // list then drops it, it was deleted (here or by someone else).
+  const [listHadIt, setListHadIt] = useState(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- remember that the list had it
+    if (nameInList != null) setListHadIt(true);
+  }, [nameInList]);
+  // Deleted (or never made): this browser's list doesn't have it, and neither
+  // does the account's (or this list had it and dropped it).
+  const missing = customPage != null && (badPageId || (nameInList == null && (serverPage === null || listHadIt)));
   // Viewers see the dashboard without editing controls.
   const me = useMe();
   // A locked client dashboard changes only by an admin (or the owner).
@@ -338,6 +361,9 @@ export function GaDashboard({
   const panelOpen = customizing && canEdit;
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Counts saves: each sends the whole layout, so only the latest one's
+  // answer (and retry) counts.
+  const saveSeq = useRef(0);
   // Undo / redo: every layout change pushes the previous layout (last 50,
   // this visit only). Stepping back also saves, so a reload keeps it.
   const [history, setHistory] = useState<{ past: LayoutSnapshot[]; future: LayoutSnapshot[] }>({
@@ -345,7 +371,7 @@ export function GaDashboard({
     future: [],
   });
   useEffect(() => {
-    if (!propertyId) return;
+    if (!propertyId || badPageId) return;
     let cancelled = false;
     const show = (widgets: string[]) => {
       const raw = parseLayout(widgets);
@@ -358,7 +384,12 @@ export function GaDashboard({
     };
     fetch(api(`/api/dashboard/layout${layoutQuery}`))
       .then(async (r) => {
-        const d = (await r.json().catch(() => null)) as { widgets?: unknown; saveUnavailable?: boolean; locked?: boolean } | null;
+        const d = (await r.json().catch(() => null)) as {
+          widgets?: unknown;
+          saveUnavailable?: boolean;
+          locked?: boolean;
+          page?: { name?: unknown } | null;
+        } | null;
         // Anything but a layout from the server isn't the saved one.
         if (!r.ok || !d || !Array.isArray(d.widgets)) throw new Error("The saved layout didn't load.");
         return { ...d, widgets: d.widgets as string[] };
@@ -369,32 +400,50 @@ export function GaDashboard({
         setLayoutFailed(false);
         if (d.saveUnavailable) setSaveStatus("unavailable");
         setLocked(Boolean(d.locked));
+        if (d.page !== undefined) {
+          setServerPage(d.page && typeof d.page.name === "string" ? { name: d.page.name } : null);
+        }
       })
       .catch(() => {
         if (cancelled) return;
         // The report still loads with the default, but no edit may save it
         // over the layout that couldn't be read.
-        show(DEFAULT_LAYOUT);
+        show(defaultLayout);
         setLayoutFailed(true);
       });
     return () => {
       cancelled = true;
     };
-  }, [propertyId, layoutQuery, layoutTry]);
+  }, [propertyId, layoutQuery, layoutTry, defaultLayout, badPageId]);
   // Save shortly after the last change, so several quick toggles are one write.
   const saveLayout = useCallback((next: string[], nextSpans: Spans, restore = false) => {
     setSaveStatus("saving");
     if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => {
+    const seq = ++saveSeq.current;
+    const put = (attempt: number) => {
       fetch(api(`/api/dashboard/layout${layoutQuery}`), {
         method: "PUT",
         headers: { "content-type": "application/json" },
         // restore: true gives a restore its own history version.
         body: JSON.stringify({ widgets: serializeLayout(next, nextSpans), restore }),
       })
-        .then((r) => setSaveStatus(r.ok ? "saved" : "error"))
-        .catch(() => setSaveStatus("error"));
-    }, 600);
+        .then(async (r) => {
+          // A page made a moment ago may not be in the account's page list
+          // yet (it saves half a second after the change): try again shortly.
+          const d = r.status === 404 ? ((await r.json().catch(() => null)) as { code?: string } | null) : null;
+          // A newer save is on its way: it carries this change too.
+          if (seq !== saveSeq.current) return;
+          if (d?.code === "no_page" && attempt < 3) {
+            saveTimer.current = setTimeout(() => put(attempt + 1), 1500);
+            return;
+          }
+          setSaveStatus(r.ok ? "saved" : "error");
+        })
+        .catch(() => {
+          if (seq === saveSeq.current) setSaveStatus("error");
+        });
+    };
+    saveTimer.current = setTimeout(() => put(0), 600);
   }, [layoutQuery]);
   const persistLayout = useCallback(
     (rawIds: string[], rawSpans: Spans, restore = false) => {
@@ -455,7 +504,7 @@ export function GaDashboard({
   }, [undo, redo]);
   const toggleWidget = useCallback(
     (id: string) => {
-      const cur = layout ?? DEFAULT_LAYOUT;
+      const cur = layout ?? defaultLayout;
       // A newly added widget goes at the end.
       if (cur.includes(id)) {
         // Its space stays as an empty slot, so the rows below don't shift.
@@ -465,7 +514,7 @@ export function GaDashboard({
         persistLayout([...cur, id], spans);
       }
     },
-    [layout, spans, persistLayout]
+    [layout, spans, persistLayout, defaultLayout]
   );
   const resizeWidget = useCallback(
     (id: string, span: Span) => {
@@ -475,8 +524,27 @@ export function GaDashboard({
     },
     [layout, spans, persistLayout]
   );
-  // Reset is a normal change, so it can be undone.
-  const resetWidgets = useCallback(() => persistLayout(DEFAULT_LAYOUT, {}), [persistLayout]);
+  // Reset is a normal change, so it can be undone. (A custom page's default is empty.)
+  const resetWidgets = useCallback(() => persistLayout(defaultLayout, {}), [persistLayout, defaultLayout]);
+  // An empty custom page can start from the Google Analytics page's cards
+  // (a normal change too, so Undo takes it back).
+  const [copying, setCopying] = useState(false);
+  const [copyError, setCopyError] = useState<string | null>(null);
+  const copyMainPage = useCallback(async () => {
+    setCopying(true);
+    setCopyError(null);
+    try {
+      const r = await fetch(api("/api/dashboard/layout"));
+      const d = (await r.json().catch(() => null)) as { widgets?: unknown } | null;
+      if (!r.ok || !Array.isArray(d?.widgets)) throw new Error("not loaded");
+      const main = parseLayout(d.widgets as string[]);
+      persistLayout(main.ids, main.spans);
+    } catch {
+      setCopyError("Couldn't load the Google Analytics page's cards. Try again.");
+    } finally {
+      setCopying(false);
+    }
+  }, [persistLayout]);
   const dropGap = useCallback(
     (gap: string) => {
       if (!layout) return;
@@ -493,7 +561,8 @@ export function GaDashboard({
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   );
-  const partsKey = layout ? overviewParts(layout).join(",") : null;
+  // Nothing loads for a custom page that doesn't exist.
+  const partsKey = layout && !missing ? overviewParts(layout).join(",") : null;
   // Extra GA4 widgets (bounce rate, devices, ...) load separately, only when on the layout.
   const extraQuery = useMemo(() => {
     const p = new URLSearchParams(filterQs);
@@ -579,7 +648,7 @@ export function GaDashboard({
   const extras = useExtraWidgets(
     layout ? extraParts(layout).map(chartRequestId) : [],
     extraQuery,
-    Boolean(propertyId && layout)
+    Boolean(propertyId && layout && !missing)
   );
 
   useEffect(() => {
@@ -703,16 +772,61 @@ export function GaDashboard({
     [d, geoMetric]
   );
 
+  // No cards on the page (a new custom page starts this way). Catalog items
+  // can be dropped on it.
+  const emptyState = (
+    <DashboardDropZone>
+      <Card>
+        <div className="py-10 text-center">
+          <p className="text-sm text-zinc-500">
+            {customPage ? `${pageName ?? "This page"} has no cards yet.` : "Your dashboard is empty."}
+          </p>
+          {canEdit ? (
+            <div className="mt-3 flex flex-wrap justify-center gap-2">
+              <button
+                type="button"
+                onClick={openCustomize}
+                className="inline-flex items-center gap-1.5 rounded-md bg-green-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-green-700"
+              >
+                <LayoutGrid className="h-4 w-4" /> Add widgets
+              </button>
+              {customPage && (
+                <button
+                  type="button"
+                  onClick={copyMainPage}
+                  disabled={copying}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
+                >
+                  {copying ? <Loader2 className="h-4 w-4 animate-spin" /> : <Copy className="h-4 w-4" />} Copy the Google Analytics page
+                </button>
+              )}
+            </div>
+          ) : locked && !isAdmin && !readOnly && hasRole(me, "analyst") ? (
+            <p className="mt-1 text-xs text-zinc-400">Only admins can change this dashboard while it&apos;s locked.</p>
+          ) : null}
+          {copyError && <p className="mt-2 text-xs text-red-600" role="alert">{copyError}</p>}
+        </div>
+      </Card>
+    </DashboardDropZone>
+  );
+
   return (
     <>
       {!readOnly && (
         <>
       <Header
         title="Dashboard"
-        subtitle={aiOnly ? "Traffic from AI assistants (ChatGPT, Perplexity, Gemini, Copilot, Claude, ...)" : "GA4 performance overview"}
+        subtitle={
+          customPage
+            ? (pageName ?? "Custom page")
+            : aiOnly
+              ? "Traffic from AI assistants (ChatGPT, Perplexity, Gemini, Copilot, Claude, ...)"
+              : "GA4 performance overview"
+        }
         actions={
           <>
-            {isAdmin && clientSlug && !aiOnly ? (
+            {/* The lock covers every page; it's switched on the Google Analytics page. */}
+            {isAdmin && clientSlug && !aiOnly && !customPage ? (
               <button
                 type="button"
                 onClick={toggleLock}
@@ -738,7 +852,7 @@ export function GaDashboard({
               <Share2 className="h-4 w-4" /> Share
             </Link>
           )}
-          {canEdit && (
+          {canEdit && !missing && (
           <>
 
             {/* Primary action, top right. */}
@@ -754,9 +868,22 @@ export function GaDashboard({
           </>
         }
       />
-      <DashboardTabs />
+      {/* The lock covers adding, renaming and deleting pages too (once it's known). */}
+      <DashboardTabs locked={layout != null && !layoutFailed ? locked : undefined} />
         </>
       )}
+      {missing ? (
+        <main className="flex-1 px-4 py-6 sm:px-6">
+          <Card>
+            <div className="py-10 text-center">
+              <p className="text-sm text-zinc-600">This page doesn&apos;t exist. It may have been deleted.</p>
+              <Link href={to("/dashboard")} className="mt-3 inline-block text-sm font-medium text-green-700 hover:underline">
+                Go to Google Analytics
+              </Link>
+            </div>
+          </Card>
+        </main>
+      ) : (
       <DndContext
         sensors={dndSensors}
         collisionDetection={dropCollision}
@@ -821,7 +948,11 @@ export function GaDashboard({
 
         {!readOnly && layoutFailed && (
           <div className="-mt-3 mb-4 flex flex-wrap items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800" role="status">
-            <span>Couldn&apos;t load the saved layout, so the default is showing. Editing is off until it loads.</span>
+            <span>
+              {customPage
+                ? "Couldn't load this page's saved layout. Editing is off until it loads."
+                : "Couldn't load the saved layout, so the default is showing. Editing is off until it loads."}
+            </span>
             <button type="button" onClick={() => setLayoutTry((n) => n + 1)} className="font-medium text-amber-900 underline hover:no-underline">
               Try again
             </button>
@@ -873,6 +1004,9 @@ export function GaDashboard({
               Connect a GA4 property in Integrations to see your report.
             </p>
           </Card>
+        ) : layout?.length === 0 ? (
+          // Nothing to wait for from GA4.
+          emptyState
         ) : state.loading && !d ? (
           <Card>
             <div className="flex items-center gap-2 py-10 text-zinc-400">
@@ -1048,24 +1182,7 @@ export function GaDashboard({
               };
               const blocks = layoutBlocks(layout, spans);
               const rowLast = new Set(packRows(layout, spans).map((r) => r[r.length - 1]));
-              if (blocks.length === 0) {
-                return (
-                  <DashboardDropZone>
-                  <Card>
-                    <div className="py-10 text-center">
-                      <p className="text-sm text-zinc-500">Your dashboard is empty.</p>
-                      <button
-                        type="button"
-                        onClick={openCustomize}
-                        className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-green-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-green-700"
-                      >
-                        <LayoutGrid className="h-4 w-4" /> Add widgets
-                      </button>
-                    </div>
-                  </Card>
-                  </DashboardDropZone>
-                );
-              }
+              if (blocks.length === 0) return emptyState;
               return (
                 <DashboardDropZone>
                 <SortableContext items={layout} strategy={rectSortingStrategy}>
@@ -1130,12 +1247,13 @@ export function GaDashboard({
       <WidgetSidebar
           layoutQuery={layoutQuery}
         open={panelOpen}
-        layout={layout ?? DEFAULT_LAYOUT}
+        layout={layout ?? defaultLayout}
         onToggle={toggleWidget}
         onReset={resetWidgets}
+        resetLabel={customPage ? "Remove all widgets" : undefined}
         onClose={closeSidebar}
         status={saveStatus}
-        savedLayout={serializeLayout(layout ?? DEFAULT_LAYOUT, spans)}
+        savedLayout={serializeLayout(layout ?? defaultLayout, spans)}
         onRestore={restoreVersion}
       />
       {ask && !panelOpen && (
@@ -1162,6 +1280,7 @@ export function GaDashboard({
       </DragOverlay>
       </ReadOnlyContext.Provider>
       </DndContext>
+      )}
     </>
   );
 }

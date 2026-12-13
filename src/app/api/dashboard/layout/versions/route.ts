@@ -3,6 +3,7 @@ import { clientParam, getClientBySlug } from "@/lib/clients";
 import { NextRequest, NextResponse } from "next/server";
 import { listVersions } from "@/lib/dashboard-layout-store";
 import { sanitizeLayout } from "@/lib/dashboard-widgets";
+import { layoutKey, parseLayoutPage } from "@/lib/dashboard-pages";
 
 // The saved layout versions of the client in the URL, newest first.
 // Restoring is done by saving a version's widgets through
@@ -10,14 +11,15 @@ import { sanitizeLayout } from "@/lib/dashboard-widgets";
 export async function GET(req: NextRequest) {
   const user = await getAppUser();
   if (!user) return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
+  // Same page and key as the layout (?page=ai, ?page=p:<id>).
+  const page = parseLayoutPage(req.nextUrl.searchParams.get("page"));
+  if (!page) return NextResponse.json({ error: "Unknown dashboard page." }, { status: 400 });
   const slug = clientParam(req);
   const client = slug ? await getClientBySlug(user.id, slug).catch(() => null) : null;
   if (!client?.property_id) return NextResponse.json({ error: "No GA4 property selected." }, { status: 400 });
 
   try {
-    // Same key as the layout.
-    const suffix = req.nextUrl.searchParams.get("page") === "ai" ? ":ai" : "";
-    const versions = await listVersions(user.id, `client:${client.slug}${suffix}`);
+    const versions = await listVersions(user.id, layoutKey(client.slug, page));
     return NextResponse.json({
       versions: versions.map((v) => ({
         id: v.id,

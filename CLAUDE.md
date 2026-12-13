@@ -204,9 +204,16 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   `GET /api/ga4/widgets?ids=` (one report each, batched, only for widgets on the layout).
 - No property connected -> a connect-GA4 prompt, not sample data.
 - Pages: tabs under the header (`components/dashboard/DashboardTabs.tsx`): Google Analytics (/dashboard), AI
-  Overview, Bot Detection, Attribution, Google Ads, SEO Dashboard, Social Media, and a More menu to create, name and
-  delete custom pages (/dashboard/p/[id], names in the browser data key `dashboardPages`, synced per client like the
-  other builder data). Custom pages are blank for now: grey dashed outlines where the GA cards sit.
+  Overview, Bot Detection, Attribution, Google Ads, SEO Dashboard, Social Media, and a More menu for custom pages
+  (/dashboard/p/[id]; names in the browser data key `dashboardPages`, synced per client like the other builder data;
+  up to 20 per client; ids, keys and list changes in `lib/dashboard-pages.ts`, unit-tested). Analysts create, rename
+  and delete them there (delete asks first). Each custom page is a Google Analytics page with cards of its own
+  (`GaDashboard customPage`): it starts empty, with Add widgets and Copy the Google Analytics page (its cards and
+  widths), and has the same catalog, Customize, drag, undo and History. Its layout saves under "client:<slug>:p:<id>"
+  (`?page=p:<id>` on the layout and versions routes). A PUT needs the page in the client's saved list (404 `no_page`
+  otherwise; the browser tries again 3 times, 1.5 seconds apart, as a new page's name may still be saving), and
+  deleting a page deletes its layout and history. A page that isn't in the list says so, with a link back. Share links
+  read only the Google Analytics page.
 - Social Media (/dashboard/social, `components/dashboard/SocialReport.tsx`; pure helpers in `lib/social-report.ts`,
   unit-tested): `GET /api/social/report` (any team member, not share links; up to 3 years; computed on read, never
   stored) reads GA4 with the client's bot filter: the sessions GA4 files under its Organic Social and Paid Social
@@ -628,14 +635,16 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   sessions, leads (key events) and Search Console clicks vs the previous 28 days, a daily sessions line,
   and health flags linking to the fix (`lib/client-health.ts`, unit-tested). `GET /api/clients/overview`
   (a few clients at a time, computed on read).
-- Dashboard layouts are kept per client (`dashboard_layouts.property_id` = "client:<slug>" or
-  "client:<slug>:ai"; falls back to the old per-property key until the client saves). Migration
+- Dashboard layouts are kept per client (`dashboard_layouts.property_id` = "client:<slug>",
+  "client:<slug>:ai" or "client:<slug>:p:<id>" for a custom page; the first two fall back to the old per-property key
+  until the client saves). Migration
   `20261002_layout_history_and_lock.sql` copies existing layouts and history to each client.
   Version history records `edited_by` (email); one person's edits within 10 minutes group, another
   person's start a new version; the History tab shows who and what changed vs the previous version.
-- Dashboard lock (`clients.layout_locked`): admins toggle Lock in the dashboard header
-  (`PATCH /api/clients`); while locked, layout PUT/DELETE return 403 below admin and others see
-  "Locked by admin" without Customize, undo or drag (Share stays).
+- Dashboard lock (`clients.layout_locked`): admins toggle Lock in the Google Analytics page's header
+  (`PATCH /api/clients`); it covers every dashboard page. While locked, layout PUT/DELETE return 403 below admin, as
+  does saving the custom page list (`dashboardPages` on `PUT /api/client-data`), and others see "Locked by admin"
+  without Customize, undo, drag or the More menu's page controls (Share stays).
 - Signals and saved scans stay keyed by property.
 - Builder pages (UTM Builder, Bulk Builder, Campaign Creator, UTM Options) are client-scoped too
   (`/c/<slug>/app`, ...). Their browser data (`useStoredState` in `lib/storage.ts`: bulk projects, UTM

@@ -28,7 +28,7 @@ export function VersionHistory({
 }: {
   current: string[];
   refreshKey: string;
-  // "?page=ai" for the AI Overview tab's own layout.
+  // "?page=ai" (AI Overview) or "?page=p:<id>" (a custom page) for that page's own layout.
   layoutQuery?: string;
   onRestore: (widgets: string[]) => void;
 }) {
