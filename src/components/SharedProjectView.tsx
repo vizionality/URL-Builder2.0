@@ -5,10 +5,9 @@ import { useRouter } from "next/navigation";
 import { Copy, Check, FolderPlus } from "lucide-react";
 import { Card } from "@/components/Card";
 import { MAX_PROJECTS, useBulkProjects } from "@/lib/storage";
+import { rowContent } from "@/lib/bulk-rows";
 import type { BulkRow } from "@/lib/types";
 import { copyText } from "@/lib/clipboard";
-
-// Keep in sync with the Bulk Builder's project cap.
 
 export function SharedProjectView({
   name,
@@ -44,7 +43,7 @@ export function SharedProjectView({
     const newProject = {
       id: newId,
       name: `${name} (shared)`,
-      rows: rows.map((r) => ({ ...r, id: crypto.randomUUID() })),
+      rows: rows.map((r) => ({ ...r, id: crypto.randomUUID(), content: rowContent(r) })),
     };
     // Applied again to the team's latest copy when it's saved, so the limit is
     // checked there too.
@@ -97,6 +96,7 @@ export function SharedProjectView({
               <th className="px-2 py-2">UTM Source</th>
               <th className="px-2 py-2">UTM Medium</th>
               <th className="px-2 py-2">UTM Campaign</th>
+              <th className="px-2 py-2">UTM Content</th>
               <th className="px-2 py-2">Generated URL</th>
             </tr>
           </thead>
@@ -104,7 +104,7 @@ export function SharedProjectView({
             {rows.length === 0 ? (
               <tr>
                 <td
-                  colSpan={5}
+                  colSpan={6}
                   className="px-2 py-8 text-center text-sm text-zinc-400"
                 >
                   This shared project has no rows.
@@ -117,6 +117,7 @@ export function SharedProjectView({
                   <td className="px-2 py-3 text-zinc-700">{row.source || "-"}</td>
                   <td className="px-2 py-3 text-zinc-700">{row.medium || "-"}</td>
                   <td className="px-2 py-3 text-zinc-700">{row.campaign || "-"}</td>
+                  <td className="px-2 py-3 text-zinc-700">{rowContent(row) || "-"}</td>
                   <td className="px-2 py-3">
                     <code className="block break-all rounded-md bg-zinc-100 px-2.5 py-1.5 font-mono text-xs text-zinc-600">
                       {row.generatedUrl || "-"}

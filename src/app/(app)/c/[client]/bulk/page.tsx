@@ -17,7 +17,7 @@ import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
 import { StatCard } from "@/components/StatCard";
 import { ViewerNotice } from "@/components/ViewerNotice";
-import { buildUtmUrl } from "@/lib/utm";
+import { editRow, rowContent, rowLink } from "@/lib/bulk-rows";
 import { downloadCsv } from "@/lib/csv";
 import { MAX_PROJECTS, useBulkProjects, useUtmOptions } from "@/lib/storage";
 import { trackBulkBuilderUsed } from "@/lib/analytics";
@@ -29,16 +29,6 @@ const MAX_PROJECT_NAME_LENGTH = 30;
 const cellInputClass =
   "w-full min-w-32 rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500";
 
-function generatedUrlFor(row: BulkRow): string {
-  const result = buildUtmUrl({
-    baseUrl: row.baseUrl,
-    source: row.source,
-    medium: row.medium,
-    campaign: row.campaign,
-  });
-  return result.ok ? result.url : "";
-}
-
 function emptyRow(): BulkRow {
   return {
     id: crypto.randomUUID(),
@@ -46,6 +36,7 @@ function emptyRow(): BulkRow {
     source: "",
     medium: "",
     campaign: "",
+    content: "",
     generatedUrl: "",
   };
 }
@@ -83,7 +74,7 @@ export default function BulkBuilderPage() {
 
   // A row counts as a UTM once it produces a valid generated URL.
   const countUtms = (projectRows: BulkRow[]) =>
-    projectRows.filter((row) => generatedUrlFor(row) !== "").length;
+    projectRows.filter((row) => rowLink(row) !== "").length;
   const projectCount = projectsState.projects.length;
   const utmsInProject = countUtms(rows);
   const totalUtms = projectsState.projects.reduce(
@@ -127,7 +118,7 @@ export default function BulkBuilderPage() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           name: activeProject.name,
-          rows: activeProject.rows,
+          rows: activeProject.rows.map((row) => ({ ...row, content: rowContent(row) })),
         }),
       });
       const data = await res.json();
@@ -182,14 +173,7 @@ export default function BulkBuilderPage() {
     // same result.
     const now = new Date().toISOString();
     updateActiveProjectRows((prevRows) =>
-      prevRows.map((row) => {
-        if (row.id !== id) return row;
-        const next = { ...row, ...patch };
-        const generatedUrl = generatedUrlFor(next);
-        // A new or changed link records when it was made.
-        const builtAt = generatedUrl && generatedUrl !== row.generatedUrl ? now : row.builtAt;
-        return { ...next, generatedUrl, builtAt: generatedUrl ? builtAt : undefined };
-      })
+      prevRows.map((row) => (row.id === id ? editRow(row, patch, now) : row))
     );
   }
 
@@ -235,6 +219,7 @@ export default function BulkBuilderPage() {
         source: row.source,
         medium: row.medium,
         campaign: row.campaign,
+        content: rowContent(row),
         generatedUrl: row.generatedUrl,
       }))
     );
@@ -527,6 +512,7 @@ export default function BulkBuilderPage() {
                   <th className="px-2 py-2">UTM Source</th>
                   <th className="px-2 py-2">UTM Medium</th>
                   <th className="px-2 py-2">UTM Campaign</th>
+                  <th className="px-2 py-2">UTM Content</th>
                   <th className="px-2 py-2">Generated URL</th>
                   <th className="px-2 py-2 text-right">Actions</th>
                 </tr>
@@ -604,6 +590,18 @@ export default function BulkBuilderPage() {
                           </option>
                         ))}
                       </select>
+                    </td>
+                    <td className="px-2 py-3">
+                      <input
+                        className={cellInputClass}
+                        type="text"
+                        aria-label="UTM Content"
+                        placeholder="Optional"
+                        value={rowContent(row)}
+                        onChange={(e) =>
+                          updateRow(row.id, { content: e.target.value })
+                        }
+                      />
                     </td>
                     <td className="px-2 py-3">
                       <div className="flex items-start gap-2">

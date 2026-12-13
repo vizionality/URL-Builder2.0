@@ -36,6 +36,9 @@ export async function POST(req: NextRequest) {
     source: String(r?.source ?? ""),
     medium: String(r?.medium ?? ""),
     campaign: String(r?.campaign ?? ""),
+    // Rows from before UTM Content have none; the shared view reads it back
+    // from their link (rowContent).
+    ...(typeof r?.content === "string" ? { content: r.content } : {}),
     generatedUrl: String(r?.generatedUrl ?? ""),
   }));
 
