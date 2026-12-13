@@ -1,6 +1,7 @@
 // AI calls without a table of their own (migration 20261013_ai_usage.sql):
-// Campaign Creator's initiative suggestions. One row per Claude call with its
-// cost, so the monthly AI budget counts them. Server-only: the service role.
+// Campaign Creator's initiative suggestions and the monthly reports' summaries.
+// One row per Claude call with its cost, so the monthly AI budget counts them.
+// Server-only: the service role.
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // The table doesn't exist yet: the migration hasn't been run.
@@ -20,7 +21,7 @@ function check(error: { code?: string } | null): void {
 export type AiUsageRow = {
   owner_id: string;
   user_id: string | null;
-  feature: "initiative_suggestions";
+  feature: "initiative_suggestions" | "report_summary";
   status: "ok" | "refused" | "cut";
   model: string;
   input_tokens: number;

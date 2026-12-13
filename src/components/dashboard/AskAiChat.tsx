@@ -6,6 +6,7 @@ import { AlertTriangle, ChevronRight, Loader2, Send, Sparkles, X } from "lucide-
 import { api } from "@/lib/client-scope";
 import { getCached, setCached } from "@/lib/response-cache";
 import { formatWhen, isIsoDate } from "@/lib/dates";
+import { readJsonLines } from "@/lib/ndjson";
 import {
   cleanAnswer,
   EXPLAIN_METRICS,
@@ -112,31 +113,6 @@ function query(filterQs: string, extra: Record<string, string>): string {
 function explainUrl(filterQs: string, widgetId: string, metric: ExplainMetricId, p: Period): string {
   const focus = focusFor(widgetId, metric);
   return api(`/api/ga4/explain?${query(filterQs, { metric, start: p.start, end: p.end, ...(focus ? { focus } : {}) })}`);
-}
-
-// Reads a stream of JSON lines.
-async function readLines(body: ReadableStream<Uint8Array>, onLine: (o: Record<string, unknown>) => void) {
-  const reader = body.getReader();
-  const dec = new TextDecoder();
-  let buf = "";
-  const take = (line: string) => {
-    if (!line.trim()) return;
-    try {
-      onLine(JSON.parse(line) as Record<string, unknown>);
-    } catch {
-      // A broken line: skip it.
-    }
-  };
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (value) buf += dec.decode(value, { stream: true });
-    for (let i = buf.indexOf("\n"); i >= 0; i = buf.indexOf("\n")) {
-      take(buf.slice(0, i));
-      buf = buf.slice(i + 1);
-    }
-    if (done) break;
-  }
-  take(buf + dec.decode());
 }
 
 function turnOf(a: Answer, today: string): Turn {
@@ -512,7 +488,7 @@ export function AskAiChat({
         const body = (await r.json().catch(() => ({}))) as { error?: string };
         throw new Error(body.error || FAILED);
       }
-      await readLines(r.body, (line) => {
+      await readJsonLines(r.body, (line) => {
         if (line.type === "numbers") {
           const numbers = line.explain as Explain;
           setCached(explainUrl(filterQs, widgetId, o.metric, o.period), numbers);

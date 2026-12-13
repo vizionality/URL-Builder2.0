@@ -54,6 +54,7 @@ import { PostPreview, foldNote } from "./PostPreview";
 import { VoiceSheet, type StoredVoice } from "./VoiceSheet";
 import { CopyButton, PlatformMark, StatusBadge, ViewToggle, inputClass, labelClass, primaryButton, secondaryButton, selectClass, sendJson } from "./ui";
 import { formatWhen } from "@/lib/dates";
+import { readJsonLines } from "@/lib/ndjson";
 
 type Usage = { spent: number; cap: number };
 type ClientInfo = { name: string; domain: string | null };
@@ -104,31 +105,6 @@ type LastGeneration = Omit<Generation, "id"> & { id: string | null };
 
 const PAGE_SIZE = 30;
 const LETTERS = "ABC";
-
-// Reads a stream of JSON lines.
-async function readLines(body: ReadableStream<Uint8Array>, onLine: (o: Record<string, unknown>) => void) {
-  const reader = body.getReader();
-  const dec = new TextDecoder();
-  let buf = "";
-  const take = (line: string) => {
-    if (!line.trim()) return;
-    try {
-      onLine(JSON.parse(line) as Record<string, unknown>);
-    } catch {
-      // A broken line: skip it.
-    }
-  };
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (value) buf += dec.decode(value, { stream: true });
-    for (let i = buf.indexOf("\n"); i >= 0; i = buf.indexOf("\n")) {
-      take(buf.slice(0, i));
-      buf = buf.slice(i + 1);
-    }
-    if (done) break;
-  }
-  take(buf + dec.decode());
-}
 
 const firstLine = (s: string) => s.trim().split("\n").find((l) => l.trim()) ?? "";
 const money = (n: number) => `$${n.toFixed(2)}`;
@@ -299,7 +275,7 @@ export function ContentStudio() {
     }
     let finished = false;
     try {
-      await readLines(res.body, (o) => {
+      await readJsonLines(res.body, (o) => {
         if (o.type === "start") {
           setLive((l) =>
             l && {
@@ -696,7 +672,7 @@ function Composer({
       {!configured && <p className="mt-4 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">AI drafts aren&apos;t set up on the server yet. An admin needs to add ANTHROPIC_API_KEY.</p>}
       {usage && (
         <p className={`mt-4 text-xs ${overBudget ? "text-red-700" : "text-zinc-500"}`}>
-          AI this month: {money(usage.spent)} of {money(usage.cap)}, shared with Ask AI and Campaign Creator.
+          AI this month: {money(usage.spent)} of {money(usage.cap)}, shared with Ask AI, Campaign Creator and Reports.
           {overBudget ? " The budget is used up until the 1st." : ""}
         </p>
       )}
