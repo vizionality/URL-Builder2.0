@@ -30,6 +30,15 @@ export const WIDGETS: WidgetDef[] = [
   { id: "sc.engagementRate", title: "Engagement rate", description: "Share of sessions that were engaged.", category: "Summary", size: "scorecard" },
   { id: "sc.avgSessionDuration", title: "Avg session duration", description: "Average length of a session.", category: "Summary", size: "scorecard" },
   { id: "sc.generateLead", title: "Generate Lead", description: "generate_lead events, with % change.", category: "Summary", size: "scorecard" },
+  // The client's monthly goals (components/goals/GoalsCard.tsx): not GA4 report data, and
+  // not on share links.
+  {
+    id: "goals",
+    title: "Monthly goals",
+    description: "Leads, sessions and Google Ads targets for the month, and where each is heading.",
+    category: "Summary",
+    size: "full",
+  },
   { id: "monthly", title: "Monthly Overview", description: "This year vs last year by month, metric switchable.", category: "Traffic", size: "full" },
   { id: "channel", title: "Channel Group", description: "Pie of a metric by default channel group.", category: "Acquisition", size: "third" },
   { id: "states", title: "Top States", description: "Top 8 regions by a chosen metric.", category: "Geography", size: "third" },
@@ -71,6 +80,7 @@ export const WIDGET_BY_ID = new Map(WIDGETS.map((w) => [w.id, w]));
 export const DEFAULT_LAYOUT: string[] = [
   "sc.views", "sc.totalUsers", "sc.newUsers", "sc.sessions", "sc.engagementRate",
   "sc.avgSessionDuration", "sc.generateLead",
+  "goals",
   "monthly", "channel", "states", "geo",
   // Each section as a table and a trend side by side (the combined full-width
   // cards stay in the catalog).

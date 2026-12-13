@@ -4,8 +4,13 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, CircleAlert, Loader2, Plus, TrendingDown, TrendingUp } from "lucide-react";
 import { Header } from "@/components/Header";
+import { GoalLines } from "@/components/goals/GoalLines";
+import { GoalsEditor } from "@/components/goals/GoalsEditor";
+import { forgetGoals, goalsUrl } from "@/components/goals/GoalsCard";
 import { GoogleAnalyticsIcon, SearchConsoleIcon } from "@/components/integrations/IntegrationIcons";
 import { change, type Flag, type Metric } from "@/lib/client-health";
+import { localToday } from "@/lib/dates";
+import { hasGoals, monthLabel, monthOf, type GoalsView } from "@/lib/goals";
 import { compact } from "@/lib/report";
 import { getCached, setCached } from "@/lib/response-cache";
 import { hasRole, useMe } from "@/lib/use-me";
@@ -21,6 +26,8 @@ type Overview = {
   clicks: Metric | null;
   daily: number[];
   flags: Flag[];
+  // This month's goals and how they're pacing (null: none set around now).
+  goals: GoalsView | null;
 };
 
 const URL = "/api/clients/overview";
@@ -41,7 +48,21 @@ export default function ClientsPage() {
   const [data, setData] = useState<Overview[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [canAdd, setCanAdd] = useState(false);
-  const canShare = hasRole(useMe(), "analyst");
+  // Portal links and goals are for analysts and up (the server checks too).
+  const analyst = hasRole(useMe(), "analyst");
+  const [editing, setEditing] = useState<Overview | null>(null);
+
+  // After a save: that client's goals again (this month's).
+  const refreshGoals = async (slug: string) => {
+    forgetGoals(slug);
+    try {
+      const r = await fetch(goalsUrl(slug));
+      const goals = (await r.json()) as GoalsView;
+      if (r.ok) setData((prev) => prev && prev.map((c) => (c.slug === slug ? { ...c, goals } : c)));
+    } catch {
+      // The next visit loads them.
+    }
+  };
 
   useEffect(() => {
     // Show the last result straight away while fresh numbers load.
@@ -87,16 +108,31 @@ export default function ClientsPage() {
         )}
         {data && (
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {data.map((c) => <ClientCard key={c.slug} c={c} canShare={canShare} />)}
+            {data.map((c) => (
+              <ClientCard key={c.slug} c={c} canShare={analyst} onEditGoals={analyst ? () => setEditing(c) : undefined} />
+            ))}
           </div>
         )}
       </main>
+      {editing && (
+        <GoalsEditor
+          slug={editing.slug}
+          clientName={editing.name}
+          month={editing.goals?.month ?? monthOf(localToday())}
+          current={editing.goals?.current ?? monthOf(localToday())}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            void refreshGoals(editing.slug);
+          }}
+        />
+      )}
     </>
   );
 }
 
-// canShare: portal links are for analysts and up (the server checks too).
-function ClientCard({ c, canShare }: { c: Overview; canShare: boolean }) {
+function ClientCard({ c, canShare, onEditGoals }: { c: Overview; canShare: boolean; onEditGoals?: () => void }) {
+  const goals = c.goals && hasGoals(c.goals.goals) ? c.goals : null;
   const initials = c.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("") || "?";
   return (
     <div className="flex flex-col rounded-xl border border-zinc-200 bg-white shadow-sm">
@@ -118,12 +154,34 @@ function ClientCard({ c, canShare }: { c: Overview; canShare: boolean }) {
       </div>
       <div className="px-4 pb-3">
         <Sparkline points={c.daily} />
-        {canShare && (
-          <Link href={`/c/${c.slug}/portal`} className="mt-1 inline-block text-xs font-medium text-green-700 hover:underline">
-            Share client portal
-          </Link>
+        {(canShare || (onEditGoals && !goals)) && (
+          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+            {canShare && (
+              <Link href={`/c/${c.slug}/portal`} className="text-xs font-medium text-green-700 hover:underline">
+                Share client portal
+              </Link>
+            )}
+            {onEditGoals && !goals && (
+              <button type="button" onClick={onEditGoals} className="text-xs font-medium text-green-700 hover:underline">
+                Set monthly goals
+              </button>
+            )}
+          </div>
         )}
       </div>
+      {goals && (
+        <div className="border-t border-zinc-100 px-4 py-3">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-zinc-700">{monthLabel(goals.month)} goals</p>
+            {onEditGoals && (
+              <button type="button" onClick={onEditGoals} className="text-xs font-medium text-green-700 hover:underline">
+                Edit goals
+              </button>
+            )}
+          </div>
+          <GoalLines lines={goals.lines} month={goals.month} currency={goals.currency} variant="compact" />
+        </div>
+      )}
       {c.flags.length > 0 && (
         <ul className="mt-auto space-y-1 border-t border-zinc-100 px-4 py-3">
           {c.flags.map((f) => (

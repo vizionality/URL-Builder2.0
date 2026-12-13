@@ -156,6 +156,9 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   Landing Pages, and Conversions (by default as separate 50/50 table and trend cards, `<section>.table` /
   `<section>.trend`; the combined full-width card stays in the catalog), each a paginated table plus a trend with a Day/Week/Month/Quarter
   grain (rolled up in the browser; total users is bucketed by GA4 since users can't be summed).
+- Monthly goals card (widget `goals`, after the scorecards in the Google Analytics page's default layout, not AI
+  Overview's): the client's goals for a month and their pacing, with its own month picker (see Monthly goals). Not on
+  share links, no Ask AI.
 - Data: `/api/ga4/overview` (scorecards, monthly, channel, states, geo, filter options) and
   `/api/ga4/breakdowns` (sources, pages, conversions). Per-user OAuth, computed on read.
   Pure formatters live in `lib/report.ts` (unit-tested).
@@ -504,6 +507,33 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   campaign: copy, Open in Content, Open in Bulk Builder for analyst+; a built link with no sessions yet still shows),
   Source / medium, Landing pages and its Google Ads campaigns (Open in the Google Ads tab).
 
+### Monthly goals (Clients page and dashboard)
+- Monthly targets per client, each optional: leads (GA4 key events, `detectKeyMetric`), sessions (GA4), Google Ads
+  spend and Google Ads cost per lead (synced spend divided by synced conversions; lower is better). Pure logic in
+  `lib/goals.ts` (unit-tested), the daily numbers in `lib/goals-progress.ts`, the editor, lines and card in
+  `components/goals/`.
+- Data (migration `20261014_client_goals.sql`, RLS-no-policies, only `lib/goals-store.ts` queries it): `client_goals`,
+  one row per client and month (leads, sessions, ads_spend, ads_cpl, the money goals' currency, who saved it and
+  when). A month uses the latest row at or before it, so goals carry over until someone changes them; a row with every
+  goal empty ends the ones before. Progress is computed on read, never stored.
+- `GET /api/goals` (any team member who can see the client, not share links; `month` from 3 years back to a year
+  ahead, default this month in the client's time zone: its GA4 property's, else its Google Ads accounts', else UTC):
+  the goals in effect, the month they were set in and a line per goal; `edit=1` gives only what the editor needs.
+  `PUT` (analyst+, JSON only) saves a month with the version it read (`expectedUpdatedAt`; 409 with the latest when
+  someone saved since). Money goals save in the currency most of the client's Google Ads accounts use, and spend
+  counts only the accounts in the goals' currency.
+- Pacing: only complete days count (GA4 through yesterday in the property's time zone, with the client's bot filter;
+  Google Ads through the day before each account's last sync). The projection adds the month's remaining days at this
+  month's pace against each weekday's level in the 8 weeks before it (a plain run rate with under 4 weeks of history;
+  counts lean on those weeks while the month has little data). Under 7 complete days it's an "Early estimate" without
+  color. Leads and sessions: on track at 100% of the goal or more, slightly behind from 90%, else behind; met or
+  missed once the month is over. Spend: on budget within 10% either way, else over or under. Cost per lead: on target
+  at or below it, slightly above up to 15% over, else above. Statuses go by the whole percent shown. A goal without
+  its data says why (no GA4 property, no linked Google Ads accounts, data still syncing, ...).
+- Clients page: each card shows this month's goals with Edit goals, or Set monthly goals (analyst+);
+  `/api/clients/overview` adds `goals` for clients with goals around this month. Dashboard: the Monthly goals card
+  (Edit goals for analyst+). The editor is a side sheet: a month picker, the four goals, Clear all.
+
 ## GA4 integration (real data)
 - Reading GA4 uses the Google Analytics Data API over REST with the client's Google login (OAuth refresh
   token from `getGa4Connection`, exchanged by `getAccessToken`) and its numeric Property ID (NOT the
@@ -633,8 +663,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   review, create. `GET /api/google-accounts` lists each login's properties and sites.
 - Clients overview (`/clients`, sidebar "Clients"): a card per client with connected sources, 28-day
   sessions, leads (key events) and Search Console clicks vs the previous 28 days, a daily sessions line,
-  and health flags linking to the fix (`lib/client-health.ts`, unit-tested). `GET /api/clients/overview`
-  (a few clients at a time, computed on read).
+  health flags linking to the fix (`lib/client-health.ts`, unit-tested) and this month's goals with their pacing
+  (see Monthly goals). `GET /api/clients/overview` (a few clients at a time, computed on read).
 - Dashboard layouts are kept per client (`dashboard_layouts.property_id` = "client:<slug>",
   "client:<slug>:ai" or "client:<slug>:p:<id>" for a custom page; the first two fall back to the old per-property key
   until the client saves). Migration

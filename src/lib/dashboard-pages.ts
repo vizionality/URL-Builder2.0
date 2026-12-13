@@ -49,9 +49,12 @@ export function legacyLayoutKey(propertyId: string, page: LayoutPage): string | 
 
 const EMPTY: string[] = [];
 
+// AI Overview leaves out Monthly goals: they count all traffic, not just AI assistants'.
+const AI_DEFAULT = DEFAULT_LAYOUT.filter((id) => id !== "goals");
+
 // What a page shows until someone customizes it: a custom page starts empty.
 export function defaultLayoutFor(page: LayoutPage): string[] {
-  return page.kind === "custom" ? EMPTY : DEFAULT_LAYOUT;
+  return page.kind === "custom" ? EMPTY : page.kind === "ai" ? AI_DEFAULT : DEFAULT_LAYOUT;
 }
 
 // The saved page list, read defensively (the browser saves it): valid ids,

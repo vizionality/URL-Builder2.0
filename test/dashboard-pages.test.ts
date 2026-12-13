@@ -53,7 +53,9 @@ describe("layout pages", () => {
   it("starts custom pages empty and the others with the default layout", () => {
     expect(defaultLayoutFor({ kind: "custom", id: "abc" })).toEqual([]);
     expect(defaultLayoutFor({ kind: "main" })).toBe(DEFAULT_LAYOUT);
-    expect(defaultLayoutFor({ kind: "ai" })).toBe(DEFAULT_LAYOUT);
+    expect(DEFAULT_LAYOUT).toContain("goals");
+    // AI Overview: the same cards without Monthly goals, which count all traffic.
+    expect(defaultLayoutFor({ kind: "ai" })).toEqual(DEFAULT_LAYOUT.filter((id) => id !== "goals"));
   });
 });
 

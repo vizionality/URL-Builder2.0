@@ -84,6 +84,7 @@ import { Breakdowns, type BreakdownPart } from "@/components/dashboard/Breakdown
 import { getCached, setCached } from "@/lib/response-cache";
 import { GeoMap } from "@/components/dashboard/GeoMap";
 import { AskAiChat } from "@/components/dashboard/AskAiChat";
+import { GoalsCard } from "@/components/goals/GoalsCard";
 import { askMetricFor, type ExplainMetricId } from "@/lib/explain";
 import { localToday } from "@/lib/dates";
 
@@ -1155,6 +1156,8 @@ export function GaDashboard({
               </Card>
                 ),
                 ...tables,
+                // The client's monthly goals: their own dates, not on share links.
+                ...(readOnly ? {} : { goals: <GoalsCard slug={clientSlug} canEdit={hasRole(me, "analyst")} /> }),
                 ...Object.fromEntries(
                   extraParts(layout)
                     .filter((id) => !id.startsWith("sc.") && !isChartWidget(id))
@@ -1180,12 +1183,14 @@ export function GaDashboard({
                     ])
                 ),
               };
-              const blocks = layoutBlocks(layout, spans);
-              const rowLast = new Set(packRows(layout, spans).map((r) => r[r.length - 1]));
+              // Share links leave out Monthly goals (their route refuses them).
+              const shownLayout = readOnly ? layout.filter((id) => id !== "goals") : layout;
+              const blocks = layoutBlocks(shownLayout, spans);
+              const rowLast = new Set(packRows(shownLayout, spans).map((r) => r[r.length - 1]));
               if (blocks.length === 0) return emptyState;
               return (
                 <DashboardDropZone>
-                <SortableContext items={layout} strategy={rectSortingStrategy}>
+                <SortableContext items={shownLayout} strategy={rectSortingStrategy}>
                 <div className={`grid gap-6 lg:grid-cols-12 ${state.loading ? "[&>*]:opacity-60" : ""}`}>
                   {blocks.map((block) =>
                     block.kind === "scorecards" ? (
@@ -1226,7 +1231,8 @@ export function GaDashboard({
                         className="min-w-0"
                         span={spanOf(block.id, spans)}
                         onResize={(sp) => resizeWidget(block.id, sp)}
-                        onAsk={canAsk ? () => openAsk(block.id) : undefined}
+                        // Goals aren't one GA4 metric to explain.
+                        onAsk={canAsk && block.id !== "goals" ? () => openAsk(block.id) : undefined}
                         askOpen={ask?.id === block.id}
                         askAt={cards[block.id] ? "top" : "bottom"}
                       >
