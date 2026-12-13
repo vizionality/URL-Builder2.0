@@ -238,16 +238,22 @@ export function PlanDocument({
         </section>
       )}
 
-      {(plan.internalNotes || a.canEdit) && (
+      {(plan.internalNotes || plan.brief || a.canEdit) && (
         <section className={`${card} print:hidden`}>
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-base font-semibold text-zinc-900">Team notes</h3>
             <span className="text-xs text-zinc-500">Not printed, never shown to the client</span>
           </div>
           {plan.internalNotes ? (
-            <p className="mt-2 whitespace-pre-wrap text-sm text-zinc-700">{plan.internalNotes}</p>
+            <p className="mt-2 whitespace-pre-wrap text-sm text-zinc-700 wrap-anywhere">{plan.internalNotes}</p>
           ) : (
             <p className="mt-2 text-sm text-zinc-400">None yet. Edit details to add them.</p>
+          )}
+          {plan.brief && (
+            <details className="mt-3 rounded-lg border border-zinc-200 px-3 py-2">
+              <summary className="cursor-pointer text-sm font-medium text-zinc-700">Brief for Claude</summary>
+              <p className="mt-2 whitespace-pre-wrap text-sm text-zinc-700 wrap-anywhere">{plan.brief}</p>
+            </details>
           )}
         </section>
       )}

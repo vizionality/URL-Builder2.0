@@ -262,6 +262,22 @@ describe("campaign plan sentences", () => {
     expect(say("plans.deleted", { title: "Old plan", status: "ended" })).toBe('Deleted the campaign plan "Old plan" (Ended)');
     expect(say("plans.deleted", {})).toBe("Deleted a campaign plan");
   });
+
+  it("says when Claude drafted or imported a plan", () => {
+    expect(say("plans.created", { title: "Spring 2027", copiedFrom: null, datesMoved: false, source: "claude", example: "Tax Free Week 2026" })).toBe(
+      'Had Claude draft the campaign plan "Spring 2027" in the format of "Tax Free Week 2026"'
+    );
+    expect(say("plans.created", { title: "Spring 2027", copiedFrom: null, datesMoved: false, source: "claude", example: null })).toBe(
+      'Had Claude draft the campaign plan "Spring 2027"'
+    );
+    expect(say("plans.created", { title: "Playsets", copiedFrom: null, datesMoved: false, source: "import", file: "Playsets.docx" })).toBe(
+      'Imported the campaign plan "Playsets" from "Playsets.docx" with Claude'
+    );
+    expect(say("plans.created", { title: "Playsets", copiedFrom: null, datesMoved: false, source: "import", file: null })).toBe(
+      'Imported the campaign plan "Playsets" with Claude'
+    );
+    expect(say("content.facts_saved", {})).toBe("Saved the facts about the business that Claude may use");
+  });
 });
 
 describe("sameClients", () => {

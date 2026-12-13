@@ -113,6 +113,10 @@ export type Plan = {
   checklist: Line[];
   // For the team only: never printed or shown to the client.
   internalNotes: string;
+  // What Claude was asked for when it drafted the plan, and the past plan it
+  // took the format from: Claude writes the copy from them. Team only.
+  brief: string;
+  examplePlanId: string | null;
   campaigns: PlanCampaign[];
 };
 
@@ -145,6 +149,8 @@ const MAX_BUDGET = 100_000_000;
 // ---------- Cleaning ----------
 
 const ID_RE = /^[A-Za-z0-9_-]{1,32}$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const BRIEF_CHARS = 10_000;
 // Control characters (Postgres can't store \u0000 in jsonb) and lone
 // surrogates (which JSON can't carry either).
 const CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
@@ -405,6 +411,8 @@ export function cleanDetails(v: unknown, seen: Set<string> = new Set()): PlanDet
     checklistTitle: cleanLine(o.checklistTitle, NAME),
     checklist: cleanLines(o.checklist, LINE, 200, seen),
     internalNotes: cleanText(o.internalNotes, BIG_TEXT),
+    brief: cleanText(o.brief, BRIEF_CHARS),
+    examplePlanId: typeof o.examplePlanId === "string" && UUID_RE.test(o.examplePlanId) ? o.examplePlanId.toLowerCase() : null,
   };
 }
 

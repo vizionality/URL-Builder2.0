@@ -62,10 +62,10 @@ export default function PrivacyPage() {
       <h3>What you create</h3>
       <p>
         Clients (names and websites), UTM links and Bulk Builder projects, UTM options, campaign names,
-        campaign plans (their campaigns, budgets, keywords and ad text, team notes, and who changed their
-        status and when), dashboard layouts and pages, monthly goals, bot filter rules, saved tests and scans,
-        content drafts with their approval notes, brand voice settings, and images you upload to the Media
-        Library. We store these in our database so your team sees the same thing, and your browser keeps a
+        campaign plans (their campaigns, budgets, keywords and ad text, team notes, the brief Claude writes
+        from, and who changed their status and when), dashboard layouts and pages, monthly goals, bot filter
+        rules, saved tests and scans, content drafts with their approval notes, brand voice settings and facts
+        about each client&rsquo;s business, and images you upload to the Media Library. We store these in our database so your team sees the same thing, and your browser keeps a
         copy of the builder data so pages open quickly.
       </p>
 
@@ -273,7 +273,14 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Content drafts</strong>: the topic, key points, link and campaign you enter, and the
-          client&rsquo;s brand voice settings.
+          client&rsquo;s brand voice settings and facts about its business.
+        </li>
+        <li>
+          <strong>Campaign plans</strong>: the plan, the brief your team writes for it, the client&rsquo;s
+          name, website, brand voice settings and facts about its business, and the past plan you pick for
+          Claude to follow. To import a Word document, your browser reads the file and sends only its text:
+          we save the plan made from it, not the document. Campaign plans send nothing from Google Analytics,
+          Search Console or Google Ads.
         </li>
         <li>
           <strong>Ask AI</strong> on a dashboard card: your question and a summary the Service makes of the
