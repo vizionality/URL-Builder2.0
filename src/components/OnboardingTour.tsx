@@ -94,12 +94,12 @@ const STEPS: Step[] = [
     body: "Your standardized campaign name appears here, ready to copy and reuse.",
     placement: "left",
   },
-  // Campaign Sessions
+  // Campaign Performance
   {
-    path: "/campaign-sessions",
-    selector: '[data-tour="sessions-table"]',
-    title: "See real sessions",
-    body: "Connect Google Analytics on the Integrations page, and each campaign you've built shows its live GA4 session count here, so you can tell which campaigns are actually getting traffic.",
+    path: "/campaign-performance",
+    selector: '[data-tour="campaigns-table"]',
+    title: "See how campaigns perform",
+    body: "Connect Google Analytics on the Integrations page, and each campaign you've built shows its GA4 sessions, engagement and key events here, with Google Ads spend once an account is linked. Click a campaign to compare its links.",
     placement: "top",
   },
   // UTM Options

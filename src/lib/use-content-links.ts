@@ -3,7 +3,7 @@
 // The client's posts marked as posted in Content, with the tagged links that
 // went out, and every draft's utm_content (GET /api/content/links): for the
 // Bulk Builder's Social posts project and its reuse warning, and Campaign
-// Sessions. Loaded when a page that shows them opens; the last copy for the
+// Performance. Loaded when a page that shows them opens; the last copy for the
 // client shows meanwhile. The client is the builder data's (lib/storage.ts):
 // the one in the URL, or outside /c/ the last one used.
 import { useEffect, useState } from "react";

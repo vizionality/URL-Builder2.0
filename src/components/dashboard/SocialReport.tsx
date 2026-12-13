@@ -12,7 +12,7 @@ import { Notice } from "@/components/dashboard/GoogleAdsReport";
 import { api, useClientPath } from "@/lib/client-scope";
 import { downloadCsv } from "@/lib/csv";
 import { daysBetween, localToday } from "@/lib/dates";
-import { bucketLabel, bucketStart, compact, presetRange, TIME_GRAINS, type TimeGrain } from "@/lib/report";
+import { autoGrain, bucketLabel, bucketStart, compact, presetRange, TIME_GRAINS, type TimeGrain } from "@/lib/report";
 import { getCached, setCached } from "@/lib/response-cache";
 import { postDay } from "@/lib/social-posts";
 import { hasRole, useMe } from "@/lib/use-me";
@@ -54,9 +54,6 @@ const ints = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const fmtInt = (n: number) => ints.format(n);
 const fmtPct = (v: number | null) => (v === null ? "-" : `${(v * 100).toFixed(1)}%`);
 const colorOf = (id: NetworkId) => NETWORKS.find((n) => n.id === id)?.color ?? NETWORKS[NETWORKS.length - 1].color;
-
-// Long ranges start grouped so the bars stay readable; picking a grain overrides it.
-const autoGrain = (days: number): TimeGrain => (days <= 92 ? "day" : days <= 731 ? "week" : "month");
 
 // The Dashboard's Social Media tab: traffic from social networks (GA4) and the
 // posts that went out (Content and the Bulk Builder's Social posts) with what

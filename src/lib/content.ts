@@ -1052,8 +1052,8 @@ export function draftsCsv(drafts: SavedDraft[], results?: Record<string, PostRes
 }
 
 // ---------------------------------------------------------------------------
-// Posted links, for the Bulk Builder's Social posts project, Campaign Sessions
-// and Ask AI (GET /api/content/links)
+// Posted links, for the Bulk Builder's Social posts project, Campaign
+// Performance and Ask AI (GET /api/content/links)
 
 // A draft with just what its link needs.
 export type DraftLinkInput = {

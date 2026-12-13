@@ -2,11 +2,10 @@
 
 import { api } from "@/lib/client-scope";
 import { addDays, todayUtc } from "@/lib/dates";
-import { useEffect, useState } from "react";
 
-// The reports /api/ga4/report runs: sessions by campaign (Campaign Sessions)
-// and campaign x source x medium (UTM Options' Import from GA4).
-export type Ga4ReportType = "campaign-sessions" | "utm-breakdown";
+// The report /api/ga4/report runs: campaign x source x medium (UTM Options'
+// Import from GA4).
+export type Ga4ReportType = "utm-breakdown";
 
 // GA4 uses parenthesized placeholders like "(direct)", "(not set)", "(organic)"
 // and "(none)" for traffic with no real UTM value. Those aren't UTM options.
@@ -64,50 +63,4 @@ async function fetchGa4Report(params: {
 export function defaultDateRange(days = 28) {
   const endDate = todayUtc();
   return { startDate: addDays(endDate, -(days - 1)), endDate };
-}
-
-// GA4 sessions grouped by campaign name (case-insensitive keys), for checking
-// whether a given campaign is actually receiving sessions.
-export function useGa4CampaignSessions(
-  propertyId: string,
-  startDate: string,
-  endDate: string
-) {
-  const [state, setState] = useState<{
-    loading: boolean;
-    error: string | null;
-    sessionsByCampaign: Map<string, number> | null;
-  }>({ loading: false, error: null, sessionsByCampaign: null });
-
-  useEffect(() => {
-    if (!propertyId) return;
-    let cancelled = false;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- mark loading before the async fetch starts
-    setState((s) => ({ ...s, loading: true, error: null }));
-    fetchGa4Report({ startDate, endDate, reportType: "campaign-sessions" })
-      .then((res) => {
-        if (cancelled) return;
-        const map = new Map<string, number>();
-        for (const row of res.rows) {
-          const name = (row.dimensions[0] ?? "").trim();
-          if (!name) continue;
-          const sessions = Math.round(Number(row.metrics[0] ?? 0));
-          map.set(name.toLowerCase(), (map.get(name.toLowerCase()) ?? 0) + sessions);
-        }
-        setState({ loading: false, error: null, sessionsByCampaign: map });
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setState({
-          loading: false,
-          error: err instanceof Error ? err.message : "Failed to load GA4 data.",
-          sessionsByCampaign: null,
-        });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [propertyId, startDate, endDate]);
-
-  return state;
 }

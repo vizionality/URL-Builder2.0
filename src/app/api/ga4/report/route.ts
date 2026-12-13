@@ -8,14 +8,10 @@ import { pageFilterExpr, parsePageFilters } from "@/lib/ga4-filters";
 import { ga4FailureMessage, runReport } from "@/lib/ga4-api";
 import { isIsoDate } from "@/lib/dates";
 
-// Two small GA4 reports for the builder pages, for the client in `client=`,
-// without the client's bot filter traffic: sessions by campaign (Campaign
-// Sessions) and campaign x source x medium (UTM Options' Import from GA4).
+// A small GA4 report for the builder pages, for the client in `client=`,
+// without the client's bot filter traffic: campaign x source x medium (UTM
+// Options' Import from GA4).
 const REPORTS = {
-  "campaign-sessions": {
-    dimensions: [{ name: "sessionCampaignName" }],
-    metrics: [{ name: "sessions" }],
-  },
   "utm-breakdown": {
     dimensions: [{ name: "sessionCampaignName" }, { name: "sessionSource" }, { name: "sessionMedium" }],
     metrics: [{ name: "sessions" }],
