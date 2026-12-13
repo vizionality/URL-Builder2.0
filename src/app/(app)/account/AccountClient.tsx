@@ -7,6 +7,7 @@ import { Card } from "@/components/Card";
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { createClient } from "@/lib/supabase/client";
 import { TOUR_FLAG, TOUR_REPLAY_FLAG } from "@/components/OnboardingTour";
+import { DailyEmailCard } from "@/components/notifications/DailyEmailCard";
 
 const inputClass =
   "w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500";
@@ -257,6 +258,8 @@ export function AccountClient({ profile }: { profile: Profile }) {
             </form>
           </Card>
         )}
+
+        <DailyEmailCard email={profile.email} />
 
         <Card
           title="Product tour"

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { LegalPage } from "@/components/marketing/LegalPage";
 import { absoluteUrl } from "@/lib/site";
 
-const UPDATED = "August 14, 2026";
+const UPDATED = "December 13, 2026";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
@@ -98,6 +98,10 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Anthropic</strong>: processing AI suggestion requests.
+        </li>
+        <li>
+          <strong>Resend</strong>: sending the daily email, if it&rsquo;s on
+          for you (your email address and what the email lists).
         </li>
       </ul>
       <p>

@@ -22,6 +22,9 @@ const PUBLIC_PATHS = [
   "/api/collect",
   // Vercel Cron jobs (each route checks CRON_SECRET itself).
   "/api/cron",
+  // The daily email's unsubscribe link (its token says whose email it is).
+  "/unsubscribe",
+  "/api/notifications/unsubscribe",
 ];
 
 function isPublicPath(pathname: string): boolean {

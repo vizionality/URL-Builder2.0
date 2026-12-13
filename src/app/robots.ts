@@ -2,9 +2,9 @@ import type { MetadataRoute } from "next";
 import { absoluteUrl } from "@/lib/site";
 
 export default function robots(): MetadataRoute.Robots {
-  // Keep the signed-in app (client pages live under /c/), auth flows and the
-  // API out of the index.
-  const disallow = ["/c/", "/app", "/account", "/sign-in", "/sign-up", "/api/"];
+  // Keep the signed-in app (client pages live under /c/), auth flows, the
+  // daily email's unsubscribe page and the API out of the index.
+  const disallow = ["/c/", "/app", "/account", "/sign-in", "/sign-up", "/unsubscribe", "/api/"];
 
   return {
     rules: [
