@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { LegalPage } from "@/components/marketing/LegalPage";
 import { absoluteUrl } from "@/lib/site";
 
-const UPDATED = "August 14, 2026";
+const UPDATED = "December 13, 2026";
 
 export const metadata: Metadata = {
   title: "Terms of Service",
@@ -45,7 +46,8 @@ export default function TermsPage() {
           Reverse engineer or resell the Service except as permitted by law.
         </li>
         <li>
-          Connect Google Analytics properties you are not authorized to access.
+          Connect Google Analytics properties, Search Console sites or Google
+          Ads accounts you are not authorized to access.
         </li>
       </ul>
 
@@ -56,11 +58,37 @@ export default function TermsPage() {
         for ensuring you have the rights to any URLs and data you process.
       </p>
 
+      <h2>Changes in your Google accounts</h2>
+      <p>
+        The Service changes a connected Google account only when someone on
+        your team asks it to: &ldquo;Mark as key event&rdquo; marks an event as
+        a key event in Google Analytics, and Pause or Undo on the Campaigns page
+        adds or removes a negative keyword in Google Ads after you confirm it.
+        You are responsible for the changes your team makes.
+      </p>
+
+      <h2>AI features</h2>
+      <p>
+        Some features use AI to suggest names, draft posts and explain numbers.
+        AI can be wrong, so check what it writes before you rely on it or share
+        it.
+      </p>
+
+      <h2>Tracking snippet</h2>
+      <p>
+        If you add our attribution snippet to a website, you must have the right
+        to do so, and you are responsible for telling that site&rsquo;s visitors
+        about it and for any consent the law requires. Our{" "}
+        <Link href="/privacy">Privacy Policy</Link> describes what the snippet
+        collects.
+      </p>
+
       <h2>Third-party services</h2>
       <p>
         The Service integrates with third-party services including Google
-        (sign-in and Google Analytics), Supabase, Vercel, and Anthropic. Your
-        use of those integrations is also subject to the respective
+        (sign-in, Google Analytics, Google Search Console, Google Ads and
+        BigQuery), Supabase, Vercel, Anthropic, Resend, and Cloudflare. Your use
+        of those integrations is also subject to the respective
         providers&rsquo; terms. We are not responsible for third-party services.
       </p>
 

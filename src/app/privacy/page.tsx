@@ -3,154 +3,391 @@ import { LegalPage } from "@/components/marketing/LegalPage";
 import { absoluteUrl } from "@/lib/site";
 
 const UPDATED = "December 13, 2026";
+const USER_DATA_POLICY = "https://developers.google.com/terms/api-services-user-data-policy";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
   description:
-    "How Vizionality UTM Builder collects, uses, and protects your data.",
+    "What Vizionality UTM Builder collects, how it uses, stores, shares and protects it, including data from Google APIs, and the choices you have.",
   alternates: { canonical: absoluteUrl("/privacy") },
 };
 
+// Keep this page true to what the code does: when a change adds data, a
+// provider, a Google permission or a place data goes, update the matching
+// section here in the same change.
 export default function PrivacyPage() {
   return (
     <LegalPage title="Privacy Policy" updated={UPDATED}>
       <p>
-        This Privacy Policy explains how Vizionality (&ldquo;we&rdquo;,
-        &ldquo;us&rdquo;) collects, uses, and protects information when you use
-        the Vizionality UTM Builder application (the &ldquo;Service&rdquo;). By
-        using the Service you agree to the practices described here.
+        This policy explains what Vizionality (&ldquo;we&rdquo;, &ldquo;us&rdquo;) collects when you use
+        Vizionality UTM Builder (the &ldquo;Service&rdquo;): this website and the app you sign in to. It
+        covers what we do with that information, who we share it with, how we protect it, how long we keep
+        it and the choices you have, including for data we receive from Google APIs such as Google
+        Analytics, Google Search Console and Google Ads.
       </p>
 
+      <h2>The short version</h2>
+      <ul>
+        <li>
+          We use data from your Google accounts only to give you and your team the Service&rsquo;s
+          features, such as dashboards, reports, alerts, the daily email and the AI answers you ask for.
+        </li>
+        <li>We never sell it, use it for advertising or use it to train AI models.</li>
+        <li>
+          We change something in a Google account only when someone on your team clicks a button that
+          makes that change.
+        </li>
+        <li>You can disconnect Google at any time and ask us to delete your account.</li>
+      </ul>
+
       <h2>Information we collect</h2>
-      <h3>Account information</h3>
+
+      <h3>Your account</h3>
       <p>
-        When you create an account we collect your email address and, if you
-        sign in with Google, your name and profile picture as provided by
-        Google. If you register with email and password, your password is
-        stored in hashed form by our authentication provider (Supabase) and is
-        never visible to us.
+        We collect your email address and, if you sign in with Google, the name and profile picture Google
+        shares with us. If you sign up with an email address and password, our sign-in provider (Supabase)
+        stores the password in hashed form, and we never see it. We also keep when your account was
+        created and last signed in, and your settings, such as whether the daily email is on.
       </p>
-      <h3>Content you create</h3>
+
+      <h3>Your team</h3>
       <p>
-        UTM links, campaign names, projects, and related options you build in
-        the Service are stored in your browser&rsquo;s local storage on your
-        device and, where applicable, associated with your account. This
-        content is what the Service exists to help you produce.
+        If you invite people, we keep their email addresses, roles, the clients they can see and whether
+        they can approve content. An activity log records changes made in the account, such as a new team
+        member, a connected data source or a changed goal: what changed, for which client, who made the
+        change and when.
       </p>
-      <h3>Google Analytics data</h3>
+
+      <h3>What you create</h3>
       <p>
-        If you connect a Google Analytics 4 property, we access your analytics
-        data on a <strong>read-only</strong> basis (the{" "}
-        <code>analytics.readonly</code> scope) solely to display session and
-        engagement metrics for your campaigns inside the Service. We do not
-        modify your Google Analytics configuration, and we do not use this data
-        for any purpose other than showing it back to you.
+        Clients (names and websites), UTM links and Bulk Builder projects, UTM options, campaign names,
+        dashboard layouts and pages, monthly goals, bot filter rules, saved tests and scans, content drafts
+        with their approval notes, brand voice settings, and images you upload to the Media Library. We
+        store these in our database so your team sees the same thing, and your browser keeps a copy of the
+        builder data so pages open quickly.
       </p>
-      <h3>AI suggestions</h3>
+
+      <h3>Data from your Google accounts</h3>
       <p>
-        The optional &ldquo;AI Initiative Suggestions&rdquo; feature sends the
-        campaign description you type to our AI provider (Anthropic) to generate
-        naming suggestions. Do not include sensitive personal information in
-        those descriptions.
+        If you connect Google Analytics, Google Search Console or Google Ads, we read data from them.{" "}
+        <a href="#google-data">Data from Google APIs</a>, below, sets out what we read, why, and how we
+        store, share, protect and delete it.
       </p>
-      <h3>Usage and analytics</h3>
+
+      <h3>Visitors to your clients&rsquo; websites</h3>
       <p>
-        We may use analytics and tag-management tools (such as Google Analytics
-        and Google Tag Manager) to understand how the Service is used and to
-        measure sign-ups and feature usage. These tools may set cookies as
-        described below.
+        If you add our attribution snippet to a website, it records visits and conversions for that
+        client: a random visitor ID kept in the visitor&rsquo;s browser, the page they landed on (its path,
+        without the query string), where the visit came from (the campaign&rsquo;s source, medium and
+        name, or the referring site&rsquo;s domain), the type of ad click ID in the link (for example
+        &ldquo;gclid&rdquo;, never its value), the time, and the conversions the site reports (the
+        event&rsquo;s name, value, currency and transaction ID). It doesn&rsquo;t collect names, email
+        addresses or other contact details, and IP addresses are used only to block abusive traffic, never
+        stored with this data. Where the site uses Google consent mode, the snippet waits until the visitor
+        allows analytics storage and stops if they withdraw it. We keep this data in Google BigQuery in the
+        United States and delete it after 2 years. We process it on behalf of our customer, who is
+        responsible for telling the site&rsquo;s visitors about it and for any consent the law requires.
+      </p>
+
+      <h3>Logs and bot protection</h3>
+      <p>
+        Our hosting provider (Vercel) records each request to the Service, including the IP address,
+        browser type, the address requested and the time, and keeps these logs for a short period so we
+        can run the Service, fix problems and stop abuse. On the email sign-up and sign-in forms,
+        Cloudflare Turnstile checks that you&rsquo;re a person, using information about your browser and
+        device.
+      </p>
+
+      <h3>Analytics and advertising tags</h3>
+      <p>
+        When we turn them on, Google Tag Manager (with Google Analytics) and the Meta Pixel load on this
+        website and in the app. They show us how people find and use the Service and when someone creates
+        an account. Google and Meta receive the address of the page you&rsquo;re on, information about
+        your browser and device, and these events, and they set their own cookies.
       </p>
 
       <h2>How we use information</h2>
       <ul>
-        <li>To provide, operate, and maintain the Service.</li>
-        <li>To authenticate you and keep your session secure.</li>
-        <li>To display your campaigns and connected analytics data.</li>
-        <li>To improve features and understand product usage.</li>
-        <li>To communicate with you about your account or the Service.</li>
+        <li>
+          To run the Service: show your data to you and your team, build links and reports, send alerts and
+          the daily email, and do what you ask for.
+        </li>
+        <li>To keep it secure: sign you in, check for bots, limit abusive traffic and investigate problems.</li>
+        <li>To contact you about your account or the Service.</li>
+        <li>To understand how our website is used and to improve the Service.</li>
+        <li>To comply with the law.</li>
       </ul>
+      <p>We use data from Google APIs only as described in the next section.</p>
 
-      <h2>Cookies</h2>
+      <h2 id="google-data">Data from Google APIs</h2>
       <p>
-        We use cookies that are strictly necessary to keep you signed in
-        (session cookies set by our authentication provider), and, where
-        enabled, analytics cookies to measure usage. You can control cookies
-        through your browser settings; disabling necessary cookies will prevent
-        you from signing in.
+        Vizionality UTM Builder&rsquo;s use and transfer to any other app of information received from
+        Google APIs will adhere to the{" "}
+        <a href={USER_DATA_POLICY} target="_blank" rel="noopener noreferrer">
+          Google API Services User Data Policy
+        </a>
+        , including the Limited Use requirements.
+      </p>
+      <p>
+        Connecting Google is optional. An admin on your team connects a Google login and picks which Google
+        Analytics property, Search Console site and Google Ads accounts each client uses, and Google shows
+        the permissions on its consent screen before anyone agrees.
       </p>
 
-      <h2>How we share information</h2>
+      <h3>What we access</h3>
+      <ul>
+        <li>
+          <strong>Sign in with Google</strong>: your name, email address and profile picture, to create
+          your account and show who you are.
+        </li>
+        <li>
+          <strong>Google Analytics, read only</strong> (<code>analytics.readonly</code>): the Analytics
+          accounts and properties your Google login can see, so you can pick one for each client, and
+          reports for the property you pick: users, sessions, views, engagement, events and key events,
+          revenue, traffic sources and campaigns, landing pages, devices, browsers, screen sizes and
+          locations down to the city.
+        </li>
+        <li>
+          <strong>Google Analytics, edit</strong> (<code>analytics.edit</code>): used for one thing only.
+          When someone on your team clicks &ldquo;Mark as key event&rdquo; next to one of the
+          property&rsquo;s events, we mark that event as a key event. We don&rsquo;t change anything else.
+        </li>
+        <li>
+          <strong>Google Search Console, read only</strong> (<code>webmasters.readonly</code>): the sites
+          your login can see and, for the site you pick, clicks, impressions, click-through rate and average
+          position by search query, page, country, device and day.
+        </li>
+        <li>
+          <strong>Google Ads</strong> (<code>adwords</code>), asked for separately and only when you connect
+          Google Ads: the Ads accounts your login can reach, including through manager accounts, and for the
+          accounts you link to a client, campaign names and daily results (cost, impressions, clicks,
+          conversions and conversion value), search terms, and image assets with their results and where
+          they&rsquo;re used. Google offers no read-only permission for Google Ads. We change something in
+          an Ads account in one case only: when someone on your team clicks Pause or Undo on the Campaigns
+          page and confirms it, we add or remove that negative keyword in the campaigns the confirmation
+          lists. Nothing is changed automatically.
+        </li>
+        <li>
+          <strong>Your Google email address</strong> (<code>openid</code>, <code>email</code>): to show
+          which Google login is connected.
+        </li>
+      </ul>
+
+      <h3>How we use it</h3>
       <p>
-        We do not sell your personal information. We share information only with
-        service providers that help us operate the Service, under agreements
-        that require them to protect it:
+        Only to provide the features you see in the Service: the dashboards and reports, Campaign
+        Performance, the SEO dashboard, Signals, alerts and bot detection, the Campaigns and Media Library
+        pages, monthly goals, the client portal pages you share, the AI answers and report summaries your
+        team asks for (see <a href="#ai">AI features</a>), and the daily email. We don&rsquo;t use it for
+        advertising, we don&rsquo;t sell it, and we don&rsquo;t use it to train AI or machine learning
+        models, ours or anyone else&rsquo;s.
+      </p>
+
+      <h3>How we store and protect it</h3>
+      <ul>
+        <li>
+          The refresh token Google gives us, which lets the Service read the data above, is stored only on
+          our servers and never sent to your browser.
+        </li>
+        <li>
+          Google Analytics and Search Console data is read from Google when you open a page and isn&rsquo;t
+          stored, except for the names and IDs of the properties and sites you pick, values you choose to
+          import into UTM Options, AI answers and report summaries (which quote numbers), the alerts the
+          Service finds, and the record of what each daily email listed.
+        </li>
+        <li>Google Ads data is copied into our database every night so reports load quickly.</li>
+        <li>
+          Images from your Google Ads accounts are resized and cached by our hosting provider for up to 31
+          days.
+        </li>
+        <li>
+          Our database is encrypted at rest, the tables that hold Google data can be read only by our
+          servers, and inside the Service only people on your team see a client&rsquo;s data, limited to
+          the clients and role an admin gives them.
+        </li>
+        <li>
+          Our staff don&rsquo;t read this data unless you ask us to (for example, for support), it&rsquo;s
+          needed for security (such as investigating a bug or abuse), the law requires it, or it has been
+          aggregated and anonymized for our internal operations.
+        </li>
+      </ul>
+
+      <h3>How we share it</h3>
+      <p>We don&rsquo;t transfer it to anyone except:</p>
+      <ul>
+        <li>
+          To provide the features above: to the service providers that run the Service for us (see{" "}
+          <a href="#sharing">How we share information</a>), to Anthropic when someone on your team asks an
+          AI question or asks for a report summary, to Resend to send the daily email, and to the people you
+          share a client portal link with.
+        </li>
+        <li>For security, such as investigating abuse.</li>
+        <li>To comply with the law.</li>
+        <li>As part of a merger, acquisition or sale of our business, and only after asking for your consent.</li>
+      </ul>
+      <p>We never give it to advertising platforms, data brokers or information resellers.</p>
+
+      <h3>How long we keep it and how to delete it</h3>
+      <ul>
+        <li>
+          An admin can disconnect a Google login on the Integrations page at any time. We ask Google to
+          revoke our access and delete the stored token straight away, and no more data is read with it. You
+          can also remove our access in your Google Account at{" "}
+          <a href="https://myaccount.google.com/connections" target="_blank" rel="noopener noreferrer">
+            myaccount.google.com/connections
+          </a>
+          .
+        </li>
+        <li>
+          Google Ads data we copied is deleted once the Ads account is no longer linked to any client.
+          Search terms and image results are deleted after 120 days, and our log of requests to Google Ads
+          (which account, when and whether it worked) after 30 days.
+        </li>
+        <li>Everything else we keep from Google is deleted when you ask us to delete it or your account.</li>
+      </ul>
+
+      <h2 id="ai">AI features</h2>
+      <p>
+        Some features use Claude, an AI model made by Anthropic. We send Anthropic only what a feature
+        needs, and only when someone on your team uses it:
       </p>
       <ul>
         <li>
-          <strong>Supabase</strong>: authentication and database hosting.
+          <strong>Campaign name suggestions</strong>: the description you type.
         </li>
         <li>
-          <strong>Vercel</strong>: application hosting.
+          <strong>Content drafts</strong>: the topic, key points, link and campaign you enter, and the
+          client&rsquo;s brand voice settings.
         </li>
         <li>
-          <strong>Google</strong>: sign-in and, if you connect it, Google
-          Analytics data access.
+          <strong>Ask AI</strong> on a dashboard card: your question and a summary the Service makes of the
+          numbers behind the card, such as Google Analytics figures for the dates in question, what changed
+          by channel, source or page, Google Ads totals, and the social posts and UTM links your team made
+          around those dates.
         </li>
         <li>
-          <strong>Anthropic</strong>: processing AI suggestion requests.
-        </li>
-        <li>
-          <strong>Resend</strong>: sending the daily email, if it&rsquo;s on
-          for you (your email address and what the email lists).
+          <strong>Report summaries</strong>: a summary of the month&rsquo;s numbers from Google Analytics,
+          Search Console and Google Ads, the client&rsquo;s goals and the posts that went out.
         </li>
       </ul>
       <p>
-        We may also disclose information if required by law or to protect our
-        rights and the safety of our users.
+        We save the answers and drafts in your account so your team can see them again. Anthropic&rsquo;s
+        commercial terms don&rsquo;t allow it to train its models on what we send, and we don&rsquo;t use
+        your data to train AI models either. Please don&rsquo;t type sensitive personal information into
+        these features.
       </p>
 
-      <h2>Google API disclosure</h2>
+      <h2 id="sharing">How we share information</h2>
+      <p>We don&rsquo;t sell personal information. We share it only as described here:</p>
+      <ul>
+        <li>
+          <strong>Your team</strong>: people you invite see the clients an admin gives them access to.
+        </li>
+        <li>
+          <strong>People you share with</strong>: a client portal link shows that client&rsquo;s
+          dashboards, SEO data and the monthly reports you choose to anyone who has the link (and its
+          password, if it has one) until you turn it off. A shared Bulk Builder project can be opened by
+          anyone signed in to the Service who has its link.
+        </li>
+        <li>
+          <strong>Service providers</strong> that run the Service for us and may use information only to do
+          that:
+          <ul>
+            <li>Supabase: database, sign-in and file storage</li>
+            <li>Vercel: hosting, logs and image caching</li>
+            <li>Google Cloud (BigQuery): attribution tracking data</li>
+            <li>Anthropic: AI features</li>
+            <li>Resend: the daily email (your email address and what the email lists)</li>
+            <li>Cloudflare: bot checks on the sign-in forms</li>
+          </ul>
+        </li>
+        <li>
+          <strong>Google and Meta</strong>, when the analytics and advertising tags are on, as described
+          above.
+        </li>
+        <li>
+          <strong>The law and safety</strong>: when the law requires it, or to protect the rights, property
+          or safety of our users, the public or us.
+        </li>
+        <li>
+          <strong>Business transfers</strong>: if Vizionality is part of a merger, acquisition or sale of
+          assets, information may be transferred as part of it. We&rsquo;ll ask for your consent before data
+          from Google APIs is transferred.
+        </li>
+      </ul>
+      <p>Our providers may process information in the United States and other countries.</p>
+
+      <h2>Cookies and browser storage</h2>
+      <p>We use these cookies, which the Service needs to work:</p>
+      <ul>
+        <li>Supabase sign-in cookies, which keep you signed in.</li>
+        <li>
+          <code>lastClient</code>, which remembers the last client you opened (1 year).
+        </li>
+        <li>
+          <code>ga4_oauth_state</code> and <code>ga4_oauth_return</code>, while you connect a Google account
+          (10 minutes).
+        </li>
+        <li>A cookie that remembers you entered a client portal link&rsquo;s password (30 days).</li>
+      </ul>
       <p>
-        Vizionality UTM Builder&rsquo;s use and transfer of information received
-        from Google APIs adheres to the{" "}
-        <a
-          href="https://developers.google.com/terms/api-services-user-data-policy"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Google API Services User Data Policy
-        </a>
-        , including the Limited Use requirements. We only request read-only
-        access to Google Analytics data, use it exclusively to provide
-        user-facing features, and do not transfer or use it for advertising.
+        Your browser also stores a copy of your builder data and a few settings, such as chart choices and
+        whether you&rsquo;ve taken the tour. When they&rsquo;re on, the analytics and advertising tags set
+        their own cookies. You can block or delete cookies in your browser settings, but you can&rsquo;t
+        sign in without the sign-in cookies.
       </p>
 
-      <h2>Data retention</h2>
+      <h2>How long we keep information</h2>
+      <ul>
+        <li>
+          Your account, your team and what you create: until you delete it in the Service or ask us to
+          delete your account.
+        </li>
+        <li>Data from Google APIs: as described above.</li>
+        <li>The activity log: 2 years.</li>
+        <li>Records of the daily emails sent: 90 days.</li>
+        <li>Attribution tracking data: 2 years.</li>
+        <li>Server logs: a short period set by our hosting provider.</li>
+      </ul>
       <p>
-        We retain your account information for as long as your account is
-        active. Content stored in your browser&rsquo;s local storage remains
-        until you clear it. You may request deletion of your account and
-        associated data at any time (see Contact below).
+        When we delete your account, we delete the information it holds. Copies in our providers&rsquo;
+        backups are removed as those backups expire.
       </p>
 
-      <h2>Your rights</h2>
+      <h2>Your choices and rights</h2>
+      <ul>
+        <li>Disconnect Google, or remove our access in your Google Account, at any time.</li>
+        <li>
+          Turn the daily email off on your Account page, or with the unsubscribe link in any daily email.
+        </li>
+        <li>Turn off client portal links on the Client portal page.</li>
+        <li>Edit or delete drafts, uploads and the other things you create.</li>
+        <li>
+          Email us to get a copy of your information, correct it or delete your account. Depending on where
+          you live, you may have other rights, such as objecting to how we use your information or
+          complaining to a data protection authority.
+        </li>
+      </ul>
+
+      <h2>Security</h2>
       <p>
-        Depending on your location, you may have the right to access, correct,
-        export, or delete your personal information, and to withdraw consent for
-        connected services (for example, by disconnecting Google Analytics). To
-        exercise these rights, contact us using the details below.
+        Connections to the Service use HTTPS. Our database, file storage and BigQuery data are encrypted at
+        rest, Google tokens and our other secrets stay on our servers, and every request checks the
+        person&rsquo;s role and the clients they can see. No system is perfectly secure, so keep your
+        password private and tell us right away if you think your account has been misused.
       </p>
 
       <h2>Children</h2>
       <p>
-        The Service is not directed to children under 13, and we do not
+        The Service is for businesses. It isn&rsquo;t directed to children under 13, and we don&rsquo;t
         knowingly collect information from them.
       </p>
 
       <h2>Changes to this policy</h2>
       <p>
-        We may update this Privacy Policy from time to time. Material changes
-        will be reflected by updating the &ldquo;Last updated&rdquo; date above.
+        We may update this policy and will change the &ldquo;Last updated&rdquo; date above. If we change
+        how we use data from Google APIs, we&rsquo;ll tell you and ask for your consent before using it in
+        the new way.
       </p>
 
       <h2>Contact</h2>

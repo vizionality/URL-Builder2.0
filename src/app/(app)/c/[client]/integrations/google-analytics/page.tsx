@@ -6,7 +6,6 @@ import { Loader2, Plug, CheckCircle2 } from "lucide-react";
 import { Header } from "@/components/Header";
 import { BackToIntegrations } from "@/components/integrations/IntegrationIcons";
 import { Card } from "@/components/Card";
-import { BigQueryLinkTest } from "@/components/BigQueryLinkTest";
 
 type Connection = {
   connected: boolean;
@@ -192,8 +191,6 @@ export default function GoogleAnalyticsIntegrationPage() {
                   Pick the property whose campaign data you want to see.
                 </p>
               </div>
-
-              {connection.propertyId && <BigQueryLinkTest propertyId={connection.propertyId} />}
 
               {actionError && <p className="text-sm text-red-600">{actionError}</p>}
               <div className="flex gap-2">

@@ -47,6 +47,7 @@ export type ActivityDetails = {
   "sources.google_disconnected": { login: string | null };
   "sources.ga4_property": { from: RefWithName | null; to: RefWithName };
   "sources.gsc_site": { from: string | null; to: string | null };
+  // No longer recorded (the BigQuery link test was removed); kept so older entries still read.
   "sources.bigquery_link": { property: string };
   "sources.ads_accounts": { login: string; added: RefWithName[]; removed: RefWithName[] };
   "sources.key_event": { event: string };

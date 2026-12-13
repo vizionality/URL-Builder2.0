@@ -316,12 +316,12 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
 
 ### Integrations (/integrations)
 - A tile per platform (icon, name, status) linking to its setup page: /integrations/google-analytics
-  (GA4 connect, property, BigQuery link test, Reconnect), /integrations/search-console,
+  (GA4 connect, property, Reconnect), /integrations/search-console,
   /integrations/google-ads and /integrations/attribution (the tracking snippet). OAuth start takes `?return=` to
   land back on the right page.
 - Admins only, the reads too: OAuth start and callback (a non-admin lands back with `?ga4=forbidden`), the
   property and Search Console site lists (`/api/ga4/properties`, `/api/gsc/sites`: every property or site of
-  the login, other clients' too), the BigQuery link and saving a property or site (needs a client the admin
+  the login, other clients' too) and saving a property or site (needs a client the admin
   can see; Property IDs are numeric). Disconnect (`POST /api/ga4/disconnect`, admins with every client) removes
   the client's Google login everywhere at once (`removeGoogleLogin`): Google revokes it, its google_accounts row
   goes (clients and Google Ads accounts using it then point at no login) and so does the default connection when
@@ -642,6 +642,11 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
 - Cards (`components/Card.tsx`) fit their content: no h-full on Card, which stretches every card in a page's main to the
   page's height. A row whose cards share the tallest one's height stretches them itself: a grid stretches its own
   cells, and a dashboard cell (`SortableWidget`) or a wrapped grid item sets h-full on the `[data-card]` inside.
+- Privacy policy (`app/privacy/page.tsx`) stays true to the code: what the app collects, each Google permission and
+  the one thing `analytics.edit` and `adwords` may change, what's stored and for how long, and where data goes
+  (providers, Anthropic, Resend, tags). A change that adds any of these updates the policy in the same PR, and a new
+  use of Google data needs users told and asked first. Google's verification checks the policy against the app
+  (`docs/google-verification.md`).
 
 ## Marketing site (public)
 - Home (`app/page.tsx`: the live `HeroBuilder`, features in `components/marketing/FeatureSections.tsx`), landing
@@ -798,7 +803,7 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
 - Recorded by the routes that make the change (`recordActivity`), only once it went through and only when something
   changed. The row is written after the response (`after()`); a failure is logged and never fails the change. Covered:
   team invites, role, client and approval changes, removals and joins; Google logins connected (with what they can
-  read) and disconnected; a client's GA4 property, Search Console site, BigQuery link, linked Google Ads accounts, key
+  read) and disconnected; a client's GA4 property, Search Console site, linked Google Ads accounts, key
   events marked, the attribution tracking key and extra conversion events; Pause and Undo on the Campaigns page;
   clients added, dashboards locked and unlocked; portal links created and turned off, report months shown and hidden
   in the portal, Bulk Builder projects shared (the Share request carries `client=`); bot filter rules added and
