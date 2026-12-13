@@ -6,8 +6,8 @@
 // the AI may use: the client's synced Google Ads days (never a Google Ads
 // request), the UTM links built in the Bulk Builder and the social posts that
 // went live. No AI here.
-import { createAdminClient } from "@/lib/supabase/admin";
 import { getClientBySlug, type ClientRecord } from "@/lib/clients";
+import { readClientData } from "@/lib/client-data-store";
 import { getGa4Connection } from "@/lib/ga4-connection";
 import { getAccessToken } from "@/lib/google-oauth";
 import { applyBotFilter } from "@/lib/bot-filter";
@@ -354,15 +354,7 @@ export async function savedLinks(ownerId: string, client: { id: string; slug: st
 
 async function projectLinksOf(ownerId: string, slug: string): Promise<LinkCandidate[]> {
   try {
-    const { data, error } = await createAdminClient()
-      .from("client_data")
-      .select("value")
-      .eq("user_id", ownerId)
-      .eq("client_slug", slug)
-      .eq("key", "bulkProjects")
-      .maybeSingle();
-    if (error || !data) return [];
-    return projectLinks(data.value);
+    return projectLinks(await readClientData(ownerId, slug, "bulkProjects"));
   } catch {
     return [];
   }

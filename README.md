@@ -6,8 +6,8 @@ perform with real data from Google Analytics 4, Search Console and Google Ads.
 - **Build**: UTM Builder, Bulk Builder (projects, a Social posts project with every posted link, import from pasted
   links or CSV, templates, share links), Campaign Creator (naming format plus AI suggestions) and UTM Options, the
   team's shared list of sources, mediums and campaigns.
-- **Report**: a customizable GA4 dashboard (AI Overview, Bot Detection, Attribution, Google Ads, SEO), Ask AI on each
-  card, Campaign Sessions, Signals and Anomalies, and the Screener.
+- **Report**: a customizable GA4 dashboard (AI Overview, Bot Detection, Attribution, Google Ads, SEO, Social Media with
+  each post's results), Ask AI on each card, Campaign Sessions, Signals and Anomalies, and the Screener.
 - **Google Ads**: nightly sync, a Campaigns page that finds wasted search terms (Pause adds a negative keyword, only
   after a click and a confirm), the Media Library and Impact Tests for ad images.
 - **Content**: on-brand LinkedIn and Facebook drafts with Claude, an approval flow and GA4 results per post. A Bulk

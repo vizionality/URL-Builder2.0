@@ -206,7 +206,21 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
 - Pages: tabs under the header (`components/dashboard/DashboardTabs.tsx`): Google Analytics (/dashboard), AI
   Overview, Bot Detection, Attribution, Google Ads, SEO Dashboard, Social Media, and a More menu to create, name and
   delete custom pages (/dashboard/p/[id], names in the browser data key `dashboardPages`, synced per client like the
-  other builder data). Social Media and custom pages are blank for now: grey dashed outlines where the GA cards sit.
+  other builder data). Custom pages are blank for now: grey dashed outlines where the GA cards sit.
+- Social Media (/dashboard/social, `components/dashboard/SocialReport.tsx`; pure helpers in `lib/social-report.ts`,
+  unit-tested): `GET /api/social/report` (any team member, not share links; up to 3 years; computed on read, never
+  stored) reads GA4 with the client's bot filter: the sessions GA4 files under its Organic Social and Paid Social
+  channel groups (it may count YouTube as Organic Video, which isn't included), against the previous period, by
+  network (`networkOf` groups session sources such as linkedin.com, lnkd.in, fb, ig and t.co; each network keeps its
+  color) and landing page. Then the posts that went out: Content's posted drafts and the Bulk Builder's Social posts
+  rows with a Posted date (`client_data`, read on the server by `lib/client-data-store.ts`, as Ask AI does), each with
+  GA4 sessions, engaged sessions and key events by its utm_content from the day before it went out to today (the
+  newest 250 with a tagged link). The browser puts each post on its own calendar. Page: scorecards (social sessions,
+  engagement rate, key events, new users, share of all sessions, posts published) with the change vs the previous
+  period, a bar chart stacked by network (sessions, engaged sessions or key events; Day / Week / Month / Quarter) with
+  a diamond where posts went out, Networks and Top landing pages tables, and the posts (sort by sessions or key
+  events; View post, Open in Content or in Social posts). Export (CSV) writes the posts. Without GA4 the posts still
+  list.
 - SEO Dashboard (/dashboard/seo): Google Search Console via the same Google OAuth connection (scope
   webmasters.readonly; older connections reconnect once). Each client's site is picked on Integrations and saved in
   `clients.gsc_site_url`. `GET /api/gsc/sites`, `POST /api/gsc/site`,
