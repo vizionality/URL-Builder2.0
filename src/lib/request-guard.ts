@@ -6,9 +6,10 @@
 
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
-// Called from other sites on purpose: the tracking snippet's collector, which
-// takes no sign-in.
-const OPEN_TO_OTHER_SITES = ["/api/collect"];
+// Called from other sites on purpose, and neither takes a sign-in: the
+// tracking snippet's collector, and the daily email's one-click unsubscribe
+// (mail apps post to it; its token is the only thing it acts on).
+const OPEN_TO_OTHER_SITES = ["/api/collect", "/api/notifications/unsubscribe"];
 
 export function isCrossSiteWrite(method: string, pathname: string, secFetchSite: string | null): boolean {
   if (!WRITE_METHODS.has(method.toUpperCase())) return false;

@@ -903,13 +903,31 @@ export function planChange(o: {
 // ready to post (for whoever sent them).
 export type AttentionRow = { clientId: string; status: DraftStatus; submittedById: string | null };
 export type Attention = { waiting: number; changes: number; ready: number };
+// The same drafts with what the daily email says about each (people are their
+// emails, as the drafts store them).
+export type AttentionDraft = AttentionRow & {
+  id: string;
+  platform: Platform;
+  topic: string;
+  submittedBy: string | null;
+  submittedAt: string | null;
+  reviewedBy: string | null;
+  reviewNote: string | null;
+  approvedBy: string | null;
+};
 
-export function attentionCounts(rows: AttentionRow[], o: { userId: string; canEdit: boolean; canApprove: boolean }): Map<string, Attention> {
+export type AttentionRights = { userId: string; canEdit: boolean; canApprove: boolean };
+
+// Why a draft needs this person, if it does (also used by the daily email).
+export function attentionKind(r: Pick<AttentionRow, "status" | "submittedById">, o: AttentionRights): keyof Attention | null {
+  const mine = o.canEdit && r.submittedById === o.userId;
+  return r.status === "in_review" && o.canApprove ? "waiting" : r.status === "changes_requested" && mine ? "changes" : r.status === "approved" && mine ? "ready" : null;
+}
+
+export function attentionCounts(rows: AttentionRow[], o: AttentionRights): Map<string, Attention> {
   const out = new Map<string, Attention>();
   for (const r of rows) {
-    const mine = o.canEdit && r.submittedById === o.userId;
-    const key: keyof Attention | null =
-      r.status === "in_review" && o.canApprove ? "waiting" : r.status === "changes_requested" && mine ? "changes" : r.status === "approved" && mine ? "ready" : null;
+    const key = attentionKind(r, o);
     if (!key) continue;
     const a = out.get(r.clientId) ?? { waiting: 0, changes: 0, ready: 0 };
     a[key] += 1;

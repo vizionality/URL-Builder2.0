@@ -45,6 +45,7 @@ values. Each other group turns on a feature:
 | Attribution | `BIGQUERY_SA_KEY` (`BIGQUERY_PROJECT_ID` optional) | The BigQuery API enabled in that project. Tables are created on first use. |
 | AI (Campaign Creator, Ask AI, Content, report summaries) | `ANTHROPIC_API_KEY` (`AI_MONTHLY_BUDGET_USD` optional) | |
 | Nightly Google Ads sync | `CRON_SECRET` | Vercel Cron, set up by `vercel.json`. |
+| Daily email (drafts, alerts, connections to fix) | `RESEND_API_KEY`, `EMAIL_FROM`, `CRON_SECRET` | A Resend account with the sending domain verified (Resend: Domains, then the DNS records it lists). |
 | Bot protection on sign-up | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | The secret key in Supabase: Authentication > Attack Protection. |
 
 ### Database

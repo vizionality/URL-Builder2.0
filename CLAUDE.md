@@ -613,8 +613,10 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
 - Server-only: SUPABASE_SERVICE_ROLE_KEY. GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET (GOOGLE_OAUTH_REDIRECT_URI
   optional). BIGQUERY_SA_KEY (BIGQUERY_PROJECT_ID optional): attribution storage. ANTHROPIC_API_KEY: Campaign Creator
   AI, Ask AI, Content and report summaries. AI_MONTHLY_BUDGET_USD: optional, their shared spending cap per account per
-  month (default 20). CRON_SECRET: Vercel sends it to cron routes (Google Ads nightly sync).
+  month (default 20). CRON_SECRET: Vercel sends it to cron routes (Google Ads nightly sync, the daily email).
   GOOGLE_ADS_DAILY_OPS: optional, the Cloud project's Google Ads operations a day (default 2880, Explorer).
+  RESEND_API_KEY and EMAIL_FROM (e.g. `UTMBuilder <digest@yourdomain.com>`, on a domain verified in Resend): the daily
+  email; without both, nothing is sent.
 
 ## Rules
 - Next.js App Router, Tailwind, recharts; Google APIs over REST. Keep other deps light;
@@ -629,8 +631,9 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   `lib/google-ads-report.ts`, with a "text" style for sentences), copy to clipboard (`copyText`, `lib/clipboard.ts`,
   which falls back to a prompt), Escape to close (`lib/use-escape.ts`), JSON-only requests (`isJsonRequest`,
   `lib/request-guard.ts`; 415 otherwise), the utm_content rule (`UTM_CONTENT_RE` / `cleanUtmContent`, `lib/utm.ts`),
-  reading a streamed JSON lines response in the browser (`readJsonLines`, `lib/ndjson.ts`) and naming the PDF a page
-  prints to (`usePrintTitle`, `lib/use-print-title.ts`).
+  reading a streamed JSON lines response in the browser (`readJsonLines`, `lib/ndjson.ts`), naming the PDF a page
+  prints to (`usePrintTitle`, `lib/use-print-title.ts`), checking a cron route's CRON_SECRET (`cronAuthorized`,
+  `lib/cron-auth.ts`) and sending an email (`sendEmail`, `lib/email.ts`).
 - Rate limits: `rateLimit` (`lib/rate-limit.ts`, in memory per server instance, best effort) drops its own expired
   windows once a minute; routes only call `rateLimit`.
 - JSX text: the compiler (SWC) drops the space at the start of text that follows an element or {expression} on the
@@ -669,7 +672,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   "/\host", tabs or "/.//host" can't lead to another site.
 - Cross-site writes: the proxy (`lib/supabase/middleware.ts`) answers 403 to /api POST, PUT, PATCH and DELETE
   whose Sec-Fetch-Site is cross-site or same-site (`isCrossSiteWrite`, `lib/request-guard.ts`, unit-tested),
-  except the tracking collector. `?share=` skips sign-in for /api GET and HEAD only (`isPortalRead`).
+  except the tracking collector and the daily email's one-click unsubscribe (`OPEN_TO_OTHER_SITES`). `?share=` skips
+  sign-in for /api GET and HEAD only (`isPortalRead`).
 - Headers (`next.config.ts`): `X-Content-Type-Options: nosniff` everywhere; `X-Frame-Options: DENY` and
   `frame-ancestors 'none'` everywhere except client portal links (/portal), which can still be embedded.
 
@@ -679,6 +683,9 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
 - Edit display name via supabase.auth.updateUser({ data: { full_name } }).
 - Change password for email/password users via supabase.auth.updateUser({ password }).
 - Sign out. Optional delete-account (needs a server route with the service_role key).
+- Daily email card (`components/notifications/DailyEmailCard.tsx`): the person's own switch for the daily email (see
+  Notifications), when the last one went out, Preview today's email (what it would say now, shown in a sandboxed
+  frame) and Send it to me now (once email is set up). Notes say when the migration or the email settings are missing.
 - Reachable from a profile menu in the sidebar.
 
 ## Clients (agency mode)
@@ -805,6 +812,35 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   then the date), each with its sentence, who, the client and the type; Load more; Export (CSV, the newest 5,000
   entries the filters match, times where the reader is).
 
+## Notifications (daily email)
+- One email a day to each person something needs, so nobody has to open the app to find out. Pure logic in
+  `lib/notifications.ts` (unit-tested: who gets what, the subject, the plain-text and HTML versions), the account's
+  data in `lib/digest-data.ts`, sending in `lib/email.ts` (Resend's REST API with `RESEND_API_KEY` and `EMAIL_FROM`;
+  3 tries on network errors, 429 and 5xx; an `Idempotency-Key` per person and day). No email service, no email.
+- Who: each account's owner (unless they belong to another team) and the team members who joined, for the clients
+  they can see (`accountRecipients`). It's on for everyone until they turn it off. What: drafts waiting for their
+  approval (approvers) and their own drafts sent back or ready to post (writers), as Content's "Needs you" bar counts
+  them (`attentionKind`); new alerts from the Anomalies tab's checks (`runAnomalyChecks`; not acknowledged, not
+  connection alerts), each listed in one email only: one an email of the last 30 days listed counts as still open (a
+  line, not listed again); and for admins and the owner, the connection alerts (Google logins to reconnect, lost GA4
+  access, Ads accounts that can't sync or whose data is old; one login counts once). Up to 5 of each per client, then
+  a link to the rest. No email on a day nothing new needs them.
+- Sent by Vercel Cron (`vercel.json`, 12:00 UTC, `DIGEST_HOUR_UTC`): `/api/cron/digest` with `CRON_SECRET`. Each
+  account in turn: its clients' checks 3 at a time until 35 seconds in (a client not checked in time is named at the
+  end of the email instead), emails until 50 seconds. Each email is claimed first (one row per person and day), so a
+  rerun the same day sends only what didn't go out. Without RESEND_API_KEY and EMAIL_FROM it only cleans up.
+- Data (migration `20261018_notifications.sql`, RLS-no-policies, only `lib/notifications-store.ts` queries it):
+  `notification_settings` (one row per person: the daily email on or off, the unsubscribe token) and
+  `notification_digests` (one row per person and day: sending / sent / failed, the counts, the alerts it listed,
+  Resend's message id or the error). The cron deletes rows older than 90 days.
+- Unsubscribe: every email links to `/unsubscribe?t=<token>` (public, noindex, a confirm button) and carries
+  `List-Unsubscribe` and `List-Unsubscribe-Post` headers for the mail app's own button (RFC 8058): `POST
+  /api/notifications/unsubscribe` (public, 30 a minute per IP, open to other sites; a GET goes to the page). The
+  Account page's Daily email card turns it back on.
+- `GET/PUT /api/notifications/settings` (the person's switch, when the last one went out, whether email is set up),
+  `GET /api/notifications/preview` (the person's email as of now, built the same way; 6 a minute), `POST
+  /api/notifications/test` (sends that to them now; 3 an hour, nothing saved).
+
 ## Measurement / Signals (indicator engine)
 A statistical indicator engine over the connected GA4 property's daily series,
 surfaced on `/c/<slug>/measurement/signals` under the `(app)` shell.
@@ -824,7 +860,8 @@ surfaced on `/c/<slug>/measurement/signals` under the `(app)` shell.
   intervals. No RSI / MACD / oscillators. The two most recent days are excluded
   from signal generation (GA4 restates recent days) and rendered as provisional.
 - Anomalies tab (after Conversion rate; `?view=anomalies`, `components/signals/AnomalyFeed.tsx`): one feed of unusual
-  changes, computed on read by `GET /api/anomalies` (detectors in `lib/anomaly-detect.ts`, shared types and helpers in
+  changes, computed on read by `GET /api/anomalies` (one client's checks in `lib/anomaly-checks.ts`, `runAnomalyChecks`,
+  which the daily email runs too; detectors in `lib/anomaly-detect.ts`, shared types and helpers in
   `lib/anomalies.ts`, both unit-tested; the lookback and gap filling shared with the Signals route in
   `lib/signals-ga4.ts`, GA4 reads through `lib/ga4-api.ts`). GA4 (same
   400 days, bot filter and engine as the charts): level shifts in sessions, conversions and conversion rate (settled

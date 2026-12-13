@@ -7,6 +7,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   MAX_DRAFTS_PER_CLIENT,
+  type AttentionDraft,
   type AttentionRow,
   type DraftEvent,
   type DraftEventKind,
@@ -552,6 +553,47 @@ export async function attentionRows(ownerId: string, clientIds: string[]): Promi
     clientId: r.client_id,
     status: r.status,
     submittedById: r.submitted_by_id,
+  }));
+}
+
+// The same drafts with their topic, platform and who sent, reviewed or
+// approved them, oldest first (for the daily email).
+export async function attentionDrafts(ownerId: string, clientIds: string[]): Promise<AttentionDraft[]> {
+  if (!clientIds.length) return [];
+  const { data, error } = await createAdminClient()
+    .from("content_drafts")
+    .select("id, client_id, status, platform, topic, submitted_by, submitted_by_id, submitted_at, reviewed_by, review_note, approved_by")
+    .eq("owner_id", ownerId)
+    .in("client_id", clientIds)
+    .in("status", ["in_review", "changes_requested", "approved"])
+    .order("updated_at", { ascending: true })
+    .limit(1000);
+  check(error);
+  type Row = {
+    id: string;
+    client_id: string;
+    status: DraftStatus;
+    platform: Platform;
+    topic: string;
+    submitted_by: string | null;
+    submitted_by_id: string | null;
+    submitted_at: string | null;
+    reviewed_by: string | null;
+    review_note: string | null;
+    approved_by: string | null;
+  };
+  return ((data ?? []) as Row[]).map((r) => ({
+    id: r.id,
+    clientId: r.client_id,
+    status: r.status,
+    platform: r.platform,
+    topic: r.topic,
+    submittedBy: r.submitted_by,
+    submittedById: r.submitted_by_id,
+    submittedAt: r.submitted_at,
+    reviewedBy: r.reviewed_by,
+    reviewNote: r.review_note,
+    approvedBy: r.approved_by,
   }));
 }
 

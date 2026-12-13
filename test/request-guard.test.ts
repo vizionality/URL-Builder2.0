@@ -26,6 +26,12 @@ describe("isCrossSiteWrite", () => {
     expect(isCrossSiteWrite("POST", "/api/collect", "cross-site")).toBe(false);
     expect(isCrossSiteWrite("POST", "/api/collector", "cross-site")).toBe(true);
   });
+
+  it("keeps the daily email's one-click unsubscribe open to mail apps, nothing else under it", () => {
+    expect(isCrossSiteWrite("POST", "/api/notifications/unsubscribe", "cross-site")).toBe(false);
+    expect(isCrossSiteWrite("PUT", "/api/notifications/settings", "cross-site")).toBe(true);
+    expect(isCrossSiteWrite("POST", "/api/notifications/test", "same-site")).toBe(true);
+  });
 });
 
 describe("isPortalRead", () => {
