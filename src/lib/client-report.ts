@@ -864,3 +864,65 @@ export function reportCsv(r: MonthlyReport): Record<string, string>[] {
   if (r.posts.linksBuilt.count) row("UTM links built", "Bulk Builder", "Links", String(r.posts.linksBuilt.count), "", "");
   return out;
 }
+
+// ---------- The client portal and printing ----------
+
+// The months a portal link shows: those shared from the Reports page that the
+// page still offers (this month once it has a complete day, and the 36
+// before), newest first.
+export function portalMonths(shared: string[], today: string): string[] {
+  const offered = new Set(reportMonths(today));
+  return [...new Set(shared)].filter((m) => offered.has(m)).sort().reverse();
+}
+
+// The month a portal link opens on: the one its URL asks for (?report=) when
+// it's shared, else the newest; null with none shared.
+export function pickPortalMonth(asked: string | null, months: string[]): string | null {
+  return asked && months.includes(asked) ? asked : (months[0] ?? null);
+}
+
+// A portal link that opens on one month's report.
+export function portalReportLink(origin: string, token: string, month: string): string {
+  return `${origin}/portal/${encodeURIComponent(token)}?report=${month}`;
+}
+
+export type ReportSource = "ga4" | "gsc" | "ads";
+
+const SOURCE_NAMES: Record<ReportSource, string> = { ga4: "Website traffic", gsc: "Google search data", ads: "Google Ads data" };
+
+// What the client reads when a source is missing (in a portal link or a
+// printed report): they can't open the Integrations page or reconnect Google,
+// so the agency's setup steps become a plain line ("... Try again later." gets
+// a Try again button). The same for a line that's already the client's.
+export function clientIssue(source: ReportSource, issue: SourceIssue): SourceIssue {
+  const what = SOURCE_NAMES[source];
+  switch (issue.state) {
+    case "error":
+      return { state: "error", message: `${what} couldn't load. Try again later.` };
+    case "waiting":
+      return { state: "waiting", message: `${what} isn't ready yet.` };
+    case "unavailable":
+      return { state: "unavailable", message: `${what} isn't available for this month.` };
+    default:
+      return { state: issue.state, message: `${what} isn't part of this report.` };
+  }
+}
+
+// The report as a portal link gets it: the same numbers, without the agency's
+// setup messages, who on the team set the goals, or the app's own ids
+// (Content's draft ids).
+export function portalReport(r: MonthlyReport): MonthlyReport {
+  return {
+    ...r,
+    ga4: r.ga4.state === "ok" ? r.ga4 : clientIssue("ga4", r.ga4),
+    goals: r.goals ? { ...r.goals, updatedBy: null } : null,
+    gsc: r.gsc.state === "ok" ? r.gsc : clientIssue("gsc", r.gsc),
+    ads: r.ads.state === "ok" ? r.ads : clientIssue("ads", r.ads),
+    posts: { ...r.posts, posts: r.posts.posts.map((p) => ({ ...p, draftId: null })) },
+  };
+}
+
+// The page's title while it prints: browsers name a saved PDF after it.
+export function printTitle(clientName: string, p: ReportPeriods): string {
+  return `${clientName.trim() || "Client"} report, ${reportTitle(p)}`;
+}

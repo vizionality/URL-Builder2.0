@@ -85,7 +85,7 @@ export default function ClientPortalSettings() {
           <>
             <Card
               title="Create a portal link"
-              description="Anyone with the link sees this client's Google Analytics and SEO dashboards, view only. They can change dates and filters but can't edit anything or see other clients."
+              description="Anyone with the link sees this client's Google Analytics and SEO dashboards, view only, and the monthly reports shown from the Reports page. They can change dates and filters but can't edit anything or see other clients."
             >
               <form onSubmit={create} className="space-y-3">
                 <label className="flex items-center gap-2 text-sm text-zinc-700">

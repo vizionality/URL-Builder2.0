@@ -53,6 +53,21 @@ export async function getShareByToken(token: string | null | undefined): Promise
   return (data as Share) ?? null;
 }
 
+export type PortalLink = { id: string; token: string; hasPassword: boolean; createdAt: string };
+
+// A client's active portal links, newest first.
+export async function listActiveShares(userId: string, slug: string): Promise<PortalLink[]> {
+  const { data, error } = await createAdminClient()
+    .from("client_shares")
+    .select("id, token, password_hash, created_at")
+    .eq("user_id", userId)
+    .eq("client_slug", slug)
+    .is("revoked_at", null)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((s) => ({ id: s.id, token: s.token, hasPassword: Boolean(s.password_hash), createdAt: s.created_at }));
+}
+
 export async function isUnlocked(share: Share): Promise<boolean> {
   if (!share.password_hash) return true;
   const c = (await cookies()).get(unlockCookieName(share))?.value;

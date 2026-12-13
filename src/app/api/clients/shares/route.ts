@@ -2,7 +2,7 @@ import { forbidUnless, getAppUser } from "@/lib/team";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { clientParam, getClientBySlug } from "@/lib/clients";
-import { hashPassword, newToken } from "@/lib/portal";
+import { hashPassword, listActiveShares, newToken } from "@/lib/portal";
 
 // A client's read-only portal links: list, create (optional password), revoke.
 // Analysts and up only, listing too: a link shows the client's dashboards to
@@ -20,20 +20,12 @@ async function owner(req: NextRequest) {
 export async function GET(req: NextRequest) {
   const o = await owner(req);
   if ("error" in o) return o.error;
-  const { data, error } = await createAdminClient()
-    .from("client_shares")
-    .select("id, token, password_hash, created_at")
-    .eq("user_id", o.userId)
-    .eq("client_slug", o.slug)
-    .is("revoked_at", null)
-    .order("created_at", { ascending: false });
-  if (error) {
+  try {
+    return NextResponse.json({ shares: await listActiveShares(o.userId, o.slug) });
+  } catch (error) {
     console.error("shares: list failed:", error);
     return NextResponse.json({ error: "Couldn't load links. Has the latest migration been run?" }, { status: 500 });
   }
-  return NextResponse.json({
-    shares: (data ?? []).map((s) => ({ id: s.id, token: s.token, hasPassword: Boolean(s.password_hash), createdAt: s.created_at })),
-  });
 }
 
 export async function POST(req: NextRequest) {

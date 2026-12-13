@@ -8,6 +8,7 @@ import {
   SUMMARY_MAX,
   adsSummary,
   cleanSummary,
+  clientIssue,
   dayByDay,
   defaultReportMonth,
   fillDays,
@@ -18,6 +19,11 @@ import {
   isReportMonth,
   linksBuilt,
   parseSummaryText,
+  pickPortalMonth,
+  portalMonths,
+  portalReport,
+  portalReportLink,
+  printTitle,
   readTotals,
   reportCsv,
   reportDataText,
@@ -522,5 +528,69 @@ describe("reportCsv", () => {
       "Same month last year": "",
     });
     for (const r of rows) for (const v of Object.values(r)) expect(v.startsWith("-")).toBe(false);
+  });
+});
+
+describe("the client portal", () => {
+  it("offers the shared months the Reports page offers, newest first", () => {
+    // This month counts once it has a complete day; older than 36 months drops out.
+    expect(portalMonths(["2026-10", "2026-12", "2026-10", "2023-11", "2023-12"], "2026-12-13")).toEqual(["2026-12", "2026-10", "2023-12"]);
+    expect(portalMonths(["2026-12", "2026-11"], "2026-12-01")).toEqual(["2026-11"]);
+    expect(portalMonths(["2027-01"], "2026-12-13")).toEqual([]);
+    expect(portalMonths([], "2026-12-13")).toEqual([]);
+  });
+
+  it("opens on the month the link asks for when it's shared, else the newest", () => {
+    const months = ["2026-11", "2026-10"];
+    expect(pickPortalMonth("2026-10", months)).toBe("2026-10");
+    expect(pickPortalMonth("2026-09", months)).toBe("2026-11");
+    expect(pickPortalMonth(null, months)).toBe("2026-11");
+    expect(pickPortalMonth("2026-10", [])).toBeNull();
+  });
+
+  it("links to one month of a portal link", () => {
+    expect(portalReportLink("https://app.example", "abc_DEF-123", "2026-11")).toBe("https://app.example/portal/abc_DEF-123?report=2026-11");
+  });
+
+  it("keeps the numbers and drops the agency's setup steps and internal ids", () => {
+    const r = sampleReport();
+    r.ga4 = { state: "error", message: "Google access expired. Reconnect Google Analytics on the Integrations page." };
+    r.ads = { state: "waiting", message: "The client's Google Ads accounts are still on their first sync." };
+    const p = portalReport(r);
+    expect(p.ga4).toEqual({ state: "error", message: "Website traffic couldn't load. Try again later." });
+    expect(p.gsc).toEqual({ state: "not_connected", message: "Google search data isn't part of this report." });
+    expect(p.ads).toEqual({ state: "waiting", message: "Google Ads data isn't ready yet." });
+    expect(p.posts.posts[0].draftId).toBeNull();
+    expect(p.posts.posts[0].results).toEqual(r.posts.posts[0].results);
+    // Goals stay, without who on the team set them.
+    expect(p.goals).toEqual({ ...r.goals, updatedBy: null });
+    // The original isn't changed.
+    expect(r.posts.posts[0].draftId).toBe("1");
+    expect(r.goals?.updatedBy).toBe("someone@example.com");
+  });
+
+  it("passes the sources that loaded through unchanged", () => {
+    const r = sampleReport();
+    r.gsc = { state: "unavailable", message: "Search Console keeps 16 months of data, so it no longer has this month." };
+    const p = portalReport(r);
+    expect(p.ga4).toBe(r.ga4);
+    expect(p.ads).toBe(r.ads);
+    expect(p.gsc).toEqual({ state: "unavailable", message: "Google search data isn't available for this month." });
+    expect(p.posts.linksBuilt).toEqual(r.posts.linksBuilt);
+  });
+
+  it("words a missing source the same way however often it's applied", () => {
+    const once = clientIssue("gsc", { state: "error", message: "Google access expired. Reconnect Google on the Integrations page." });
+    expect(once).toEqual({ state: "error", message: "Google search data couldn't load. Try again later." });
+    expect(clientIssue("gsc", once)).toEqual(once);
+    expect(clientIssue("ads", { state: "setup", message: "Google Ads isn't set up in this app yet." })).toEqual({
+      state: "setup",
+      message: "Google Ads data isn't part of this report.",
+    });
+  });
+
+  it("names a printed report after the client and the month", () => {
+    expect(printTitle("Acme Co", reportPeriods("2026-11", "2026-12-13")!)).toBe("Acme Co report, November 2026");
+    expect(printTitle("  ", reportPeriods("2026-12", "2026-12-13")!)).toBe("Client report, December 2026 so far");
   });
 });
