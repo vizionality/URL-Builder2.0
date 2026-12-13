@@ -1,11 +1,67 @@
-import Script from "next/script";
-import { GTM_ID, HAS_GTM, HAS_META_PIXEL, META_PIXEL_ID } from "@/lib/analytics";
+"use client";
 
-// Loads Google Tag Manager (and optionally the Meta Pixel), but only when the
-// matching env vars are set. With nothing configured this renders nothing and
-// the app loads no third-party scripts and sets no tracking cookies. GA4 and
-// Google Ads are configured inside the GTM container, not here.
+import { useEffect, useState } from "react";
+import Script from "next/script";
+import { usePathname } from "next/navigation";
+import { GTM_ID, HAS_GTM, HAS_META_PIXEL, HAS_TAGS, META_PIXEL_ID } from "@/lib/analytics";
+import { fullLoadTarget, tagsAllowed } from "@/lib/tags";
+
+const CLICKABLE = 'a, button, [role="button"], input[type="submit"], input[type="button"]';
+
+// Loads Google Tag Manager and the Meta Pixel on the public site only (lib/tags.ts), and only when the matching
+// env vars are set. GA4 and Google Ads are configured inside the GTM container, not here. Nothing loads in the
+// app, so the tags never see clients, Google data or anything done there.
+//
+// Once loaded, the tags can't be unloaded, and they report page changes made without a page load. So they load
+// only when the page this document first loaded on is public, and from then on a click on a link to another page
+// of the site is a full page load: the next page starts without them, unless it's public and loads them itself.
+// Pages reached from the app without a page load (a click on Privacy in the app) have no tags.
 export function SiteAnalytics() {
+  const pathname = usePathname();
+  // The root layout stays mounted across page changes, so this is the page the document first loaded on.
+  const [firstPath] = useState(pathname);
+  const on = HAS_TAGS && tagsAllowed(firstPath);
+
+  useEffect(() => {
+    if (!on) return;
+
+    function onClick(e: MouseEvent) {
+      const el = (e.target as Element | null)?.closest?.(CLICKABLE);
+      if (!el) return;
+      const anchor = el.closest("a");
+
+      // ui_click for GTM triggers: its built-in click triggers miss clicks on pages that render in the browser.
+      // Make Data Layer Variables for click_text / click_url and a Custom Event trigger on `ui_click`.
+      if (HAS_GTM) {
+        window.dataLayer = window.dataLayer || [];
+        window.dataLayer.push({
+          event: "ui_click",
+          click_text: (el.textContent ?? "").trim().slice(0, 120),
+          click_url: anchor?.getAttribute("href") ?? "",
+          click_id: el.getAttribute("id") ?? "",
+          click_classes: el.getAttribute("class") ?? "",
+          click_tag: el.tagName.toLowerCase(),
+        });
+      }
+
+      // A full page load instead of Next's page change. Runs before Link's own handler, which then leaves a
+      // click whose default is prevented alone. New tabs, downloads and modified clicks stay the browser's.
+      if (!anchor || e.defaultPrevented || e.button !== 0) return;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const target = anchor.getAttribute("target");
+      if ((target && target !== "_self") || anchor.hasAttribute("download")) return;
+      const to = fullLoadTarget(anchor.getAttribute("href"), window.location.href);
+      if (!to) return;
+      e.preventDefault();
+      window.location.assign(to);
+    }
+
+    // Capture phase, so this runs before any handler on the page, which might stop the click or navigate.
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, [on]);
+
+  if (!on) return null;
   return (
     <>
       {HAS_GTM && (
@@ -31,8 +87,10 @@ export function SiteAnalytics() {
             t.src=v;s=b.getElementsByTagName(e)[0];
             s.parentNode.insertBefore(t,s)}(window, document,'script',
             'https://connect.facebook.net/en_US/fbevents.js');
+            fbq.disablePushState = true;
             fbq('init', '${META_PIXEL_ID}');
             fbq('track', 'PageView');
+            (window.fbqPending || []).splice(0).forEach(function (a) { fbq.apply(null, a); });
           `}
         </Script>
       )}
@@ -40,10 +98,11 @@ export function SiteAnalytics() {
   );
 }
 
-// The <noscript> GTM fallback iframe. Rendered at the top of <body> so it works
-// for visitors without JavaScript. No-op unless GTM is configured.
+// The <noscript> GTM fallback iframe, for visitors without JavaScript, on the same public pages. Rendered at the
+// top of <body>. No-op unless GTM is configured.
 export function GtmNoScript() {
-  if (!HAS_GTM) return null;
+  const pathname = usePathname();
+  if (!HAS_GTM || !tagsAllowed(pathname)) return null;
   return (
     <noscript>
       <iframe

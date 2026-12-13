@@ -19,8 +19,16 @@ const nextConfig: NextConfig = {
     return [
       {
         // Browsers keep each response's declared type instead of guessing one.
+        // Other pages and sites learn only which site a visitor came from,
+        // never the page: app addresses carry Google data and secret links,
+        // and the public pages' analytics tags read the previous page's
+        // address (lib/tags.ts). Cross-site requests keep the origin, which
+        // Turnstile checks.
         source: "/:path*",
-        headers: [{ key: "X-Content-Type-Options", value: "nosniff" }],
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin" },
+        ],
       },
       {
         // No other site can show the app inside a frame, where a hidden page

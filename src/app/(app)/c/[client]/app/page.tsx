@@ -11,7 +11,6 @@ import { TemplatePicker } from "@/components/TemplatePicker";
 import { useBulkProjects, useUtmOptions } from "@/lib/storage";
 import { withOptionValues } from "@/lib/bulk-rows";
 import { SOCIAL_PROJECT_ID, regularProjects, socialProject, withProjectRows } from "@/lib/social-posts";
-import { trackFirstUtmSavedOnce } from "@/lib/track-first-save";
 import { localToday } from "@/lib/dates";
 import type { BulkRow } from "@/lib/types";
 import { copyText } from "@/lib/clipboard";
@@ -116,8 +115,6 @@ export default function Home() {
     setProjectMenuOpen(false);
     setAddedTo(projectName);
     setTimeout(() => setAddedTo((name) => (name === projectName ? null : name)), 2000);
-    // Activation event: first time this user saves a link into a project.
-    void trackFirstUtmSavedOnce();
   }
 
   useEffect(() => {

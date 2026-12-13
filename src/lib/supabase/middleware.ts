@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { isCrossSiteWrite, isPortalRead } from "@/lib/request-guard";
+import { needsWelcome, WELCOME_DONE_COOKIE, WELCOME_NEXT_COOKIE, WELCOME_NEXT_SECONDS } from "@/lib/welcome";
 
 // Paths that an unauthenticated visitor is allowed to reach. "/" is the
 // public marketing landing page (the ad destination); "/blog" is the public,
@@ -85,6 +86,13 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  // A redirect for a signed-in visitor keeps the session cookies getUser may have just refreshed.
+  function redirectKeepingSession(url: URL) {
+    const res = NextResponse.redirect(url);
+    supabaseResponse.cookies.getAll().forEach((cookie) => res.cookies.set(cookie));
+    return res;
+  }
+
   // Logged-in user on the landing or auth pages -> send to the Dashboard.
   if (
     user &&
@@ -95,7 +103,39 @@ export async function updateSession(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = "/dashboard";
     url.search = "";
-    return NextResponse.redirect(url);
+    return redirectKeepingSession(url);
+  }
+
+  // A new account's first page load in the app goes to the welcome page once, which sends the sign-up
+  // conversion from a public page (lib/welcome.ts). The page they were opening waits in a cookie, so it never
+  // shows in the welcome page's address.
+  if (
+    user &&
+    needsWelcome({
+      method: request.method,
+      pathname,
+      publicPath: isPublicPath(pathname),
+      fetchDest: request.headers.get("sec-fetch-dest"),
+      accept: request.headers.get("accept"),
+      rsc: request.headers.has("rsc"),
+      signupTracked: Boolean(user.user_metadata?.signup_tracked),
+      createdAt: user.created_at,
+      welcomeDone: request.cookies.has(WELCOME_DONE_COOKIE),
+      now: Date.now(),
+    })
+  ) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/welcome";
+    url.search = "";
+    const res = redirectKeepingSession(url);
+    res.cookies.set(WELCOME_NEXT_COOKIE, `${pathname}${request.nextUrl.search}`, {
+      httpOnly: true,
+      secure: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: WELCOME_NEXT_SECONDS,
+    });
+    return res;
   }
 
   // IMPORTANT: return supabaseResponse to keep cookies in sync.

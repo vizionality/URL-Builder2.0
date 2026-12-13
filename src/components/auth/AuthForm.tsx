@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { safeNextPath } from "@/lib/safe-redirect";
 
@@ -17,7 +17,6 @@ const labelClass = "block text-sm font-medium text-zinc-700 mb-1";
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
 
 export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const supabase = createClient();
 
@@ -76,9 +75,9 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
       if (error) {
         setError(error.message);
       } else {
-        // The account_created conversion fires on first authenticated load
-        // (SignupTracker), so it covers both email and Google uniformly and
-        // isn't lost to the email-confirmation round-trip.
+        // The account_created conversion is sent from the welcome page on the
+        // account's first page load in the app (lib/welcome.ts), so it covers
+        // email and Google alike and survives the email confirmation.
         setMessage(
           "Check your email to confirm your account, then sign in."
         );
@@ -92,8 +91,9 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
       if (error) {
         setError(error.message);
       } else {
-        router.push(redirectedFrom);
-        router.refresh();
+        // A full page load, so the proxy can send a new account to the
+        // welcome page first (lib/welcome.ts).
+        window.location.assign(redirectedFrom);
         return;
       }
     }

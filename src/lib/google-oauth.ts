@@ -9,7 +9,9 @@ const SCOPES = [
   // Search Console (SEO Dashboard). Accounts connected before this was added
   // reconnect once to grant it.
   "https://www.googleapis.com/auth/webmasters.readonly",
-  // Creating the GA4 -> BigQuery export link changes GA4 settings.
+  // Used only by "Mark as key event" (/api/ga4/key-events POST), which an
+  // analyst clicks for one event. Nothing else changes GA4 settings, and the
+  // privacy policy says so: keep it that way or update /privacy.
   "https://www.googleapis.com/auth/analytics.edit",
   "openid",
   "email",

@@ -29,7 +29,7 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
 ### Bulk Builder (/bulk)
 - Projects: up to `MAX_PROJECTS` (5, `lib/storage.ts`) per client to switch, rename, create and delete, plus Social
   posts (below), with stat cards (Projects, UTMs in This Project, Total UTMs). Rows save as they change; the header's
-  Save also fires `bulk_builder_used`. `/bulk?project=<id>` opens a project.
+  Save confirms it. `/bulk?project=<id>` opens a project.
 - "Bulk UTM Builder" spreadsheet-style table. Columns: Website URL (text), UTM Source, UTM Medium and UTM Campaign
   (dropdowns from UTM Options; a value since removed from the options shows as "(removed)"), UTM Content (text,
   optional), Generated URL (auto, read-only), Actions (copy, delete). Rows saved before UTM Content existed read it
@@ -316,12 +316,12 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
 
 ### Integrations (/integrations)
 - A tile per platform (icon, name, status) linking to its setup page: /integrations/google-analytics
-  (GA4 connect, property, BigQuery link test, Reconnect), /integrations/search-console,
+  (GA4 connect, property, Reconnect), /integrations/search-console,
   /integrations/google-ads and /integrations/attribution (the tracking snippet). OAuth start takes `?return=` to
   land back on the right page.
 - Admins only, the reads too: OAuth start and callback (a non-admin lands back with `?ga4=forbidden`), the
   property and Search Console site lists (`/api/ga4/properties`, `/api/gsc/sites`: every property or site of
-  the login, other clients' too), the BigQuery link and saving a property or site (needs a client the admin
+  the login, other clients' too) and saving a property or site (needs a client the admin
   can see; Property IDs are numeric). Disconnect (`POST /api/ga4/disconnect`, admins with every client) removes
   the client's Google login everywhere at once (`removeGoogleLogin`): Google revokes it, its google_accounts row
   goes (clients and Google Ads accounts using it then point at no login) and so does the default connection when
@@ -642,14 +642,27 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
 - Cards (`components/Card.tsx`) fit their content: no h-full on Card, which stretches every card in a page's main to the
   page's height. A row whose cards share the tallest one's height stretches them itself: a grid stretches its own
   cells, and a dashboard cell (`SortableWidget`) or a wrapped grid item sets h-full on the `[data-card]` inside.
+- Privacy policy (`app/privacy/page.tsx`) stays true to the code: what the app collects, each Google permission and
+  the one thing `analytics.edit` and `adwords` may change, what's stored and for how long, and where data goes
+  (providers, Anthropic, Resend, tags). A change that adds any of these updates the policy in the same PR, and a new
+  use of Google data needs users told and asked first. Google's verification checks the policy against the app
+  (`docs/google-verification.md`).
 
 ## Marketing site (public)
 - Home (`app/page.tsx`: the live `HeroBuilder`, features in `components/marketing/FeatureSections.tsx`), landing
   pages for ad campaigns (`app/lp/*`: every claim must be true of the app today), the blog (`app/blog`, posts in
   `lib/blog/posts`), privacy and terms, `sitemap.ts` and `robots.ts` (the app, its API and client pages disallowed).
-- Conversion events go to the GTM dataLayer and the Meta Pixel (`lib/analytics.ts`; `SiteAnalytics` loads GTM and
-  the Pixel only when NEXT_PUBLIC_GTM_ID / NEXT_PUBLIC_META_PIXEL_ID are set): account_created, first_utm_saved,
-  builder_used_no_signup, bulk_builder_used and copy_utm.
+- Tags: Google Tag Manager and the Meta Pixel (`components/analytics/SiteAnalytics.tsx`, only when
+  NEXT_PUBLIC_GTM_ID / NEXT_PUBLIC_META_PIXEL_ID are set) run on the public pages only: `TAGGED_PAGES` in `lib/tags.ts`
+  (home, blog, landing pages, privacy, terms and the welcome page; unit-tested), and only in a tab whose first page was
+  one of them. There every link to another page of the site loads it in full (`fullLoadTarget`), so the tags never
+  reach the app, sign-in, sign-up, client portal links, invites, shared projects or unsubscribe (where addresses and
+  buttons carry Google data or tokens), and the referrer they read is only the origin (`Referrer-Policy:
+  strict-origin`, see Auth); the Pixel doesn't follow page changes (`disablePushState`). Events
+  (`lib/analytics.ts`, dropped off those pages; Pixel calls made before it loads are queued): account_created (from the
+  welcome page, with the Pixel's CompleteRegistration), builder_used_no_signup and copy_utm (the home page's builder)
+  and ui_click (each click on a tagged page, for GTM triggers). The privacy policy names those pages and events: change
+  them together.
 - Testimonials (`lib/marketing/testimonials.ts`) show only once real ones are added. Never invent quotes.
 - Onboarding: `components/OnboardingTour.tsx` walks a new person through UTM Builder, Bulk Builder, Campaign Creator,
   Campaign Performance and UTM Options the first time they sign in; finishing or skipping saves `tour_completed_v1` in
@@ -662,6 +675,13 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
 - Pages: sign-up, sign-in, sign-out. Protect the app so only logged-in users reach it;
   redirect logged-out visitors to sign-in (and back to that page after). Otherwise sign-in lands on the
   Dashboard (`/dashboard`, the last client's), as do `/`, `/sign-in` and `/sign-up` while signed in.
+- Welcome step (`lib/welcome.ts`, unit-tested): the proxy sends a new account's first full page load of the app
+  (created in the last 30 days, no `signup_tracked` in its user metadata) to `/welcome`, keeping the page it asked for
+  in the httpOnly `welcome_next` cookie (10 minutes), never in the URL. The welcome page (`components/auth/
+  WelcomeStep.tsx`) reports account_created (see Marketing site), then `/auth/continue` saves `signup_tracked` and opens
+  that page; if the save fails, the `welcome_done` cookie (30 days) keeps the account from coming back to it. Email
+  sign-in ends with a full page load (`window.location.assign`) so the proxy sees it; Google sign-in arrives through
+  the OAuth callback's redirect. The proxy's redirects keep its refreshed session cookies (`redirectKeepingSession`).
 - Env: NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY.
 - Bot protection: Cloudflare Turnstile (@marsidev/react-turnstile) on the email sign-up and sign-in form
   (`components/auth/AuthForm.tsx`), token passed as `options.captchaToken`; submit stays disabled until a
@@ -674,7 +694,9 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   whose Sec-Fetch-Site is cross-site or same-site (`isCrossSiteWrite`, `lib/request-guard.ts`, unit-tested),
   except the tracking collector and the daily email's one-click unsubscribe (`OPEN_TO_OTHER_SITES`). `?share=` skips
   sign-in for /api GET and HEAD only (`isPortalRead`).
-- Headers (`next.config.ts`): `X-Content-Type-Options: nosniff` everywhere; `X-Frame-Options: DENY` and
+- Headers (`next.config.ts`): `X-Content-Type-Options: nosniff` and `Referrer-Policy: strict-origin` everywhere (other
+  pages and sites learn only the origin, never an app address, a token or `redirectedFrom`, which the public pages'
+  tags would otherwise read from the referrer; Turnstile still gets the origin); `X-Frame-Options: DENY` and
   `frame-ancestors 'none'` everywhere except client portal links (/portal), which can still be embedded.
 
 ## Account page (/account)
@@ -798,7 +820,7 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
 - Recorded by the routes that make the change (`recordActivity`), only once it went through and only when something
   changed. The row is written after the response (`after()`); a failure is logged and never fails the change. Covered:
   team invites, role, client and approval changes, removals and joins; Google logins connected (with what they can
-  read) and disconnected; a client's GA4 property, Search Console site, BigQuery link, linked Google Ads accounts, key
+  read) and disconnected; a client's GA4 property, Search Console site, linked Google Ads accounts, key
   events marked, the attribution tracking key and extra conversion events; Pause and Undo on the Campaigns page;
   clients added, dashboards locked and unlocked; portal links created and turned off, report months shown and hidden
   in the portal, Bulk Builder projects shared (the Share request carries `client=`); bot filter rules added and
