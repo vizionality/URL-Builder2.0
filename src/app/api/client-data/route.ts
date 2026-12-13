@@ -2,12 +2,12 @@ import { forbidUnless, getAppUser } from "@/lib/team";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { clientParam, getClientBySlug } from "@/lib/clients";
+import { MAX_SAVE_CHARS } from "@/lib/storage-merge";
 
 // Builder data per client (saved URLs, bulk projects, UTM options, custom
 // dashboard pages, saved Impact Tests), so it follows the user between
 // devices. The browser keeps a local copy and syncs through here.
 const KEYS = new Set(["utmOptions", "bulkProjects", "dashboardPages", "impactTests"]);
-const MAX_BYTES = 900_000;
 
 async function owner(req: NextRequest) {
   const user = await getAppUser();
@@ -71,7 +71,7 @@ export async function PUT(req: NextRequest) {
   const o = await owner(req);
   if ("error" in o) return o.error;
   const text = await req.text();
-  if (text.length > MAX_BYTES) return NextResponse.json({ error: "Too much data to save." }, { status: 413 });
+  if (text.length > MAX_SAVE_CHARS) return NextResponse.json({ error: "Too much data to save." }, { status: 413 });
   let body: { value?: unknown; expectedUpdatedAt?: unknown };
   try {
     body = JSON.parse(text);

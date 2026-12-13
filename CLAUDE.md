@@ -35,8 +35,19 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   optional), Generated URL (auto, read-only), Actions (copy, delete). Rows saved before UTM Content existed read it
   back from their link, so editing them keeps it (`lib/bulk-rows.ts`: `rowContent`, `rowLink`, `editRow`;
   unit-tested).
-- Buttons: Add Row, Clear All, Copy All URLs, Share; Export (CSV). Generated URL updates live per row, and a row whose
-  link is new or changed records when (`builtAt`, for Ask AI).
+- Buttons: Add Row, Import, Clear All, Copy All URLs, Share; Export (CSV). Generated URL updates live per row, and a
+  row whose link is new or changed records when (`builtAt`, for Ask AI).
+- Import (any project, Social posts too; `components/bulk/ImportPanel.tsx`, parsing in `lib/bulk-import.ts`,
+  unit-tested): paste tagged links one per line or rows copied from a spreadsheet with their header row, or choose a
+  CSV / TSV file (the app's own exports read back; commas, semicolons or tabs). Each link is split back into its
+  website URL (keeping its other parameters and #fragment) and UTM fields; columns (Link or Website URL, UTM Source,
+  UTM Medium, UTM Campaign, UTM Content, a date, Post link; names read loosely) win over the link's tags. A live
+  preview shows the new rows, those skipped (already in the project, in Social posts from Content, or repeated) and
+  each line that can't be imported, with why. Up to 500 new rows at a time (importing the same text again adds the
+  rest). Rows keep the file's date (Social posts: Posted, plus the post link; elsewhere `builtAt`) or have none, never
+  the day of the import; their values are added to UTM Options, the empty rows on screen give way, and Undo takes
+  them out again. An import that would take the client's data past what `/api/client-data` saves (`MAX_SAVE_CHARS`,
+  `lib/storage-merge.ts`) is refused, saying about how many rows fit.
 - Social posts (`lib/social-posts.ts`, unit-tested; `components/bulk/SocialPostsTable.tsx`): a project every client
   has (id `social-posts`) beside the others, outside the 5, never renamed or deleted, saved once it's opened or gets a
   row. It shows the drafts marked as posted in Content with the tagged links that went out, read from Content each
