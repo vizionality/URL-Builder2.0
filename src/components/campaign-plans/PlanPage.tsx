@@ -1,0 +1,402 @@
+"use client";
+
+// One campaign plan (/c/<slug>/campaign-plans/<id>): the plan as it reads and
+// prints, its Flow and its Checks. Analysts edit it a section at a time (each
+// save is checked against what the editor opened, so two people editing
+// different parts never overwrite each other) and set its status by hand.
+// Print saves the plan as a PDF for the client: the plan only, without the
+// app, the checks' notes, team notes or the history.
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, CircleAlert, CircleCheck, CopyPlus, Loader2, Printer, Trash2, TriangleAlert } from "lucide-react";
+import { Header } from "@/components/Header";
+import { PlanDocument, type PlanActions } from "@/components/campaign-plans/PlanDocument";
+import { PlanFlow } from "@/components/campaign-plans/PlanFlow";
+import { PlanChecks } from "@/components/campaign-plans/PlanChecks";
+import { CampaignSheet, DetailsSheet, GroupSheet, type SaveOutcome } from "@/components/campaign-plans/PlanEditors";
+import { NewPlanSheet } from "@/components/campaign-plans/PlanList";
+import { PlanStatusBadge, iconButton, secondaryButton, selectClass, sendJson } from "@/components/campaign-plans/ui";
+import { api, useClientPath } from "@/lib/client-scope";
+import { downloadCsv } from "@/lib/csv";
+import { localToday } from "@/lib/dates";
+import { hasRole, useMe } from "@/lib/use-me";
+import { usePrintTitle } from "@/lib/use-print-title";
+import { PLAN_STATUSES, STATUS_LABELS, duplicateCampaign, duplicateGroup, isPlanStatus, type PlanOp, type PlanStatus } from "@/lib/campaign-plans";
+import { checkPlan, indexIssues, issueCounts, type IssueWhere } from "@/lib/campaign-plan-checks";
+import { typeSpec } from "@/lib/campaign-plan-specs";
+import { planCsvRows, planFileName, planPrintTitle } from "@/lib/campaign-plan-text";
+import type { PlanEvent, PlanRecord } from "@/lib/campaign-plan-store";
+
+type Editing =
+  | { kind: "details" }
+  | { kind: "campaign"; id: string | null }
+  | { kind: "group"; campaignId: string; id: string | null }
+  | { kind: "copy" };
+
+type Tab = "plan" | "flow" | "checks";
+
+type Load = { status: "loading" } | { status: "ready" } | { status: "missing" } | { status: "error"; error: string; setup: boolean };
+
+const isRecord = (v: unknown): v is PlanRecord => typeof v === "object" && v !== null && "plan" in v && "status" in v;
+
+// Shows a part of the plan: the line, ad, group or campaign, whichever is on
+// the page, with a short highlight.
+function reveal(where: IssueWhere) {
+  const ids = [
+    where.lineId && `pl-${where.lineId}`,
+    where.adId && `pa-${where.adId}`,
+    where.groupId && `pg-${where.groupId}`,
+    where.campaignId && `pc-${where.campaignId}`,
+    "plan-top",
+  ].filter((x): x is string => Boolean(x));
+  const el = ids.map((x) => document.getElementById(x)).find((x): x is HTMLElement => x !== null);
+  if (!el) return;
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  el.classList.add("ring-2", "ring-green-400", "ring-offset-2");
+  window.setTimeout(() => el.classList.remove("ring-2", "ring-green-400", "ring-offset-2"), 1600);
+}
+
+export function PlanPage({ id }: { id: string }) {
+  const me = useMe();
+  const canEdit = hasRole(me, "analyst");
+  const to = useClientPath();
+  const router = useRouter();
+  const [today] = useState(localToday);
+  const [rec, setRec] = useState<PlanRecord | null>(null);
+  const [events, setEvents] = useState<PlanEvent[]>([]);
+  const [clientName, setClientName] = useState("");
+  const [load, setLoad] = useState<Load>({ status: "loading" });
+  const [reloads, setReloads] = useState(0);
+  const [tab, setTab] = useState<Tab>("plan");
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    fetch(api(`/api/campaign-plans?id=${encodeURIComponent(id)}`))
+      .then(async (r) => {
+        const d = (await r.json().catch(() => ({}))) as Record<string, unknown>;
+        if (!alive) return;
+        if (r.status === 404) return setLoad({ status: "missing" });
+        if (!r.ok || !isRecord(d.plan)) {
+          return setLoad({ status: "error", error: typeof d.error === "string" ? d.error : "Couldn't load the plan. Try again.", setup: d.code === "setup" });
+        }
+        setRec(d.plan);
+        setEvents(Array.isArray(d.events) ? (d.events as PlanEvent[]) : []);
+        setClientName(typeof (d.client as { name?: unknown } | undefined)?.name === "string" ? (d.client as { name: string }).name : "");
+        setLoad({ status: "ready" });
+      })
+      .catch(() => alive && setLoad({ status: "error", error: "Couldn't reach the app. Try again.", setup: false }));
+    return () => {
+      alive = false;
+    };
+  }, [id, reloads]);
+
+  const all = useMemo(() => (rec ? checkPlan(rec.plan) : []), [rec]);
+  const issues = useMemo(() => indexIssues(all), [all]);
+  const counts = issueCounts(all);
+  usePrintTitle(rec ? planPrintTitle(clientName, rec.plan.title) : null);
+
+  // One edit, sent with the plan's id; the page shows the plan the server
+  // answers with (the latest, also when the edit was refused).
+  const apply = useCallback(
+    async (op: PlanOp): Promise<SaveOutcome> => {
+      setBusy(true);
+      const r = await sendJson("PATCH", "/api/campaign-plans", { id, op });
+      setBusy(false);
+      if (r.ok && isRecord(r.data.plan)) {
+        setRec(r.data.plan);
+        return { ok: true };
+      }
+      if (r.ok) return { ok: false, error: "Something went wrong. Try again." };
+      const latest = isRecord(r.data.plan) ? r.data.plan : null;
+      if (latest) setRec(latest);
+      if (r.status === 404) setLoad({ status: "missing" });
+      return { ok: false, error: r.error, code: typeof r.data.code === "string" ? r.data.code : undefined, latest: latest?.plan };
+    },
+    [id]
+  );
+
+  // Moves, copies and deletes from the plan itself.
+  async function quick(op: PlanOp) {
+    setNotice(null);
+    const r = await apply(op);
+    if (!r.ok) setNotice(r.code === "gone" ? `${r.error} The plan now shows the latest version.` : r.error);
+  }
+
+  function goTo(where: IssueWhere) {
+    setTab("plan");
+    window.setTimeout(() => reveal(where), 60);
+  }
+
+  async function changeStatus(next: PlanStatus) {
+    if (!rec || next === rec.status) return;
+    if ((next === "with_client" || next === "live") && counts.errors > 0) {
+      const errors = `${counts.errors} ${counts.errors === 1 ? "error" : "errors"}`;
+      if (!window.confirm(`The checks found ${errors} in this plan. Mark it ${STATUS_LABELS[next]} anyway?`)) return;
+    }
+    setBusy(true);
+    setNotice(null);
+    const r = await sendJson("PATCH", "/api/campaign-plans", { id, status: next, expectedStatus: rec.status });
+    setBusy(false);
+    if (!r.ok) {
+      if (isRecord(r.data.plan)) setRec(r.data.plan);
+      if (r.status === 404) setLoad({ status: "missing" });
+      return setNotice(r.error);
+    }
+    if (isRecord(r.data.plan)) setRec(r.data.plan);
+    // The history gains the step.
+    setReloads((n) => n + 1);
+  }
+
+  async function removePlan() {
+    if (!rec || !window.confirm(`Delete "${rec.plan.title}"? This can't be undone.`)) return;
+    setBusy(true);
+    const r = await sendJson("DELETE", "/api/campaign-plans", { id });
+    if (!r.ok && r.status !== 404) {
+      setBusy(false);
+      return setNotice(r.error);
+    }
+    router.push(to("/campaign-plans"));
+  }
+
+  function exportCsv() {
+    if (rec) downloadCsv(planFileName(rec.plan.title, "csv"), planCsvRows(rec.plan));
+  }
+
+  const plan = rec?.plan ?? null;
+  const actions: PlanActions = {
+    canEdit,
+    busy,
+    editDetails: () => setEditing({ kind: "details" }),
+    addCampaign: () => setEditing({ kind: "campaign", id: null }),
+    editCampaign: (cid) => setEditing({ kind: "campaign", id: cid }),
+    moveCampaign: (cid, dir) => {
+      const i = plan?.campaigns.findIndex((c) => c.id === cid) ?? -1;
+      if (i >= 0) void quick({ op: "campaign.move", id: cid, index: Math.max(0, i + dir) });
+    },
+    duplicateCampaign: (cid) => {
+      const i = plan?.campaigns.findIndex((c) => c.id === cid) ?? -1;
+      if (plan && i >= 0) void quick({ op: "campaign.add", value: duplicateCampaign(plan.campaigns[i]), index: i + 1 });
+    },
+    removeCampaign: (cid) => {
+      const c = plan?.campaigns.find((x) => x.id === cid);
+      if (!c) return;
+      const kind = typeSpec(c.platform, c.type).groupLabel.toLowerCase();
+      const groups = c.groups.length > 0 ? ` and its ${c.groups.length === 1 ? kind : `${c.groups.length} ${kind}s`}` : "";
+      if (window.confirm(`Delete ${c.name ? `"${c.name}"` : "this campaign"}${groups}? This can't be undone.`)) void quick({ op: "campaign.remove", id: cid });
+    },
+    addGroup: (cid) => setEditing({ kind: "group", campaignId: cid, id: null }),
+    editGroup: (cid, gid) => setEditing({ kind: "group", campaignId: cid, id: gid }),
+    moveGroup: (cid, gid, dir) => {
+      const i = plan?.campaigns.find((c) => c.id === cid)?.groups.findIndex((g) => g.id === gid) ?? -1;
+      if (i >= 0) void quick({ op: "group.move", campaignId: cid, id: gid, index: Math.max(0, i + dir) });
+    },
+    duplicateGroup: (cid, gid) => {
+      const groups = plan?.campaigns.find((c) => c.id === cid)?.groups ?? [];
+      const i = groups.findIndex((g) => g.id === gid);
+      if (i >= 0) void quick({ op: "group.add", campaignId: cid, value: duplicateGroup(groups[i]), index: i + 1 });
+    },
+    removeGroup: (cid, gid) => {
+      const g = plan?.campaigns.find((c) => c.id === cid)?.groups.find((x) => x.id === gid);
+      if (g && window.confirm(`Delete ${g.name ? `"${g.name}"` : "this group"} and its ads? This can't be undone.`)) {
+        void quick({ op: "group.remove", campaignId: cid, id: gid });
+      }
+    },
+  };
+
+  const closeEditor = () => setEditing(null);
+  const sheetOpen = editing !== null;
+
+  return (
+    <>
+      <div className="print:hidden" inert={sheetOpen}>
+        <Header
+          title="Campaign Plans"
+          subtitle="Plan each campaign's settings, keywords and ads, check them against each platform's rules, and get them approved"
+          actions={
+            rec ? (
+              <>
+                {canEdit ? (
+                  <label className="flex items-center gap-2 text-sm text-zinc-600">
+                    Status
+                    <select
+                      value={rec.status}
+                      disabled={busy}
+                      onChange={(e) => isPlanStatus(e.target.value) && void changeStatus(e.target.value)}
+                      className={`${selectClass} py-2`}
+                    >
+                      {PLAN_STATUSES.map((s) => (
+                        <option key={s} value={s}>
+                          {STATUS_LABELS[s]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <PlanStatusBadge status={rec.status} />
+                )}
+                {canEdit && (
+                  <button type="button" onClick={() => setEditing({ kind: "copy" })} disabled={busy} className={secondaryButton}>
+                    <CopyPlus size={15} aria-hidden /> Make a copy
+                  </button>
+                )}
+                <button type="button" onClick={() => window.print()} className={secondaryButton}>
+                  <Printer size={15} aria-hidden /> Print
+                </button>
+                {rec.plan.campaigns.length > 0 && (
+                  <button type="button" onClick={exportCsv} className={secondaryButton}>
+                    Export
+                  </button>
+                )}
+                {canEdit && (
+                  <button type="button" onClick={removePlan} disabled={busy} className={`${iconButton} p-2 hover:text-rose-600`} aria-label="Delete this plan" title="Delete this plan">
+                    <Trash2 size={16} aria-hidden />
+                  </button>
+                )}
+              </>
+            ) : null
+          }
+        />
+      </div>
+      <main className="flex-1 px-4 py-6 sm:px-6 print:p-0" inert={sheetOpen}>
+        <div className="mx-auto max-w-5xl space-y-4">
+          <Link href={to("/campaign-plans")} className="inline-flex items-center gap-1 text-sm font-medium text-zinc-600 hover:text-zinc-900 print:hidden">
+            <ArrowLeft size={15} aria-hidden /> All plans
+          </Link>
+          {load.status === "loading" && (
+            <div className="flex items-center gap-2 py-16 text-zinc-400">
+              <Loader2 size={18} className="animate-spin" aria-hidden />
+              <span className="text-sm">Loading…</span>
+            </div>
+          )}
+          {load.status === "missing" && (
+            <div className="rounded-xl border border-zinc-200 bg-white px-6 py-12 text-center shadow-sm">
+              <h2 className="text-base font-semibold text-zinc-900">This plan isn&apos;t here</h2>
+              <p className="mt-1 text-sm text-zinc-500">It was deleted, or it belongs to another client.</p>
+              <Link href={to("/campaign-plans")} className={`${secondaryButton} mt-4`}>
+                See all plans
+              </Link>
+            </div>
+          )}
+          {load.status === "error" && (
+            <p className={`rounded-lg border px-4 py-3 text-sm ${load.setup ? "border-amber-200 bg-amber-50 text-amber-900" : "border-rose-200 bg-rose-50 text-rose-800"}`}>{load.error}</p>
+          )}
+          {rec && load.status === "ready" && (
+            <>
+              {notice && (
+                <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 print:hidden" role="alert">
+                  <span className="flex-1">{notice}</span>
+                  <button type="button" onClick={() => setNotice(null)} className="text-xs font-medium underline">
+                    Dismiss
+                  </button>
+                </div>
+              )}
+              <div className="flex gap-1 overflow-x-auto border-b border-zinc-200 print:hidden" role="tablist" aria-label="Plan views">
+                {(
+                  [
+                    ["plan", "Plan"],
+                    ["flow", "Flow"],
+                    ["checks", "Checks"],
+                  ] as const
+                ).map(([t, label]) => (
+                  <button
+                    key={t}
+                    type="button"
+                    role="tab"
+                    id={`plan-tab-${t}`}
+                    aria-selected={tab === t}
+                    aria-controls={`plan-panel-${t}`}
+                    onClick={() => setTab(t)}
+                    className={`-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm font-medium ${
+                      tab === t ? "border-green-600 text-zinc-900" : "border-transparent text-zinc-500 hover:text-zinc-800"
+                    }`}
+                  >
+                    {label}
+                    {t === "checks" && <ChecksBadge errors={counts.errors} warnings={counts.warnings} />}
+                  </button>
+                ))}
+              </div>
+              <div id="plan-panel-plan" role="tabpanel" aria-labelledby="plan-tab-plan" className={tab === "plan" ? undefined : "hidden print:block"}>
+                <PlanDocument rec={rec} clientName={clientName} issues={issues} events={events} actions={actions} today={today} />
+              </div>
+              {tab === "flow" && (
+                <div id="plan-panel-flow" role="tabpanel" aria-labelledby="plan-tab-flow" className="print:hidden">
+                  <PlanFlow rec={rec} issues={issues} onGo={goTo} />
+                </div>
+              )}
+              {tab === "checks" && (
+                <div id="plan-panel-checks" role="tabpanel" aria-labelledby="plan-tab-checks" className="print:hidden">
+                  <PlanChecks
+                    plan={rec.plan}
+                    issues={all}
+                    canEdit={canEdit}
+                    onGo={goTo}
+                    onEditDetails={actions.editDetails}
+                    onEditCampaign={actions.editCampaign}
+                    onEditGroup={actions.editGroup}
+                  />
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </main>
+
+      {rec && editing?.kind === "details" && <DetailsSheet plan={rec.plan} save={apply} onClose={closeEditor} />}
+      {rec && editing?.kind === "campaign" && (
+        <CampaignSheet
+          plan={rec.plan}
+          campaignId={editing.id}
+          save={apply}
+          onClose={closeEditor}
+          onSaved={(cid) => {
+            closeEditor();
+            goTo({ campaignId: cid });
+          }}
+        />
+      )}
+      {rec && editing?.kind === "group" && (
+        <GroupSheet
+          plan={rec.plan}
+          campaignId={editing.campaignId}
+          groupId={editing.id}
+          save={apply}
+          onClose={closeEditor}
+          onSaved={(gid) => {
+            const campaignId = editing.campaignId;
+            closeEditor();
+            goTo({ campaignId, groupId: gid });
+          }}
+        />
+      )}
+      {rec && editing?.kind === "copy" && (
+        <NewPlanSheet plans={[rec]} copyOf={rec.id} onClose={closeEditor} onCreated={(nid) => router.push(to(`/campaign-plans/${nid}`))} />
+      )}
+    </>
+  );
+}
+
+function ChecksBadge({ errors, warnings }: { errors: number; warnings: number }) {
+  if (errors > 0) {
+    return (
+      <span className="inline-flex items-center gap-0.5 rounded-full bg-rose-50 px-1.5 text-xs text-rose-700">
+        <CircleAlert size={12} aria-hidden />
+        {errors}
+        <span className="sr-only">{errors === 1 ? " error" : " errors"}</span>
+      </span>
+    );
+  }
+  if (warnings > 0) {
+    return (
+      <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-50 px-1.5 text-xs text-amber-800">
+        <TriangleAlert size={12} aria-hidden />
+        {warnings}
+        <span className="sr-only">{warnings === 1 ? " warning" : " warnings"}</span>
+      </span>
+    );
+  }
+  return <CircleCheck size={14} className="text-green-600" aria-label="No problems" />;
+}

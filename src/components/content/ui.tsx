@@ -32,13 +32,13 @@ export function CopyButton({ text, label, children, disabled, primary }: { text:
           setTimeout(() => setCopied(false), 1500);
         }
       }}
-      className={
+      className={`${
         small
           ? "inline-flex shrink-0 items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
           : primary
             ? primaryButton
             : secondaryButton
-      }
+      } print:hidden`}
       aria-label={label}
     >
       {copied ? <Check size={14} className={primary ? "text-white" : "text-green-600"} aria-hidden /> : <Copy size={14} aria-hidden />}

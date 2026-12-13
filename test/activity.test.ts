@@ -251,6 +251,19 @@ describe("other sentences", () => {
   });
 });
 
+describe("campaign plan sentences", () => {
+  it("names the plan, where it was copied from and its statuses", () => {
+    expect(say("plans.created", { title: "Tax Free Week 2027", copiedFrom: null, datesMoved: false })).toBe('Created the campaign plan "Tax Free Week 2027"');
+    expect(say("plans.created", { title: "Tax Free Week 2027", copiedFrom: "Tax Free Week 2026", datesMoved: true })).toBe(
+      'Created the campaign plan "Tax Free Week 2027" from a copy of "Tax Free Week 2026", its dates moved a year later'
+    );
+    expect(say("plans.status", { title: "Holiday PMax", from: "draft", to: "with_client" })).toBe('Moved the campaign plan "Holiday PMax" from Draft to With client');
+    expect(say("plans.status", { title: "Holiday PMax", from: "nope", to: "approved" })).toBe('Moved the campaign plan "Holiday PMax" to Approved');
+    expect(say("plans.deleted", { title: "Old plan", status: "ended" })).toBe('Deleted the campaign plan "Old plan" (Ended)');
+    expect(say("plans.deleted", {})).toBe("Deleted a campaign plan");
+  });
+});
+
 describe("sameClients", () => {
   it("compares client lists as sets, with null for every client", () => {
     expect(sameClients(null, null)).toBe(true);

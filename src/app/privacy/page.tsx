@@ -62,10 +62,11 @@ export default function PrivacyPage() {
       <h3>What you create</h3>
       <p>
         Clients (names and websites), UTM links and Bulk Builder projects, UTM options, campaign names,
-        dashboard layouts and pages, monthly goals, bot filter rules, saved tests and scans, content drafts
-        with their approval notes, brand voice settings, and images you upload to the Media Library. We
-        store these in our database so your team sees the same thing, and your browser keeps a copy of the
-        builder data so pages open quickly.
+        campaign plans (their campaigns, budgets, keywords and ad text, team notes, and who changed their
+        status and when), dashboard layouts and pages, monthly goals, bot filter rules, saved tests and scans,
+        content drafts with their approval notes, brand voice settings, and images you upload to the Media
+        Library. We store these in our database so your team sees the same thing, and your browser keeps a
+        copy of the builder data so pages open quickly.
       </p>
 
       <h3>Data from your Google accounts</h3>
