@@ -144,3 +144,29 @@ body {
 .recharts-surface:focus {
   outline: none;
 }
+
+/* Printing a report (the Reports page, a portal link's Monthly reports): a
+   white page with the report's colors kept, cards and table rows not split
+   across pages, and the fixed-size print copy of a chart scaled to the
+   page's width (its SVG keeps its proportions through its viewBox). */
+@media print {
+  @page {
+    margin: 14mm 12mm;
+  }
+  body {
+    background: #fff;
+  }
+  .report-print {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .report-print [data-card],
+  .report-print tr {
+    break-inside: avoid;
+  }
+  .print-chart .recharts-wrapper,
+  .print-chart svg {
+    width: 100% !important;
+    height: auto !important;
+  }
+}

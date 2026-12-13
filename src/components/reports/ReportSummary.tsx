@@ -4,7 +4,8 @@
 // report's numbers (POST /api/reports/summary, streamed as JSON lines), or a
 // person writes or edits it. Saved per client and month; analysts and admins
 // change it, everyone who can see the client reads it. Keyed by client and
-// month by the page, so switching months starts fresh.
+// month by the page, so switching months starts fresh. In print only the
+// saved text shows (PrintedSummary), without the controls or who wrote it.
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Pencil, Sparkles, Trash2 } from "lucide-react";
 import { Card } from "@/components/Card";
@@ -35,7 +36,7 @@ async function fetchSummary(month: string, signal?: AbortSignal): Promise<Loaded
 }
 
 // Paragraphs and "- " lists; a "Next steps:" line leads with its label.
-function SummaryText({ text, writing = false }: { text: string; writing?: boolean }) {
+export function SummaryText({ text, writing = false }: { text: string; writing?: boolean }) {
   const blocks = answerBlocks(cleanAnswer(text));
   const caret = <span className="ml-0.5 inline-block h-4 w-1.5 translate-y-0.5 animate-pulse rounded-sm bg-green-600" aria-hidden />;
   return (
@@ -70,6 +71,16 @@ function SummaryText({ text, writing = false }: { text: string; writing?: boolea
       })}
       {writing && !blocks.length && <p className="text-zinc-400">{caret}</p>}
     </div>
+  );
+}
+
+// The summary as it prints: the text under a heading, nothing else.
+export function PrintedSummary({ text }: { text: string }) {
+  return (
+    <section className="hidden print:block">
+      <h2 className="mb-2 text-lg font-semibold text-zinc-900 print:break-after-avoid">Summary</h2>
+      <SummaryText text={text} />
+    </section>
   );
 }
 
@@ -310,74 +321,79 @@ export function ReportSummary({ month, reportEnd }: { month: string; reportEnd: 
 
   const idle = busy === null && draft === null && !!loaded;
   return (
-    <Card>
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="flex items-center gap-2 text-base font-semibold text-zinc-900">
-            <Sparkles size={16} className="text-green-600" aria-hidden />
-            Summary
-          </h2>
-          <p className="mt-1 text-sm text-zinc-500">What changed this month and why, in plain words for the client.</p>
-        </div>
-        {idle && (
-          <div className="flex flex-wrap items-center gap-2">
-            {saved && <CopyButton text={cleanAnswer(saved.summary)} label="Copy the summary" />}
-            {canEdit && saved && (
-              <button type="button" onClick={() => edit(saved.summary)} className={smallButton}>
-                <Pencil size={13} aria-hidden />
-                Edit
-              </button>
-            )}
-            {canEdit && saved && (
-              <button type="button" onClick={remove} className={smallButton} aria-label="Remove the summary">
-                <Trash2 size={13} aria-hidden />
-                Remove
-              </button>
+    <>
+      <div className="print:hidden">
+        <Card>
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-semibold text-zinc-900">
+                <Sparkles size={16} className="text-green-600" aria-hidden />
+                Summary
+              </h2>
+              <p className="mt-1 text-sm text-zinc-500">What changed this month and why, in plain words for the client.</p>
+            </div>
+            {idle && (
+              <div className="flex flex-wrap items-center gap-2">
+                {saved && <CopyButton text={cleanAnswer(saved.summary)} label="Copy the summary" />}
+                {canEdit && saved && (
+                  <button type="button" onClick={() => edit(saved.summary)} className={smallButton}>
+                    <Pencil size={13} aria-hidden />
+                    Edit
+                  </button>
+                )}
+                {canEdit && saved && (
+                  <button type="button" onClick={remove} className={smallButton} aria-label="Remove the summary">
+                    <Trash2 size={13} aria-hidden />
+                    Remove
+                  </button>
+                )}
+              </div>
             )}
           </div>
-        )}
+
+          {body}
+
+          {idle && canEdit && (
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              {loaded.configured && (
+                <button type="button" onClick={write} disabled={!canWrite} className={saved ? secondaryButton : primaryButton}>
+                  <Sparkles size={14} aria-hidden />
+                  {saved ? "Write a new one with Claude" : "Write with Claude"}
+                </button>
+              )}
+              {!saved && (
+                <button type="button" onClick={() => edit("")} className={secondaryButton}>
+                  <Pencil size={14} aria-hidden />
+                  Write your own
+                </button>
+              )}
+            </div>
+          )}
+          {busy === "remove" && (
+            <p className="mt-3 flex items-center gap-2 text-sm text-zinc-500">
+              <Loader2 size={14} className="animate-spin" /> Removing…
+            </p>
+          )}
+
+          {error && (
+            <p className="mt-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
+              {error}
+            </p>
+          )}
+          {loaded && !loaded.configured && canEdit && (
+            <p className="mt-4 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              Claude summaries aren&apos;t set up on the server yet. An admin needs to add ANTHROPIC_API_KEY. You can still write your own.
+            </p>
+          )}
+          {loaded?.usage && (
+            <p className={`mt-4 text-xs ${overBudget ? "text-red-700" : "text-zinc-500"}`}>
+              AI this month: {money(loaded.usage.spent)} of {money(loaded.usage.cap)}, shared with Ask AI, Content and Campaign Creator.
+              {overBudget ? " The budget is used up until the 1st." : ""}
+            </p>
+          )}
+        </Card>
       </div>
-
-      {body}
-
-      {idle && canEdit && (
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          {loaded.configured && (
-            <button type="button" onClick={write} disabled={!canWrite} className={saved ? secondaryButton : primaryButton}>
-              <Sparkles size={14} aria-hidden />
-              {saved ? "Write a new one with Claude" : "Write with Claude"}
-            </button>
-          )}
-          {!saved && (
-            <button type="button" onClick={() => edit("")} className={secondaryButton}>
-              <Pencil size={14} aria-hidden />
-              Write your own
-            </button>
-          )}
-        </div>
-      )}
-      {busy === "remove" && (
-        <p className="mt-3 flex items-center gap-2 text-sm text-zinc-500">
-          <Loader2 size={14} className="animate-spin" /> Removing…
-        </p>
-      )}
-
-      {error && (
-        <p className="mt-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
-          {error}
-        </p>
-      )}
-      {loaded && !loaded.configured && canEdit && (
-        <p className="mt-4 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          Claude summaries aren&apos;t set up on the server yet. An admin needs to add ANTHROPIC_API_KEY. You can still write your own.
-        </p>
-      )}
-      {loaded?.usage && (
-        <p className={`mt-4 text-xs ${overBudget ? "text-red-700" : "text-zinc-500"}`}>
-          AI this month: {money(loaded.usage.spent)} of {money(loaded.usage.cap)}, shared with Ask AI, Content and Campaign Creator.
-          {overBudget ? " The budget is used up until the 1st." : ""}
-        </p>
-      )}
-    </Card>
+      {saved && <PrintedSummary text={saved.summary} />}
+    </>
   );
 }

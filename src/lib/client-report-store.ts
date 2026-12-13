@@ -1,23 +1,26 @@
-// Monthly report summaries (migration 20261015_client_reports.sql). Server-only:
-// every query goes through the service role, scoped by owner and client.
-// updated_at has no trigger: every write sets it, and a save only goes through
-// while the summary is as the person last read it.
+// Monthly report summaries (migration 20261015_client_reports.sql) and the
+// months shown in a client's portal links (20261016_client_report_shares.sql).
+// Server-only: every query goes through the service role, scoped by owner and
+// client. updated_at has no trigger: every write sets it, and a save only goes
+// through while the summary is as the person last read it.
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { SavedSummary } from "@/lib/client-report";
 
 export const REPORTS_MIGRATION = "20261015_client_reports.sql";
+export const REPORT_SHARES_MIGRATION = "20261016_client_report_shares.sql";
 
-// The table doesn't exist yet: the migration hasn't been run.
+// A table doesn't exist yet: its migration hasn't been run.
 export class ReportsSetupError extends Error {
-  constructor() {
-    super(`Report summaries need their table. Run supabase/migrations/${REPORTS_MIGRATION} in Supabase.`);
+  constructor(migration: string = REPORTS_MIGRATION) {
+    const what = migration === REPORT_SHARES_MIGRATION ? "Sharing reports in the client portal needs its table" : "Report summaries need their table";
+    super(`${what}. Run supabase/migrations/${migration} in Supabase.`);
     this.name = "ReportsSetupError";
   }
 }
 
-function check(error: { code?: string } | null): void {
+function check(error: { code?: string } | null, migration: string = REPORTS_MIGRATION): void {
   if (!error) return;
-  if (["42P01", "PGRST205", "PGRST204", "42703"].includes(error.code ?? "")) throw new ReportsSetupError();
+  if (["42P01", "PGRST205", "PGRST204", "42703"].includes(error.code ?? "")) throw new ReportsSetupError(migration);
   throw error;
 }
 
@@ -117,4 +120,61 @@ export async function deleteSummary(ownerId: string, clientId: string, month: st
     .select("month");
   check(error);
   return Boolean(data?.length);
+}
+
+// ---------- Months shown in the client portal ----------
+
+export type ReportShare = { month: string; sharedAt: string; sharedBy: string | null };
+
+type ShareRow = { month: string; shared_at: string; shared_by: string | null };
+
+const SHARE_COLUMNS = "month, shared_at, shared_by";
+
+const toShare = (r: ShareRow): ReportShare => ({ month: String(r.month).slice(0, 7), sharedAt: r.shared_at, sharedBy: r.shared_by });
+
+// The client's months shown in its portal links, newest first.
+export async function listReportShares(ownerId: string, clientId: string): Promise<ReportShare[]> {
+  const { data, error } = await createAdminClient()
+    .from("client_report_shares")
+    .select(SHARE_COLUMNS)
+    .eq("owner_id", ownerId)
+    .eq("client_id", clientId)
+    .order("month", { ascending: false });
+  check(error, REPORT_SHARES_MIGRATION);
+  return ((data ?? []) as ShareRow[]).map(toShare);
+}
+
+export async function getReportShare(ownerId: string, clientId: string, month: string): Promise<ReportShare | null> {
+  const { data, error } = await createAdminClient()
+    .from("client_report_shares")
+    .select(SHARE_COLUMNS)
+    .eq("owner_id", ownerId)
+    .eq("client_id", clientId)
+    .eq("month", day(month))
+    .maybeSingle();
+  check(error, REPORT_SHARES_MIGRATION);
+  return data ? toShare(data as ShareRow) : null;
+}
+
+// Shows the month in the client's portal links. A month already shared keeps
+// who shared it and when.
+export async function shareReport(ownerId: string, clientId: string, month: string, by: string | null): Promise<ReportShare> {
+  const { error } = await createAdminClient()
+    .from("client_report_shares")
+    .upsert({ client_id: clientId, owner_id: ownerId, month: day(month), shared_by: by }, { onConflict: "client_id,month", ignoreDuplicates: true });
+  check(error, REPORT_SHARES_MIGRATION);
+  const share = await getReportShare(ownerId, clientId, month);
+  if (!share) throw new Error("The shared month didn't save.");
+  return share;
+}
+
+// Stops showing the month in the client's portal links (not shared: nothing changes).
+export async function unshareReport(ownerId: string, clientId: string, month: string): Promise<void> {
+  const { error } = await createAdminClient()
+    .from("client_report_shares")
+    .delete()
+    .eq("owner_id", ownerId)
+    .eq("client_id", clientId)
+    .eq("month", day(month));
+  check(error, REPORT_SHARES_MIGRATION);
 }

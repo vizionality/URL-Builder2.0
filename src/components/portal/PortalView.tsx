@@ -6,19 +6,63 @@ import { Lock } from "lucide-react";
 import { setPortalToken } from "@/lib/client-scope";
 import { GaDashboard } from "@/components/dashboard/GaDashboard";
 import { SeoDashboard } from "@/components/dashboard/SeoDashboard";
+import { PortalReport } from "@/components/portal/PortalReport";
 
-// The portal's tabs: the Google Analytics report and, if connected, SEO.
-export function PortalView({ token, clientName, hasSearchConsole }: { token: string; clientName: string; hasSearchConsole: boolean }) {
+type Tab = "ga" | "seo" | "reports";
+
+// `?report=` names the month a link opens on (kept in the URL while the
+// Monthly reports tab is open).
+function linkReport(month: string | null): void {
+  const params = new URLSearchParams(window.location.search);
+  if (month) params.set("report", month);
+  else params.delete("report");
+  const query = params.toString();
+  window.history.replaceState(null, "", query ? `?${query}` : window.location.pathname);
+}
+
+// The portal's tabs: the Google Analytics report, SEO if connected, and the
+// monthly reports shared from the Reports page (reportMonths, newest first;
+// initialReport: the month the link opens on, null for the first tab).
+export function PortalView({
+  token,
+  clientName,
+  hasSearchConsole,
+  reportMonths,
+  initialReport,
+  thisMonth,
+}: {
+  token: string;
+  clientName: string;
+  hasSearchConsole: boolean;
+  reportMonths: string[];
+  initialReport: string | null;
+  thisMonth: string;
+}) {
   // Every data call from this page goes through the link (browser only).
   if (typeof window !== "undefined") setPortalToken(token);
-  const [tab, setTab] = useState<"ga" | "seo">("ga");
-  const tabs = [
-    { id: "ga" as const, label: "Google Analytics" },
+  const [tab, setTab] = useState<Tab>(initialReport ? "reports" : "ga");
+  const [month, setMonth] = useState<string | null>(initialReport ?? reportMonths[0] ?? null);
+  const tabs: { id: Tab; label: string }[] = [
+    { id: "ga", label: "Google Analytics" },
     ...(hasSearchConsole ? [{ id: "seo" as const, label: "SEO" }] : []),
+    ...(month ? [{ id: "reports" as const, label: "Monthly reports" }] : []),
   ];
+
+  function choose(t: Tab) {
+    setTab(t);
+    linkReport(t === "reports" ? month : null);
+  }
+
+  function pickMonth(m: string) {
+    setMonth(m);
+    linkReport(m);
+  }
+
+  // A monthly report prints as its own document, without the portal's header.
+  const report = tab === "reports" && month;
   return (
-    <div className="flex min-h-screen flex-col bg-zinc-50">
-      <header className="border-b border-zinc-200 bg-white px-4 pt-5 sm:px-6">
+    <div className="flex min-h-screen flex-col bg-zinc-50 print:bg-white">
+      <header className={`border-b border-zinc-200 bg-white px-4 pt-5 sm:px-6 ${report ? "print:hidden" : ""}`}>
         <p className="text-xs uppercase tracking-wide text-zinc-400">Performance dashboard</p>
         <h1 className="text-xl font-semibold text-zinc-900">{clientName}</h1>
         <nav className="mt-3 flex gap-1" aria-label="Dashboard">
@@ -26,7 +70,7 @@ export function PortalView({ token, clientName, hasSearchConsole }: { token: str
             <button
               key={t.id}
               type="button"
-              onClick={() => setTab(t.id)}
+              onClick={() => choose(t.id)}
               aria-current={tab === t.id ? "page" : undefined}
               className={`-mb-px border-b-2 px-3 pb-2.5 text-sm font-medium ${
                 tab === t.id ? "border-green-600 text-green-700" : "border-transparent text-zinc-500 hover:text-zinc-800"
@@ -37,8 +81,18 @@ export function PortalView({ token, clientName, hasSearchConsole }: { token: str
           ))}
         </nav>
       </header>
-      {tab === "ga" ? <GaDashboard readOnly /> : <SeoDashboard />}
-      <footer className="px-4 py-6 text-center text-xs text-zinc-400">View-only report. Data from Google Analytics{hasSearchConsole ? " and Search Console" : ""}.</footer>
+      {report ? (
+        <PortalReport clientName={clientName} months={reportMonths} month={report} thisMonth={thisMonth} onMonth={pickMonth} />
+      ) : tab === "seo" ? (
+        <SeoDashboard />
+      ) : (
+        <GaDashboard readOnly />
+      )}
+      <footer className={`px-4 py-6 text-center text-xs text-zinc-400 ${report ? "print:hidden" : ""}`}>
+        {report
+          ? "View-only report. The numbers update as new data comes in."
+          : `View-only report. Data from Google Analytics${hasSearchConsole ? " and Search Console" : ""}.`}
+      </footer>
     </div>
   );
 }

@@ -114,7 +114,7 @@ export function Sidebar({ profile }: { profile?: SidebarProfile }) {
   const items = useVisibleItems();
   const contentBadge = useContentBadge();
   return (
-    <aside className="hidden w-60 shrink-0 flex-col border-r border-zinc-200 bg-white md:flex">
+    <aside className="hidden w-60 shrink-0 flex-col border-r border-zinc-200 bg-white md:flex print:hidden">
       <Logo />
       <div className="px-3 pb-3">
         <ClientSwitcher />
@@ -181,7 +181,7 @@ export function MobileTabBar() {
   }, [open]);
 
   return (
-    <div className="md:hidden">
+    <div className="md:hidden print:hidden">
       <div className="flex items-center justify-between border-b border-zinc-200 bg-white px-3 py-2">
         <div className="flex items-center gap-2">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-green-600 text-sm font-bold text-white">

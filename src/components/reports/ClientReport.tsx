@@ -5,22 +5,29 @@
 // the synced rows, and the posts that went out) against the month before and
 // the same month a year earlier, under a summary Claude or a person writes.
 // The numbers are computed on read (GET /api/reports); only the summary is
-// saved. `?month=YYYY-MM` opens a month.
-import { useEffect, useMemo, useState } from "react";
+// saved. `?month=YYYY-MM` opens a month. A month can be shown in the client's
+// portal links (ReportShare), whose reports tab reuses this body
+// (PortalReportContext). The page prints as the copy to send the client: no
+// app chrome or controls, and the client's wording where the screen has the
+// agency's (ForAudience).
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ChevronLeft, ChevronRight, ExternalLink, Loader2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink, Loader2, Printer } from "lucide-react";
 import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
 import { Notice } from "@/components/dashboard/GoogleAdsReport";
 import { GoalLines } from "@/components/goals/GoalLines";
 import { goalsFootnote } from "@/components/goals/GoalsCard";
+import { ReportShare } from "@/components/reports/ReportShare";
 import { ReportSummary } from "@/components/reports/ReportSummary";
 import { api, useClientPath, useClientSlug } from "@/lib/client-scope";
 import {
+  clientIssue,
   dayByDay,
   defaultReportMonth,
   ga4Scores,
+  printTitle,
   reportCsv,
   reportMonths,
   reportPeriods,
@@ -36,12 +43,13 @@ import {
   type ReportPeriods,
   type ReportPost,
   type ReportPosts,
+  type ReportSource,
   type SourceIssue,
   type TableRow,
 } from "@/lib/client-report";
 import { downloadCsv } from "@/lib/csv";
 import { localToday } from "@/lib/dates";
-import { formatPeriod } from "@/lib/explain";
+import { formatDay, formatPeriod } from "@/lib/explain";
 import { addMonths, dayLabel, monthLabel, type GoalsView } from "@/lib/goals";
 import { channelLabel, deriveMetrics, formatMoney, statusLabel } from "@/lib/google-ads-report";
 import { pagePath, siteLabel } from "@/lib/gsc-report";
@@ -49,13 +57,17 @@ import { compact } from "@/lib/report";
 import { dropCached, getCached, setCached } from "@/lib/response-cache";
 import { networkName, postTitle } from "@/lib/social-report";
 import { hasRole, useMe } from "@/lib/use-me";
+import { usePrintTitle } from "@/lib/use-print-title";
 
 const selectClass =
   "max-w-full rounded-md border border-zinc-200 bg-white px-2 py-1.5 text-sm text-zinc-900 focus:border-green-500 focus:outline-none";
 const arrowButton = "rounded-md border border-zinc-200 bg-white p-1.5 text-zinc-600 hover:bg-zinc-50 disabled:opacity-40";
 const th = "whitespace-nowrap py-2 pr-3 text-xs font-semibold text-zinc-500";
 const td = "whitespace-nowrap py-2 pr-3 text-right text-sm tabular-nums text-zinc-700";
-const nameCell = "max-w-[240px] py-2 pr-3 text-sm text-zinc-700";
+// Names are cut short on screen (the whole name on hover) and wrap in print.
+const nameCell = "max-w-[240px] py-2 pr-3 text-sm text-zinc-700 print:max-w-none";
+const nameText = "block truncate print:whitespace-normal print:wrap-anywhere";
+const tableWrap = "overflow-x-auto print:overflow-visible";
 const emptyText = "py-8 text-center text-sm text-zinc-400";
 // This month in the app's green; the month before in gray, dashed.
 const CURRENT = "#12b795";
@@ -68,6 +80,32 @@ const fmtInt = (n: number) => ints.format(n);
 const fmtDec = (n: number) => decimals.format(n);
 const fmtPct = (v: number | null) => (v === null ? "-" : `${(v * 100).toFixed(1)}%`);
 const plural = (n: number, one: string, many = `${one}s`) => `${fmtInt(n)} ${n === 1 ? one : many}`;
+
+// ---------- Who reads it ----------
+
+// True in a portal link: the client's view, without the agency's setup links,
+// notes about the app or links into it.
+export const PortalReportContext = createContext(false);
+
+// The agency's wording on the Reports page's screen; the client's in a portal
+// link and wherever the report prints (the printed copy is the one sent).
+// Inline text only.
+function ForAudience({ agency, client }: { agency: React.ReactNode; client: React.ReactNode }) {
+  const portal = useContext(PortalReportContext);
+  if (portal) return <>{client}</>;
+  return (
+    <>
+      <span className="print:hidden">{agency}</span>
+      <span className="hidden print:inline">{client}</span>
+    </>
+  );
+}
+
+// For the agency only: on the Reports page's screen, never in print or a portal link.
+function AgencyOnly({ children }: { children: React.ReactNode }) {
+  const portal = useContext(PortalReportContext);
+  return portal ? null : <div className="print:hidden">{children}</div>;
+}
 
 // ---------- Changes against the month before and a year earlier ----------
 
@@ -140,9 +178,9 @@ const TILE_COLUMNS: Record<number, string> = { 4: "lg:grid-cols-4", 5: "lg:grid-
 
 function Tiles({ tiles, labels }: { tiles: TileData[]; labels: Labels }) {
   return (
-    <div className={`grid grid-cols-2 gap-4 sm:grid-cols-3 ${TILE_COLUMNS[tiles.length] ?? "lg:grid-cols-4"}`}>
+    <div className={`grid grid-cols-2 gap-4 sm:grid-cols-3 print:break-inside-avoid ${TILE_COLUMNS[tiles.length] ?? "lg:grid-cols-4"}`}>
       {tiles.map((t) => (
-        <div key={t.label} className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm" title={t.hint}>
+        <div key={t.label} className="break-inside-avoid rounded-xl border border-zinc-200 bg-white p-4 shadow-sm" title={t.hint}>
           <p className="text-xs text-zinc-500">{t.label}</p>
           <p className="mt-1 truncate text-2xl font-semibold tabular-nums text-zinc-900">{t.value}</p>
           <ChangeLine c={t.previous} vs={labels.previous} better={t.better ?? "up"} />
@@ -153,10 +191,11 @@ function Tiles({ tiles, labels }: { tiles: TileData[]; labels: Labels }) {
   );
 }
 
-function Section({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
+function Section({ title, note, children }: { title: string; note?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="space-y-4">
-      <div>
+      {/* In print a heading and its note move to the next page with what follows, never alone at the bottom. */}
+      <div className="print:break-inside-avoid print:break-after-avoid">
         <h2 className="text-lg font-semibold text-zinc-900">{title}</h2>
         {note && <p className="mt-0.5 text-sm text-zinc-500">{note}</p>}
       </div>
@@ -187,53 +226,49 @@ function RetryButton({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-function IssueNotice({ issue, href, isAdmin, onRetry }: { issue: SourceIssue; href: string; isAdmin: boolean; onRetry: () => void }) {
+function IssueNotice({ source, issue, href, isAdmin, onRetry }: { source: ReportSource; issue: SourceIssue; href: string; isAdmin: boolean; onRetry: () => void }) {
   const to = useClientPath();
-  const fixable = notSetUp(issue) || issue.state === "waiting" || /reconnect/i.test(issue.message);
-  const retry = issue.state === "error" && /try again/i.test(issue.message);
+  const portal = useContext(PortalReportContext);
+  const fixable = !portal && isAdmin && (notSetUp(issue) || issue.state === "waiting" || /reconnect/i.test(issue.message));
+  const retry = issue.state === "error" && (portal || /try again/i.test(issue.message));
   return (
     <Notice>
-      {retry ? issue.message.replace(TRY_AGAIN, "") : issue.message}
-      {isAdmin && fixable && (
-        <>
+      <ForAudience
+        agency={retry ? issue.message.replace(TRY_AGAIN, "") : issue.message}
+        client={clientIssue(source, issue).message.replace(TRY_AGAIN, "")}
+      />
+      {fixable && (
+        <span className="print:hidden">
           {" "}
           <Link href={to(href)} className="font-medium underline">
             Open setup
           </Link>
-        </>
+        </span>
       )}
       {retry && (
-        <>
+        <span className="print:hidden">
           {" "}
           <RetryButton onRetry={onRetry} />
-        </>
+        </span>
       )}
     </Notice>
   );
 }
 
-// ---------- Page ----------
+// ---------- Loading a month ----------
 
-export function ClientReport() {
-  const me = useMe();
-  const slug = useClientSlug();
-  const [today] = useState(localToday);
-  const months = useMemo(() => reportMonths(today), [today]);
-  // Null until the link's month is read (after hydration).
-  const [month, setMonth] = useState<string | null>(null);
+type Loaded<T> = { url: string; data: T | null; error: string | null };
+
+// A month's report from `url` (null: not yet). The browser keeps it for 5
+// minutes, unless a source failed. retry asks again, showing the loading
+// state meanwhile.
+export function useReportData<T extends MonthlyReport>(url: string | null): { data: T | null; error: string | null; retry: () => void } {
   const [reload, setReload] = useState(0);
-  const url = month ? api(`/api/reports?month=${month}`) : null;
-  const [state, setState] = useState<{ url: string; data: MonthlyReport | null; error: string | null } | null>(null);
-
-  useEffect(() => {
-    const asked = new URLSearchParams(window.location.search).get("month");
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the link's month, read once in the browser
-    setMonth(asked && months.includes(asked) ? asked : defaultReportMonth(today));
-  }, [months, today]);
+  const [state, setState] = useState<Loaded<T> | null>(null);
 
   useEffect(() => {
     if (!url) return;
-    const cached = getCached<MonthlyReport>(url);
+    const cached = getCached<T>(url);
     if (cached) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- serve a cached report synchronously
       setState({ url, data: cached, error: null });
@@ -247,8 +282,8 @@ export function ClientReport() {
           setState({ url, data: null, error: typeof d.error === "string" ? d.error : "Couldn't load the report. Try again." });
           return;
         }
-        if (!anyFailed(d as MonthlyReport)) setCached(url, d);
-        setState({ url, data: d as MonthlyReport, error: null });
+        if (!anyFailed(d as T)) setCached(url, d);
+        setState({ url, data: d as T, error: null });
       })
       .catch((e) => {
         if (!ac.signal.aborted) setState({ url, data: null, error: e instanceof Error && e.message ? e.message : "Couldn't load the report." });
@@ -256,12 +291,53 @@ export function ClientReport() {
     return () => ac.abort();
   }, [url, reload]);
 
-  // Asks again (a failed request or source), showing the loading state meanwhile.
-  function retry() {
+  const retry = useCallback(() => {
     if (url) dropCached(url);
     setState(null);
     setReload((n) => n + 1);
-  }
+  }, [url]);
+
+  const current = state && state.url === url ? state : null;
+  return { data: current?.data ?? null, error: current?.error ?? null, retry };
+}
+
+export function ReportError({ error, onRetry }: { error: string; onRetry: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+      <button type="button" onClick={onRetry} className={`${arrowButton} px-3 text-sm font-medium print:hidden`}>
+        Try again
+      </button>
+    </div>
+  );
+}
+
+export function ReportLoading() {
+  return (
+    <div className="flex items-center gap-2 py-10 text-zinc-400">
+      <Loader2 size={18} className="animate-spin" />
+      <span className="text-sm">Gathering the month&apos;s numbers…</span>
+    </div>
+  );
+}
+
+// ---------- Page ----------
+
+export function ClientReport() {
+  const me = useMe();
+  const slug = useClientSlug();
+  const [today] = useState(localToday);
+  const months = useMemo(() => reportMonths(today), [today]);
+  // Null until the link's month is read (after hydration).
+  const [month, setMonth] = useState<string | null>(null);
+  const { data: d, error, retry } = useReportData<MonthlyReport>(month ? api(`/api/reports?month=${month}`) : null);
+  usePrintTitle(d ? printTitle(d.client.name, d.periods) : null);
+
+  useEffect(() => {
+    const asked = new URLSearchParams(window.location.search).get("month");
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the link's month, read once in the browser
+    setMonth(asked && months.includes(asked) ? asked : defaultReportMonth(today));
+  }, [months, today]);
 
   function pick(m: string) {
     setMonth(m);
@@ -270,8 +346,6 @@ export function ClientReport() {
     window.history.replaceState(null, "", `?${params}`);
   }
 
-  const current = state && state.url === url ? state : null;
-  const d = current?.data ?? null;
   const periods = d?.periods ?? (month ? reportPeriods(month, today) : null);
 
   function exportCsv() {
@@ -279,47 +353,38 @@ export function ClientReport() {
   }
 
   let body: React.ReactNode = null;
-  if (current?.error) {
-    body = (
-      <div className="flex flex-wrap items-center gap-3">
-        <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{current.error}</p>
-        <button type="button" onClick={retry} className={`${arrowButton} px-3 text-sm font-medium`}>
-          Try again
-        </button>
-      </div>
-    );
-  } else if (!d) {
-    body = (
-      <div className="flex items-center gap-2 py-10 text-zinc-400">
-        <Loader2 size={18} className="animate-spin" />
-        <span className="text-sm">Gathering the month&apos;s numbers…</span>
-      </div>
-    );
-  } else {
-    body = <Report report={d} isAdmin={hasRole(me, "admin")} canBuild={hasRole(me, "analyst")} onRetry={retry} />;
-  }
+  if (error) body = <ReportError error={error} onRetry={retry} />;
+  else if (!d) body = <ReportLoading />;
+  else body = <ReportBody report={d} isAdmin={hasRole(me, "admin")} canBuild={hasRole(me, "analyst")} onRetry={retry} />;
 
   return (
     <>
-      <Header title="Reports" subtitle="A client's month of results, with a summary to send them" onExport={d ? exportCsv : undefined} />
-      <main className="flex-1 px-4 py-6 sm:px-6">
+      <div className="print:hidden">
+        <Header
+          title="Reports"
+          subtitle="A client's month of results, with a summary to send them"
+          actions={<PrintButton disabled={!d} />}
+          onExport={d ? exportCsv : undefined}
+        />
+      </div>
+      <main className="flex-1 px-4 py-6 sm:px-6 print:p-0">
         {!month || !periods ? (
           <div className="flex items-center gap-2 py-16 text-zinc-400">
             <Loader2 size={18} className="animate-spin" />
             <span className="text-sm">Loading…</span>
           </div>
         ) : (
-          <div className="mx-auto max-w-6xl space-y-8">
+          <div className="report-print mx-auto max-w-6xl space-y-8">
             <div className="flex flex-wrap items-end justify-between gap-4">
-              <div className="min-w-0">
-                <p className="min-h-5 truncate text-sm font-medium text-green-700">{d?.client.name ?? ""}</p>
-                <h2 className="text-2xl font-semibold text-zinc-900">{reportTitle(periods)}</h2>
-                <p className="mt-1 text-sm text-zinc-500">{comparedText(periods)}</p>
+              <ReportHeading name={d?.client.name ?? ""} periods={periods} />
+              <div className="print:hidden">
+                <MonthPicker months={months} month={month} thisMonth={today.slice(0, 7)} onChange={pick} />
               </div>
-              <MonthPicker months={months} month={month} thisMonth={today.slice(0, 7)} onChange={pick} />
             </div>
+            <ReportShare key={slug} month={month} />
             <ReportSummary key={`${slug}:${month}`} month={month} reportEnd={d?.periods.current.end ?? null} />
             {body}
+            {d && <PrintFooter today={today} />}
           </div>
         )}
       </main>
@@ -327,7 +392,39 @@ export function ClientReport() {
   );
 }
 
-function MonthPicker({ months, month, thisMonth, onChange }: { months: string[]; month: string; thisMonth: string; onChange: (m: string) => void }) {
+// Prints the report: the browser's print dialog also saves it as a PDF.
+export function PrintButton({ disabled }: { disabled: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={() => window.print()}
+      disabled={disabled}
+      className="inline-flex items-center gap-2 rounded-md border border-zinc-200 bg-white px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
+    >
+      <Printer size={15} aria-hidden />
+      Print
+    </button>
+  );
+}
+
+// printOnlyName: the client's name only in print (a portal's own header names it on screen).
+export function ReportHeading({ name, periods, printOnlyName = false }: { name: string; periods: ReportPeriods; printOnlyName?: boolean }) {
+  return (
+    <div className="min-w-0">
+      <p className="hidden text-xs font-medium uppercase tracking-wide text-zinc-400 print:block">Monthly report</p>
+      <p className={`min-h-5 truncate text-sm font-medium text-green-700 ${printOnlyName ? "hidden print:block" : ""}`}>{name}</p>
+      <h2 className="text-2xl font-semibold text-zinc-900">{reportTitle(periods)}</h2>
+      <p className="mt-1 text-sm text-zinc-500">{comparedText(periods)}</p>
+    </div>
+  );
+}
+
+// The last line of a printed report.
+export function PrintFooter({ today }: { today: string }) {
+  return <p className="hidden border-t border-zinc-200 pt-3 text-xs text-zinc-500 print:block">{`Prepared on ${formatDay(today, true)}.`}</p>;
+}
+
+export function MonthPicker({ months, month, thisMonth, onChange }: { months: string[]; month: string; thisMonth: string; onChange: (m: string) => void }) {
   const i = months.indexOf(month);
   return (
     <div className="flex items-center gap-1.5">
@@ -354,19 +451,28 @@ function MonthPicker({ months, month, thisMonth, onChange }: { months: string[];
   );
 }
 
-function Report({ report, isAdmin, canBuild, onRetry }: { report: MonthlyReport; isAdmin: boolean; canBuild: boolean; onRetry: () => void }) {
+// The report's sections. In the client's view (a portal link, or print),
+// sources that aren't set up and an empty posts section are left out.
+export function ReportBody({ report, isAdmin, canBuild, onRetry }: { report: MonthlyReport; isAdmin: boolean; canBuild: boolean; onRetry: () => void }) {
   const labels = labelsFor(report.month);
   const missing: { name: string; message: string }[] = [];
   if (report.gsc.state !== "ok" && notSetUp(report.gsc)) missing.push({ name: "Search Console", message: report.gsc.message });
   if (report.ads.state !== "ok" && notSetUp(report.ads)) missing.push({ name: "Google Ads", message: report.ads.message });
+  const ga4 = <Ga4Section ga4={report.ga4} periods={report.periods} labels={labels} isAdmin={isAdmin} onRetry={onRetry} />;
+  const posts = <PostsSection posts={report.posts} periods={report.periods} canBuild={canBuild} onRetry={onRetry} />;
+  const noPosts = !report.posts.posts.length && !report.posts.linksBuilt.count;
   return (
     <>
       {report.goals && report.goals.lines.length > 0 && <GoalsSection goals={report.goals} />}
-      <Ga4Section ga4={report.ga4} periods={report.periods} labels={labels} isAdmin={isAdmin} onRetry={onRetry} />
+      {notSetUp(report.ga4) ? <AgencyOnly>{ga4}</AgencyOnly> : ga4}
       {!notSetUp(report.gsc) && <GscSection gsc={report.gsc} periods={report.periods} labels={labels} isAdmin={isAdmin} onRetry={onRetry} />}
       {!notSetUp(report.ads) && <AdsSection ads={report.ads} periods={report.periods} labels={labels} isAdmin={isAdmin} onRetry={onRetry} />}
-      <PostsSection posts={report.posts} periods={report.periods} canBuild={canBuild} onRetry={onRetry} />
-      {missing.length > 0 && <NotIncluded missing={missing} isAdmin={isAdmin} />}
+      {noPosts ? <AgencyOnly>{posts}</AgencyOnly> : posts}
+      {missing.length > 0 && (
+        <AgencyOnly>
+          <NotIncluded missing={missing} isAdmin={isAdmin} />
+        </AgencyOnly>
+      )}
     </>
   );
 }
@@ -405,13 +511,14 @@ function Ga4Section({ ga4, periods, labels, isAdmin, onRetry }: SectionProps & {
   if (ga4.state !== "ok") {
     return (
       <Section title="Website traffic" note="Google Analytics 4">
-        <IssueNotice issue={ga4} href="/integrations/google-analytics" isAdmin={isAdmin} onRetry={onRetry} />
+        <IssueNotice source="ga4" issue={ga4} href="/integrations/google-analytics" isAdmin={isAdmin} onRetry={onRetry} />
       </Section>
     );
   }
-  const filter = ga4.botFilterOn ? `with the client's bot filter (${plural(ga4.botRules, "rule")})` : "with the bot filter off";
+  const agency = `Google Analytics 4, ${ga4.botFilterOn ? `with the client's bot filter (${plural(ga4.botRules, "rule")})` : "with the bot filter off"}.`;
+  const client = `Google Analytics 4${ga4.botFilterOn && ga4.botRules > 0 ? ", with known bot traffic left out" : ""}.`;
   return (
-    <Section title="Website traffic" note={`Google Analytics 4, ${filter}.`}>
+    <Section title="Website traffic" note={<ForAudience agency={agency} client={client} />}>
       <Tiles tiles={ga4Tiles(ga4)} labels={labels} />
       <DayChart days={ga4.days} periods={periods} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -445,6 +552,32 @@ function LineKey({ color, dashed = false }: { color: string; dashed?: boolean })
   );
 }
 
+// The day-by-day lines: sized by the screen's ResponsiveContainer, or at a
+// fixed size for print (which the page's print styles scale to its width).
+function dayLines(points: DayPoint[], o: { width?: number; height?: number; tooltip?: React.ReactNode; now: string; before: string }) {
+  const activeDot = o.tooltip ? { r: 4, strokeWidth: 2, stroke: "#fff" } : false;
+  return (
+    <LineChart data={points} width={o.width} height={o.height} margin={{ top: 8, right: 8, bottom: 4, left: 0 }}>
+      <CartesianGrid stroke="#f1f5f4" vertical={false} />
+      <XAxis dataKey="day" tick={{ fontSize: 11, fill: "#71717a" }} tickLine={false} axisLine={{ stroke: "#e4e4e7" }} minTickGap={12} />
+      <YAxis tick={{ fontSize: 11, fill: "#71717a" }} tickLine={false} axisLine={false} width={44} allowDecimals={false} tickFormatter={(v) => compact(Number(v))} />
+      {o.tooltip}
+      <Line
+        type="monotone"
+        dataKey="previous"
+        name={o.before}
+        stroke={PREVIOUS}
+        strokeWidth={2}
+        strokeDasharray="4 3"
+        dot={false}
+        activeDot={activeDot}
+        isAnimationActive={false}
+      />
+      <Line type="monotone" dataKey="current" name={o.now} stroke={CURRENT} strokeWidth={2} dot={false} activeDot={activeDot} isAnimationActive={false} />
+    </LineChart>
+  );
+}
+
 function DayChart({ days, periods }: { days: ReportGa4["days"]; periods: ReportPeriods }) {
   const [metric, setMetric] = useState<DayMetric>("sessions");
   const points = dayByDay(days.current, days.previous, metric);
@@ -455,6 +588,7 @@ function DayChart({ days, periods }: { days: ReportGa4["days"]; periods: ReportP
     <Card title="Day by day" description={`Each day of the month against the same day of ${before}.`}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-600" aria-label="Legend">
+          <li className="hidden font-medium text-zinc-700 print:block">{label}</li>
           <li className="flex items-center gap-1.5">
             <LineKey color={CURRENT} />
             {now}
@@ -464,7 +598,7 @@ function DayChart({ days, periods }: { days: ReportGa4["days"]; periods: ReportP
             {before}
           </li>
         </ul>
-        <select value={metric} onChange={(e) => setMetric(e.target.value as DayMetric)} className={selectClass} aria-label="Metric">
+        <select value={metric} onChange={(e) => setMetric(e.target.value as DayMetric)} className={`${selectClass} print:hidden`} aria-label="Metric">
           {DAY_METRICS.map((m) => (
             <option key={m.id} value={m.id}>
               {m.label}
@@ -472,47 +606,23 @@ function DayChart({ days, periods }: { days: ReportGa4["days"]; periods: ReportP
           ))}
         </select>
       </div>
-      <div className="h-64 w-full">
+      <div className="h-64 w-full print:hidden">
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={points} margin={{ top: 8, right: 8, bottom: 4, left: 0 }}>
-            <CartesianGrid stroke="#f1f5f4" vertical={false} />
-            <XAxis dataKey="day" tick={{ fontSize: 11, fill: "#71717a" }} tickLine={false} axisLine={{ stroke: "#e4e4e7" }} minTickGap={12} />
-            <YAxis
-              tick={{ fontSize: 11, fill: "#71717a" }}
-              tickLine={false}
-              axisLine={false}
-              width={44}
-              allowDecimals={false}
-              tickFormatter={(v) => compact(Number(v))}
-            />
-            <Tooltip
-              isAnimationActive={false}
-              cursor={{ stroke: "#d4d4d8" }}
-              content={(p) => <DayTooltip active={p.active} point={p.payload?.[0]?.payload as DayPoint | undefined} label={label} />}
-            />
-            <Line
-              type="monotone"
-              dataKey="previous"
-              name={before}
-              stroke={PREVIOUS}
-              strokeWidth={2}
-              strokeDasharray="4 3"
-              dot={false}
-              activeDot={{ r: 4, strokeWidth: 2, stroke: "#fff" }}
-              isAnimationActive={false}
-            />
-            <Line
-              type="monotone"
-              dataKey="current"
-              name={now}
-              stroke={CURRENT}
-              strokeWidth={2}
-              dot={false}
-              activeDot={{ r: 4, strokeWidth: 2, stroke: "#fff" }}
-              isAnimationActive={false}
-            />
-          </LineChart>
+          {dayLines(points, {
+            now,
+            before,
+            tooltip: (
+              <Tooltip
+                isAnimationActive={false}
+                cursor={{ stroke: "#d4d4d8" }}
+                content={(p) => <DayTooltip active={p.active} point={p.payload?.[0]?.payload as DayPoint | undefined} label={label} />}
+              />
+            ),
+          })}
         </ResponsiveContainer>
+      </div>
+      <div className="print-chart hidden print:block" aria-hidden>
+        {dayLines(points, { now, before, width: 720, height: 240 })}
       </div>
     </Card>
   );
@@ -542,7 +652,7 @@ function DayTooltip({ active, point, label }: { active?: boolean; point?: DayPoi
 function TrafficTable({ rows, name, vs, empty = "No sessions in these days." }: { rows: TableRow[]; name: string; vs: string; empty?: string }) {
   if (!rows.length) return <p className={emptyText}>{empty}</p>;
   return (
-    <div className="overflow-x-auto">
+    <div className={tableWrap}>
       <table className="w-full">
         <thead>
           <tr className="border-b border-zinc-200">
@@ -567,7 +677,7 @@ function TrafficTable({ rows, name, vs, empty = "No sessions in these days." }: 
           {rows.map((r) => (
             <tr key={r.name} className="border-b border-zinc-100">
               <td className={nameCell}>
-                <span className="block truncate" title={r.name}>
+                <span className={nameText} title={r.name}>
                   {r.name}
                 </span>
               </td>
@@ -593,7 +703,7 @@ function GscSection({ gsc, periods, labels, isAdmin, onRetry }: SectionProps & {
   if (gsc.state !== "ok") {
     return (
       <Section title="Google search" note="Search Console">
-        <IssueNotice issue={gsc} href="/integrations/search-console" isAdmin={isAdmin} onRetry={onRetry} />
+        <IssueNotice source="gsc" issue={gsc} href="/integrations/search-console" isAdmin={isAdmin} onRetry={onRetry} />
       </Section>
     );
   }
@@ -653,7 +763,7 @@ function GscSection({ gsc, periods, labels, isAdmin, onRetry }: SectionProps & {
 function GscTable({ rows, name, vs, pages = false }: { rows: GscRowView[]; name: string; vs: string; pages?: boolean }) {
   if (!rows.length) return <p className={emptyText}>No clicks or impressions in these days.</p>;
   return (
-    <div className="overflow-x-auto">
+    <div className={tableWrap}>
       <table className="w-full">
         <thead>
           <tr className="border-b border-zinc-200">
@@ -678,7 +788,7 @@ function GscTable({ rows, name, vs, pages = false }: { rows: GscRowView[]; name:
           {rows.map((r) => (
             <tr key={r.key} className="border-b border-zinc-100">
               <td className={nameCell}>
-                <span className="block truncate" title={r.key}>
+                <span className={nameText} title={r.key}>
                   {pages ? pagePath(r.key) : r.key}
                 </span>
               </td>
@@ -700,10 +810,11 @@ function GscTable({ rows, name, vs, pages = false }: { rows: GscRowView[]; name:
 
 function AdsSection({ ads, periods, labels, isAdmin, onRetry }: SectionProps & { ads: ReportAds | SourceIssue }) {
   const to = useClientPath();
+  const portal = useContext(PortalReportContext);
   if (ads.state !== "ok") {
     return (
       <Section title="Google Ads">
-        <IssueNotice issue={ads} href="/integrations/google-ads" isAdmin={isAdmin} onRetry={onRetry} />
+        <IssueNotice source="ads" issue={ads} href="/integrations/google-ads" isAdmin={isAdmin} onRetry={onRetry} />
       </Section>
     );
   }
@@ -750,20 +861,31 @@ function AdsSection({ ads, periods, labels, isAdmin, onRetry }: SectionProps & {
       lastYear: ly ? change(now.roas, ly.roas, "count") : null,
     });
   }
-  const notes = [
-    `${plural(ads.accounts, "account")}${currency ? ` in ${currency}` : ""}, from the app's nightly sync.`,
-    ads.through && ads.through < periods.current.end ? `Synced through ${dayLabel(ads.through)}.` : "",
+  const accounts = `${plural(ads.accounts, "account")}${currency ? ` in ${currency}` : ""}`;
+  const behind = ads.through && ads.through < periods.current.end ? ads.through : null;
+  const agency = [
+    `${accounts}, from the app's nightly sync.`,
+    behind ? `Synced through ${dayLabel(behind)}.` : "",
     ads.otherCurrencies ? `${plural(ads.otherCurrencies, "linked account")} in other currencies ${ads.otherCurrencies === 1 ? "isn't" : "aren't"} counted, as totals never mix currencies.` : "",
     ads.syncing ? `${plural(ads.syncing, "account")} still on the first sync ${ads.syncing === 1 ? "isn't" : "aren't"} counted yet.` : "",
   ];
+  const client = [
+    `${accounts}.`,
+    behind ? `Data through ${dayLabel(behind)}.` : "",
+    ads.otherCurrencies ? "Accounts in other currencies aren't included." : "",
+    ads.syncing ? "Some accounts aren't included yet." : "",
+  ];
+  const note = <ForAudience agency={agency.filter(Boolean).join(" ")} client={client.filter(Boolean).join(" ")} />;
   return (
-    <Section title="Google Ads" note={notes.filter(Boolean).join(" ")}>
+    <Section title="Google Ads" note={note}>
       <Tiles tiles={tiles} labels={labels} />
       <Card title="Campaigns" description="The campaigns with the most spend.">
         <AdsTable campaigns={ads.campaigns} currency={currency} vs={labels.previous} />
-        <Link href={to("/dashboard/ads")} className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-green-700 hover:underline">
-          Open the Google Ads tab
-        </Link>
+        {!portal && (
+          <Link href={to("/dashboard/ads")} className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-green-700 hover:underline print:hidden">
+            Open the Google Ads tab
+          </Link>
+        )}
       </Card>
     </Section>
   );
@@ -773,7 +895,7 @@ function AdsTable({ campaigns, currency, vs }: { campaigns: ReportAdsCampaign[];
   if (!campaigns.length) return <p className={emptyText}>No campaigns ran in these days.</p>;
   const money = (v: number | null) => (v == null ? "-" : formatMoney(v, currency));
   return (
-    <div className="overflow-x-auto">
+    <div className={tableWrap}>
       <table className="w-full">
         <thead>
           <tr className="border-b border-zinc-200">
@@ -805,7 +927,7 @@ function AdsTable({ campaigns, currency, vs }: { campaigns: ReportAdsCampaign[];
             return (
               <tr key={c.key} className="border-b border-zinc-100 align-top">
                 <td className={nameCell}>
-                  <span className="block truncate" title={c.name}>
+                  <span className={nameText} title={c.name}>
                     {c.name}
                   </span>
                   <span className="block text-xs text-zinc-400">
@@ -832,29 +954,50 @@ function AdsTable({ campaigns, currency, vs }: { campaigns: ReportAdsCampaign[];
 // ---------- Posts and links ----------
 
 function PostsSection({ posts, periods, canBuild, onRetry }: { posts: ReportPosts; periods: ReportPeriods; canBuild: boolean; onRetry: () => void }) {
+  const portal = useContext(PortalReportContext);
   const results = posts.results === "ok";
-  const note = [
+  const through = dayLabel(periods.current.end);
+  const agency = [
     "Drafts marked as posted in Content and the Bulk Builder's Social posts rows with a Posted date.",
-    results
-      ? `Results are GA4 sessions and key events from each post's tagged link, from the day before it went out through ${dayLabel(periods.current.end)}.`
-      : "Results need GA4.",
+    results ? `Results are GA4 sessions and key events from each post's tagged link, from the day before it went out through ${through}.` : "Results need GA4.",
   ].join(" ");
+  const client = [
+    "The posts that went out in these days.",
+    results ? `Sessions and key events come from each post's tracked link, from the day before it went out through ${through}.` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
   const lb = posts.linksBuilt;
+  const campaigns = lb.campaigns.length
+    ? `: ${lb.campaigns
+        .slice(0, 5)
+        .map((c) => `${c.name} (${fmtInt(c.count)})`)
+        .join(", ")}${lb.campaigns.length > 5 ? ", ..." : ""}`
+    : "";
   return (
-    <Section title="Social posts" note={note}>
-      {posts.content === "setup" && <Notice>Posts from Content aren&apos;t included: Content isn&apos;t set up in the database yet.</Notice>}
+    <Section title="Social posts" note={<ForAudience agency={agency} client={client} />}>
+      {posts.content === "setup" && (
+        <AgencyOnly>
+          <Notice>Posts from Content aren&apos;t included: Content isn&apos;t set up in the database yet.</Notice>
+        </AgencyOnly>
+      )}
       {posts.content === "error" && (
         <Notice>
-          Posts from Content couldn&apos;t load, so only Social posts rows show. <RetryButton onRetry={onRetry} />
+          <ForAudience agency="Posts from Content couldn't load, so only Social posts rows show." client="Some posts couldn't load." />
+          <span className="print:hidden">
+            {" "}
+            <RetryButton onRetry={onRetry} />
+          </span>
         </Notice>
       )}
       <Card>
-        <PostTable posts={posts.posts} results={results} canBuild={canBuild} />
+        <PostTable posts={posts.posts} results={results} canBuild={canBuild && !portal} />
         {lb.count > 0 && (
           <p className="mt-4 text-sm text-zinc-600">
-            {`${plural(lb.count, "UTM link")} built in the Bulk Builder in these days`}
-            {lb.campaigns.length > 0 && `: ${lb.campaigns.slice(0, 5).map((c) => `${c.name} (${fmtInt(c.count)})`).join(", ")}${lb.campaigns.length > 5 ? ", ..." : ""}`}
-            .
+            <ForAudience
+              agency={`${plural(lb.count, "UTM link")} built in the Bulk Builder in these days${campaigns}.`}
+              client={`${plural(lb.count, "tracked link")} created for campaigns in these days${campaigns}.`}
+            />
           </p>
         )}
       </Card>
@@ -864,6 +1007,7 @@ function PostsSection({ posts, periods, canBuild, onRetry }: { posts: ReportPost
 
 function PostTable({ posts, results, canBuild }: { posts: ReportPost[]; results: boolean; canBuild: boolean }) {
   const to = useClientPath();
+  const portal = useContext(PortalReportContext);
   if (!posts.length) return <p className={emptyText}>No posts went out in these days.</p>;
   const value = (p: ReportPost, key: "sessions" | "keyEvents") =>
     p.results ? (
@@ -874,7 +1018,7 @@ function PostTable({ posts, results, canBuild }: { posts: ReportPost[]; results:
       </span>
     );
   return (
-    <div className="relative overflow-x-auto">
+    <div className={`relative ${tableWrap}`}>
       <table className="w-full">
         <thead>
           <tr className="border-b border-zinc-200">
@@ -897,7 +1041,7 @@ function PostTable({ posts, results, canBuild }: { posts: ReportPost[]; results:
                 </th>
               </>
             )}
-            <th scope="col" className={`${th} text-left`}>
+            <th scope="col" className={`${th} text-left print:hidden`}>
               <span className="sr-only">Links</span>
             </th>
           </tr>
@@ -909,12 +1053,12 @@ function PostTable({ posts, results, canBuild }: { posts: ReportPost[]; results:
               <tr key={p.id} className="border-b border-zinc-100 align-top">
                 <td className="whitespace-nowrap py-2 pr-3 text-sm text-zinc-700">{dayLabel(p.day)}</td>
                 <td className="whitespace-nowrap py-2 pr-3 text-sm text-zinc-700">{networkName(p.network)}</td>
-                <td className="max-w-[320px] py-2 pr-3 text-sm text-zinc-700">
-                  <span className="block truncate" title={postTitle(p)}>
+                <td className="max-w-[320px] py-2 pr-3 text-sm text-zinc-700 print:max-w-none">
+                  <span className={nameText} title={postTitle(p)}>
                     {postTitle(p)}
                   </span>
                   {tags && (
-                    <span className="block truncate text-xs text-zinc-400" title={`utm_campaign and utm_content: ${tags}`}>
+                    <span className={`${nameText} text-xs text-zinc-400`} title={`utm_campaign and utm_content: ${tags}`}>
                       {tags}
                     </span>
                   )}
@@ -925,7 +1069,7 @@ function PostTable({ posts, results, canBuild }: { posts: ReportPost[]; results:
                     <td className={td}>{value(p, "keyEvents")}</td>
                   </>
                 )}
-                <td className="whitespace-nowrap py-2 text-sm">
+                <td className="whitespace-nowrap py-2 text-sm print:hidden">
                   <span className="flex flex-col items-start gap-0.5 text-xs">
                     {p.postUrl && (
                       <a
@@ -937,7 +1081,7 @@ function PostTable({ posts, results, canBuild }: { posts: ReportPost[]; results:
                         View post <ExternalLink size={11} aria-hidden />
                       </a>
                     )}
-                    {p.from === "content" && p.draftId ? (
+                    {portal ? null : p.from === "content" && p.draftId ? (
                       <Link href={to(`/content?draft=${encodeURIComponent(p.draftId)}`)} className="text-zinc-500 hover:text-zinc-800 hover:underline">
                         Open in Content
                       </Link>

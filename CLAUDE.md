@@ -540,16 +540,16 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   against the same days of both). Sidebar after Campaign Performance (every role); `/reports` redirects to the client;
   `?month=YYYY-MM` opens a month (this month back 36 months; default last month). `components/reports/ClientReport.tsx`
   and `ReportSummary.tsx`; pure helpers in `lib/client-report.ts` (unit-tested), the reads in `lib/client-report-data.ts`.
-- `GET /api/reports?month=` (any team member who can see the client, not share links; computed on read, never stored):
-  days in the client's time zone (its GA4 property's, else its Google Ads accounts', else UTC), from the month's first
-  complete day. GA4 with the client's bot filter: totals, day by day against the month before, and the top 10 channels,
-  source / mediums, campaigns and landing pages with their change. The goals as on the Monthly goals card. Search
-  Console: totals, top searches and pages (it keeps 16 months, so older months leave it out). Google Ads from the
-  synced rows only (never a Google Ads request; the accounts in the currency most of them use, the campaigns with the
-  most spend). Content's posted drafts and the Social posts rows with a Posted date in the month (up to 100), each
-  with GA4 sessions and key events by its utm_content from the day before it went out, and the UTM links built in the
-  Bulk Builder in those days by campaign. A source that isn't set up is listed once at the end ("Not in this report");
-  one that fails says so with Try again, and such a report isn't kept in the browser's cache.
+- `GET /api/reports?month=` (any team member who can see the client, and portal links for a month shown in the portal;
+  computed on read, never stored): days in the client's time zone (its GA4 property's, else its Google Ads accounts',
+  else UTC), from the month's first complete day. GA4 with the client's bot filter: totals, day by day against the
+  month before, and the top 10 channels, source / mediums, campaigns and landing pages with their change. The goals as
+  on the Monthly goals card. Search Console: totals, top searches and pages (it keeps 16 months, so older months leave
+  it out). Google Ads from the synced rows only (never a Google Ads request; the accounts in the currency most of them
+  use, the campaigns with the most spend). Content's posted drafts and the Social posts rows with a Posted date in the
+  month (up to 100), each with GA4 sessions and key events by its utm_content from the day before it went out, and the
+  UTM links built in the Bulk Builder in those days by campaign. A source that isn't set up is listed once at the end
+  ("Not in this report"); one that fails says so with Try again, and such a report isn't kept in the browser's cache.
 - Summary at the top: `client_reports` (migration `20261015_client_reports.sql`, RLS-no-policies, only
   `lib/client-report-store.ts` queries it), one per client and month: the text (up to 6,000 characters), who wrote or
   edited it and when, and the last day of data it was written from (a note says when the report has run on since).
@@ -563,6 +563,21 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   (`expectedUpdatedAt`; 409 with theirs, shown under the editor). `GET` gives the month's summary, whether Claude is
   set up and, for admins, the month's AI spend. Viewers read and copy it.
 - Export (CSV): the report's numbers with the month before and the same month a year earlier (`reportCsv`).
+- Client portal: analysts show a month in the client portal from the strip above the summary (`ReportShare.tsx`), and
+  every active portal link of the client then lists it under Monthly reports (see Client portal), with the summary and
+  live numbers. `client_report_shares` (migration `20261016_client_report_shares.sql`, RLS-no-policies, only
+  `lib/client-report-store.ts` queries it): one row per client and month, who showed it and when. `GET
+  /api/reports/share` (any team member: the months shown, and for analyst+ the client's active links, newest first)
+  and `POST / DELETE` (analyst+, JSON only, `{ month }`). The strip says who showed it and when; Copy link copies the
+  newest link opened on that month (`portalReportLink`), Stop showing takes it out; with no active link it says nobody
+  sees it yet and links to the Client portal page. Viewers see the strip only for a month that's shown.
+- Print (the header's Print button, `window.print()`, or the browser's own print): CSS only, no PDF library. The app's
+  sidebar, header, month picker, share strip and summary controls leave the page; the summary prints once without its
+  byline; section headings move to the next page with what follows; tables wrap long names instead of scrolling; the
+  daily chart prints as a fixed 720 x 240 copy scaled to the page; notes switch to the client's wording (`clientIssue`
+  for a source that couldn't load; no bot filter rules, syncs or app pages); "Not in this report", empty sections and
+  links into the app are left out; "Prepared on <date>." ends it. `usePrintTitle` (`lib/use-print-title.ts`) names the
+  saved PDF ("<client> report, <month>", `printTitle`) while printing.
 
 ## GA4 integration (real data)
 - Reading GA4 uses the Google Analytics Data API over REST with the client's Google login (OAuth refresh
@@ -613,8 +628,9 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   `weekdayOf`, `todayUtc`, `todayIn`; in the browser `localToday` and `formatWhen`), money (`formatMoney` in
   `lib/google-ads-report.ts`, with a "text" style for sentences), copy to clipboard (`copyText`, `lib/clipboard.ts`,
   which falls back to a prompt), Escape to close (`lib/use-escape.ts`), JSON-only requests (`isJsonRequest`,
-  `lib/request-guard.ts`; 415 otherwise), the utm_content rule (`UTM_CONTENT_RE` / `cleanUtmContent`, `lib/utm.ts`) and
-  reading a streamed JSON lines response in the browser (`readJsonLines`, `lib/ndjson.ts`).
+  `lib/request-guard.ts`; 415 otherwise), the utm_content rule (`UTM_CONTENT_RE` / `cleanUtmContent`, `lib/utm.ts`),
+  reading a streamed JSON lines response in the browser (`readJsonLines`, `lib/ndjson.ts`) and naming the PDF a page
+  prints to (`usePrintTitle`, `lib/use-print-title.ts`).
 - Rate limits: `rateLimit` (`lib/rate-limit.ts`, in memory per server instance, best effort) drops its own expired
   windows once a minute; routes only call `rateLimit`.
 - JSX text: the compiler (SWC) drops the space at the start of text that follows an element or {expression} on the
@@ -728,8 +744,15 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   header/tabs/customize/drag, via `ReadOnlyContext`) and SEO. Browser calls carry `share=<token>`
   (`setPortalToken` in `lib/client-scope.ts`); only the read-only GET routes accept it
   (`requestUser(..., { allowShare: true })` in `lib/portal.ts`: overview, breakdowns, widgets, cities,
-  connection without email, gsc report, layout GET). Passwords unlock via `POST /api/portal/unlock`
+  connection without email, gsc report, layout GET, reports). Passwords unlock via `POST /api/portal/unlock`
   (rate-limited, httpOnly cookie).
+- Monthly reports tab in the portal (`components/portal/PortalReport.tsx`): shown when the client has months shown
+  from the Reports page (`portalMonths`: newest first, the months the Reports page still offers), opening on the
+  newest, or on the month in `?report=YYYY-MM` (`pickPortalMonth`; another tab drops it). A month picker when there
+  are several, Print, the summary text without who wrote it and the report in the client's wording with nothing that
+  links into the app (View post only). `GET /api/reports?month=&share=` answers only for a month that's shown (404
+  `not_shared` otherwise), 10 a minute per link, with `portalReport` (no draft ids, goals without who saved them,
+  client wording for sources that couldn't load).
 
 ## Team members and roles
 - `team_members` (migration `20261001_team_members.sql`, RLS-no-policies): owner_id, email, role
