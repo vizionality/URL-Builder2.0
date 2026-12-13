@@ -157,24 +157,34 @@ export async function getReportShare(ownerId: string, clientId: string, month: s
 }
 
 // Shows the month in the client's portal links. A month already shared keeps
-// who shared it and when.
-export async function shareReport(ownerId: string, clientId: string, month: string, by: string | null): Promise<ReportShare> {
-  const { error } = await createAdminClient()
+// who shared it and when (`created` is false then).
+export async function shareReport(
+  ownerId: string,
+  clientId: string,
+  month: string,
+  by: string | null
+): Promise<{ share: ReportShare; created: boolean }> {
+  // Returns only a row it added.
+  const { data, error } = await createAdminClient()
     .from("client_report_shares")
-    .upsert({ client_id: clientId, owner_id: ownerId, month: day(month), shared_by: by }, { onConflict: "client_id,month", ignoreDuplicates: true });
+    .upsert({ client_id: clientId, owner_id: ownerId, month: day(month), shared_by: by }, { onConflict: "client_id,month", ignoreDuplicates: true })
+    .select("month");
   check(error, REPORT_SHARES_MIGRATION);
   const share = await getReportShare(ownerId, clientId, month);
   if (!share) throw new Error("The shared month didn't save.");
-  return share;
+  return { share, created: (data ?? []).length > 0 };
 }
 
-// Stops showing the month in the client's portal links (not shared: nothing changes).
-export async function unshareReport(ownerId: string, clientId: string, month: string): Promise<void> {
-  const { error } = await createAdminClient()
+// Stops showing the month in the client's portal links (not shared: nothing
+// changes). Whether it was shown.
+export async function unshareReport(ownerId: string, clientId: string, month: string): Promise<boolean> {
+  const { data, error } = await createAdminClient()
     .from("client_report_shares")
     .delete()
     .eq("owner_id", ownerId)
     .eq("client_id", clientId)
-    .eq("month", day(month));
+    .eq("month", day(month))
+    .select("month");
   check(error, REPORT_SHARES_MIGRATION);
+  return (data ?? []).length > 0;
 }

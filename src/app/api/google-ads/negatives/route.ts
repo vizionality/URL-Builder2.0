@@ -16,6 +16,8 @@ import {
 } from "@/lib/google-ads-store";
 import { pauseBlocker, type Negative } from "@/lib/search-term-waste";
 import { isJsonRequest } from "@/lib/request-guard";
+import { recordActivity } from "@/lib/activity-store";
+import type { ActivityDetails } from "@/lib/activity";
 
 // Pause and Undo on the Campaigns page: the only changes the app makes in a
 // client's Google Ads account, and only when a person clicks and confirms in
@@ -83,6 +85,8 @@ export async function POST(req: NextRequest) {
     ]);
 
     const results: PauseResult[] = [];
+    // The campaigns Google Ads took the negative keyword in, for the activity log.
+    const addedIn: string[] = [];
     let stopped: string | null = null;
     for (const campaignId of campaignIds) {
       const campaign = found.find((c) => c.campaignId === campaignId);
@@ -106,6 +110,7 @@ export async function POST(req: NextRequest) {
       }
 
       const change = await addNegativeKeyword(account, campaignId, keyword, matchType);
+      if (change.ok) addedIn.push(campaign.campaignName || campaignId);
       if (!change.ok && change.problem !== "exists") {
         if (STOPS.has(change.problem)) stopped = change.message;
         results.push({ campaignId, status: "error", message: change.message });
@@ -150,6 +155,14 @@ export async function POST(req: NextRequest) {
       }
       results.push({ campaignId, status: change.ok ? "added" : "existing", negative: toNegative(saved) });
     }
+    if (addedIn.length) {
+      recordActivity(
+        me,
+        "ads.paused",
+        { source, keyword, match: matchType === "EXACT" ? "exact" : "phrase", account: { id: customerId, name: account.name }, campaigns: addedIn },
+        client
+      );
+    }
     return NextResponse.json({ results });
   } catch (e) {
     if (e instanceof AdsSetupError) return setupError(e);
@@ -171,6 +184,8 @@ export async function DELETE(req: NextRequest) {
   try {
     const [accounts, rows] = await Promise.all([linkedAccounts(me.id, client.id), getNegatives(me.id, ids)]);
     const results: UndoResult[] = [];
+    // The negatives taken out of Google Ads, for the activity log.
+    const undone: ActivityDetails["ads.undone"]["undone"] = [];
     let stopped: string | null = null;
     for (const id of ids) {
       const n = rows.find((r) => r.id === id);
@@ -203,8 +218,10 @@ export async function DELETE(req: NextRequest) {
         continue;
       }
       await updateNegative(me.id, id, { status: "removed", removed_by: me.email, removed_at: new Date().toISOString() });
+      undone.push({ keyword: n.keyword, match: n.match_type === "PHRASE" ? "phrase" : "exact", campaign: n.campaign_name || n.campaign_id });
       results.push({ id, status: "removed" });
     }
+    if (undone.length) recordActivity(me, "ads.undone", { undone }, client);
     return NextResponse.json({ results });
   } catch (e) {
     if (e instanceof AdsSetupError) return setupError(e);

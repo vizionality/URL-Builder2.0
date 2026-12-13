@@ -31,6 +31,8 @@ import {
 } from "@/lib/media-store";
 import { isJsonRequest } from "@/lib/request-guard";
 import { cleanUtmContent } from "@/lib/utm";
+import { recordActivity } from "@/lib/activity-store";
+import type { ImageChanges } from "@/lib/activity";
 
 // Uploaded images in the Media Library: save them once their files are in
 // storage (POST), edit their details (PATCH) and delete them with their files
@@ -119,6 +121,8 @@ export async function POST(req: NextRequest) {
     }
     const saved: string[] = [...already];
     const failed: { id: string; message: string }[] = [];
+    // The names of the images this request added, for the activity log.
+    const added: string[] = [];
     for (const item of fresh) {
       const paths = uploadPaths(me.id, client.id, item.id, item.type);
       const [file, thumb] = await Promise.all([objectInfo(paths.file), item.thumb ? objectInfo(paths.thumb) : Promise.resolve(null)]);
@@ -157,9 +161,11 @@ export async function POST(req: NextRequest) {
         inserted = await insertUpload({ ...row, utm_content: utm });
         if (!inserted && (await getUploads(me.id, client.id, [item.id])).length) break;
       }
+      if (inserted) added.push(item.name);
       if (inserted || (await getUploads(me.id, client.id, [item.id])).length) saved.push(item.id);
       else failed.push({ id: item.id, message: "Couldn't save this image. Try again." });
     }
+    if (added.length) recordActivity(me, "content.images_uploaded", { count: added.length, names: added.slice(0, 20), channel }, client);
     return NextResponse.json({ saved, failed });
   } catch (e) {
     if (e instanceof MediaSetupError) return setupError(e);
@@ -202,8 +208,17 @@ export async function PATCH(req: NextRequest) {
   }
   if (!Object.keys(fields).length) return NextResponse.json({ error: "Nothing to change." }, { status: 400 });
   try {
-    const row = await updateUpload(me.id, client.id, body.id, fields, me.email || null);
-    if (!row) return NextResponse.json({ error: "Image not found." }, { status: 404 });
+    const [old] = await getUploads(me.id, client.id, [body.id]);
+    const row = old ? await updateUpload(me.id, client.id, body.id, fields, me.email || null) : null;
+    if (!old || !row) return NextResponse.json({ error: "Image not found." }, { status: 404 });
+    // What actually changed, for the activity log.
+    const changes: ImageChanges = {};
+    if (old.name !== row.name) changes.name = { from: old.name, to: row.name };
+    if (old.channel !== row.channel) changes.channel = { from: old.channel, to: row.channel };
+    if (old.status !== row.status) changes.status = { from: old.status, to: row.status };
+    if ((old.campaign ?? null) !== (row.campaign ?? null)) changes.campaign = { from: old.campaign ?? null, to: row.campaign ?? null };
+    if (old.utm_content !== row.utm_content) changes.utmContent = { from: old.utm_content, to: row.utm_content };
+    if (Object.keys(changes).length) recordActivity(me, "content.image_edited", { name: old.name, changes }, client);
     return NextResponse.json({ upload: details(row) });
   } catch (e) {
     if (e instanceof UtmContentTakenError) return NextResponse.json({ error: e.message }, { status: 409 });
@@ -230,6 +245,9 @@ export async function DELETE(req: NextRequest) {
     await removeObjects(rows.flatMap((r) => (r.thumb_path ? [r.storage_path, r.thumb_path] : [r.storage_path]))).catch((err) =>
       console.error("media: removing files failed:", err instanceof Error ? err.message : err)
     );
+    if (rows.length) {
+      recordActivity(me, "content.images_deleted", { count: rows.length, names: rows.slice(0, 20).map((r) => r.name) }, client);
+    }
     return NextResponse.json({ deleted: rows.map((r) => r.id) });
   } catch (e) {
     if (e instanceof MediaSetupError) return setupError(e);

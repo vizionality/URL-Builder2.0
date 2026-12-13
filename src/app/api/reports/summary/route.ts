@@ -18,6 +18,7 @@ import {
 } from "@/lib/client-report";
 import { loadReport } from "@/lib/client-report-data";
 import { ReportsSetupError, deleteSummary, getSummary, saveSummary } from "@/lib/client-report-store";
+import { recordActivity } from "@/lib/activity-store";
 
 // The month's numbers plus one Claude call.
 export const maxDuration = 60;
@@ -244,6 +245,7 @@ export async function POST(req: Request) {
     if (!saved) {
       return send({ type: "error", error: "Someone saved a summary while Claude was writing, so theirs is kept.", code: "conflict" });
     }
+    recordActivity(me, "reports.summary_written", { month }, client);
     const usage = isAdmin ? await aiMonthUsage(me.id).catch(() => null) : null;
     send({ type: "done", summary: saved, usage });
   })()
@@ -273,8 +275,10 @@ export async function PATCH(req: Request) {
   const text = parseSummaryText(body.summary);
   if (typeof text !== "string") return NextResponse.json({ error: text.error }, { status: 400 });
   try {
-    const saved = await saveSummary(me.id, client.id, month, { kind: "edited", summary: text, by: me.email || null }, expectedOf(body.expectedUpdatedAt));
+    const expected = expectedOf(body.expectedUpdatedAt);
+    const saved = await saveSummary(me.id, client.id, month, { kind: "edited", summary: text, by: me.email || null }, expected);
     if (!saved) return NextResponse.json({ error: CONFLICT, summary: await getSummary(me.id, client.id, month) }, { status: 409 });
+    recordActivity(me, "reports.summary_edited", { month, first: expected === null }, client);
     return NextResponse.json({ summary: saved }, noStore);
   } catch (err) {
     return failure(err, "save the summary");
@@ -294,6 +298,7 @@ export async function DELETE(req: Request) {
     if (!(await deleteSummary(me.id, client.id, month, expected))) {
       return NextResponse.json({ error: CONFLICT, summary: await getSummary(me.id, client.id, month) }, { status: 409 });
     }
+    recordActivity(me, "reports.summary_removed", { month }, client);
     return NextResponse.json({ summary: null }, noStore);
   } catch (err) {
     return failure(err, "remove the summary");

@@ -13,6 +13,15 @@ export type Segment = {
 
 export type BotDimension = "country" | "city" | "sourceMedium" | "browser" | "screenResolution" | "landingPage";
 
+export const BOT_DIMENSION_LABEL: Record<BotDimension, string> = {
+  country: "Country",
+  city: "City",
+  sourceMedium: "Source / medium",
+  browser: "Browser",
+  screenResolution: "Screen size",
+  landingPage: "Landing page",
+};
+
 export type Scored = Segment & {
   engagementRate: number; // 0..1
   secondsPerSession: number;

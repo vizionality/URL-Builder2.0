@@ -4,7 +4,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { forbidUnless, getAppUser } from "@/lib/team";
 import { getPlan } from "@/lib/google-accounts";
 import { listClients } from "@/lib/clients";
-import { coversClients, parseMemberRole } from "@/lib/roles";
+import { coversClients, parseMemberRole, type MemberRole } from "@/lib/roles";
+import { sameClients, type ActivityDetails } from "@/lib/activity";
+import { recordActivity } from "@/lib/activity-store";
 
 // Team members of the account (admins and the owner): list, invite, change
 // role, clients or whether they can approve Content drafts, remove. Invites
@@ -97,6 +99,7 @@ export async function POST(req: NextRequest) {
     const dup = error.code === "23505";
     return NextResponse.json({ error: dup ? "That email is already on the team." : "Couldn't invite." }, { status: dup ? 409 : 500 });
   }
+  recordActivity(a.me, "team.invited", { member: email, role, clients: clientSlugs, canApprove: body.canApproveContent === true });
   return NextResponse.json({ member: { id: data.id, inviteToken: data.invite_token } });
 }
 
@@ -118,10 +121,11 @@ export async function PATCH(req: NextRequest) {
   }
   if (body.canApproveContent !== undefined) patch.can_approve_content = body.canApproveContent === true;
   if (!Object.keys(patch).length) return NextResponse.json({ error: "Nothing to change." }, { status: 400 });
-  // Nobody changes their own role or access.
+  // Nobody changes their own role or access. "*" so a missing
+  // can_approve_content (migration not run yet) reads as off.
   const { data: target } = await createAdminClient()
     .from("team_members")
-    .select("member_user_id, client_slugs")
+    .select("*")
     .eq("id", id)
     .eq("owner_id", a.me.id)
     .maybeSingle();
@@ -133,6 +137,16 @@ export async function PATCH(req: NextRequest) {
     if (missingColumn(error.code)) return NextResponse.json({ error: APPROVAL_MIGRATION_MISSING }, { status: 503 });
     return NextResponse.json({ error: "Couldn't update." }, { status: 500 });
   }
+  // What actually changed, for the activity log.
+  const change: ActivityDetails["team.changed"] = { member: String(target.email) };
+  if (patch.role !== undefined && patch.role !== target.role) change.role = { from: target.role as MemberRole, to: patch.role as MemberRole };
+  const before = (target.client_slugs as string[] | null) ?? null;
+  if (patch.client_slugs !== undefined && !sameClients(before, patch.client_slugs as string[] | null)) {
+    change.clients = { from: before, to: patch.client_slugs as string[] | null };
+  }
+  const approved = target.can_approve_content === true;
+  if (patch.can_approve_content !== undefined && patch.can_approve_content !== approved) change.canApprove = { from: approved, to: !approved };
+  if (change.role || change.clients || change.canApprove) recordActivity(a.me, "team.changed", change);
   return NextResponse.json({ ok: true });
 }
 
@@ -142,7 +156,7 @@ export async function DELETE(req: NextRequest) {
   const id = req.nextUrl.searchParams.get("id") ?? "";
   const { data: target } = await createAdminClient()
     .from("team_members")
-    .select("client_slugs")
+    .select("email, role, client_slugs")
     .eq("id", id)
     .eq("owner_id", a.me.id)
     .maybeSingle();
@@ -150,5 +164,10 @@ export async function DELETE(req: NextRequest) {
   if (!coversClients(a.me.clients, (target.client_slugs as string[] | null) ?? null)) return forbidden(WIDER_MEMBER);
   const { error } = await createAdminClient().from("team_members").delete().eq("id", id).eq("owner_id", a.me.id);
   if (error) return NextResponse.json({ error: "Couldn't remove." }, { status: 500 });
+  recordActivity(a.me, "team.removed", {
+    member: String(target.email),
+    role: target.role as MemberRole,
+    clients: (target.client_slugs as string[] | null) ?? null,
+  });
   return NextResponse.json({ ok: true });
 }

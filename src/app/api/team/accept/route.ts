@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { recordActivity } from "@/lib/activity-store";
+import type { MemberRole } from "@/lib/roles";
 
 // Accept a team invite: the signed-in account must use the invited email.
 export async function POST(req: NextRequest) {
@@ -12,7 +14,7 @@ export async function POST(req: NextRequest) {
   const admin = createAdminClient();
   const { data: invite } = await admin
     .from("team_members")
-    .select("id, email, owner_id")
+    .select("id, email, owner_id, role")
     .eq("invite_token", token)
     .is("accepted_at", null)
     .maybeSingle();
@@ -35,5 +37,6 @@ export async function POST(req: NextRequest) {
       { status: dup ? 409 : 500 }
     );
   }
+  recordActivity({ id: invite.owner_id, sessionUserId: user.id, email: user.email ?? null }, "team.joined", { role: invite.role as MemberRole });
   return NextResponse.json({ ok: true });
 }

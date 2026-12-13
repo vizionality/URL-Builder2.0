@@ -4,6 +4,7 @@ import { createClientRecord, getClientBySlug, listClients, updateClient } from "
 import { getGoogleAccount, getPlan } from "@/lib/google-accounts";
 import { canAddClient, PLAN_LIMITS } from "@/lib/plans";
 import { atLeast } from "@/lib/roles";
+import { recordActivity } from "@/lib/activity-store";
 
 // The signed-in user's clients (agency mode), and adding one.
 export async function GET() {
@@ -61,6 +62,7 @@ export async function POST(req: NextRequest) {
       gsc_google_account_id: gscAccount?.id ?? null,
       gsc_site_url: gscAccount ? str(body.gscSiteUrl, 500) : null,
     });
+    recordActivity(user, "clients.created", {}, c);
     return NextResponse.json({ client: { slug: c.slug, name: c.name } });
   } catch (err) {
     console.error("clients: create failed:", err);
@@ -83,6 +85,9 @@ export async function PATCH(req: NextRequest) {
   } catch (err) {
     console.error("clients: lock failed:", err);
     return NextResponse.json({ error: "Couldn't change the lock. Has the latest migration been run?" }, { status: 500 });
+  }
+  if (body.layoutLocked !== (client.layout_locked === true)) {
+    recordActivity(me, body.layoutLocked ? "clients.locked" : "clients.unlocked", {}, client);
   }
   return NextResponse.json({ ok: true, layoutLocked: body.layoutLocked });
 }

@@ -1,6 +1,8 @@
 import { forbidUnless, getAppUser } from "@/lib/team";
 import { NextRequest, NextResponse } from "next/server";
 import { createSharedProject } from "@/lib/shared-projects";
+import { clientParam, getClientBySlug } from "@/lib/clients";
+import { recordActivity } from "@/lib/activity-store";
 import type { BulkRow } from "@/lib/types";
 
 const MAX_ROWS = 500;
@@ -44,6 +46,9 @@ export async function POST(req: NextRequest) {
 
   try {
     const id = await createSharedProject(user.id, name.slice(0, 120), clean);
+    // The client whose Bulk Builder it came from (none if the person can't see it).
+    const client = await getClientBySlug(user.id, clientParam(req)).catch(() => null);
+    recordActivity(user, "sharing.project_shared", { project: name.slice(0, 120), links: clean.length }, client);
     return NextResponse.json({ id });
   } catch (err) {
     console.error("Failed to create shared project:", err);

@@ -10,6 +10,8 @@ import { saveGa4Token } from "@/lib/ga4-connection";
 import { getPlan, listGoogleAccounts } from "@/lib/google-accounts";
 import { canAddGoogleAccount } from "@/lib/plans";
 import { atLeast } from "@/lib/roles";
+import { googleAccess } from "@/lib/activity";
+import { recordActivity } from "@/lib/activity-store";
 
 // Handles the OAuth redirect: exchanges the code for a refresh token and stores it.
 export async function GET(req: NextRequest) {
@@ -66,7 +68,13 @@ export async function GET(req: NextRequest) {
     }
     // Records which scopes the login granted (with include_granted_scopes,
     // all of them, not just the ones asked for this time).
-    await saveGa4Token(user.id, tokens.refresh_token, email, parseScopes(tokens.scope));
+    const scopes = parseScopes(tokens.scope);
+    await saveGa4Token(user.id, tokens.refresh_token, email, scopes);
+    recordActivity(user, "sources.google_connected", {
+      login: email,
+      again: Boolean(email && accounts.some((a) => a.email === email)),
+      access: googleAccess(scopes),
+    });
     back.searchParams.set("ga4", "connected");
     // The Google Ads page opens the login that was just connected.
     if (returnCookie === "google-ads" && email) {

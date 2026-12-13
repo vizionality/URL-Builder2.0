@@ -9,7 +9,7 @@ Console and Google Ads, AI help (Ask AI, Content drafts, campaign name suggestio
 - Left sidebar: green logo block "UTMBuilder", subtitle "Campaign Tracker".
   Nav items with lucide-react icons (`lib/nav.ts`), in order: Dashboard, UTM Builder, Campaigns, Media Library,
   Impact Test, Bulk Builder, Campaign Creator, Content, Campaign Performance, Reports, UTM Options, Clients, Signals,
-  Screener, Integrations, Team
+  Screener, Integrations, Team, Activity
   (items below a person's role are hidden). Active item highlighted light green.
 - Top header per page: title + subtitle left; Export and Save buttons right where the page has them (Save = green
   primary).
@@ -687,7 +687,7 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   property_id/name and gsc_site_url. The Google login (refresh token) stays in `ga4_connections`, whose own
   property_id, property_name and gsc_site_url (the account-wide selection from before clients) only seed a user's
   first client (`listClients`) and are never used for reports.
-- Client-scoped pages live under `/c/<slug>/` (every sidebar page except Clients and Team, plus the dashboard's
+- Client-scoped pages live under `/c/<slug>/` (every sidebar page except Clients, Team and Activity, plus the dashboard's
   tabs and the portal manager; `app/(app)/c/[client]/layout.tsx` checks ownership). Old paths
   (`/dashboard`, ...) are catch-all redirects to the last client (cookie `lastClient`) or the first.
 - Browser API calls go through `api()` (`lib/client-scope.ts`), which adds `client=<slug>` from the
@@ -765,7 +765,7 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   which also guards `/c/<slug>/` and every client-scoped call.
 - Roles (`lib/roles.ts`, unit-tested): write routes call `forbidUnless(me, "analyst" | "admin")`. Analyst:
   layouts, builder data, portal links, key events, signal acks, saved scans, AI suggestions. Admin:
-  clients, data sources (property, site, BigQuery, disconnect, Google OAuth), team.
+  clients, data sources (property, site, BigQuery, disconnect, Google OAuth), team, the activity log.
 - `/team` (admin, Agency plan): invite by email and role with all or chosen clients, change role or clients,
   "Can approve content" (`team_members.can_approve_content`, migration `20261012_content_approval.sql`; admins always
   can; `getAppUser` and `/api/me` give `canApproveContent`, true for admins and the owner), remove, copy invite links
@@ -777,6 +777,33 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   Buttons that need a role stay hidden until the role has loaded (`hasRole`, `lib/use-me.ts`). Viewers don't get
   Mark as key event, Acknowledge, Save scan, portal links or AI suggestions, and a builder page opened from a
   link tells them their changes aren't saved (`components/ViewerNotice.tsx`).
+
+## Activity log (/activity)
+- Who changed what across the account, for admins and the owner (sidebar after Team, not client-scoped;
+  `app/(app)/activity/page.tsx`). Pure helpers in `lib/activity.ts` (unit-tested): each action, the details it keeps
+  and the sentence it reads as (`describeActivity`). Content drafts and dashboard layouts keep their own history
+  (`content_draft_events`, `dashboard_layout_versions`), so they aren't repeated here.
+- Data (migration `20261017_activity_log.sql`, RLS-no-policies, only `lib/activity-store.ts` queries it):
+  `activity_log`, one row per change: owner, the client it was about (slug and its name then; none for the account's
+  own changes: the team and Google logins), who made it (user id and email then), the action (`<group>.<what>`), its
+  details (names and values, never tokens, passwords or keys: `cleanDetails` drops such keys and caps the size) and
+  when. Written once, never updated; the nightly cron (`/api/cron/google-ads`) deletes rows older than 2 years.
+- Recorded by the routes that make the change (`recordActivity`), only once it went through and only when something
+  changed. The row is written after the response (`after()`); a failure is logged and never fails the change. Covered:
+  team invites, role, client and approval changes, removals and joins; Google logins connected (with what they can
+  read) and disconnected; a client's GA4 property, Search Console site, BigQuery link, linked Google Ads accounts, key
+  events marked, the attribution tracking key and extra conversion events; Pause and Undo on the Campaigns page;
+  clients added, dashboards locked and unlocked; portal links created and turned off, report months shown and hidden
+  in the portal, Bulk Builder projects shared (the Share request carries `client=`); bot filter rules added and
+  removed, the filter turned on or off; monthly goals; report summaries written by Claude, edited and removed; the
+  brand voice; Media Library uploads, edits and deletes.
+- `GET /api/activity` (admins and the owner, not share links): newest first, 50 a page (`before` the last entry's
+  id, `limit` up to 200), filtered by `client` (or `account=1` for the account's own changes), `group`, `person`
+  (user id) and `q` (searches who, the client, the action and its details); `people=1` adds the people and clients
+  to filter by. An admin limited to some clients sees those clients' entries and the account's own.
+- Page: filters for the client (or the account), type, person and search; entries by day ("Today", "Yesterday",
+  then the date), each with its sentence, who, the client and the type; Load more; Export (CSV, the newest 5,000
+  entries the filters match, times where the reader is).
 
 ## Measurement / Signals (indicator engine)
 A statistical indicator engine over the connected GA4 property's daily series,

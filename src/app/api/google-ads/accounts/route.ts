@@ -14,6 +14,7 @@ import {
   syncAccounts,
 } from "@/lib/google-ads";
 import { AdsSetupError, linkedAccounts, saveClientAccounts, type LinkInput } from "@/lib/google-ads-store";
+import { recordActivity } from "@/lib/activity-store";
 import { MAX_LINKED_ACCOUNTS, adsStatusMessage, formatCustomerId, isTimeZone, normalizeCustomerId, statusForKind } from "@/lib/google-ads-core";
 
 export const maxDuration = 60;
@@ -156,6 +157,10 @@ export async function PUT(req: NextRequest) {
     }
     await saveClientAccounts(me.id, client.id, login.id, [...accounts.values()], keep);
     const after = await linkedAccounts(me.id, client.id);
+    const linkedNow = new Set(after.map((a) => a.customer_id));
+    const added = after.filter((a) => !before.has(a.customer_id)).map((a) => ({ id: a.customer_id, name: a.name }));
+    const removed = [...before.values()].filter((a) => !linkedNow.has(a.customer_id)).map((a) => ({ id: a.customer_id, name: a.name }));
+    if (added.length || removed.length) recordActivity(me, "sources.ads_accounts", { login: login.email, added, removed }, client);
     const toSync = after.filter(
       (a) => !a.backfilled_at || a.status !== "ok" || before.get(a.customer_id)?.google_account_id !== a.google_account_id
     );
