@@ -13,13 +13,23 @@ import {
   Share2,
   Link as LinkIcon,
   Megaphone,
+  Import,
 } from "lucide-react";
 import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
 import { StatCard } from "@/components/StatCard";
 import { ViewerNotice } from "@/components/ViewerNotice";
+import { ImportPanel } from "@/components/bulk/ImportPanel";
 import { LinkCell, RowInputCells } from "@/components/bulk/RowCells";
 import { SocialPostsTable } from "@/components/bulk/SocialPostsTable";
+import {
+  importedRow,
+  isBlankRow,
+  optionsAfterImport,
+  saveRoom,
+  withImportedRows,
+  type ImportRow,
+} from "@/lib/bulk-import";
 import { editRow, rowContent, rowLink, withOptionValues } from "@/lib/bulk-rows";
 import { downloadCsv } from "@/lib/csv";
 import { localToday } from "@/lib/dates";
@@ -83,6 +93,14 @@ export default function BulkBuilderPage() {
   const [shareCopied, setShareCopied] = useState(false);
   const [shareError, setShareError] = useState<string | null>(null);
 
+  const [importOpen, setImportOpen] = useState(false);
+  // The last import, for Undo: the rows it added to which project.
+  const [lastImport, setLastImport] = useState<{
+    projectId: string;
+    projectName: string;
+    ids: string[];
+  } | null>(null);
+
   // Social posts sits beside the other projects, outside their limit, with the
   // posts marked as posted in Content (lib/social-posts.ts).
   const regular = regularProjects(projectsState);
@@ -92,6 +110,11 @@ export default function BulkBuilderPage() {
   const content = useContentLinks();
   const posts = useMemo(() => content.links?.posts ?? [], [content.links]);
   const taken = useMemo(() => takenContents(content.links?.contents ?? []), [content.links]);
+  // Links an import into Social posts skips: they're there from Content.
+  const contentLinks = useMemo(
+    () => (isSocial ? posts.map((p) => p.link) : []),
+    [isSocial, posts]
+  );
 
   // A row counts as a UTM once it produces a valid generated URL.
   const countUtms = (projectRows: BulkRow[]) =>
@@ -265,6 +288,51 @@ export default function BulkBuilderPage() {
     setOptions((prev) => withOptionValues(prev, row));
     setProjectsState((prev) => withProjectRows(prev, project.id, (prevRows) => [...prevRows, row]));
     markSaved();
+  }
+
+  // Adds the rows an import found to the open project, with their values in
+  // UTM Options; the empty rows on screen give way. Refused when the client's
+  // data would be too large to save to the account.
+  function importRows(found: ImportRow[]): string | null {
+    const projectId = activeProject.id;
+    const added = found.map((r) => importedRow(r, crypto.randomUUID(), isSocial));
+    const blankIds = rows.filter(isBlankRow).map((r) => r.id);
+    const update = (prevRows: BulkRow[]) =>
+      withImportedRows(prevRows, added, blankIds);
+    const room = saveRoom(
+      projectsState,
+      withProjectRows(projectsState, projectId, update),
+      added.length
+    );
+    if (room !== null) {
+      return room > 0
+        ? `That's more than this client's Bulk Builder can save. About ${room} of these rows fit: import fewer, or delete rows you no longer need first.`
+        : "This client's Bulk Builder is full. Delete rows you no longer need, then import.";
+    }
+    setOptions((prev) => optionsAfterImport(prev, added));
+    setProjectsState((prev) => withProjectRows(prev, projectId, update));
+    markSaved();
+    setImportOpen(false);
+    setLastImport({
+      projectId,
+      projectName: activeProject.name,
+      ids: added.map((r) => r.id),
+    });
+    return null;
+  }
+
+  // Takes the last import's rows out again (values it added to UTM Options
+  // stay).
+  function undoImport() {
+    if (!lastImport) return;
+    const ids = new Set(lastImport.ids);
+    setProjectsState((prev) =>
+      withProjectRows(prev, lastImport.projectId, (prevRows) =>
+        prevRows.filter((row) => !ids.has(row.id))
+      )
+    );
+    markSaved();
+    setLastImport(null);
   }
 
   function handleExport() {
@@ -521,6 +589,18 @@ export default function BulkBuilderPage() {
               </button>
               <button
                 type="button"
+                onClick={() => {
+                  setImportOpen((open) => !open);
+                  setLastImport(null);
+                }}
+                aria-expanded={importOpen}
+                className="flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50"
+              >
+                <Import size={16} />
+                Import
+              </button>
+              <button
+                type="button"
                 onClick={clearAll}
                 disabled={rows.length === 0}
                 className="rounded-md border border-zinc-200 bg-white px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-40"
@@ -548,6 +628,44 @@ export default function BulkBuilderPage() {
             </div>
           </div>
 
+          {importOpen && (
+            <ImportPanel
+              projectName={activeProject.name}
+              social={isSocial}
+              rows={rows}
+              contentLinks={contentLinks}
+              options={options}
+              onAdd={importRows}
+              onClose={() => setImportOpen(false)}
+            />
+          )}
+          {lastImport && (
+            <div
+              role="status"
+              className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800"
+            >
+              <Check size={15} className="shrink-0" aria-hidden />
+              <span>
+                Added {lastImport.ids.length} row
+                {lastImport.ids.length === 1 ? "" : "s"} to {lastImport.projectName}.
+              </span>
+              <button
+                type="button"
+                onClick={undoImport}
+                className="font-medium text-green-900 underline hover:no-underline"
+              >
+                Undo
+              </button>
+              <button
+                type="button"
+                onClick={() => setLastImport(null)}
+                aria-label="Dismiss"
+                className="ml-auto rounded p-0.5 text-green-700 hover:bg-green-100"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )}
           {shareError && (
             <p className="mb-4 text-sm text-red-600">{shareError}</p>
           )}
@@ -641,7 +759,7 @@ export default function BulkBuilderPage() {
                 </table>
                 {rows.length === 0 && (
                   <p className="py-8 text-center text-sm text-zinc-400">
-                    No rows yet. Click &ldquo;Add Row&rdquo; to get started.
+                    No rows yet. Click &ldquo;Add Row&rdquo; or &ldquo;Import&rdquo; to get started.
                   </p>
                 )}
               </>

@@ -182,7 +182,7 @@ export function SocialPostsTable({
           <span className="ml-2 font-normal text-zinc-500">Posts made outside Content: add a row for each.</span>
         </GroupRow>
         {rows.length === 0 ? (
-          <NoteRow>No rows yet. Click &ldquo;Add Row&rdquo; for a post made outside Content.</NoteRow>
+          <NoteRow>No rows yet. Click &ldquo;Add Row&rdquo; for a post made outside Content, or &ldquo;Import&rdquo; for a list of them.</NoteRow>
         ) : (
           rows.map((row) => {
             const live = checkPostUrl(row.postUrl ?? "");

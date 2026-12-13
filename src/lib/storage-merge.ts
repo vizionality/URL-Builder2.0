@@ -31,6 +31,16 @@ export function changes(current: unknown, next: unknown): boolean {
   return JSON.stringify(current) !== JSON.stringify(next);
 }
 
+// The most /api/client-data takes in one save, in characters of the request's
+// JSON body ({ value, expectedUpdatedAt }). A larger save is refused, and the
+// data then stays in this browser only.
+export const MAX_SAVE_CHARS = 900_000;
+
+// The characters a save of `value` sends (its version takes at most 40).
+export function saveSize(value: unknown): number {
+  return JSON.stringify({ value, expectedUpdatedAt: "" }).length + 40;
+}
+
 export type ReadAnswer = { kind: "read"; copy: AccountCopy } | { kind: "refused" } | { kind: "failed" };
 export type SaveAnswer =
   | { kind: "saved"; updatedAt: string | null }
