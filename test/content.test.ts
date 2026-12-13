@@ -95,6 +95,7 @@ describe("cleanVoice", () => {
       samplePost: "Sample",
       authorName: " Jordan  Ellis ",
       authorHeadline: "Founder",
+      facts: " Showrooms in Holliston and Westport.\r\nAuthorized Amarr dealer.  ",
       extra: "ignored",
     });
     expect(v.pillars).toEqual(["Outcome-led", "Pipeline-first", "x".repeat(60)]);
@@ -102,6 +103,8 @@ describe("cleanVoice", () => {
     expect(v.avoid).toEqual(["synergy", "game-changer"]);
     expect(v.hashtags).toEqual(["#thoughtleadership", "#b2b"]);
     expect(v.authorName).toBe("Jordan Ellis");
+    expect(v.facts).toBe("Showrooms in Holliston and Westport.\nAuthorized Amarr dealer.");
+    expect(cleanVoice({ facts: "x".repeat(5000) }).facts).toHaveLength(4000);
     expect(hasVoice(v)).toBe(true);
   });
 
@@ -234,6 +237,12 @@ describe("briefText", () => {
     expect(text).toContain('"""\nSample post\n"""');
     expect(text).toContain("Key points to include:\nWe cut cost per lead");
     expect(text).toContain("Link: https://example.com/video (write {{link}} where it goes)");
+    expect(text).not.toContain("Facts about");
+  });
+
+  it("gives Claude the facts about the business", () => {
+    const text = briefText({ input, voice: { ...EMPTY_VOICE, facts: "Founded in 2009. Offices in Boston." }, client: { name: "Apollo Studio", domain: null } });
+    expect(text).toContain('Facts about Apollo Studio (the only facts about the business you may use):\n"""\nFounded in 2009. Offices in Boston.\n"""');
   });
 
   it("leaves out what isn't set", () => {

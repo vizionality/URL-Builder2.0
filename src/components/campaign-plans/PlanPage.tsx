@@ -16,6 +16,7 @@ import { PlanFlow } from "@/components/campaign-plans/PlanFlow";
 import { PlanChecks } from "@/components/campaign-plans/PlanChecks";
 import { CampaignSheet, DetailsSheet, GroupSheet, type SaveOutcome } from "@/components/campaign-plans/PlanEditors";
 import { NewPlanSheet } from "@/components/campaign-plans/PlanList";
+import { ClaudePanel, newerRecord, useClaudeStatus } from "@/components/campaign-plans/PlanAi";
 import { PlanStatusBadge, iconButton, secondaryButton, selectClass, sendJson } from "@/components/campaign-plans/ui";
 import { api, useClientPath } from "@/lib/client-scope";
 import { downloadCsv } from "@/lib/csv";
@@ -72,6 +73,12 @@ export function PlanPage({ id }: { id: string }) {
   const [editing, setEditing] = useState<Editing | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const claude = useClaudeStatus(canEdit);
+  const claudeOn = canEdit && claude.status?.configured === true;
+  // Claude's answers and the page's own edits can arrive out of order: the
+  // page keeps the newest version of the plan.
+  const takePlan = useCallback((next: PlanRecord) => setRec((cur) => newerRecord(cur, next)), []);
+  const editorClaude = claudeOn ? { planId: id, onUsage: claude.setUsage } : null;
 
   useEffect(() => {
     let alive = true;
@@ -83,7 +90,7 @@ export function PlanPage({ id }: { id: string }) {
         if (!r.ok || !isRecord(d.plan)) {
           return setLoad({ status: "error", error: typeof d.error === "string" ? d.error : "Couldn't load the plan. Try again.", setup: d.code === "setup" });
         }
-        setRec(d.plan);
+        takePlan(d.plan);
         setEvents(Array.isArray(d.events) ? (d.events as PlanEvent[]) : []);
         setClientName(typeof (d.client as { name?: unknown } | undefined)?.name === "string" ? (d.client as { name: string }).name : "");
         setLoad({ status: "ready" });
@@ -92,7 +99,7 @@ export function PlanPage({ id }: { id: string }) {
     return () => {
       alive = false;
     };
-  }, [id, reloads]);
+  }, [id, reloads, takePlan]);
 
   const all = useMemo(() => (rec ? checkPlan(rec.plan) : []), [rec]);
   const issues = useMemo(() => indexIssues(all), [all]);
@@ -107,16 +114,16 @@ export function PlanPage({ id }: { id: string }) {
       const r = await sendJson("PATCH", "/api/campaign-plans", { id, op });
       setBusy(false);
       if (r.ok && isRecord(r.data.plan)) {
-        setRec(r.data.plan);
+        takePlan(r.data.plan);
         return { ok: true };
       }
       if (r.ok) return { ok: false, error: "Something went wrong. Try again." };
       const latest = isRecord(r.data.plan) ? r.data.plan : null;
-      if (latest) setRec(latest);
+      if (latest) takePlan(latest);
       if (r.status === 404) setLoad({ status: "missing" });
       return { ok: false, error: r.error, code: typeof r.data.code === "string" ? r.data.code : undefined, latest: latest?.plan };
     },
-    [id]
+    [id, takePlan]
   );
 
   // Moves, copies and deletes from the plan itself.
@@ -142,11 +149,11 @@ export function PlanPage({ id }: { id: string }) {
     const r = await sendJson("PATCH", "/api/campaign-plans", { id, status: next, expectedStatus: rec.status });
     setBusy(false);
     if (!r.ok) {
-      if (isRecord(r.data.plan)) setRec(r.data.plan);
+      if (isRecord(r.data.plan)) takePlan(r.data.plan);
       if (r.status === 404) setLoad({ status: "missing" });
       return setNotice(r.error);
     }
-    if (isRecord(r.data.plan)) setRec(r.data.plan);
+    if (isRecord(r.data.plan)) takePlan(r.data.plan);
     // The history gains the step.
     setReloads((n) => n + 1);
   }
@@ -294,6 +301,7 @@ export function PlanPage({ id }: { id: string }) {
                   </button>
                 </div>
               )}
+              {claudeOn && <ClaudePanel rec={rec} usage={claude.status?.usage ?? null} onPlan={takePlan} onUsage={claude.setUsage} apply={apply} />}
               <div className="flex gap-1 overflow-x-auto border-b border-zinc-200 print:hidden" role="tablist" aria-label="Plan views">
                 {(
                   [
@@ -345,11 +353,12 @@ export function PlanPage({ id }: { id: string }) {
         </div>
       </main>
 
-      {rec && editing?.kind === "details" && <DetailsSheet plan={rec.plan} save={apply} onClose={closeEditor} />}
+      {rec && editing?.kind === "details" && <DetailsSheet plan={rec.plan} claude={editorClaude} save={apply} onClose={closeEditor} />}
       {rec && editing?.kind === "campaign" && (
         <CampaignSheet
           plan={rec.plan}
           campaignId={editing.id}
+          claude={editorClaude}
           save={apply}
           onClose={closeEditor}
           onSaved={(cid) => {
@@ -363,6 +372,7 @@ export function PlanPage({ id }: { id: string }) {
           plan={rec.plan}
           campaignId={editing.campaignId}
           groupId={editing.id}
+          claude={editorClaude}
           save={apply}
           onClose={closeEditor}
           onSaved={(gid) => {

@@ -1,8 +1,9 @@
 "use client";
 
 // A client's brand voice: messaging pillars, tone, words to avoid, hashtags, a
-// sample post and who the posts are from. Claude writes to it and the
-// checklist checks against it. Viewers see it without editing.
+// sample post, who the posts are from and the facts about the business (which
+// Campaign Plans use too). Claude writes to it and the checklist checks
+// against it. Viewers see it without editing.
 import { useState } from "react";
 import { Loader2, X } from "lucide-react";
 import { VOICE_LIMITS, cleanVoice, normalizeHashtag, type Voice } from "@/lib/content";
@@ -99,6 +100,7 @@ function ReadOnly({ voice }: { voice: StoredVoice }) {
     ["Hashtags", voice.hashtags.join(" ")],
     ["Posting as", [voice.authorName, voice.authorHeadline].filter(Boolean).join(", ")],
     ["Sample post", voice.samplePost],
+    ["Facts about the business", voice.facts],
   ];
   return (
     <dl className="space-y-3 text-sm">
@@ -216,6 +218,21 @@ export function VoiceSheet({
           </div>
           <Field label="Sample post" htmlFor="voice-sample" hint={`A post the brand likes. Claude matches its voice, not its topic. ${form.samplePost.length.toLocaleString("en-US")} of ${L.samplePost.toLocaleString("en-US")} characters.`}>
             <textarea id="voice-sample" rows={7} maxLength={L.samplePost} value={form.samplePost} onChange={(e) => set("samplePost", e.target.value)} className={inputClass} />
+          </Field>
+          <Field
+            label="Facts about the business"
+            htmlFor="voice-facts"
+            hint={`The only facts Claude may use, in posts and in campaign plans: anything else becomes a [placeholder] for you to fill in. ${form.facts.length.toLocaleString("en-US")} of ${L.facts.toLocaleString("en-US")} characters.`}
+          >
+            <textarea
+              id="voice-facts"
+              rows={6}
+              maxLength={L.facts}
+              value={form.facts}
+              onChange={(e) => set("facts", e.target.value)}
+              className={inputClass}
+              placeholder={"e.g. Family-owned since 1985. Showrooms in Warwick, Holliston and Westport. Authorized Amarr dealer. Free estimates. Serves eastern Massachusetts and Rhode Island."}
+            />
           </Field>
         </div>
       )}

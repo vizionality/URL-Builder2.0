@@ -142,6 +142,14 @@ describe("cleanPlan", () => {
     expect(campaign({ budget: 25 }).budget).toBe(25);
   });
 
+  it("keeps the brief and the format plan's id, for the team", () => {
+    const p = cleanPlan({ title: "x", brief: " Sell doors\r\n", examplePlanId: "0B5B7E1D-1111-4222-8333-944445555666" });
+    expect(p.brief).toBe("Sell doors");
+    expect(p.examplePlanId).toBe("0b5b7e1d-1111-4222-8333-944445555666");
+    expect(cleanPlan({ examplePlanId: "not-a-uuid" }).examplePlanId).toBeNull();
+    expect(cleanPlan({ brief: "x".repeat(20_000) }).brief).toHaveLength(10_000);
+  });
+
   it("reads currency codes in any case", () => {
     expect(cleanCurrency("eur")).toBe("EUR");
     expect(cleanCurrency("dollars")).toBe("USD");

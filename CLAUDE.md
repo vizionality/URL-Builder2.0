@@ -88,7 +88,7 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   published counts and character limits: `chars` is rejected, `recommended` a warning), `lib/campaign-plan-checks.ts`
   and `lib/campaign-plan-text.ts` (dates, budgets, copy text, the Export's rows, the PDF's name).
 - A plan: title, subtitle, dates, budget currency, executive summary, objectives, measurement and tracking, a launch
-  checklist and team notes (never printed or shown to the client). Its campaigns: Google Ads (Search, Performance Max,
+  checklist, team notes and the brief Claude writes from (neither printed nor shown to the client). Its campaigns: Google Ads (Search, Performance Max,
   Demand Gen, Video, Display), Meta (Leads, Sales, Traffic, Awareness, Engagement, App promotion), LinkedIn, Microsoft
   Ads (Search, Performance Max, Audience ads) or Other, each with its name, dates (else the plan's), budget a day, a
   month or for the dates, bid strategy, conversion goals, final URL, locations, offer, notes, "Already running" (adds
@@ -97,13 +97,13 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   groups, ad sets; LinkedIn's campaigns) have a focus, audience, locations, keywords and negatives (exact, phrase,
   broad), search themes, images, videos and ads; each ad its format's text (headlines, long headlines, descriptions,
   primary text, ...), paths, call to action and final URL. Up to 500 plans per client, 50 campaigns a plan, 100
-  groups a campaign, 20 ads a group and 500 KB a plan. Plans read no Google data and nothing is ever sent to an ad
-  platform: campaigns are typed here.
+  groups a campaign, 20 ads a group and 500 KB a plan. Plans read no Google data (Claude here doesn't either) and
+  nothing is ever sent to an ad platform: campaigns are typed here or written with Claude.
 - Data (migration `20261020_campaign_plans.sql`, RLS-no-policies, only `lib/campaign-plan-store.ts` queries them):
   `campaign_plans` (the plan as `content` JSON, cleaned by `cleanPlan`, beside its summary for the list: title,
   status, dates, campaigns per platform, monthly and total budget, currency, who made it and who last changed it) and
-  `campaign_plan_events` (made, or copied from another plan, and each status change: who, when). Until the migration
-  runs, the pages say to run it (the routes answer 503 `setup`).
+  `campaign_plan_events` (made, copied from another plan, drafted or imported with Claude, and each status change:
+  who, when). Until the migration runs, the pages say to run it (the routes answer 503 `setup`).
 - `GET /api/campaign-plans` (any team member who can see the client, not share links): the client's plans, newest
   change first, or one with its steps (`id`). `POST` (analyst+, JSON only): a blank plan, or a copy of another (`from`;
   `nextYear` moves its dates and the years in its title a year later). `PATCH`: one edit (`op`: a campaign or group
@@ -112,15 +112,43 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   (3 tries on a write race). Or `status` with `expectedStatus`. `DELETE` removes the plan and its steps.
 - Statuses, set by hand (analyst+): Draft, With client, Changes requested, Approved, Live, Ended; moving a plan with
   errors to With client or Live asks first. The list: search, tabs by status with counts, each plan's dates,
-  campaigns, budget and platforms; New plan (blank or a copy). The plan: Edit details, Make a copy, Print, Export
-  (CSV: every keyword and line of ad text with its characters and the limit; a keyword's count leaves out its match
-  type's brackets or quotes), Delete; per campaign and group Edit, move, duplicate and delete. Three tabs: Plan (the
+  campaigns, budget and platforms; New plan (Draft with Claude, Import a plan, blank or a copy). The plan: Edit
+  details, Make a copy, Print, Export (CSV: every keyword and line of ad text with its characters and the limit; a
+  keyword's count leaves out its match type's brackets or quotes), Delete; per campaign and group Edit, move,
+  duplicate and delete. Three tabs: Plan (the
   document; a budget table with each campaign a month and for its dates, by platform and in total, a daily budget
   counting 30.4 days a month; copy buttons for each list in Google Ads' paste format; the History), Flow (the plan as
   a tree of campaigns, groups and ads with budgets, counts and checks) and Checks (`checkPlan`: text over the limits,
   too few or too many lines, repeats, negatives that block the plan's own keywords, missing names, links and dates
   that don't add up; errors first, each with Show). The editors are side sheets that check as people type. Viewers
   read, print and export.
+- Claude (`components/campaign-plans/PlanAi.tsx`; prompts, reading Claude's replies and the link rule in
+  `lib/campaign-plan-ai.ts`, unit-tested): `POST /api/campaign-plans/ai` (analyst+, JSON only, 30 calls a minute per
+  person; `GET` says whether Claude is set up and, for admins, the month's AI spend) is one Claude call a request (the
+  route's `MODEL`, server-side fallbacks, effort low, the shared context cached), by `action`:
+  - `outline`: a new plan, from New plan's Draft with Claude (a brief: what's promoted, the offer, dates, budget,
+    channels, areas, landing pages, anything else and a working title, plus a past plan whose layout to follow,
+    `exampleId`, never its facts) or Import a plan (a .docx, read in the browser by `lib/docx-text.ts`, unit-tested, so
+    only its text is sent, or pasted text; up to 60,000 characters, copied as written). Streams JSON lines (`start`,
+    `progress` with the campaigns so far, then `done` with the saved plan, or `error`); it isn't tied to the page
+    (`after`), and a call stopped by the time limit saves the campaigns Claude finished, flagged as cut. The brief and
+    the plan followed save with the plan (`brief`, `examplePlanId`; Edit details and Team notes show the brief).
+  - `fill`: one ad group's keywords, negatives and ads, or one campaign's negatives and assets, saved only into what's
+    still empty, against the plan as it is now (5 tries on a write race). The plan's Write with Claude panel lists
+    what has none yet and writes them 3 at a time (Stop ends after the ones under way). For an imported plan it sends
+    the document again (kept in the tab, sessionStorage `campaignPlanAi:<id>`; else choose or paste it again), so
+    Claude copies its text instead of writing.
+  - `rewrite`: the details, a campaign or a group as its editor has it, changed as an instruction says (up to 2,000
+    characters); back in the editor, not saved, with Undo Claude's change.
+  - `fix`: the lines over their limits in a group's ads or a campaign's assets (up to 100), shortened: from the
+    panel's Shorten them with Claude, each saved as a normal edit (a conflict leaves it), or the editors' Fix N lines.
+- What Claude reads: the plan, the brief, the client's name and website, Content's brand voice and the facts about the
+  business (`content_voices.facts`, see Content), and the plan followed; never GA4, Search Console or Google Ads data.
+  It writes a [placeholder] for anything it wasn't given, and a link it wasn't given (in the brief, facts, document or
+  plan, or the client's website) is dropped, so the checks ask for one. Each call counts against the monthly AI budget
+  (`ai_usage` features plan_outline, plan_copy, plan_rewrite and plan_fix); admins see "AI this month" in the panel
+  and New plan, nobody else sees costs. Claude gets until 8 seconds before the route's 60-second limit; a refusal says
+  so. Without ANTHROPIC_API_KEY the Claude buttons don't show.
 - Print: the Plan tab whichever tab is open (`usePrintTitle`: "<client>, <title>"), without the app, the editing
   controls, copy buttons, checks, team notes or history; campaign and group headings stay with what follows; ends
   "Prepared on <date>.".
@@ -133,8 +161,11 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   helpers in `lib/content-api.ts`.
 - Data (migrations `20261011_content.sql` and `20261012_content_approval.sql`, RLS-no-policies, only
   `lib/content-store.ts` queries them): `content_voices` (one per client: messaging pillars, tone, words to avoid,
-  hashtags, a sample post, the "posting as" name and LinkedIn headline), `content_generations` (each Claude call:
-  topic, link, campaign, the drafts, status ok / refused / cut, tokens, cost), `content_drafts` (saved drafts: platform,
+  hashtags, a sample post, the "posting as" name and LinkedIn headline, and facts about the business: showrooms,
+  brands, warranty, service area, up to 4,000 characters, migration `20261021_client_facts.sql`, which Claude uses for
+  posts and Campaign Plans; until it runs, the voice still saves and the facts say to run it; `PATCH
+  /api/content/voice` saves the facts alone), `content_generations` (each Claude call: topic, link, campaign, the
+  drafts, status ok / refused / cut, tokens, cost), `content_drafts` (saved drafts: platform,
   topic, angle, post, link, utm_campaign, utm_content unique per client, status draft / in_review / changes_requested /
   approved / posted, who sent it and their note, the latest decision and its note, who approved, who marked it
   posted, when and the live post's link; up to 500 per client) and `content_draft_events` (each step: saved, edited,
@@ -184,10 +215,10 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   events by `sessionManualAdContent` (the draft's utm_content, case-insensitive) from the day before it was posted to
   today, with the client's bot filter, for drafts posted in the last year (up to 250). Shown in the sheet, on the
   list's rows and in the Export.
-- Budget: one monthly AI budget per account shared with Ask AI, Campaign Creator's suggestions and report summaries
-  (`lib/ai-budget.ts`, `AI_MONTHLY_BUDGET_USD`); admins see "AI this month" under the composer, nobody else sees
-  costs. Claude gets until 8 seconds before the route's 60-second limit; a call stopped there keeps the drafts it
-  finished, and its cost counts either way.
+- Budget: one monthly AI budget per account shared with Ask AI, Campaign Creator's suggestions, report summaries and
+  Campaign Plans (`lib/ai-budget.ts`, `AI_MONTHLY_BUDGET_USD`); admins see "AI this month" under the composer,
+  nobody else sees costs. Claude gets until 8 seconds before the route's 60-second limit; a call stopped there keeps
+  the drafts it finished, and its cost counts either way.
 
 ### Dashboard (/dashboard)
 - A GA4 report modeled on the Hearthside Looker Studio dashboard. Header: session medium
@@ -316,7 +347,7 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   (same filters) when it reopens. The same metric, dates, filters, bot rules, question and earlier answer reuse a
   saved answer at no cost (a period ending in the last 3 days is redone after 6 hours, as GA4 fills those days in).
   Monthly cap per account (`AI_MONTHLY_BUDGET_USD`, default $20, shared with Content, Campaign Creator's
-  suggestions and report summaries through `lib/ai-budget.ts`) and
+  suggestions, report summaries and Campaign Plans through `lib/ai-budget.ts`) and
   10 asks a minute per person; admins see the month's spend in the bubble's header and each answer's cost; nobody
   else sees costs. Any signed-in team member (viewers too), never share links. No Search Console data yet.
 - AI Overview (/dashboard/ai): the same GA4 report (`components/dashboard/GaDashboard.tsx`, `aiOnly`)
@@ -658,9 +689,9 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   NEXT_PUBLIC_META_PIXEL_ID.
 - Server-only: SUPABASE_SERVICE_ROLE_KEY. GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET (GOOGLE_OAUTH_REDIRECT_URI
   optional). BIGQUERY_SA_KEY (BIGQUERY_PROJECT_ID optional): attribution storage. ANTHROPIC_API_KEY: Campaign Creator
-  AI, Ask AI, Content and report summaries. AI_MONTHLY_BUDGET_USD: optional, their shared spending cap per account per
-  month (default 20). CRON_SECRET: Vercel sends it to cron routes (Google Ads nightly sync, the daily email).
-  GOOGLE_ADS_DAILY_OPS: optional, the Cloud project's Google Ads operations a day (default 2880, Explorer).
+  AI, Ask AI, Content, report summaries and Campaign Plans. AI_MONTHLY_BUDGET_USD: optional, their shared spending
+  cap per account per month (default 20). CRON_SECRET: Vercel sends it to cron routes (Google Ads nightly sync, the
+  daily email). GOOGLE_ADS_DAILY_OPS: optional, the Cloud project's Google Ads operations a day (default 2880, Explorer).
   RESEND_API_KEY and EMAIL_FROM (e.g. `UTMBuilder <digest@yourdomain.com>`, on a domain verified in Resend): the daily
   email; without both, nothing is sent.
 
@@ -871,8 +902,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   clients added, dashboards locked and unlocked; portal links created and turned off, report months shown and hidden
   in the portal, Bulk Builder projects shared (the Share request carries `client=`); bot filter rules added and
   removed, the filter turned on or off; monthly goals; report summaries written by Claude, edited and removed; the
-  brand voice; Media Library uploads, edits and deletes; campaign plans created (or copied), their status changes and
-  deletes.
+  brand voice and the facts about the business; Media Library uploads, edits and deletes; campaign plans created
+  (blank, copied, drafted by Claude or imported), their status changes and deletes.
 - `GET /api/activity` (admins and the owner, not share links): newest first, 50 a page (`before` the last entry's
   id, `limit` up to 200), filtered by `client` (or `account=1` for the account's own changes), `group`, `person`
   (user id) and `q` (searches who, the client, the action and its details); `people=1` adds the people and clients

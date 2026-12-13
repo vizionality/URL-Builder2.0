@@ -132,6 +132,9 @@ export type Voice = {
   samplePost: string;
   authorName: string;
   authorHeadline: string;
+  // Facts about the business (showrooms, brands, warranties, service area):
+  // the only ones Claude may use, in posts and in campaign plans.
+  facts: string;
 };
 
 export const VOICE_LIMITS = {
@@ -145,6 +148,7 @@ export const VOICE_LIMITS = {
   samplePost: 3000,
   authorName: 80,
   authorHeadline: 120,
+  facts: 4000,
 } as const;
 
 export const EMPTY_VOICE: Voice = {
@@ -155,6 +159,7 @@ export const EMPTY_VOICE: Voice = {
   samplePost: "",
   authorName: "",
   authorHeadline: "",
+  facts: "",
 };
 
 export function cleanVoice(raw: unknown): Voice {
@@ -174,6 +179,7 @@ export function cleanVoice(raw: unknown): Voice {
     samplePost: cleanText(r.samplePost, L.samplePost),
     authorName: cleanLine(r.authorName, L.authorName),
     authorHeadline: cleanLine(r.authorHeadline, L.authorHeadline),
+    facts: cleanText(r.facts, L.facts),
   };
 }
 
@@ -354,6 +360,7 @@ export function briefText(o: { input: GenerateInput; voice: Voice; client: { nam
   if (voice.avoid.length) lines.push(`Avoid: ${voice.avoid.join(", ")}`);
   if (voice.hashtags.length) lines.push(`Hashtags the brand uses (pick the ones that fit): ${voice.hashtags.join(" ")}`);
   if (voice.samplePost) lines.push(`A post in the brand's voice (match its voice, not its topic):\n"""\n${voice.samplePost}\n"""`);
+  if (voice.facts) lines.push(`Facts about ${client.name} (the only facts about the business you may use):\n"""\n${voice.facts}\n"""`);
   lines.push("", `Topic: ${input.topic}`);
   if (input.points) lines.push(`Key points to include:\n${input.points}`);
   lines.push(input.linkUrl ? `Link: ${input.linkUrl} (write {{link}} where it goes)` : "Link: none");

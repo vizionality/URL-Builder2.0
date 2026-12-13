@@ -7,9 +7,10 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ClipboardList, Loader2, Plus, Search } from "lucide-react";
+import { ClipboardList, Loader2, Plus, Search, Sparkles } from "lucide-react";
 import { Header } from "@/components/Header";
 import { PlanStatusBadge, PlatformChip, Sheet, inputClass, labelClass, primaryButton, secondaryButton, selectClass, sendJson } from "@/components/campaign-plans/ui";
+import { BriefFields, ImportFields, OutlineProgress, UsageLine, useClaudePlanForm, useClaudeStatus, type ClaudeStatus } from "@/components/campaign-plans/PlanAi";
 import { api, useClientPath } from "@/lib/client-scope";
 import { formatWhen } from "@/lib/dates";
 import { formatMoney } from "@/lib/google-ads-report";
@@ -40,6 +41,7 @@ export function PlanList() {
   const [tab, setTab] = useState<"all" | PlanStatus>("all");
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
+  const claude = useClaudeStatus(canEdit);
 
   useEffect(() => {
     let alive = true;
@@ -152,6 +154,8 @@ export function PlanList() {
       {creating && plans && (
         <NewPlanSheet
           plans={plans}
+          claude={claude.status}
+          onUsage={claude.setUsage}
           onClose={() => setCreating(false)}
           onCreated={(id) => router.push(to(`/campaign-plans/${id}`))}
         />
@@ -188,20 +192,39 @@ function PlanRow({ plan: p, href }: { plan: PlanListItem; href: string }) {
   );
 }
 
-// A new plan, blank or a copy of one of `plans`; `copyOf` opens it on a copy
-// of that plan (the plan page's Make a copy).
+type NewMode = "claude" | "import" | "blank" | "copy";
+
+const MODES: { mode: NewMode; label: string; hint: string }[] = [
+  { mode: "claude", label: "Draft with Claude", hint: "From a brief, in the format of a past plan" },
+  { mode: "import", label: "Import a plan", hint: "A Word document or pasted text" },
+  { mode: "blank", label: "A blank plan", hint: "Type in each campaign" },
+  { mode: "copy", label: "A copy of a plan", hint: "Next year's version, or a variation" },
+];
+
+const SUBMIT_LABEL: Record<NewMode, string> = { claude: "Draft the plan", import: "Import the plan", blank: "Create plan", copy: "Create plan" };
+
+// A new plan, drafted by Claude from a brief, imported from a document, blank
+// or a copy of one of `plans`; `copyOf` opens it on a copy of that plan (the
+// plan page's Make a copy). Claude's options show when it's set up (`claude`).
 export function NewPlanSheet({
   plans,
   copyOf,
+  claude,
+  onUsage,
   onClose,
   onCreated,
 }: {
   plans: PlanListItem[];
   copyOf?: string;
+  claude?: ClaudeStatus | null;
+  onUsage?: (u: unknown) => void;
   onClose: () => void;
   onCreated: (id: string) => void;
 }) {
-  const [mode, setMode] = useState<"blank" | "copy">(copyOf ? "copy" : "blank");
+  const claudeOn = !copyOf && claude?.configured === true;
+  // Until someone picks, Claude's draft once it's known to be set up.
+  const [picked, setPicked] = useState<NewMode | null>(copyOf ? "copy" : null);
+  const mode: NewMode = picked ?? (claudeOn ? "claude" : "blank");
   const [title, setTitle] = useState("");
   // A copy's title follows the plan picked until someone types their own.
   const [titleEdited, setTitleEdited] = useState(false);
@@ -212,10 +235,23 @@ export function NewPlanSheet({
   const [nextYear, setNextYear] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const form = useClaudePlanForm(claudeOn, plans);
   const source = plans.find((p) => p.id === from) ?? null;
   const shownTitle = mode === "copy" && !titleEdited ? (source ? copyTitle(source.title, nextYear) : "") : title;
+  const modes = MODES.filter((m) => (m.mode === "claude" || m.mode === "import" ? claudeOn : m.mode === "copy" ? plans.length > 0 : true));
 
   async function create() {
+    if (mode === "claude" || mode === "import") {
+      setBusy(true);
+      setError(null);
+      // Budgets in the currency of the client's latest plan (USD for the first).
+      const r = await form.submit(mode, plans[0]?.currency, onUsage ?? (() => {}));
+      if (!r.ok) {
+        setBusy(false);
+        return setError(r.error);
+      }
+      return onCreated(r.id);
+    }
     const t = shownTitle.trim();
     if (!t) return setError("Give the plan a title.");
     if (mode === "blank" && start && end && end < start) return setError("The end date is before the start date.");
@@ -241,13 +277,17 @@ export function NewPlanSheet({
       busy={busy}
       footer={
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {error && <p className="mr-auto text-sm text-rose-700">{error}</p>}
+          {error && (
+            <p className="mr-auto text-sm text-rose-700" role="alert">
+              {error}
+            </p>
+          )}
           <button type="button" onClick={onClose} disabled={busy} className={secondaryButton}>
             Cancel
           </button>
-          <button type="button" onClick={create} disabled={busy} className={primaryButton}>
+          <button type="button" onClick={create} disabled={busy || form.reading} className={primaryButton}>
             {busy && <Loader2 size={15} className="animate-spin" aria-hidden />}
-            Create plan
+            {SUBMIT_LABEL[mode]}
           </button>
         </div>
       }
@@ -259,98 +299,120 @@ export function NewPlanSheet({
           void create();
         }}
       >
-        {plans.length > 0 && !copyOf && (
-          <fieldset>
-            <legend className={labelClass}>Start from</legend>
-            <div className="inline-flex rounded-md border border-zinc-200 bg-white p-0.5 text-sm">
-              {(
-                [
-                  ["blank", "A blank plan"],
-                  ["copy", "A copy of a plan"],
-                ] as const
-              ).map(([m, label]) => (
-                <button
-                  key={m}
-                  type="button"
-                  aria-pressed={mode === m}
-                  onClick={() => setMode(m)}
-                  className={`rounded px-3 py-1.5 font-medium ${mode === m ? "bg-zinc-900 text-white" : "text-zinc-600 hover:bg-zinc-50"}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-        )}
-
-        {mode === "copy" && (
-          <div className="space-y-3">
-            <div className={copyOf ? "hidden" : undefined}>
-              <label htmlFor="plan-from" className={labelClass}>
-                Plan to copy
-              </label>
-              <select id="plan-from" value={from} onChange={(e) => setFrom(e.target.value)} className={`${selectClass} w-full`}>
-                {plans.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.title}
-                    {p.startDate || p.endDate ? ` (${dateRangeText(p.startDate, p.endDate)})` : ""}
-                  </option>
+        {form.progress && (mode === "claude" || mode === "import") && <OutlineProgress names={form.progress} mode={mode} />}
+        <fieldset disabled={busy} className="min-w-0 space-y-5">
+          {modes.length > 1 && (
+            <fieldset>
+              <legend className={labelClass}>Start from</legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {modes.map((m) => (
+                  <button
+                    key={m.mode}
+                    type="button"
+                    aria-pressed={mode === m.mode}
+                    onClick={() => {
+                      setPicked(m.mode);
+                      setError(null);
+                    }}
+                    className={`rounded-lg border px-3 py-2 text-left ${
+                      mode === m.mode ? "border-green-600 bg-green-50 ring-1 ring-green-600" : "border-zinc-200 bg-white hover:bg-zinc-50"
+                    }`}
+                  >
+                    <span className="flex items-center gap-1.5 text-sm font-medium text-zinc-900">
+                      {(m.mode === "claude" || m.mode === "import") && <Sparkles size={14} className="text-green-700" aria-hidden />}
+                      {m.label}
+                    </span>
+                    <span className="block text-xs text-zinc-500">{m.hint}</span>
+                  </button>
                 ))}
-              </select>
+              </div>
+            </fieldset>
+          )}
+
+          {mode === "claude" && <BriefFields form={form} plans={plans} />}
+          {mode === "import" && <ImportFields form={form} />}
+          {(mode === "claude" || mode === "import") && (
+            <div className="space-y-1">
+              <p className="text-xs text-zinc-500">
+                {mode === "claude"
+                  ? "Claude outlines the plan first: campaigns, ad groups and budgets, to check before it writes each ad group's keywords and ads. Takes up to a minute."
+                  : "Claude reads the plan's campaigns and ad groups first; its keywords and ads come next, on the plan itself. Takes up to a minute."}
+              </p>
+              <UsageLine usage={claude?.usage} />
             </div>
-            <label className="flex items-start gap-2 text-sm text-zinc-700">
-              <input type="checkbox" checked={nextYear} onChange={(e) => setNextYear(e.target.checked)} className="mt-0.5 h-4 w-4 accent-green-600" />
-              <span>
-                {"Next year's version: move its dates and the years in its title a year later"}
-                <span className="block text-xs text-zinc-500">Everything else is copied as it is, ready to edit. The copy starts as a draft.</span>
-              </span>
-            </label>
-          </div>
-        )}
+          )}
 
-        <div>
-          <label htmlFor="plan-title" className={labelClass}>
-            Title
-          </label>
-          <input
-            id="plan-title"
-            value={shownTitle}
-            maxLength={TITLE_CHARS}
-            onChange={(e) => {
-              setTitle(e.target.value);
-              setTitleEdited(true);
-            }}
-            placeholder="Tax Free Week 2027"
-            className={inputClass}
-            autoComplete="off"
-          />
-        </div>
-
-        {mode === "blank" && (
-          <>
-            <div>
-              <label htmlFor="plan-subtitle" className={labelClass}>
-                Subtitle (optional)
+          {mode === "copy" && (
+            <div className="space-y-3">
+              <div className={copyOf ? "hidden" : undefined}>
+                <label htmlFor="plan-from" className={labelClass}>
+                  Plan to copy
+                </label>
+                <select id="plan-from" value={from} onChange={(e) => setFrom(e.target.value)} className={`${selectClass} w-full`}>
+                  {plans.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.title}
+                      {p.startDate || p.endDate ? ` (${dateRangeText(p.startDate, p.endDate)})` : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <label className="flex items-start gap-2 text-sm text-zinc-700">
+                <input type="checkbox" checked={nextYear} onChange={(e) => setNextYear(e.target.checked)} className="mt-0.5 h-4 w-4 accent-green-600" />
+                <span>
+                  {"Next year's version: move its dates and the years in its title a year later"}
+                  <span className="block text-xs text-zinc-500">Everything else is copied as it is, ready to edit. The copy starts as a draft.</span>
+                </span>
               </label>
-              <input id="plan-subtitle" value={subtitle} onChange={(e) => setSubtitle(e.target.value)} placeholder="Google Ads and Meta" className={inputClass} />
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label htmlFor="plan-start" className={labelClass}>
-                  Starts (optional)
-                </label>
-                <input id="plan-start" type="date" min="2000-01-01" max="2100-12-31" value={start} onChange={(e) => setStart(e.target.value)} className={inputClass} />
-              </div>
-              <div>
-                <label htmlFor="plan-end" className={labelClass}>
-                  Ends (optional)
-                </label>
-                <input id="plan-end" type="date" min="2000-01-01" max="2100-12-31" value={end} onChange={(e) => setEnd(e.target.value)} className={inputClass} />
-              </div>
+          )}
+
+          {(mode === "blank" || mode === "copy") && (
+            <div>
+              <label htmlFor="plan-title" className={labelClass}>
+                Title
+              </label>
+              <input
+                id="plan-title"
+                value={shownTitle}
+                maxLength={TITLE_CHARS}
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  setTitleEdited(true);
+                }}
+                placeholder="Tax Free Week 2027"
+                className={inputClass}
+                autoComplete="off"
+              />
             </div>
-            <p className="text-xs text-zinc-500">Campaigns, budgets and ads come next, on the plan itself.</p>
-          </>
-        )}
+          )}
+
+          {mode === "blank" && (
+            <>
+              <div>
+                <label htmlFor="plan-subtitle" className={labelClass}>
+                  Subtitle (optional)
+                </label>
+                <input id="plan-subtitle" value={subtitle} onChange={(e) => setSubtitle(e.target.value)} placeholder="Google Ads and Meta" className={inputClass} />
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="plan-start" className={labelClass}>
+                    Starts (optional)
+                  </label>
+                  <input id="plan-start" type="date" min="2000-01-01" max="2100-12-31" value={start} onChange={(e) => setStart(e.target.value)} className={inputClass} />
+                </div>
+                <div>
+                  <label htmlFor="plan-end" className={labelClass}>
+                    Ends (optional)
+                  </label>
+                  <input id="plan-end" type="date" min="2000-01-01" max="2100-12-31" value={end} onChange={(e) => setEnd(e.target.value)} className={inputClass} />
+                </div>
+              </div>
+              <p className="text-xs text-zinc-500">Campaigns, budgets and ads come next, on the plan itself.</p>
+            </>
+          )}
+        </fieldset>
       </form>
     </Sheet>
   );

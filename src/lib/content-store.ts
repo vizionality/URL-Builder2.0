@@ -1,5 +1,6 @@
-// Content (migrations 20261011_content.sql and 20261012_content_approval.sql):
-// each client's brand voice, every time Claude wrote drafts (with what it
+// Content (migrations 20261011_content.sql, 20261012_content_approval.sql and
+// 20261021_client_facts.sql): each client's brand voice and the facts about
+// its business (Campaign Plans use them too), every time Claude wrote drafts (with what it
 // cost), the drafts the team saved with their approval state, and each
 // draft's history. Server-only: every read and write goes through the service
 // role, always filtered by owner and client. updated_at has no trigger:
@@ -25,6 +26,8 @@ export const CONTENT_MIGRATION = "20261011_content.sql";
 // Approval states, history and who may approve (content_drafts columns,
 // content_draft_events, team_members.can_approve_content).
 export const CONTENT_APPROVAL_MIGRATION = "20261012_content_approval.sql";
+// The facts about the business (content_voices.facts).
+export const FACTS_MIGRATION = "20261021_client_facts.sql";
 
 // A migration hasn't been run: the tables, or the approval columns, are missing.
 export class ContentSetupError extends Error {
@@ -32,7 +35,9 @@ export class ContentSetupError extends Error {
     super(
       migration === CONTENT_MIGRATION
         ? `Content isn't set up yet. Run supabase/migrations/${CONTENT_MIGRATION} in Supabase.`
-        : `Content needs a database update for approvals. Run supabase/migrations/${migration} in Supabase.`
+        : migration === FACTS_MIGRATION
+          ? `Facts about the business need a database update. Run supabase/migrations/${FACTS_MIGRATION} in Supabase.`
+          : `Content needs a database update for approvals. Run supabase/migrations/${migration} in Supabase.`
     );
     this.name = "ContentSetupError";
   }
@@ -72,13 +77,20 @@ type VoiceRow = {
   sample_post: string;
   author_name: string;
   author_headline: string;
+  // Missing until 20261021_client_facts.sql runs.
+  facts?: string;
   updated_by: string | null;
   updated_at: string;
 };
 
 export type StoredVoice = Voice & { updatedBy: string | null; updatedAt: string | null };
 
-const VOICE_COLUMNS = "client_id, owner_id, pillars, tone, avoid, hashtags, sample_post, author_name, author_headline, updated_by, updated_at";
+const VOICE_COLUMNS_BEFORE_FACTS = "client_id, owner_id, pillars, tone, avoid, hashtags, sample_post, author_name, author_headline, updated_by, updated_at";
+const VOICE_COLUMNS = `${VOICE_COLUMNS_BEFORE_FACTS}, facts`;
+
+// The facts column isn't there yet (its migration hasn't run).
+const missingFacts = (error: { code?: string; message?: string } | null) =>
+  Boolean(error && (error.code === "42703" || error.code === "PGRST204") && /facts/.test(error.message ?? ""));
 
 function voiceOf(r: VoiceRow | null): StoredVoice | null {
   if (!r) return null;
@@ -90,45 +102,63 @@ function voiceOf(r: VoiceRow | null): StoredVoice | null {
     samplePost: r.sample_post ?? "",
     authorName: r.author_name ?? "",
     authorHeadline: r.author_headline ?? "",
+    facts: r.facts ?? "",
     updatedBy: r.updated_by,
     updatedAt: r.updated_at,
   };
 }
 
 export async function getVoice(ownerId: string, clientId: string): Promise<StoredVoice | null> {
-  const { data, error } = await createAdminClient()
-    .from("content_voices")
-    .select(VOICE_COLUMNS)
-    .eq("owner_id", ownerId)
-    .eq("client_id", clientId)
-    .maybeSingle();
+  const read = (columns: string) =>
+    createAdminClient().from("content_voices").select(columns).eq("owner_id", ownerId).eq("client_id", clientId).maybeSingle();
+  let { data, error } = await read(VOICE_COLUMNS);
+  // Before the facts migration the voice still reads, without facts.
+  if (missingFacts(error)) ({ data, error } = await read(VOICE_COLUMNS_BEFORE_FACTS));
   check(error);
-  return voiceOf(data as VoiceRow | null);
+  return voiceOf(data as unknown as VoiceRow | null);
 }
 
+// Saves the whole voice. Before the facts migration it saves without them,
+// unless there are facts to save.
 export async function saveVoice(ownerId: string, clientId: string, v: Voice, by: string | null): Promise<StoredVoice> {
+  const row = {
+    client_id: clientId,
+    owner_id: ownerId,
+    pillars: v.pillars,
+    tone: v.tone,
+    avoid: v.avoid,
+    hashtags: v.hashtags,
+    sample_post: v.samplePost,
+    author_name: v.authorName,
+    author_headline: v.authorHeadline,
+    updated_by: by,
+    updated_at: new Date().toISOString(),
+  };
+  const table = () => createAdminClient().from("content_voices");
+  const write = async (withFacts: boolean) => {
+    if (withFacts) return table().upsert({ ...row, facts: v.facts }, { onConflict: "client_id" }).select(VOICE_COLUMNS).single();
+    return table().upsert(row, { onConflict: "client_id" }).select(VOICE_COLUMNS_BEFORE_FACTS).single();
+  };
+  let { data, error } = await write(true);
+  if (missingFacts(error)) {
+    if (v.facts) throw new ContentSetupError(FACTS_MIGRATION);
+    ({ data, error } = await write(false));
+  }
+  check(error);
+  return voiceOf(data as unknown as VoiceRow) as StoredVoice;
+}
+
+// Saves only the facts (a client without a voice yet gets one with nothing
+// else set).
+export async function saveFacts(ownerId: string, clientId: string, facts: string, by: string | null): Promise<StoredVoice> {
   const { data, error } = await createAdminClient()
     .from("content_voices")
-    .upsert(
-      {
-        client_id: clientId,
-        owner_id: ownerId,
-        pillars: v.pillars,
-        tone: v.tone,
-        avoid: v.avoid,
-        hashtags: v.hashtags,
-        sample_post: v.samplePost,
-        author_name: v.authorName,
-        author_headline: v.authorHeadline,
-        updated_by: by,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "client_id" }
-    )
+    .upsert({ client_id: clientId, owner_id: ownerId, facts, updated_by: by, updated_at: new Date().toISOString() }, { onConflict: "client_id" })
     .select(VOICE_COLUMNS)
     .single();
+  if (missingFacts(error)) throw new ContentSetupError(FACTS_MIGRATION);
   check(error);
-  return voiceOf(data as VoiceRow) as StoredVoice;
+  return voiceOf(data as unknown as VoiceRow) as StoredVoice;
 }
 
 // ---------------------------------------------------------------------------

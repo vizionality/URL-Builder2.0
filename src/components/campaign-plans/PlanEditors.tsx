@@ -39,6 +39,7 @@ import {
   type Platform,
 } from "@/lib/campaign-plan-specs";
 import {
+  BRIEF_CHARS,
   BUDGET_PERIODS,
   BUDGET_PERIOD_LABELS,
   MAX_ADS,
@@ -68,9 +69,13 @@ import {
 } from "@/lib/campaign-plans";
 import { checkPlan, indexIssues, type IssueIndex, type PlanIssue } from "@/lib/campaign-plan-checks";
 import { budgetWorkedOut, dayText, displayUrlText, keywordsText, linesText } from "@/lib/campaign-plan-text";
+import { adLinesOverLimit, assetLimitsApply, assetLinesOverLimit } from "@/lib/campaign-plan-ai";
+import { ClaudeTools } from "@/components/campaign-plans/PlanAi";
 
 export type SaveOutcome = { ok: true } | { ok: false; error: string; code?: string; latest?: Plan };
 export type SaveFn = (op: PlanOp) => Promise<SaveOutcome>;
+// Claude's Rewrite and Fix in the editors, when Claude is set up.
+export type EditorClaude = { planId: string; onUsage: (u: unknown) => void } | null;
 
 type Conflict<S> = { kind: "changed"; theirs: S } | { kind: "gone" };
 
@@ -112,6 +117,8 @@ function EditorSheet({
   onAddBack,
   onSave,
   onClose,
+  tools,
+  locked = false,
   children,
 }: {
   titleId: string;
@@ -129,10 +136,14 @@ function EditorSheet({
   onAddBack: (() => void) | null;
   onSave: () => void;
   onClose: () => void;
+  // Claude's tools, above the fields.
+  tools?: React.ReactNode;
+  // While Claude works on the section: the fields, Save and closing wait.
+  locked?: boolean;
   children: React.ReactNode;
 }) {
   const close = () => {
-    if (busy) return;
+    if (busy || locked) return;
     if (touched && !window.confirm("Close without saving your changes?")) return;
     onClose();
   };
@@ -142,7 +153,7 @@ function EditorSheet({
       title={title}
       subtitle={subtitle}
       onClose={close}
-      busy={busy}
+      busy={busy || locked}
       footer={
         <div className="space-y-3">
           {conflict?.kind === "changed" && (
@@ -174,10 +185,10 @@ function EditorSheet({
                 {error}
               </p>
             )}
-            <button type="button" onClick={close} disabled={busy} className={secondaryButton}>
+            <button type="button" onClick={close} disabled={busy || locked} className={secondaryButton}>
               Cancel
             </button>
-            <button type="button" onClick={onSave} disabled={busy || conflict !== null} className={primaryButton}>
+            <button type="button" onClick={onSave} disabled={busy || locked || conflict !== null} className={primaryButton}>
               {busy && <Loader2 size={15} className="animate-spin" aria-hidden />}
               Save
             </button>
@@ -185,7 +196,12 @@ function EditorSheet({
         </div>
       }
     >
-      <div className="space-y-5">{children}</div>
+      <div className="space-y-5">
+        {tools}
+        <fieldset disabled={locked} className="min-w-0 space-y-5">
+          {children}
+        </fieldset>
+      </div>
     </Sheet>
   );
 }
@@ -222,6 +238,7 @@ function TextList({
   rows = 4,
   placeholder,
   issues,
+  maxLength,
 }: {
   id: string;
   label: string;
@@ -231,10 +248,11 @@ function TextList({
   rows?: number;
   placeholder?: string;
   issues?: PlanIssue[];
+  maxLength?: number;
 }) {
   return (
     <Labeled id={id} label={label} hint={hint}>
-      <textarea id={id} value={value} onChange={(e) => onChange(e.target.value)} rows={rows} placeholder={placeholder} className={textareaClass} />
+      <textarea id={id} value={value} onChange={(e) => onChange(e.target.value)} rows={rows} placeholder={placeholder} maxLength={maxLength} className={textareaClass} />
       <Issues issues={issues} />
     </Labeled>
   );
@@ -267,10 +285,11 @@ function detailsValue(d: DetailsDraft, base: PlanDetails): PlanDetails {
   });
 }
 
-export function DetailsSheet({ plan, save, onClose }: { plan: Plan; save: SaveFn; onClose: () => void }) {
+export function DetailsSheet({ plan, claude = null, save, onClose }: { plan: Plan; claude?: EditorClaude; save: SaveFn; onClose: () => void }) {
   const [base, setBase] = useState<PlanDetails>(() => planDetails(plan));
   const [draft, setDraft] = useState<DetailsDraft>(() => detailsDraft(planDetails(plan)));
   const [touched, setTouched] = useState(false);
+  const [claudeBusy, setClaudeBusy] = useState(false);
   const s = useSave<PlanDetails>(save, (latest) => planDetails(latest), onClose);
   const set = (patch: Partial<DetailsDraft>) => {
     setDraft((d) => ({ ...d, ...patch }));
@@ -309,6 +328,24 @@ export function DetailsSheet({ plan, save, onClose }: { plan: Plan; save: SaveFn
       onAddBack={null}
       onSave={() => submit(base)}
       onClose={onClose}
+      locked={claudeBusy}
+      tools={
+        claude && (
+          <ClaudeTools
+            planId={claude.planId}
+            target="details"
+            what="the plan's details"
+            current={() => detailsValue(draft, base)}
+            overLimit={0}
+            onResult={(v) => {
+              setDraft(detailsDraft(cleanDetails(v)));
+              setTouched(true);
+            }}
+            onUsage={claude.onUsage}
+            onBusyChange={setClaudeBusy}
+          />
+        )
+      }
     >
       <Labeled id="d-title" label="Title">
         <input id="d-title" value={draft.title} maxLength={TITLE_CHARS} onChange={(e) => set({ title: e.target.value })} className={inputClass} />
@@ -368,6 +405,17 @@ export function DetailsSheet({ plan, save, onClose }: { plan: Plan; save: SaveFn
         hint="For your team only: never printed, and never shown to the client."
         rows={4}
       />
+      {(claude || draft.brief) && (
+        <TextList
+          id="d-brief"
+          label="Brief for Claude"
+          value={draft.brief}
+          onChange={(v) => set({ brief: v })}
+          maxLength={BRIEF_CHARS}
+          hint="What Claude writes the copy and rewrites from: what's promoted, the offer, budget, areas and landing pages. For your team only: never printed, and never shown to the client."
+          rows={6}
+        />
+      )}
     </EditorSheet>
   );
 }
@@ -404,6 +452,7 @@ const findCampaign = (plan: Plan, id: string) => plan.campaigns.find((c) => c.id
 export function CampaignSheet({
   plan,
   campaignId,
+  claude = null,
   save,
   onClose,
   onSaved,
@@ -411,6 +460,7 @@ export function CampaignSheet({
   plan: Plan;
   // null: a new campaign.
   campaignId: string | null;
+  claude?: EditorClaude;
   save: SaveFn;
   onClose: () => void;
   onSaved: (id: string) => void;
@@ -419,6 +469,7 @@ export function CampaignSheet({
   const [base, setBase] = useState<CampaignSettings | null>(() => (opened ? campaignSettings(opened) : null));
   const [draft, setDraft] = useState<CampaignDraft>(() => campaignDraft(opened ? campaignSettings(opened) : campaignSettings(blankCampaign("google"))));
   const [touched, setTouched] = useState(false);
+  const [claudeBusy, setClaudeBusy] = useState(false);
   const s = useSave<CampaignSettings>(
     save,
     (latest) => {
@@ -491,6 +542,24 @@ export function CampaignSheet({
       }}
       onSave={() => submit(base, isNew)}
       onClose={onClose}
+      locked={claudeBusy}
+      tools={
+        claude && (
+          <ClaudeTools
+            planId={claude.planId}
+            target="campaign"
+            what="this campaign"
+            current={() => campaignValue(draft, base)}
+            overLimit={assetLimitsApply(checked) ? assetLinesOverLimit(checked.assets).length : 0}
+            onResult={(v) => {
+              setDraft(campaignDraft({ ...cleanCampaignSettings(v), id: draft.id, platform: draft.platform, type: draft.type }));
+              setTouched(true);
+            }}
+            onUsage={claude.onUsage}
+            onBusyChange={setClaudeBusy}
+          />
+        )
+      }
     >
       <div className="grid gap-3 sm:grid-cols-2">
         <Labeled id="c-platform" label="Platform">
@@ -761,6 +830,7 @@ export function GroupSheet({
   plan,
   campaignId,
   groupId,
+  claude = null,
   save,
   onClose,
   onSaved,
@@ -769,6 +839,7 @@ export function GroupSheet({
   campaignId: string;
   // null: a new group.
   groupId: string | null;
+  claude?: EditorClaude;
   save: SaveFn;
   onClose: () => void;
   onSaved: (id: string) => void;
@@ -783,6 +854,7 @@ export function GroupSheet({
   const [draft, setDraft] = useState<GroupDraft>(() => groupDraft(opened ?? blankGroup(), format));
   const [touched, setTouched] = useState(false);
   const [focusId, setFocusId] = useState<string | null>(null);
+  const [claudeBusy, setClaudeBusy] = useState(false);
   const s = useSave<PlanGroup>(save, (latest) => findGroup(latest, campaignId, draft.id), () => onSaved(draft.id));
   const set = (patch: Partial<GroupDraft>) => {
     setDraft((d) => ({ ...d, ...patch }));
@@ -855,6 +927,25 @@ export function GroupSheet({
       }}
       onSave={() => submit(base, isNew)}
       onClose={onClose}
+      locked={claudeBusy}
+      tools={
+        claude && (
+          <ClaudeTools
+            planId={claude.planId}
+            target="group"
+            campaignId={campaignId}
+            what={`this ${noun.toLowerCase()}`}
+            current={() => groupValue(draft, base)}
+            overLimit={adLinesOverLimit(campaign, value.ads).length}
+            onResult={(v) => {
+              setDraft(groupDraft({ ...cleanGroup(v), id: draft.id }, format));
+              setTouched(true);
+            }}
+            onUsage={claude.onUsage}
+            onBusyChange={setClaudeBusy}
+          />
+        )
+      }
     >
       <Labeled id="g-name" label={`${noun} name`}>
         <input id="g-name" value={draft.name} onChange={(e) => set({ name: e.target.value })} placeholder={spec.groupLabel === "Ad set" ? "New leads: replacement" : "Playset sales"} className={inputClass} />

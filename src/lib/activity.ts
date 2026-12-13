@@ -74,10 +74,20 @@ export type ActivityDetails = {
   "reports.summary_edited": { month: string; first: boolean };
   "reports.summary_removed": { month: string };
   "content.voice_saved": Nothing;
+  "content.facts_saved": Nothing;
   "content.images_uploaded": { count: number; names: string[]; channel: UploadChannel };
   "content.image_edited": { name: string; changes: ImageChanges };
   "content.images_deleted": { count: number; names: string[] };
-  "plans.created": { title: string; copiedFrom: string | null; datesMoved: boolean };
+  // source: drafted by Claude from a brief (in the format of `example`), or
+  // imported from a document (`file`, when one was chosen) with Claude.
+  "plans.created": {
+    title: string;
+    copiedFrom: string | null;
+    datesMoved: boolean;
+    source?: "claude" | "import";
+    example?: string | null;
+    file?: string | null;
+  };
   "plans.status": { title: string; from: PlanStatus; to: PlanStatus };
   "plans.deleted": { title: string; status: PlanStatus };
 };
@@ -344,6 +354,7 @@ const SENTENCES: { [A in ActivityAction]: (d: Details, ctx: Ctx) => string } = {
   "reports.summary_edited": (d) => `${d.first === true ? "Wrote" : "Edited"} the ${monthText(d.month)} report summary`,
   "reports.summary_removed": (d) => `Removed the ${monthText(d.month)} report summary`,
   "content.voice_saved": () => "Saved the brand voice for Content",
+  "content.facts_saved": () => "Saved the facts about the business that Claude may use",
   "content.images_uploaded": (d) => {
     const names = strs(d.names);
     const n = count(d.count, names.length);
@@ -363,6 +374,14 @@ const SENTENCES: { [A in ActivityAction]: (d: Details, ctx: Ctx) => string } = {
     return `Deleted ${plural(n, "image")} from the Media Library: ${listOf(names, 3, n)}`;
   },
   "plans.created": (d) => {
+    if (d.source === "claude") {
+      const example = str(d.example);
+      return `Had Claude draft ${planRef(d.title)}${example ? ` in the format of ${quote(example)}` : ""}`;
+    }
+    if (d.source === "import") {
+      const file = str(d.file);
+      return `Imported ${planRef(d.title)}${file ? ` from ${quote(file)}` : ""} with Claude`;
+    }
     const from = str(d.copiedFrom);
     const copy = from ? ` from a copy of ${quote(from)}${d.datesMoved === true ? ", its dates moved a year later" : ""}` : "";
     return `Created ${planRef(d.title)}${copy}`;
