@@ -3,8 +3,9 @@
 A campaign tracking app for agencies and marketing teams: build and standardize UTM links, then see how the campaigns
 perform with real data from Google Analytics 4, Search Console and Google Ads.
 
-- **Build**: UTM Builder, Bulk Builder (projects, templates, share links), Campaign Creator (naming format plus AI
-  suggestions) and UTM Options, the team's shared list of sources, mediums and campaigns.
+- **Build**: UTM Builder, Bulk Builder (projects, a Social posts project with every posted link, templates, share
+  links), Campaign Creator (naming format plus AI suggestions) and UTM Options, the team's shared list of sources,
+  mediums and campaigns.
 - **Report**: a customizable GA4 dashboard (AI Overview, Bot Detection, Attribution, Google Ads, SEO), Ask AI on each
   card, Campaign Sessions, Signals and Anomalies, and the Screener.
 - **Google Ads**: nightly sync, a Campaigns page that finds wasted search terms (Pause adds a negative keyword, only

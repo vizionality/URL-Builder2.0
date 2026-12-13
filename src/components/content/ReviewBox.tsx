@@ -24,6 +24,7 @@ import {
 } from "@/lib/content";
 import { inputClass, labelClass, primaryButton, secondaryButton } from "./ui";
 import { formatWhen } from "@/lib/dates";
+import { SOCIAL_PROJECT_ID } from "@/lib/social-posts";
 
 export type StepBusy = DraftAction | "save" | "delete";
 export type OnStep = (action: DraftAction, extra: Record<string, unknown>, message: string) => Promise<boolean>;
@@ -79,6 +80,7 @@ export function ReviewBox({
   onStep: OnStep;
 }) {
   const status = draft?.status ?? "draft";
+  const clientPath = useClientPath();
   const [note, setNote] = useState("");
   const [posting, setPosting] = useState(false);
   const can = (a: DraftAction) => canTake(a, status, rights);
@@ -147,10 +149,20 @@ export function ReviewBox({
           Posted{draft.postedAt ? ` ${formatWhen(draft.postedAt)}` : ""}
           {draft.postedBy ? ` · marked by ${draft.postedBy}` : ""}
         </p>
-        {draft.postUrl && (
-          <a href={draft.postUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-sm font-medium text-green-700 hover:underline">
-            View the post <ExternalLink size={13} aria-hidden />
-          </a>
+        {(draft.postUrl || draft.linkUrl) && (
+          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+            {draft.postUrl && (
+              <a href={draft.postUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sm font-medium text-green-700 hover:underline">
+                View the post <ExternalLink size={13} aria-hidden />
+              </a>
+            )}
+            {/* Its tagged link is listed there (lib/social-posts.ts). */}
+            {draft.linkUrl && (
+              <Link href={clientPath(`/bulk?project=${SOCIAL_PROJECT_ID}`)} className="text-sm font-medium text-green-700 hover:underline">
+                Its link in the Bulk Builder&apos;s Social posts
+              </Link>
+            )}
+          </div>
         )}
       </>
     );

@@ -8,7 +8,9 @@ import {
   baselineFor,
   breakdownsFor,
   buildDrivers,
-  builtLinks,
+  linksAround,
+  postLinks,
+  projectLinks,
   clean,
   cleanAnswer,
   cleanBlock,
@@ -435,8 +437,9 @@ describe("what the AI gets", () => {
     botFilterOn: false,
     ads: { currency: "USD", accounts: 1, now: { spend: 120, clicks: 300, conversions: 4 }, before: { spend: 118, clicks: 290, conversions: 5 }, campaigns: [{ name: "Brand", clicksNow: 140, clicksBefore: 100 }] },
     links: [
-      { createdAt: "2026-10-25T10:00:00.000Z", source: "facebook", medium: "social", campaign: "fall_sale", content: "", url: "https://example.com/fall" },
-      { createdAt: "2026-10-24T10:00:00.000Z", source: "instagram", medium: "social", campaign: "fall_sale", content: "story", url: "https://example.com/fall" },
+      { kind: "posted", createdAt: "2026-10-26T15:00:00.000Z", source: "linkedin", medium: "social", campaign: "fall_sale", content: "li_fall_abcde", url: "https://example.com/fall" },
+      { kind: "built", createdAt: "2026-10-25T10:00:00.000Z", source: "facebook", medium: "social", campaign: "fall_sale", content: "", url: "https://example.com/fall" },
+      { kind: "built", createdAt: "2026-10-24T10:00:00.000Z", source: "instagram", medium: "social", campaign: "fall_sale", content: "story", url: "https://example.com/fall" },
     ],
     today: TODAY,
   });
@@ -448,6 +451,9 @@ describe("what the AI gets", () => {
     expect(text).toContain("Bot filter: off");
     expect(text).toContain("Total: 1,180 vs about 280 usual (+900, +321%)");
     expect(text).toContain("Google Ads (1 account, USD), same days: spend $120.00 vs about $118.00, clicks 300 vs about 290, conversions 4 vs about 5. Campaign clicks that changed most: Brand +40.");
+    expect(text).toContain(
+      "Social posts that went live from 2 weeks before the period to its end, with their tagged links:\n- Mon, Oct 26: linkedin / social / fall_sale, utm_content li_fall_abcde (https://example.com/fall)\n\nUTM links built"
+    );
     expect(text).toContain("- Sun, Oct 25: facebook / social / fall_sale (https://example.com/fall)");
     expect(text).toContain("- Sat, Oct 24: instagram / social / fall_sale, utm_content story (https://example.com/fall)");
     expect(text.length).toBeLessThan(2000);
@@ -536,7 +542,7 @@ describe("answers", () => {
   });
 });
 
-describe("UTM links built around a period", () => {
+describe("UTM links and social posts around a period", () => {
   const row = (over: Record<string, unknown>) => ({
     id: "r",
     baseUrl: "https://example.com/",
@@ -547,6 +553,7 @@ describe("UTM links built around a period", () => {
     ...over,
   });
   const period = { start: "2026-11-15", end: "2026-11-21" };
+  const builtLinks = (value: unknown) => linksAround(projectLinks(value), period);
 
   it("lists links made from 2 weeks before the period to its end, newest first", () => {
     const value = {
@@ -561,9 +568,10 @@ describe("UTM links built around a period", () => {
         },
       ],
     };
-    const links = builtLinks(value, period);
+    const links = builtLinks(value);
     expect(links.map((l) => l.createdAt)).toEqual(["2026-11-21T08:00:00.000Z", "2026-11-01T09:00:00.000Z"]);
     expect(links[0]).toEqual({
+      kind: "built",
       createdAt: "2026-11-21T08:00:00.000Z",
       source: "facebook",
       medium: "paid_social",
@@ -586,7 +594,7 @@ describe("UTM links built around a period", () => {
         },
       ],
     };
-    expect(builtLinks(value, period).map((l) => l.content)).toEqual(["story", "reel"]);
+    expect(builtLinks(value).map((l) => l.content)).toEqual(["story", "reel"]);
   });
 
   it("leaves out rows without a link or without a time, and lists each link once", () => {
@@ -596,21 +604,77 @@ describe("UTM links built around a period", () => {
         { rows: [row({ builtAt: "2026-11-18T10:00:00.000Z", campaign: "copy" }), row({ generatedUrl: "old" })] },
       ],
     };
-    const links = builtLinks(value, period);
+    const links = builtLinks(value);
     expect(links).toHaveLength(1);
     expect(links[0].campaign).toBe("copy");
   });
 
-  it("keeps the newest 5", () => {
+  it("keeps the newest 5 of each kind", () => {
     const rows = Array.from({ length: 8 }, (_, i) => row({ generatedUrl: `u${i}`, builtAt: `2026-11-1${i}T00:00:00.000Z` }));
-    const links = builtLinks({ projects: [{ rows }] }, period);
-    expect(links.map((l) => l.createdAt.slice(0, 10))).toEqual(["2026-11-17", "2026-11-16", "2026-11-15", "2026-11-14", "2026-11-13"]);
+    const posted = Array.from({ length: 7 }, (_, i) => row({ generatedUrl: `p${i}`, postedAt: `2026-11-0${i + 1}` }));
+    const links = builtLinks({ projects: [{ rows: [...rows, ...posted] }] });
+    expect(links.filter((l) => l.kind === "built").map((l) => l.createdAt.slice(0, 10))).toEqual([
+      "2026-11-17",
+      "2026-11-16",
+      "2026-11-15",
+      "2026-11-14",
+      "2026-11-13",
+    ]);
+    expect(links.filter((l) => l.kind === "posted").map((l) => l.createdAt)).toEqual(["2026-11-07", "2026-11-06", "2026-11-05", "2026-11-04", "2026-11-03"]);
   });
 
   it("reads anything else as no links", () => {
     for (const v of [null, [], "x", { projects: "x" }, { projects: [null, { rows: "x" }, { rows: [null, 5] }] }]) {
-      expect(builtLinks(v, period)).toEqual([]);
+      expect(builtLinks(v)).toEqual([]);
     }
-    expect(builtLinks({ projects: [{ rows: [row({ builtAt: "not a date" })] }] }, period)).toEqual([]);
+    expect(builtLinks({ projects: [{ rows: [row({ builtAt: "not a date" })] }] })).toEqual([]);
+  });
+
+  it("dates a Social posts row by when it went live, else by when it was built", () => {
+    const value = {
+      projects: [
+        {
+          id: "social-posts",
+          rows: [
+            row({ generatedUrl: "s1", builtAt: "2026-12-01T10:00:00.000Z", postedAt: "2026-11-20" }),
+            row({ generatedUrl: "s2", builtAt: "2026-11-19T10:00:00.000Z", postedAt: "" }),
+          ],
+        },
+      ],
+    };
+    expect(builtLinks(value).map((l) => [l.kind, l.createdAt])).toEqual([
+      ["posted", "2026-11-20"],
+      ["built", "2026-11-19T10:00:00.000Z"],
+    ]);
+  });
+
+  it("adds Content's posts, listing a link posted and built once, as posted", () => {
+    const link = "https://example.com/fall?utm_source=linkedin&utm_medium=social&utm_campaign=2026_q4_fall&utm_content=li_fall_abcde";
+    const posts = postLinks([
+      {
+        id: "d1",
+        platform: "linkedin",
+        topic: "Fall",
+        linkUrl: "https://example.com/fall",
+        campaign: "2026_q4_fall",
+        utmContent: "li_fall_abcde",
+        link,
+        postedAt: "2026-11-18T15:00:00+00:00",
+        postUrl: null,
+      },
+    ]);
+    const copy = row({ generatedUrl: link, builtAt: "2026-11-19T10:00:00.000Z" });
+    const links = linksAround([...projectLinks({ projects: [{ rows: [copy] }] }), ...posts], period);
+    expect(links).toEqual([
+      {
+        kind: "posted",
+        createdAt: "2026-11-18T15:00:00.000Z",
+        source: "linkedin",
+        medium: "social",
+        campaign: "2026_q4_fall",
+        content: "li_fall_abcde",
+        url: "https://example.com/fall",
+      },
+    ]);
   });
 });

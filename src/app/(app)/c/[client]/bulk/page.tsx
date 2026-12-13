@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Trash2,
   Plus,
@@ -12,22 +12,39 @@ import {
   X,
   Share2,
   Link as LinkIcon,
+  Megaphone,
 } from "lucide-react";
 import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
 import { StatCard } from "@/components/StatCard";
 import { ViewerNotice } from "@/components/ViewerNotice";
-import { editRow, rowContent, rowLink } from "@/lib/bulk-rows";
+import { LinkCell, RowInputCells } from "@/components/bulk/RowCells";
+import { SocialPostsTable } from "@/components/bulk/SocialPostsTable";
+import { editRow, rowContent, rowLink, withOptionValues } from "@/lib/bulk-rows";
 import { downloadCsv } from "@/lib/csv";
+import { localToday } from "@/lib/dates";
 import { MAX_PROJECTS, useBulkProjects, useUtmOptions } from "@/lib/storage";
+import {
+  SOCIAL_PROJECT_ID,
+  openProject,
+  postRow,
+  regularProjects,
+  reusesPostContent,
+  socialCsv,
+  socialProject,
+  takenContents,
+  withNewProject,
+  withOpenProject,
+  withProjectRows,
+  withoutProject,
+} from "@/lib/social-posts";
+import { useContentLinks } from "@/lib/use-content-links";
 import { trackBulkBuilderUsed } from "@/lib/analytics";
+import type { ContentPost } from "@/lib/content";
 import type { BulkProject, BulkRow } from "@/lib/types";
 import { copyText } from "@/lib/clipboard";
 
 const MAX_PROJECT_NAME_LENGTH = 30;
-
-const cellInputClass =
-  "w-full min-w-32 rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500";
 
 function emptyRow(): BulkRow {
   return {
@@ -51,7 +68,7 @@ function nowLabel(): string {
 
 export default function BulkBuilderPage() {
   const [projectsState, setProjectsState] = useBulkProjects();
-  const [options] = useUtmOptions();
+  const [options, setOptions] = useUtmOptions();
   const [copiedAll, setCopiedAll] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<string | null>(null);
@@ -66,21 +83,39 @@ export default function BulkBuilderPage() {
   const [shareCopied, setShareCopied] = useState(false);
   const [shareError, setShareError] = useState<string | null>(null);
 
-  const activeProject =
-    projectsState.projects.find(
-      (p) => p.id === projectsState.activeProjectId
-    ) ?? projectsState.projects[0];
+  // Social posts sits beside the other projects, outside their limit, with the
+  // posts marked as posted in Content (lib/social-posts.ts).
+  const regular = regularProjects(projectsState);
+  const activeProject = openProject(projectsState);
+  const isSocial = activeProject.id === SOCIAL_PROJECT_ID;
   const rows = activeProject.rows;
+  const content = useContentLinks();
+  const posts = useMemo(() => content.links?.posts ?? [], [content.links]);
+  const taken = useMemo(() => takenContents(content.links?.contents ?? []), [content.links]);
 
   // A row counts as a UTM once it produces a valid generated URL.
   const countUtms = (projectRows: BulkRow[]) =>
     projectRows.filter((row) => rowLink(row) !== "").length;
-  const projectCount = projectsState.projects.length;
-  const utmsInProject = countUtms(rows);
-  const totalUtms = projectsState.projects.reduce(
-    (sum, project) => sum + countUtms(project.rows),
-    0
-  );
+  const projectCount = regular.length;
+  const socialCount = countUtms(socialProject(projectsState).rows) + posts.length;
+  const utmsInProject = isSocial ? socialCount : countUtms(rows);
+  const totalUtms =
+    regular.reduce((sum, project) => sum + countUtms(project.rows), 0) +
+    socialCount;
+
+  // A link here can open a project (/bulk?project=social-posts, from Content).
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const wanted = url.searchParams.get("project");
+    if (!wanted) return;
+    url.searchParams.delete("project");
+    window.history.replaceState(window.history.state, "", url);
+    setProjectsState((prev) =>
+      wanted === SOCIAL_PROJECT_ID || regularProjects(prev).some((p) => p.id === wanted)
+        ? withOpenProject(prev, wanted)
+        : prev
+    );
+  }, [setProjectsState]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -118,7 +153,10 @@ export default function BulkBuilderPage() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           name: activeProject.name,
-          rows: activeProject.rows.map((row) => ({ ...row, content: rowContent(row) })),
+          rows: [
+            ...(isSocial ? posts.map((p) => postRow(p, `content-${p.id}`)) : []),
+            ...activeProject.rows,
+          ].map((row) => ({ ...row, content: rowContent(row) })),
         }),
       });
       const data = await res.json();
@@ -159,12 +197,7 @@ export default function BulkBuilderPage() {
     updater: (rows: BulkRow[]) => BulkRow[]
   ) {
     const projectId = activeProject.id;
-    setProjectsState((prev) => ({
-      ...prev,
-      projects: prev.projects.map((p) =>
-        p.id === projectId ? { ...p, rows: updater(p.rows) } : p
-      ),
-    }));
+    setProjectsState((prev) => withProjectRows(prev, projectId, updater));
     markSaved();
   }
 
@@ -178,7 +211,8 @@ export default function BulkBuilderPage() {
   }
 
   function addRow() {
-    const row = emptyRow();
+    // Rows added to Social posts went live today unless changed.
+    const row = isSocial ? { ...emptyRow(), postedAt: localToday() } : emptyRow();
     updateActiveProjectRows((prevRows) => [...prevRows, row]);
   }
 
@@ -190,28 +224,54 @@ export default function BulkBuilderPage() {
 
   function clearAll() {
     if (rows.length === 0) return;
-    if (!window.confirm("Delete all rows from this project?")) return;
+    if (
+      !window.confirm(
+        isSocial
+          ? "Delete the rows you added to Social posts? Posts from Content stay."
+          : "Delete all rows from this project?"
+      )
+    ) {
+      return;
+    }
     updateActiveProjectRows(() => []);
   }
 
+  // Every link in the project: Social posts' posts from Content first.
+  const projectUrls = [
+    ...(isSocial ? posts.map((p) => p.link) : []),
+    ...rows.map((row) => row.generatedUrl).filter(Boolean),
+  ];
+
   async function copyAll() {
-    const urls = rows.map((row) => row.generatedUrl).filter(Boolean);
-    if (urls.length === 0) return;
-    if (await copyText(urls.join("\n"), "Copy these URLs:")) {
+    if (projectUrls.length === 0) return;
+    if (await copyText(projectUrls.join("\n"), "Copy these URLs:")) {
       setCopiedAll(true);
       setTimeout(() => setCopiedAll(false), 1500);
     }
   }
 
-  async function copyRow(row: BulkRow) {
-    if (!row.generatedUrl) return;
-    if (await copyText(row.generatedUrl, "Copy this URL:")) {
-      setCopiedId(row.id);
-      setTimeout(() => setCopiedId((id) => (id === row.id ? null : id)), 1500);
+  async function copyUrl(id: string, url: string) {
+    if (!url) return;
+    if (await copyText(url, "Copy this URL:")) {
+      setCopiedId(id);
+      setTimeout(() => setCopiedId((current) => (current === id ? null : current)), 1500);
     }
   }
 
+  // A post's link as an editable row in another project, its values added to
+  // UTM Options so the row's dropdowns show them.
+  function copyPostTo(post: ContentPost, project: BulkProject) {
+    const row = postRow(post, crypto.randomUUID());
+    setOptions((prev) => withOptionValues(prev, row));
+    setProjectsState((prev) => withProjectRows(prev, project.id, (prevRows) => [...prevRows, row]));
+    markSaved();
+  }
+
   function handleExport() {
+    if (isSocial) {
+      downloadCsv("social-posts.csv", socialCsv(posts, rows));
+      return;
+    }
     downloadCsv(
       "bulk-utm-urls.csv",
       rows.map((row) => ({
@@ -226,25 +286,20 @@ export default function BulkBuilderPage() {
   }
 
   function switchProject(id: string) {
-    setProjectsState((prev) => ({ ...prev, activeProjectId: id }));
+    setProjectsState((prev) => withOpenProject(prev, id));
     setMenuOpen(false);
   }
 
   function createProject() {
     const id = crypto.randomUUID();
     const firstRow = emptyRow();
-    setProjectsState((prev) => {
-      if (prev.projects.length >= MAX_PROJECTS) return prev;
-      const newProject: BulkProject = {
-        id,
-        name: `Project ${prev.projects.length + 1}`,
-        rows: [firstRow],
-      };
-      return {
-        projects: [...prev.projects, newProject],
-        activeProjectId: id,
-      };
-    });
+    setProjectsState((prev) =>
+      withNewProject(
+        prev,
+        { id, name: `Project ${regularProjects(prev).length + 1}`, rows: [firstRow] },
+        MAX_PROJECTS
+      )
+    );
     setMenuOpen(false);
     markSaved();
   }
@@ -256,7 +311,7 @@ export default function BulkBuilderPage() {
 
   function commitRename(id: string) {
     const trimmed = renameDraft.trim().slice(0, MAX_PROJECT_NAME_LENGTH);
-    if (trimmed) {
+    if (trimmed && id !== SOCIAL_PROJECT_ID) {
       setProjectsState((prev) => ({
         ...prev,
         projects: prev.projects.map((p) =>
@@ -269,7 +324,7 @@ export default function BulkBuilderPage() {
   }
 
   function deleteProject(project: BulkProject) {
-    if (projectsState.projects.length <= 1) return;
+    if (regular.length <= 1) return;
     if (
       !window.confirm(
         `Delete "${project.name}"? This cannot be undone.`
@@ -277,18 +332,8 @@ export default function BulkBuilderPage() {
     ) {
       return;
     }
-    setProjectsState((prev) => {
-      const remaining = prev.projects.filter((p) => p.id !== project.id);
-      // Someone else may have deleted the others since: keep the last one.
-      if (remaining.length === 0) return prev;
-      let activeProjectId = prev.activeProjectId;
-      if (activeProjectId === project.id) {
-        const idx = prev.projects.findIndex((p) => p.id === project.id);
-        const nearestIdx = Math.min(Math.max(idx - 1, 0), remaining.length - 1);
-        activeProjectId = remaining[nearestIdx].id;
-      }
-      return { projects: remaining, activeProjectId };
-    });
+    // Someone else may have deleted the others since: the last one stays.
+    setProjectsState((prev) => withoutProject(prev, project.id));
     markSaved();
   }
 
@@ -306,7 +351,7 @@ export default function BulkBuilderPage() {
           <StatCard
             label="Projects"
             value={String(projectCount)}
-            sublabel={`Up to ${MAX_PROJECTS}`}
+            sublabel={`Up to ${MAX_PROJECTS}, plus Social posts`}
           />
           <StatCard
             label="UTMs in This Project"
@@ -323,10 +368,12 @@ export default function BulkBuilderPage() {
           <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
             <div>
               <h2 className="text-base font-semibold text-zinc-900">
-                Bulk UTM Builder
+                {isSocial ? "Social posts" : "Bulk UTM Builder"}
               </h2>
               <p className="mt-1 text-sm text-zinc-500">
-                Build multiple UTM URLs at once using spreadsheet-style input
+                {isSocial
+                  ? "The tagged links of posts marked as posted in Content, and rows you add for posts made elsewhere"
+                  : "Build multiple UTM URLs at once using spreadsheet-style input"}
               </p>
               {savedAt && (
                 <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-green-600">
@@ -342,7 +389,10 @@ export default function BulkBuilderPage() {
                   onClick={() => setMenuOpen((open) => !open)}
                   className="flex min-w-40 items-center justify-between gap-2 rounded-md border border-zinc-200 bg-white px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50"
                 >
-                  <span className="truncate">{activeProject.name}</span>
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    {isSocial && <Megaphone size={14} className="shrink-0 text-green-600" aria-hidden />}
+                    <span className="truncate">{activeProject.name}</span>
+                  </span>
                   <ChevronDown
                     size={16}
                     className={`shrink-0 transition-transform ${
@@ -353,7 +403,7 @@ export default function BulkBuilderPage() {
                 {menuOpen && (
                   <div className="absolute left-0 top-full z-20 mt-2 w-64 rounded-md border border-zinc-200 bg-white p-1 shadow-lg">
                     <ul className="max-h-64 overflow-y-auto">
-                      {projectsState.projects.map((project) => {
+                      {regular.map((project) => {
                         const isActive = project.id === activeProject.id;
                         const isRenaming = renamingId === project.id;
                         return (
@@ -410,7 +460,7 @@ export default function BulkBuilderPage() {
                                 <button
                                   type="button"
                                   onClick={() => deleteProject(project)}
-                                  disabled={projectsState.projects.length <= 1}
+                                  disabled={regular.length <= 1}
                                   aria-label="Delete project"
                                   className="shrink-0 rounded p-1 text-zinc-400 hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-zinc-400"
                                 >
@@ -425,12 +475,35 @@ export default function BulkBuilderPage() {
                     <div className="mt-1 border-t border-zinc-100 pt-1">
                       <button
                         type="button"
+                        onClick={() => switchProject(SOCIAL_PROJECT_ID)}
+                        className="flex w-full items-center gap-2 rounded-md px-3 py-1.5 text-left text-sm hover:bg-zinc-50"
+                      >
+                        <Megaphone
+                          size={14}
+                          className={isSocial ? "text-green-600" : "text-zinc-400"}
+                          aria-hidden
+                        />
+                        <span
+                          className={`min-w-0 flex-1 truncate ${
+                            isSocial ? "font-medium text-green-700" : "text-zinc-700"
+                          }`}
+                        >
+                          Social posts
+                        </span>
+                        <span className="shrink-0 text-xs text-zinc-400">
+                          {socialCount} link{socialCount === 1 ? "" : "s"}
+                        </span>
+                      </button>
+                    </div>
+                    <div className="mt-1 border-t border-zinc-100 pt-1">
+                      <button
+                        type="button"
                         onClick={createProject}
-                        disabled={projectsState.projects.length >= MAX_PROJECTS}
+                        disabled={regular.length >= MAX_PROJECTS}
                         className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-medium text-green-700 hover:bg-green-50 disabled:cursor-not-allowed disabled:text-zinc-400 disabled:hover:bg-transparent"
                       >
                         <Plus size={14} />
-                        {projectsState.projects.length >= MAX_PROJECTS
+                        {regular.length >= MAX_PROJECTS
                           ? `Maximum of ${MAX_PROJECTS} projects.`
                           : "Create Project"}
                       </button>
@@ -457,7 +530,7 @@ export default function BulkBuilderPage() {
               <button
                 type="button"
                 onClick={copyAll}
-                disabled={rows.length === 0}
+                disabled={projectUrls.length === 0}
                 className="flex items-center gap-1.5 rounded-md bg-gradient-to-r from-violet-600 to-purple-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:from-violet-700 hover:to-purple-700 disabled:opacity-40"
               >
                 <Copy size={16} />
@@ -505,142 +578,73 @@ export default function BulkBuilderPage() {
           )}
 
           <div data-tour="bulk-table" className="overflow-x-auto">
-            <table className="w-full border-collapse text-sm">
-              <thead>
-                <tr className="border-b border-zinc-200 text-left text-xs font-medium text-zinc-500">
-                  <th className="px-2 py-2">Website URL</th>
-                  <th className="px-2 py-2">UTM Source</th>
-                  <th className="px-2 py-2">UTM Medium</th>
-                  <th className="px-2 py-2">UTM Campaign</th>
-                  <th className="px-2 py-2">UTM Content</th>
-                  <th className="px-2 py-2">Generated URL</th>
-                  <th className="px-2 py-2 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr
-                    key={row.id}
-                    className="border-b border-zinc-100 align-top"
-                  >
-                    <td className="px-2 py-3">
-                      <input
-                        className={cellInputClass}
-                        type="text"
-                        placeholder="https://example.com"
-                        value={row.baseUrl}
-                        onChange={(e) =>
-                          updateRow(row.id, { baseUrl: e.target.value })
-                        }
-                      />
-                    </td>
-                    <td className="px-2 py-3">
-                      <select
-                        className={cellInputClass}
-                        value={row.source}
-                        onChange={(e) =>
-                          updateRow(row.id, { source: e.target.value })
-                        }
+            {isSocial ? (
+              <SocialPostsTable
+                posts={posts}
+                loading={!content.links && !content.error}
+                error={content.error}
+                onRetry={content.reload}
+                rows={rows}
+                options={options}
+                taken={taken}
+                copiedId={copiedId}
+                onCopyUrl={copyUrl}
+                onUpdate={updateRow}
+                onDelete={deleteRow}
+                projects={regular}
+                onCopyTo={copyPostTo}
+              />
+            ) : (
+              <>
+                <table className="w-full border-collapse text-sm">
+                  <thead>
+                    <tr className="border-b border-zinc-200 text-left text-xs font-medium text-zinc-500">
+                      <th className="px-2 py-2">Website URL</th>
+                      <th className="px-2 py-2">UTM Source</th>
+                      <th className="px-2 py-2">UTM Medium</th>
+                      <th className="px-2 py-2">UTM Campaign</th>
+                      <th className="px-2 py-2">UTM Content</th>
+                      <th className="px-2 py-2">Generated URL</th>
+                      <th className="px-2 py-2 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((row) => (
+                      <tr
+                        key={row.id}
+                        className="border-b border-zinc-100 align-top"
                       >
-                        <option value="">Select…</option>
-                        {row.source && !options.sources.includes(row.source) && (
-                          <option value={row.source}>{row.source} (removed)</option>
-                        )}
-                        {options.sources.map((value) => (
-                          <option key={value} value={value}>
-                            {value}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="px-2 py-3">
-                      <select
-                        className={cellInputClass}
-                        value={row.medium}
-                        onChange={(e) =>
-                          updateRow(row.id, { medium: e.target.value })
-                        }
-                      >
-                        <option value="">Select…</option>
-                        {row.medium && !options.mediums.includes(row.medium) && (
-                          <option value={row.medium}>{row.medium} (removed)</option>
-                        )}
-                        {options.mediums.map((value) => (
-                          <option key={value} value={value}>
-                            {value}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="px-2 py-3">
-                      <select
-                        className={cellInputClass}
-                        value={row.campaign}
-                        onChange={(e) =>
-                          updateRow(row.id, { campaign: e.target.value })
-                        }
-                      >
-                        <option value="">Select…</option>
-                        {row.campaign && !options.campaigns.includes(row.campaign) && (
-                          <option value={row.campaign}>{row.campaign} (removed)</option>
-                        )}
-                        {options.campaigns.map((value) => (
-                          <option key={value} value={value}>
-                            {value}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="px-2 py-3">
-                      <input
-                        className={cellInputClass}
-                        type="text"
-                        aria-label="UTM Content"
-                        placeholder="Optional"
-                        value={rowContent(row)}
-                        onChange={(e) =>
-                          updateRow(row.id, { content: e.target.value })
-                        }
-                      />
-                    </td>
-                    <td className="px-2 py-3">
-                      <div className="flex items-start gap-2">
-                        <code className="min-w-0 flex-1 break-all rounded-md bg-zinc-100 px-2.5 py-1.5 font-mono text-xs text-zinc-600">
-                          {row.generatedUrl || "-"}
-                        </code>
-                        <button
-                          type="button"
-                          onClick={() => copyRow(row)}
-                          disabled={!row.generatedUrl}
-                          aria-label="Copy URL"
-                          className="shrink-0 rounded-md border border-zinc-200 p-1.5 text-zinc-500 hover:bg-zinc-50 hover:text-zinc-700 disabled:opacity-40"
-                        >
-                          {copiedId === row.id ? (
-                            <Check size={16} className="text-green-600" />
-                          ) : (
-                            <Copy size={16} />
-                          )}
-                        </button>
-                      </div>
-                    </td>
-                    <td className="px-2 py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => deleteRow(row.id)}
-                        aria-label="Delete row"
-                        className="rounded-md border border-zinc-200 p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-600"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {rows.length === 0 && (
-              <p className="py-8 text-center text-sm text-zinc-400">
-                No rows yet. Click &ldquo;Add Row&rdquo; to get started.
-              </p>
+                        <RowInputCells
+                          row={row}
+                          options={options}
+                          reused={reusesPostContent(row, taken)}
+                          onChange={(patch) => updateRow(row.id, patch)}
+                        />
+                        <LinkCell
+                          url={row.generatedUrl}
+                          copied={copiedId === row.id}
+                          onCopy={() => copyUrl(row.id, row.generatedUrl)}
+                        />
+                        <td className="px-2 py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => deleteRow(row.id)}
+                            aria-label="Delete row"
+                            className="rounded-md border border-zinc-200 p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-600"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {rows.length === 0 && (
+                  <p className="py-8 text-center text-sm text-zinc-400">
+                    No rows yet. Click &ldquo;Add Row&rdquo; to get started.
+                  </p>
+                )}
+              </>
             )}
           </div>
         </Card>

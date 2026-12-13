@@ -42,8 +42,9 @@ import { UTM_CONTENT_RE } from "@/lib/utm";
 // Saved drafts: save one (POST, optionally sending it for approval or
 // approving it at once), edit it and/or take a step (PATCH: send for
 // approval, take back, approve, ask for changes, mark as posted, undo
-// posted), delete it (DELETE). Each step is checked against the person's
-// rights (lib/content.ts planChange) and recorded in the draft's history.
+// posted), delete it (DELETE, not while it's posted). Each step is checked
+// against the person's rights (lib/content.ts planChange) and recorded in the
+// draft's history.
 // JSON requests only.
 export const maxDuration = 60;
 
@@ -227,14 +228,28 @@ export async function PATCH(req: Request) {
   }
 }
 
+// Deletes a draft. A posted one stays until someone undoes posted: its tagged
+// link is in the Bulk Builder's Social posts and its results come from GA4
+// (409, with the draft as it is now).
 export async function DELETE(req: Request) {
   const ctx = await contentContext(req, "write");
   if ("error" in ctx) return ctx.error;
   const { me, client, body } = ctx;
+  const id = typeof body.id === "string" ? body.id : "";
   try {
-    const gone = await deleteDraft(me.id, client.id, typeof body.id === "string" ? body.id : "");
-    if (!gone) return bad("That draft is already gone.", 404);
-    return NextResponse.json({ ok: true });
+    if (await deleteDraft(me.id, client.id, id)) return NextResponse.json({ ok: true });
+    const current = await getDraft(me.id, client.id, id);
+    if (!current) return bad("That draft is already gone.", 404);
+    // Posted when the delete ran (someone may have undone it since).
+    const posted = current.status === "posted";
+    return NextResponse.json(
+      {
+        error: posted ? "It's marked as posted. Undo posted to delete it." : "It changed just now. Try again.",
+        code: posted ? "posted" : "changed",
+        draft: current,
+      },
+      { status: 409 }
+    );
   } catch (err) {
     return contentFailure(err, "delete the draft");
   }

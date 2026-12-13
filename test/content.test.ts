@@ -24,6 +24,7 @@ import {
   cleanNote,
   cleanText,
   cleanVoice,
+  contentLinks,
   defaultCampaign,
   draftsCsv,
   fillLink,
@@ -47,6 +48,7 @@ import {
   taggedLink,
   urlsIn,
   utmContentFor,
+  type DraftLinkInput,
   type DraftStatus,
   type GenerateInput,
   type ReviewRights,
@@ -745,5 +747,55 @@ describe("post results", () => {
       ],
     });
     expect(out["2"]).toEqual({ sessions: 0, engagedSessions: 0, keyEvents: 0, days: [] });
+  });
+});
+
+describe("contentLinks", () => {
+  const draft = (over: Partial<DraftLinkInput>): DraftLinkInput => ({
+    id: "d1",
+    platform: "linkedin",
+    topic: "Fall sale",
+    linkUrl: "https://example.com/fall",
+    campaign: "2026_q4_fall_sale",
+    utmContent: "li_fall_sale_abcde",
+    status: "posted",
+    postedAt: "2026-12-01T15:00:00+00:00",
+    postUrl: "https://www.linkedin.com/feed/update/1",
+    ...over,
+  });
+
+  it("lists posted drafts with a link, newest first, with the tagged link that went out", () => {
+    const out = contentLinks([
+      draft({ id: "old", postedAt: "2026-11-02T09:00:00+00:00", utmContent: "li_old_aaaaa" }),
+      draft({ id: "new", platform: "facebook", utmContent: "fb_new_bbbbb", postUrl: null }),
+    ]);
+    expect(out.posts.map((p) => p.id)).toEqual(["new", "old"]);
+    expect(out.posts[0]).toEqual({
+      id: "new",
+      platform: "facebook",
+      topic: "Fall sale",
+      linkUrl: "https://example.com/fall",
+      campaign: "2026_q4_fall_sale",
+      utmContent: "fb_new_bbbbb",
+      link: "https://example.com/fall?utm_source=facebook&utm_medium=social&utm_campaign=2026_q4_fall_sale&utm_content=fb_new_bbbbb",
+      postedAt: "2026-12-01T15:00:00+00:00",
+      postUrl: null,
+    });
+  });
+
+  it("leaves out drafts that aren't posted or have no link, but keeps every utm_content", () => {
+    const out = contentLinks([
+      draft({ id: "a", status: "approved", utmContent: "li_a_aaaaa" }),
+      draft({ id: "b", linkUrl: null, campaign: null, utmContent: "li_b_bbbbb" }),
+      draft({ id: "c", postedAt: null, utmContent: "li_c_ccccc" }),
+      draft({ id: "d", utmContent: "li_d_ddddd" }),
+    ]);
+    expect(out.posts.map((p) => p.id)).toEqual(["d"]);
+    expect(out.contents).toEqual([
+      { utmContent: "li_a_aaaaa", link: "https://example.com/fall?utm_source=linkedin&utm_medium=social&utm_campaign=2026_q4_fall_sale&utm_content=li_a_aaaaa" },
+      { utmContent: "li_b_bbbbb", link: null },
+      { utmContent: "li_c_ccccc", link: "https://example.com/fall?utm_source=linkedin&utm_medium=social&utm_campaign=2026_q4_fall_sale&utm_content=li_c_ccccc" },
+      { utmContent: "li_d_ddddd", link: "https://example.com/fall?utm_source=linkedin&utm_medium=social&utm_campaign=2026_q4_fall_sale&utm_content=li_d_ddddd" },
+    ]);
   });
 });

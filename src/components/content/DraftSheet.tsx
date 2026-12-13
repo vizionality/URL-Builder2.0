@@ -143,6 +143,7 @@ export function DraftSheet({
     setCurrent(d);
     setForm(formOf(d, newPlatform));
     setMessage(note);
+    setConfirmDelete(false);
     onSaved(d);
   }
 
@@ -182,7 +183,12 @@ export function DraftSheet({
     setError(null);
     const r = await sendJson("DELETE", "/api/content/drafts", { id: current.id });
     setBusy(null);
-    if (!r.ok && r.status !== 404) return setError(r.error);
+    if (!r.ok && r.status !== 404) {
+      setConfirmDelete(false);
+      // Someone marked it as posted meanwhile: show it as it is now.
+      if (r.status === 409 && r.data.draft) applySaved(r.data.draft as SavedDraft, null);
+      return setError(r.error);
+    }
     refreshContentAttention();
     onDeleted(current.id);
   }
@@ -236,14 +242,14 @@ export function DraftSheet({
                 {current ? "Save changes" : "Save draft"}
               </button>
             )}
-            {canEdit && current && !confirmDelete && (
+            {editable && current && !confirmDelete && (
               <button type="button" onClick={() => setConfirmDelete(true)} disabled={busy !== null} className={`${secondaryButton} ml-auto text-red-700`}>
                 <Trash2 size={14} aria-hidden /> Delete
               </button>
             )}
-            {canEdit && current && confirmDelete && (
+            {editable && current && confirmDelete && (
               <div className="ml-auto flex flex-wrap items-center gap-2 rounded-md bg-red-50 px-2 py-1.5 text-sm text-red-800" role="alert">
-                <span>{status === "posted" ? "Delete it? Its results go too." : "Delete this draft?"}</span>
+                <span>Delete this draft?</span>
                 <button type="button" onClick={() => setConfirmDelete(false)} disabled={busy !== null} className={secondaryButton}>
                   Cancel
                 </button>
@@ -296,7 +302,7 @@ export function DraftSheet({
         />
 
         {canEdit && status === "posted" && (
-          <p className="rounded-md bg-zinc-50 px-3 py-2 text-sm text-zinc-600">It&apos;s marked as posted, so it stays as it went out. Undo posted to edit it.</p>
+          <p className="rounded-md bg-zinc-50 px-3 py-2 text-sm text-zinc-600">It&apos;s marked as posted, so it stays as it went out. Undo posted to edit or delete it.</p>
         )}
 
         {editable && (

@@ -4,7 +4,8 @@
 // period: the totals plus one report per breakdown, each with the period and
 // its baseline windows as date ranges, run 5 to a batch call. Then the context
 // the AI may use: the client's synced Google Ads days (never a Google Ads
-// request) and the UTM links built in the Bulk Builder. No AI here.
+// request), the UTM links built in the Bulk Builder and the social posts that
+// went live. No AI here.
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getClientBySlug, type ClientRecord } from "@/lib/clients";
 import { getGa4Connection } from "@/lib/ga4-connection";
@@ -25,27 +26,32 @@ import {
 import { addDays, isIsoDate, todayUtc } from "@/lib/dates";
 import { parseGa4Date } from "@/lib/indicators/dates";
 import { linkedAccounts, reportRows } from "@/lib/google-ads-store";
+import { contentLinks } from "@/lib/content";
+import { postedLinks } from "@/lib/content-store";
 import { adsDataStart, pickScope } from "@/lib/google-ads-report";
 import {
   baselineFor,
   breakdownsFor,
   buildDrivers,
-  builtLinks,
   explainMetric,
   gaName,
   isBreakdownId,
   isExplainMetric,
+  linksAround,
   MAX_PERIOD_DAYS,
   metricKeys,
   normalizeFilterQs,
   partsOf,
   periodDays,
+  postLinks,
+  projectLinks,
   type AdsContext,
   type Baseline,
   type BreakdownId,
   type DayPoint,
   type Drivers,
   type ExplainMetricId,
+  type LinkCandidate,
   type LinkContext,
   type Period,
   type RangeRow,
@@ -338,9 +344,15 @@ export async function adsContext(ownerId: string, clientId: string, period: Peri
   }
 }
 
-// UTM links built in the Bulk Builder around the period (builtLinks), from
-// the client's synced projects.
-export async function savedLinks(ownerId: string, slug: string, period: Period): Promise<LinkContext[]> {
+// The links around the period (linksAround): the UTM links in the client's
+// synced Bulk Builder projects and the posts marked as posted in Content.
+// Either one missing (no projects, Content not set up) just leaves it out.
+export async function savedLinks(ownerId: string, client: { id: string; slug: string }, period: Period): Promise<LinkContext[]> {
+  const [projects, posts] = await Promise.all([projectLinksOf(ownerId, client.slug), contentPostLinks(ownerId, client.id, period)]);
+  return linksAround([...projects, ...posts], period);
+}
+
+async function projectLinksOf(ownerId: string, slug: string): Promise<LinkCandidate[]> {
   try {
     const { data, error } = await createAdminClient()
       .from("client_data")
@@ -350,7 +362,18 @@ export async function savedLinks(ownerId: string, slug: string, period: Period):
       .eq("key", "bulkProjects")
       .maybeSingle();
     if (error || !data) return [];
-    return builtLinks(data.value, period);
+    return projectLinks(data.value);
+  } catch {
+    return [];
+  }
+}
+
+// Posted times are UTC: a day either side, then linksAround keeps the dates.
+async function contentPostLinks(ownerId: string, clientId: string, period: Period): Promise<LinkCandidate[]> {
+  try {
+    const from = `${addDays(period.start, -15)}T00:00:00Z`;
+    const to = `${addDays(period.end, 2)}T00:00:00Z`;
+    return postLinks(contentLinks(await postedLinks(ownerId, clientId, from, to, 50)).posts);
   } catch {
     return [];
   }
@@ -376,7 +399,7 @@ export async function loadExplain(
   const [data, ads, links] = await Promise.all([
     fetchDrivers(ctx, metric, period, baseline),
     adsContext(ownerId, ctx.client.id, period, baseline),
-    savedLinks(ownerId, ctx.client.slug, period),
+    savedLinks(ownerId, ctx.client, period),
   ]);
   const drivers = buildDrivers({ metric, period, baseline, totals: data.totals, breakdowns: data.breakdowns, focus, today: todayUtc() });
   return { drivers, ads, links, botRules: ctx.botRules, botFilterOn: !ctx.filters.noBots && ctx.botRules > 0 };

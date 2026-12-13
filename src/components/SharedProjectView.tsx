@@ -6,6 +6,7 @@ import { Copy, Check, FolderPlus } from "lucide-react";
 import { Card } from "@/components/Card";
 import { MAX_PROJECTS, useBulkProjects } from "@/lib/storage";
 import { rowContent } from "@/lib/bulk-rows";
+import { regularProjects, withNewProject } from "@/lib/social-posts";
 import type { BulkRow } from "@/lib/types";
 import { copyText } from "@/lib/clipboard";
 
@@ -33,7 +34,7 @@ export function SharedProjectView({
 
   function importCopy() {
     setImportError(null);
-    if (projectsState.projects.length >= MAX_PROJECTS) {
+    if (regularProjects(projectsState).length >= MAX_PROJECTS) {
       setImportError(
         `You already have the maximum of ${MAX_PROJECTS} projects. Delete one, then import.`
       );
@@ -47,11 +48,7 @@ export function SharedProjectView({
     };
     // Applied again to the team's latest copy when it's saved, so the limit is
     // checked there too.
-    setProjectsState((prev) =>
-      prev.projects.length >= MAX_PROJECTS
-        ? prev
-        : { projects: [...prev.projects, newProject], activeProjectId: newId }
-    );
+    setProjectsState((prev) => withNewProject(prev, newProject, MAX_PROJECTS));
     router.push("/bulk");
   }
 

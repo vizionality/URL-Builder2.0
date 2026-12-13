@@ -17,6 +17,10 @@ export type BulkRow = {
   // When the row's current link was made (ISO time), for Ask AI's "UTM links
   // built around then". Rows from before it was recorded have none.
   builtAt?: string;
+  // Rows added to the Social posts project (lib/social-posts.ts): the day the
+  // post went live (YYYY-MM-DD, optional) and the live post's link.
+  postedAt?: string;
+  postUrl?: string;
 };
 
 export type BulkProject = {
