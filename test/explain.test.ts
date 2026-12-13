@@ -434,7 +434,10 @@ describe("what the AI gets", () => {
     botRules: 2,
     botFilterOn: false,
     ads: { currency: "USD", accounts: 1, now: { spend: 120, clicks: 300, conversions: 4 }, before: { spend: 118, clicks: 290, conversions: 5 }, campaigns: [{ name: "Brand", clicksNow: 140, clicksBefore: 100 }] },
-    links: [{ createdAt: "2026-10-25T10:00:00.000Z", source: "facebook", medium: "social", campaign: "fall_sale", url: "https://example.com/fall" }],
+    links: [
+      { createdAt: "2026-10-25T10:00:00.000Z", source: "facebook", medium: "social", campaign: "fall_sale", content: "", url: "https://example.com/fall" },
+      { createdAt: "2026-10-24T10:00:00.000Z", source: "instagram", medium: "social", campaign: "fall_sale", content: "story", url: "https://example.com/fall" },
+    ],
     today: TODAY,
   });
 
@@ -446,6 +449,7 @@ describe("what the AI gets", () => {
     expect(text).toContain("Total: 1,180 vs about 280 usual (+900, +321%)");
     expect(text).toContain("Google Ads (1 account, USD), same days: spend $120.00 vs about $118.00, clicks 300 vs about 290, conversions 4 vs about 5. Campaign clicks that changed most: Brand +40.");
     expect(text).toContain("- Sun, Oct 25: facebook / social / fall_sale (https://example.com/fall)");
+    expect(text).toContain("- Sat, Oct 24: instagram / social / fall_sale, utm_content story (https://example.com/fall)");
     expect(text.length).toBeLessThan(2000);
   });
 
@@ -564,8 +568,25 @@ describe("UTM links built around a period", () => {
       source: "facebook",
       medium: "paid_social",
       campaign: "late",
+      content: "",
       url: "https://example.com/",
     });
+  });
+
+  it("gives each link's UTM Content, also for rows saved before the column", () => {
+    const at = "2026-11-16T10:00:00.000Z";
+    const old = "https://example.com/?utm_source=facebook&utm_medium=paid_social&utm_campaign=2026_q4_sale&utm_content=story";
+    const value = {
+      projects: [
+        {
+          rows: [
+            row({ content: "reel", generatedUrl: old.replace("story", "reel"), builtAt: at }),
+            row({ generatedUrl: old, builtAt: "2026-11-17T10:00:00.000Z" }),
+          ],
+        },
+      ],
+    };
+    expect(builtLinks(value, period).map((l) => l.content)).toEqual(["story", "reel"]);
   });
 
   it("leaves out rows without a link or without a time, and lists each link once", () => {

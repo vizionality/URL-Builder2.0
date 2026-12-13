@@ -115,6 +115,7 @@ export default function Home() {
       source: source.trim(),
       medium: medium.trim(),
       campaign: campaign.trim(),
+      content: content.trim(),
       generatedUrl: result.url,
       builtAt: new Date().toISOString(),
     };

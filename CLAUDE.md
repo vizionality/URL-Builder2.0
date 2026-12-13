@@ -21,7 +21,7 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
 ### UTM Builder (/app)
 - Two columns: "Build Your UTM URL" form (Quick Template, Website URL*, UTM Source*, UTM Medium*, UTM Campaign*,
   UTM Content, helper text, Clear Form) and "Generated UTM URL" card (live assembled URL, copy, and add it to a Bulk
-  Builder project, which records the row's `builtAt`; empty state when blank).
+  Builder project with its UTM Content, which records the row's `builtAt`; empty state when blank).
 - Quick Template (`components/TemplatePicker.tsx`, templates in `lib/utmTemplates.ts`) fills source, medium and
   content for a platform and placement (Instagram, Google Ads, email, ...).
 
@@ -30,8 +30,10 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   cards (Projects, UTMs in This Project, Total UTMs). Rows save as they change; the header's Save also fires
   `bulk_builder_used`.
 - "Bulk UTM Builder" spreadsheet-style table. Columns: Website URL (text), UTM Source, UTM Medium and UTM Campaign
-  (dropdowns from UTM Options; a value since removed from the options shows as "(removed)"), Generated URL (auto,
-  read-only), Actions (copy, delete).
+  (dropdowns from UTM Options; a value since removed from the options shows as "(removed)"), UTM Content (text,
+  optional), Generated URL (auto, read-only), Actions (copy, delete). Rows saved before UTM Content existed read it
+  back from their link, so editing them keeps it (`lib/bulk-rows.ts`: `rowContent`, `rowLink`, `editRow`;
+  unit-tested).
 - Buttons: Add Row, Clear All, Copy All URLs, Share; Export (CSV). Generated URL updates live per row, and a row whose
   link is new or changed records when (`builtAt`, for Ask AI).
 - Share: `POST /api/projects/share` (analyst+) saves a snapshot of the project (name and up to 500 rows) in
@@ -193,7 +195,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   as suggested questions. `GET /api/ga4/explain` compares a period with its baseline (up to 7 days: the same days
   of the 3 weeks before, leaving out a week far from the others; longer: the period before), split by up to 12
   breakdowns, ranks what moved (rates split mix-aware so the parts add up), flags bot-like segments, and adds
-  synced Google Ads totals and the UTM links built in the Bulk Builder around then (rows' `builtAt`, `builtLinks`)
+  synced Google Ads totals and the UTM links built in the Bulk Builder around then (rows' `builtAt`, `builtLinks`,
+  with their UTM Content)
   (each answer's free "Numbers from GA4" fold). Pure
   logic in `lib/explain.ts` (unit-tested), GA4 reads in `lib/explain-ga4.ts`.
   Typed questions name their own dates and metric ("in October", "last week", "Q3", "leads"), read by
@@ -442,8 +445,9 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   - utmOptions { sources[], mediums[], campaigns[] }. Defaults:
     sources [google, facebook, newsletter, twitter]; mediums [cpc, banner, email, social];
     campaigns [spring_sale, product_launch, black_friday].
-  - bulkProjects { projects: [{ id, name, rows: [{ id, baseUrl, source, medium, campaign, generatedUrl, builtAt? }] }],
-    activeProjectId }. `builtAt` is when the row's current link was made (older rows have none).
+  - bulkProjects { projects: [{ id, name, rows: [{ id, baseUrl, source, medium, campaign, content?, generatedUrl,
+    builtAt? }] }], activeProjectId }. `content` is the row's UTM Content and `builtAt` when its current link was made
+    (older rows have neither; `rowContent` reads their UTM Content from the link).
   - dashboardPages (custom dashboard page names) and impactTests (saved Impact Tests).
 - `/api/client-data` takes only those four keys. The GA4 property comes from the server (`useGa4PropertyId` reads
   `/api/ga4/connection`), never from browser storage.

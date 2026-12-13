@@ -9,6 +9,7 @@ import { addDays, daysBetween, isIsoDate, weekdayOf } from "@/lib/dates";
 import { formatDuration, pctDelta } from "@/lib/report";
 import { scoreSegment, type BotDimension } from "@/lib/bot-signals";
 import { formatMoney } from "@/lib/google-ads-report";
+import { rowContent } from "@/lib/bulk-rows";
 
 // ---------- Metrics ----------
 
@@ -932,7 +933,7 @@ function formatSigned(v: number): string {
 }
 
 // A UTM link built in the builder around the period.
-export type LinkContext = { createdAt: string; source: string; medium: string; campaign: string; url: string };
+export type LinkContext = { createdAt: string; source: string; medium: string; campaign: string; content: string; url: string };
 
 const asRecord = (v: unknown): Record<string, unknown> | null =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
@@ -961,6 +962,7 @@ export function builtLinks(projectsValue: unknown, period: Period): LinkContext[
         source: String(row.source ?? ""),
         medium: String(row.medium ?? ""),
         campaign: String(row.campaign ?? ""),
+        content: rowContent(row),
         url: String(row.baseUrl ?? ""),
       });
     }
@@ -970,7 +972,8 @@ export function builtLinks(projectsValue: unknown, period: Period): LinkContext[
 
 export function linkLine(l: LinkContext): string {
   const day = isIsoDate(l.createdAt.slice(0, 10)) ? formatPeriod({ start: l.createdAt.slice(0, 10), end: l.createdAt.slice(0, 10) }) : "";
-  return `${day ? `${day}: ` : ""}${clean(l.source, 40)} / ${clean(l.medium, 40)} / ${clean(l.campaign, 60)} (${clean(l.url, 80)})`;
+  const content = l.content.trim() ? `, utm_content ${clean(l.content, 60)}` : "";
+  return `${day ? `${day}: ` : ""}${clean(l.source, 40)} / ${clean(l.medium, 40)} / ${clean(l.campaign, 60)}${content} (${clean(l.url, 80)})`;
 }
 
 // Values anyone can set (page paths, campaign names, referrers) go to the AI
