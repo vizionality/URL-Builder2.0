@@ -29,7 +29,7 @@ function anthropicFailure(err: unknown): string {
 
 // Campaign Creator: Claude suggests 3 to 5 snake_case initiative names for a
 // campaign description. Analysts and up; counted against the account's
-// monthly AI budget (shared with Ask AI and Content) and rate-limited per
+// monthly AI budget (shared with Ask AI, Content and report summaries) and rate-limited per
 // person.
 export async function POST(req: Request) {
   const me = await getAppUser();

@@ -208,7 +208,8 @@ function adsScope(accounts: AdsAccountRow[], currency: string | null): AdsScope 
 
 // Each synced day is complete up to the day before its account's last sync
 // (that day was still running); the scope is complete through the earliest.
-function adsThrough(accounts: AdsAccountRow[]): string | null {
+// Also used by the monthly reports.
+export function adsThrough(accounts: AdsAccountRow[]): string | null {
   let through: string | null = null;
   for (const a of accounts) {
     const at = a.last_synced_at ? new Date(a.last_synced_at) : null;

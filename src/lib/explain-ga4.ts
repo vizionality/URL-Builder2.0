@@ -185,7 +185,11 @@ export async function fetchSeries(ctx: ExplainCtx, metric: ExplainMetricId, star
 // Runs report bodies 5 to a batch call. GA4 fails a whole batch when one report
 // in it can't run (a breakdown this property can't pair with the metric), so a
 // failed batch is retried one report at a time and only that report is dropped.
-async function runTolerant(ctx: ExplainCtx, bodies: unknown[]): Promise<(RawRow[] | null)[]> {
+// Also used by the monthly reports (lib/client-report-data.ts).
+export async function runTolerant(
+  ctx: Pick<ExplainCtx, "propertyId" | "token" | "signal">,
+  bodies: unknown[]
+): Promise<(RawRow[] | null)[]> {
   const out: (RawRow[] | null)[] = bodies.map(() => null);
   const batches = chunk(
     bodies.map((body, i) => ({ body, i })),
@@ -214,7 +218,7 @@ async function runTolerant(ctx: ExplainCtx, bodies: unknown[]): Promise<(RawRow[
 }
 
 // GA4 adds a "date_range_N" dimension last when a report has several ranges.
-function rangeIndex(r: RawRow): number {
+export function rangeIndex(r: RawRow): number {
   const dv = r.dimensionValues ?? [];
   const m = /^date_range_(\d+)$/.exec(dv[dv.length - 1]?.value ?? "");
   return m ? Number(m[1]) : 0;

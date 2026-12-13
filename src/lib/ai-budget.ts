@@ -1,5 +1,6 @@
 // One monthly AI budget per account (AI_MONTHLY_BUDGET_USD, default $20),
-// shared by Ask AI, Content and Campaign Creator's suggestions. Server-only.
+// shared by Ask AI, Content, Campaign Creator's suggestions and report
+// summaries. Server-only.
 import { AiSetupError, spendSince } from "@/lib/ai-answers-store";
 import { AiUsageSetupError, usageSpendSince } from "@/lib/ai-usage-store";
 import { ContentSetupError, contentSpendSince } from "@/lib/content-store";

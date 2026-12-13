@@ -43,7 +43,7 @@ values. Each other group turns on a feature:
 | Sign-in and storage | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Run the migrations (below). For Continue with Google, turn on the Google provider in Supabase: Authentication > Providers. |
 | GA4, Search Console, Google Ads | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | In the Google Cloud project: enable the Google Analytics Data API, Google Analytics Admin API, Google Search Console API and Google Ads API; add `<app URL>/api/ga4/oauth/callback` as a redirect URI. |
 | Attribution | `BIGQUERY_SA_KEY` (`BIGQUERY_PROJECT_ID` optional) | The BigQuery API enabled in that project. Tables are created on first use. |
-| AI (Campaign Creator, Ask AI, Content) | `ANTHROPIC_API_KEY` (`AI_MONTHLY_BUDGET_USD` optional) | |
+| AI (Campaign Creator, Ask AI, Content, report summaries) | `ANTHROPIC_API_KEY` (`AI_MONTHLY_BUDGET_USD` optional) | |
 | Nightly Google Ads sync | `CRON_SECRET` | Vercel Cron, set up by `vercel.json`. |
 | Bot protection on sign-up | `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | The secret key in Supabase: Authentication > Attack Protection. |
 

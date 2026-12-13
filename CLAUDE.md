@@ -8,8 +8,8 @@ Console and Google Ads, AI help (Ask AI, Content drafts, campaign name suggestio
 ## Shared layout (match the mockups)
 - Left sidebar: green logo block "UTMBuilder", subtitle "Campaign Tracker".
   Nav items with lucide-react icons (`lib/nav.ts`), in order: Dashboard, UTM Builder, Campaigns, Media Library,
-  Impact Test, Bulk Builder, Campaign Creator, Content, Campaign Performance, UTM Options, Clients, Signals, Screener,
-  Integrations, Team
+  Impact Test, Bulk Builder, Campaign Creator, Content, Campaign Performance, Reports, UTM Options, Clients, Signals,
+  Screener, Integrations, Team
   (items below a person's role are hidden). Active item highlighted light green.
 - Top header per page: title + subtitle left; Export and Save buttons right where the page has them (Save = green
   primary).
@@ -138,10 +138,10 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   events by `sessionManualAdContent` (the draft's utm_content, case-insensitive) from the day before it was posted to
   today, with the client's bot filter, for drafts posted in the last year (up to 250). Shown in the sheet, on the
   list's rows and in the Export.
-- Budget: one monthly AI budget per account shared with Ask AI and Campaign Creator's suggestions (`lib/ai-budget.ts`,
-  `AI_MONTHLY_BUDGET_USD`); admins see "AI this month" under the composer, nobody else sees costs. Claude gets until 8
-  seconds before the route's 60-second limit; a call stopped there keeps the drafts it finished, and its cost counts
-  either way.
+- Budget: one monthly AI budget per account shared with Ask AI, Campaign Creator's suggestions and report summaries
+  (`lib/ai-budget.ts`, `AI_MONTHLY_BUDGET_USD`); admins see "AI this month" under the composer, nobody else sees
+  costs. Claude gets until 8 seconds before the route's 60-second limit; a call stopped there keeps the drafts it
+  finished, and its cost counts either way.
 
 ### Dashboard (/dashboard)
 - A GA4 report modeled on the Hearthside Looker Studio dashboard. Header: session medium
@@ -269,8 +269,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   RLS-no-policies, only `lib/ai-answers-store.ts` queries it); `GET /api/ai/explain?widget=` lists a card's chat
   (same filters) when it reopens. The same metric, dates, filters, bot rules, question and earlier answer reuse a
   saved answer at no cost (a period ending in the last 3 days is redone after 6 hours, as GA4 fills those days in).
-  Monthly cap per account (`AI_MONTHLY_BUDGET_USD`, default $20, shared with Content and Campaign Creator's
-  suggestions through `lib/ai-budget.ts`) and
+  Monthly cap per account (`AI_MONTHLY_BUDGET_USD`, default $20, shared with Content, Campaign Creator's
+  suggestions and report summaries through `lib/ai-budget.ts`) and
   10 asks a minute per person; admins see the month's spend in the bubble's header and each answer's cost; nobody
   else sees costs. Any signed-in team member (viewers too), never share links. No Search Console data yet.
 - AI Overview (/dashboard/ai): the same GA4 report (`components/dashboard/GaDashboard.tsx`, `aiOnly`)
@@ -534,6 +534,36 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   `/api/clients/overview` adds `goals` for clients with goals around this month. Dashboard: the Monthly goals card
   (Edit goals for analyst+). The editor is a side sheet: a month picker, the four goals, Clear all.
 
+### Reports (/c/<slug>/reports)
+- A client's month of results, to send them: GA4, the month's goals, Search Console, Google Ads and the posts that went
+  out, each against the month before and the same month a year earlier (while the month is under way, its days so far
+  against the same days of both). Sidebar after Campaign Performance (every role); `/reports` redirects to the client;
+  `?month=YYYY-MM` opens a month (this month back 36 months; default last month). `components/reports/ClientReport.tsx`
+  and `ReportSummary.tsx`; pure helpers in `lib/client-report.ts` (unit-tested), the reads in `lib/client-report-data.ts`.
+- `GET /api/reports?month=` (any team member who can see the client, not share links; computed on read, never stored):
+  days in the client's time zone (its GA4 property's, else its Google Ads accounts', else UTC), from the month's first
+  complete day. GA4 with the client's bot filter: totals, day by day against the month before, and the top 10 channels,
+  source / mediums, campaigns and landing pages with their change. The goals as on the Monthly goals card. Search
+  Console: totals, top searches and pages (it keeps 16 months, so older months leave it out). Google Ads from the
+  synced rows only (never a Google Ads request; the accounts in the currency most of them use, the campaigns with the
+  most spend). Content's posted drafts and the Social posts rows with a Posted date in the month (up to 100), each
+  with GA4 sessions and key events by its utm_content from the day before it went out, and the UTM links built in the
+  Bulk Builder in those days by campaign. A source that isn't set up is listed once at the end ("Not in this report");
+  one that fails says so with Try again, and such a report isn't kept in the browser's cache.
+- Summary at the top: `client_reports` (migration `20261015_client_reports.sql`, RLS-no-policies, only
+  `lib/client-report-store.ts` queries it), one per client and month: the text (up to 6,000 characters), who wrote or
+  edited it and when, and the last day of data it was written from (a note says when the report has run on since).
+  `POST /api/reports/summary` (analyst+, JSON only, 5 a minute per person) is one Claude call (the route's `MODEL`,
+  server-side fallbacks, effort low) that streams JSON lines: `text` pieces, then `done` with the saved summary, or
+  `error`. Claude reads only the app's compact text of the numbers (`reportDataText`: the comparisons, the segments
+  that moved most across more GA4 breakdowns, Search Console's movers, goals, ads and posts), writes in plain words for
+  the client and invents nothing. It finishes and saves if the page closes (`after`), gets until 8 seconds before the
+  route's 60-second limit, and counts against the monthly AI budget (`ai_usage`, feature `report_summary`). `PATCH`
+  saves a summary someone wrote or edited and `DELETE` removes it; these and Claude's send the version they read
+  (`expectedUpdatedAt`; 409 with theirs, shown under the editor). `GET` gives the month's summary, whether Claude is
+  set up and, for admins, the month's AI spend. Viewers read and copy it.
+- Export (CSV): the report's numbers with the month before and the same month a year earlier (`reportCsv`).
+
 ## GA4 integration (real data)
 - Reading GA4 uses the Google Analytics Data API over REST with the client's Google login (OAuth refresh
   token from `getGa4Connection`, exchanged by `getAccessToken`) and its numeric Property ID (NOT the
@@ -567,8 +597,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   NEXT_PUBLIC_META_PIXEL_ID.
 - Server-only: SUPABASE_SERVICE_ROLE_KEY. GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET (GOOGLE_OAUTH_REDIRECT_URI
   optional). BIGQUERY_SA_KEY (BIGQUERY_PROJECT_ID optional): attribution storage. ANTHROPIC_API_KEY: Campaign Creator
-  AI, Ask AI and Content. AI_MONTHLY_BUDGET_USD: optional, Ask AI, Content and Campaign Creator suggestions spending
-  cap per account per month (default 20). CRON_SECRET: Vercel sends it to cron routes (Google Ads nightly sync).
+  AI, Ask AI, Content and report summaries. AI_MONTHLY_BUDGET_USD: optional, their shared spending cap per account per
+  month (default 20). CRON_SECRET: Vercel sends it to cron routes (Google Ads nightly sync).
   GOOGLE_ADS_DAILY_OPS: optional, the Cloud project's Google Ads operations a day (default 2880, Explorer).
 
 ## Rules
@@ -583,7 +613,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   `weekdayOf`, `todayUtc`, `todayIn`; in the browser `localToday` and `formatWhen`), money (`formatMoney` in
   `lib/google-ads-report.ts`, with a "text" style for sentences), copy to clipboard (`copyText`, `lib/clipboard.ts`,
   which falls back to a prompt), Escape to close (`lib/use-escape.ts`), JSON-only requests (`isJsonRequest`,
-  `lib/request-guard.ts`; 415 otherwise) and the utm_content rule (`UTM_CONTENT_RE` / `cleanUtmContent`, `lib/utm.ts`).
+  `lib/request-guard.ts`; 415 otherwise), the utm_content rule (`UTM_CONTENT_RE` / `cleanUtmContent`, `lib/utm.ts`) and
+  reading a streamed JSON lines response in the browser (`readJsonLines`, `lib/ndjson.ts`).
 - Rate limits: `rateLimit` (`lib/rate-limit.ts`, in memory per server instance, best effort) drops its own expired
   windows once a minute; routes only call `rateLimit`.
 - JSX text: the compiler (SWC) drops the space at the start of text that follows an element or {expression} on the

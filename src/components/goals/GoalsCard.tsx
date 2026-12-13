@@ -29,7 +29,8 @@ const smallButton =
 const arrowButton = "rounded-md border border-zinc-200 p-1 text-zinc-600 hover:bg-zinc-50 disabled:opacity-40";
 
 // What the numbers are, how far they go, and where carried-over goals came from.
-function footnote(d: GoalsView): string {
+// Also under the goals in monthly reports.
+export function goalsFootnote(d: GoalsView): string {
   const end = lastDay(d.month);
   const throughOf = (metrics: string[]) => d.lines.find((l) => metrics.includes(l.metric) && l.through)?.through ?? null;
   const ga4 = throughOf(["leads", "sessions"]);
@@ -133,7 +134,7 @@ export function GoalsCard({ slug, canEdit }: { slug: string; canEdit: boolean })
       ) : (
         <div className={loading ? "opacity-60" : ""}>
           <GoalLines lines={d.lines} month={d.month} currency={d.currency} variant="tile" />
-          <p className="mt-3 text-xs text-zinc-500">{footnote(d)}</p>
+          <p className="mt-3 text-xs text-zinc-500">{goalsFootnote(d)}</p>
         </div>
       )}
 
