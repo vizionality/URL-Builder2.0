@@ -6,7 +6,7 @@
 import type { ClientRecord } from "@/lib/clients";
 import { getGa4Connection, type Ga4Connection } from "@/lib/ga4-connection";
 import { getAccessToken } from "@/lib/google-oauth";
-import { detectKeyMetric, ga4FailureMessage, runReport, runReportWithMeta, type RawRow } from "@/lib/ga4-api";
+import { detectKeyMetric, ga4FailureMessage, propertyMeta, runReport, type RawRow } from "@/lib/ga4-api";
 import { pageFilterExpr } from "@/lib/ga4-filters";
 import { explainFilters, rangeIndex, runTolerant, type ExplainCtx } from "@/lib/explain-ga4";
 import { EXPLAIN_BREAKDOWNS, formatDay, gaName, type BreakdownId, type Period, type RangeRow, type Vals } from "@/lib/explain";
@@ -121,25 +121,6 @@ export async function loadReport(o: LoadOptions): Promise<LoadedReport | null> {
 // ---------- GA4 ----------
 
 type Ga4Ready = { ctx: ExplainCtx; timeZone: string | null; currency: string | null };
-
-// A property's time zone and currency rarely change: kept a few hours per server instance.
-const META_TTL_MS = 6 * 3600_000;
-const metaCache = new Map<string, { timeZone: string | null; currency: string | null; at: number }>();
-
-async function propertyMeta(propertyId: string, token: string, signal?: AbortSignal) {
-  const hit = metaCache.get(propertyId);
-  if (hit && Date.now() - hit.at < META_TTL_MS) return hit;
-  const { timeZone, currencyCode } = await runReportWithMeta(
-    propertyId,
-    token,
-    { dateRanges: [{ startDate: "yesterday", endDate: "today" }], metrics: [{ name: "sessions" }], limit: 1 },
-    signal
-  );
-  const meta = { timeZone, currency: currencyCode, at: Date.now() };
-  if (metaCache.size >= 500) metaCache.clear();
-  metaCache.set(propertyId, meta);
-  return meta;
-}
 
 async function ga4Ready(o: LoadOptions, conn: Ga4Connection | null): Promise<Ga4Ready | SourceIssue> {
   if (!conn?.refresh_token) return issue("not_connected", "Google Analytics isn't connected. Connect it on the Integrations page.");

@@ -17,7 +17,9 @@ export type AttentionStore<T> = {
   refresh: () => void;
 };
 
-export function attentionStore<T extends { total: number; clients: unknown[] }>(url: string): AttentionStore<T> {
+// `url`: the address to load, or a function that gives it at each load (one
+// that carries the browser's date).
+export function attentionStore<T extends { total: number; clients: unknown[] }>(url: string | (() => string)): AttentionStore<T> {
   let state: T | null = null;
   let loadedAt = 0;
   let inflight: Promise<void> | null = null;
@@ -25,7 +27,7 @@ export function attentionStore<T extends { total: number; clients: unknown[] }>(
   const listeners = new Set<() => void>();
 
   function load(): Promise<void> {
-    inflight ??= fetch(url, { cache: "no-store" })
+    inflight ??= fetch(typeof url === "string" ? url : url(), { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: unknown) => {
         const o = d as T | null;

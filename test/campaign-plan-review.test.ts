@@ -373,6 +373,6 @@ describe("threads and attention", () => {
     // Approved by hand: the team already knows.
     expect(planAttentionKind({ status: "approved", decision: null })).toBeNull();
     expect(planAttentionKind({ status: "live", decision: "approved" })).toBeNull();
-    expect(planAttentionTotal({ changes: 1, approved: 2, comments: 3 })).toBe(6);
+    expect(planAttentionTotal({ changes: 1, approved: 2, comments: 3, reminders: 4 })).toBe(10);
   });
 });

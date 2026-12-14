@@ -1,23 +1,17 @@
 import { NextResponse } from "next/server";
 import type { ResultsState } from "@/lib/content";
 import { contentContext } from "@/lib/content-api";
-import { getGa4Connection } from "@/lib/ga4-connection";
-import { getAccessToken } from "@/lib/google-oauth";
-import { batchRunReports, detectKeyMetric, ga4FailureMessage, runReportWithMeta, type RawRow } from "@/lib/ga4-api";
-import { pageFilterExpr, parsePageFilters, type PageFilters } from "@/lib/ga4-filters";
-import { applyBotFilter } from "@/lib/bot-filter";
-import { addDays, daysBetween, isIsoDate } from "@/lib/dates";
+import { batchRunReports, detectKeyMetric, runReportWithMeta, type RawRow } from "@/lib/ga4-api";
+import { pageFilterExpr } from "@/lib/ga4-filters";
+import { daysBetween, isIsoDate } from "@/lib/dates";
 import { parseGa4Date } from "@/lib/indicators/dates";
-import { formatCustomerId } from "@/lib/google-ads-core";
-import { AdsReportTooLargeError, AdsSetupError, linkedAccounts, reportRows } from "@/lib/google-ads-store";
-import { buildAdsReport, pickScope, scopeCoverage, type AdsStoredRow } from "@/lib/google-ads-report";
+import { adsReport, ga4Access, ga4Failed, readAds, type Range } from "@/lib/campaign-data";
 import {
   EMPTY_METRICS,
   adsByName,
   campaignKey,
   fillDays,
   mergeGa4Campaigns,
-  type AdsStatus,
   type CampaignDetailResponse,
   type CampaignMetrics,
   type CampaignPerformanceResponse,
@@ -25,6 +19,8 @@ import {
 } from "@/lib/campaign-performance";
 
 export const maxDuration = 60;
+
+const LABEL = "Campaign performance";
 
 // The longest range: one campaign's daily report has a row per day.
 const MAX_DAYS = 1096;
@@ -65,11 +61,11 @@ export async function GET(req: Request) {
 
   try {
     if (!key) {
-      const [ga4, ads] = await Promise.all([tableGa4(me.id, client.slug, range, req.signal), readAds(me.id, client.id, range)]);
+      const [ga4, ads] = await Promise.all([tableGa4(me.id, client.slug, range, req.signal), readAds(me.id, client.id, range, LABEL)]);
       const body: CampaignPerformanceResponse = { ...range, ...ga4, ads: ads.status, adsCampaigns: adsByName(adsReport(ads, range).campaigns) };
       return NextResponse.json(body, noStore);
     }
-    const [ga4, ads] = await Promise.all([detailGa4(me.id, client.slug, range, names, req.signal), readAds(me.id, client.id, range)]);
+    const [ga4, ads] = await Promise.all([detailGa4(me.id, client.slug, range, names, req.signal), readAds(me.id, client.id, range, LABEL)]);
     // This name's Google Ads campaigns, and their days.
     const mine = adsReport(ads, range).campaigns.filter((c) => campaignKey(c.name) === key);
     const ids = new Set(mine.map((c) => `${c.customerId}:${c.campaignId}`));
@@ -85,10 +81,8 @@ export async function GET(req: Request) {
 
 // ---------- GA4 ----------
 
-type Range = { startDate: string; endDate: string };
 type TablePart = Pick<CampaignPerformanceResponse, "ga4" | "currency" | "all" | "notCampaign" | "campaigns" | "truncated">;
 type DetailPart = Pick<CampaignDetailResponse, "ga4" | "contents" | "sourceMedium" | "pages" | "days">;
-type Access = { propertyId: string; token: string; filters: PageFilters };
 
 const num = (r: RawRow, i: number) => Number(r.metricValues?.[i]?.value ?? 0) || 0;
 const dim = (r: RawRow, i: number) => r.dimensionValues?.[i]?.value ?? "";
@@ -96,28 +90,6 @@ const dim = (r: RawRow, i: number) => r.dimensionValues?.[i]?.value ?? "";
 const metricsOf = (r: RawRow): CampaignMetrics => ({ sessions: num(r, 0), engagedSessions: num(r, 1), keyEvents: num(r, 2), revenue: num(r, 3) });
 const metricsFor = (keyMetric: string) => ["sessions", "engagedSessions", keyMetric, "totalRevenue"].map((name) => ({ name }));
 const bySessions = [{ desc: true, metric: { metricName: "sessions" } }];
-
-// The client's GA4 property and a token, with its bot filter; or why not.
-async function ga4Access(ownerId: string, slug: string): Promise<Access | ResultsState> {
-  const conn = await getGa4Connection(ownerId, slug).catch(() => null);
-  if (!conn?.refresh_token) return { state: "not_connected" };
-  if (!conn.property_id) return { state: "no_property" };
-  let token: string;
-  try {
-    token = await getAccessToken(conn.refresh_token);
-  } catch {
-    return { state: "error", message: "Google auth expired. Reconnect Google Analytics." };
-  }
-  const filters = parsePageFilters(new URLSearchParams());
-  await applyBotFilter(filters, ownerId, slug);
-  return { propertyId: conn.property_id, token, filters };
-}
-
-function failed(err: unknown, signal: AbortSignal): ResultsState {
-  if (signal.aborted) throw err;
-  console.error("Campaign performance: GA4 failed:", err instanceof Error ? err.message.slice(0, 200) : "unknown");
-  return { state: "error", message: ga4FailureMessage(err) };
-}
 
 // Every campaign in the dates, with GA4's totals over all sessions.
 async function tableGa4(ownerId: string, slug: string, range: Range, signal: AbortSignal): Promise<TablePart> {
@@ -151,7 +123,7 @@ async function tableGa4(ownerId: string, slug: string, range: Range, signal: Abo
       truncated: rowCount > rows.length,
     };
   } catch (err) {
-    return none(failed(err, signal));
+    return none(ga4Failed(err, signal, LABEL));
   }
 }
 
@@ -196,65 +168,6 @@ async function detailGa4(ownerId: string, slug: string, range: Range, names: str
       days: fillDays(days, range.startDate, range.endDate),
     };
   } catch (err) {
-    return none(failed(err, signal));
-  }
-}
-
-// ---------- Google Ads (synced rows only) ----------
-
-type AdsData = { status: AdsStatus; rows: AdsStoredRow[]; dataStart: string | null };
-
-// The synced rows summed per campaign and day for the dates (no previous
-// period: an empty one).
-function adsReport(ads: AdsData, range: Range) {
-  return buildAdsReport(ads.rows, {
-    start: range.startDate,
-    end: range.endDate,
-    prevStart: range.startDate,
-    prevEnd: addDays(range.startDate, -1),
-    dataStart: ads.dataStart,
-  });
-}
-
-// The client's linked accounts in the currency most of them use (totals never
-// add up currencies), and their synced daily rows from the later of the range
-// start and the first day all of them have.
-async function readAds(ownerId: string, clientId: string, range: Range): Promise<AdsData> {
-  const without = (status: AdsStatus): AdsData => ({ status, rows: [], dataStart: null });
-  try {
-    const linked = await linkedAccounts(ownerId, clientId);
-    if (!linked.length) return without({ state: "none" });
-    const scope = pickScope(
-      linked.map((a) => ({ customerId: a.customer_id, currencyCode: a.currency_code })),
-      {}
-    );
-    const inScope = linked.filter((a) => scope.customerIds.includes(a.customer_id));
-    const synced = inScope.filter((a) => a.backfilled_at);
-    if (!synced.length) return without({ state: "waiting" });
-    const { dataStart, updatedAt } = scopeCoverage(
-      synced.map((a) => ({ timeZone: a.time_zone, backfilledAt: a.backfilled_at, lastSyncedAt: a.last_synced_at }))
-    );
-    const from = dataStart && dataStart > range.startDate ? dataStart : range.startDate;
-    const rows = from <= range.endDate ? await reportRows(ownerId, synced.map((a) => a.customer_id), from, range.endDate) : [];
-    return {
-      status: {
-        state: "ok",
-        currency: scope.currency || null,
-        dataStart,
-        updatedAt,
-        accounts: synced.map((a) => ({ customerId: a.customer_id, name: a.name || formatCustomerId(a.customer_id) })),
-        waiting: inScope.length - synced.length,
-        otherCurrency: linked.length - inScope.length,
-      },
-      rows,
-      dataStart,
-    };
-  } catch (e) {
-    if (e instanceof AdsSetupError) return without({ state: "setup" });
-    if (e instanceof AdsReportTooLargeError) {
-      return without({ state: "error", message: "These dates have too much Google Ads data to show at once. Pick a shorter range." });
-    }
-    console.error("Campaign performance: Google Ads data skipped:", e instanceof Error ? e.message.slice(0, 200) : "unknown");
-    return without({ state: "error", message: "Google Ads data couldn't load. Try again later." });
+    return none(ga4Failed(err, signal, LABEL));
   }
 }

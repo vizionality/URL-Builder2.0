@@ -1,35 +1,49 @@
-// Campaign plans (migrations 20261020_campaign_plans.sql and
-// 20261022_campaign_plan_review.sql): each client's plans and their steps.
-// Server-only: every read and write goes through the service role, always
-// filtered by owner and client. updated_at has no trigger: writes here set
-// it, and a plan's content only changes while it is as last read. The review
-// (versions, links, comments) is in lib/campaign-plan-review-store.ts.
+// Campaign plans (migrations 20261020_campaign_plans.sql,
+// 20261022_campaign_plan_review.sql and 20261023_campaign_plan_launch.sql):
+// each client's plans and their steps. Server-only: every read and write goes
+// through the service role, always filtered by owner and client. updated_at
+// has no trigger: writes here set it, and a plan's content only changes while
+// it is as last read. The review (versions, links, comments) is in
+// lib/campaign-plan-review-store.ts, the launch steps' ticks in
+// lib/campaign-plan-launch-store.ts.
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isPlatform } from "@/lib/campaign-plan-specs";
 import { cleanPlan, isPlanStatus, planSummary, type Plan, type PlanChannel, type PlanStatus } from "@/lib/campaign-plans";
+import { LAUNCH_STATUSES, cleanReminders, planReminders, type DueReminder, type ReminderEntry } from "@/lib/campaign-plan-launch";
 import type { Decision, VersionKind } from "@/lib/campaign-plan-review";
 
 export const PLANS_MIGRATION = "20261020_campaign_plans.sql";
 export const REVIEW_MIGRATION = "20261022_campaign_plan_review.sql";
+export const LAUNCH_MIGRATION = "20261023_campaign_plan_launch.sql";
+
+const NEEDS: Record<string, string> = {
+  [PLANS_MIGRATION]: "their tables",
+  [REVIEW_MIGRATION]: "the client review's tables",
+  [LAUNCH_MIGRATION]: "the launch steps' table",
+};
 
 // Thrown while the tables or the review's columns don't exist (a migration
 // hasn't been run); the routes answer 503 with code "setup" and the pages say
 // what to run.
 export class CampaignPlansSetupError extends Error {
+  readonly migration: string;
   constructor(migration = PLANS_MIGRATION) {
-    super(
-      migration === PLANS_MIGRATION
-        ? `Campaign plans need their tables. Run supabase/migrations/${PLANS_MIGRATION} in Supabase.`
-        : `Campaign plans need the client review's tables. Run supabase/migrations/${migration} in Supabase.`
-    );
+    super(`Campaign plans need ${NEEDS[migration] ?? "a migration"}. Run supabase/migrations/${migration} in Supabase.`);
     this.name = "CampaignPlansSetupError";
+    this.migration = migration;
   }
 }
 
-// A missing table: the plans migration. A missing column: the review's.
-export function checkPlans(error: { code?: string } | null): void {
+// What the launch migration adds: its table, and the plans' reminders column.
+const isLaunchPart = (error: { message?: string }) => /campaign_plan_steps|launch_reminders/.test(error.message ?? "");
+
+// A missing table: the plans migration. A missing column: the review's. The
+// launch steps' table or the reminders column: the launch migration's.
+export function checkPlans(error: { code?: string; message?: string } | null): void {
   if (!error) return;
   const code = error.code ?? "";
+  const missing = code === "42P01" || code === "PGRST205" || code === "PGRST204" || code === "42703";
+  if (missing && isLaunchPart(error)) throw new CampaignPlansSetupError(LAUNCH_MIGRATION);
   if (code === "42P01" || code === "PGRST205") throw new CampaignPlansSetupError();
   if (code === "PGRST204" || code === "42703") throw new CampaignPlansSetupError(REVIEW_MIGRATION);
   throw error;
@@ -69,6 +83,9 @@ export type PlanListItem = {
   // list only; 0 elsewhere).
   openComments: number;
   newComments: number;
+  // Launch reminders due that nobody ticked (approved and live plans; the
+  // list only, [] elsewhere).
+  due: DueReminder[];
 };
 
 export type PlanRecord = PlanListItem & { plan: Plan };
@@ -165,6 +182,7 @@ function listItem(r: ListRow, viewerId: string | null = null): PlanListItem {
     decidedAt: r.decided_at ?? null,
     openComments: 0,
     newComments: 0,
+    due: [],
   };
 }
 
@@ -173,7 +191,7 @@ function record(r: ListRow & { content: unknown }, viewerId: string | null = nul
 }
 
 // The columns that summarize a plan, from its content.
-function summaryColumns(plan: Plan) {
+function summaryColumns(plan: Plan): Record<string, unknown> {
   const s = planSummary(plan);
   return {
     title: s.title,
@@ -185,6 +203,26 @@ function summaryColumns(plan: Plan) {
     budget_flight: s.budgetFlight,
     currency: s.currency,
   };
+}
+
+// Until the launch migration runs, the plans have no launch_reminders column:
+// writes go without it for a while (then try it again), and the reminders are
+// worked out once it's there (launchPlans).
+const LAUNCH_RETRY_MS = 10 * 60_000;
+let launchColumnMissingUntil = 0;
+
+type DbError = { code?: string; message?: string } | null;
+
+// Writes a plan's summary columns, with its reminders when the column is there.
+async function writeSummary<T extends { error: DbError }>(plan: Plan, write: (columns: Record<string, unknown>) => PromiseLike<T>): Promise<T> {
+  const columns = summaryColumns(plan);
+  if (Date.now() >= launchColumnMissingUntil) {
+    const res = await write({ ...columns, launch_reminders: planReminders(plan) });
+    const missing = res.error && (res.error.code === "PGRST204" || res.error.code === "42703") && isLaunchPart(res.error);
+    if (!missing) return res;
+    launchColumnMissingUntil = Date.now() + LAUNCH_RETRY_MS;
+  }
+  return write(columns);
 }
 
 // A client's plans, most recently changed first. `viewerId`: who is asking,
@@ -242,21 +280,23 @@ export async function getPlanForReview(ownerId: string, id: string): Promise<(Pl
 
 export async function insertPlan(ownerId: string, clientId: string, plan: Plan, by: string | null): Promise<PlanRecord> {
   const now = new Date().toISOString();
-  const { data, error } = await createAdminClient()
-    .from("campaign_plans")
-    .insert({
-      owner_id: ownerId,
-      client_id: clientId,
-      ...summaryColumns(plan),
-      status: "draft",
-      content: plan,
-      created_by: by,
-      updated_by: by,
-      created_at: now,
-      updated_at: now,
-    })
-    .select(`${LIST_COLUMNS}, content`)
-    .single();
+  const { data, error } = await writeSummary(plan, (columns) =>
+    createAdminClient()
+      .from("campaign_plans")
+      .insert({
+        owner_id: ownerId,
+        client_id: clientId,
+        ...columns,
+        status: "draft",
+        content: plan,
+        created_by: by,
+        updated_by: by,
+        created_at: now,
+        updated_at: now,
+      })
+      .select(`${LIST_COLUMNS}, content`)
+      .single()
+  );
   check(error);
   return record(data as ListRow & { content: unknown });
 }
@@ -272,15 +312,18 @@ export async function savePlanContent(
   expectedUpdatedAt: string
 ): Promise<PlanRecord | null> {
   if (!isUuid(id)) return null;
-  const { data, error } = await createAdminClient()
-    .from("campaign_plans")
-    .update({ ...summaryColumns(plan), content: plan, updated_by: by, updated_at: new Date().toISOString() })
-    .eq("owner_id", ownerId)
-    .eq("client_id", clientId)
-    .eq("id", id)
-    .eq("updated_at", expectedUpdatedAt)
-    .select(`${LIST_COLUMNS}, content`)
-    .maybeSingle();
+  const now = new Date().toISOString();
+  const { data, error } = await writeSummary(plan, (columns) =>
+    createAdminClient()
+      .from("campaign_plans")
+      .update({ ...columns, content: plan, updated_by: by, updated_at: now })
+      .eq("owner_id", ownerId)
+      .eq("client_id", clientId)
+      .eq("id", id)
+      .eq("updated_at", expectedUpdatedAt)
+      .select(`${LIST_COLUMNS}, content`)
+      .maybeSingle()
+  );
   check(error);
   return data ? record(data as ListRow & { content: unknown }) : null;
 }
@@ -428,6 +471,65 @@ export async function sentPlans(ownerId: string, senderId: string | null = null)
     decidedAt: r.decided_at,
     sentVersion: r.sent_version,
     sentById: r.sent_by_id,
+  }));
+}
+
+export type LaunchPlan = { id: string; clientId: string; title: string; status: PlanStatus; reminders: ReminderEntry[] };
+
+// Plans whose reminders are worked out here at a time (saved before the
+// launch migration ran); the rest on the next read.
+const FILL_AT_ONCE = 100;
+
+// The account's approved and live plans (of some clients) with their dated
+// reminders, for the sidebar's count, the plans list and the daily email. A
+// plan saved before the launch migration gets its reminders worked out here
+// and saved, while it's as read (best effort).
+export async function launchPlans(ownerId: string, clientIds: string[] | null = null): Promise<LaunchPlan[]> {
+  if (clientIds && clientIds.length === 0) return [];
+  const db = createAdminClient();
+  let q = db
+    .from("campaign_plans")
+    .select("id, client_id, title, status, launch_reminders, updated_at")
+    .eq("owner_id", ownerId)
+    .in("status", [...LAUNCH_STATUSES]);
+  if (clientIds) q = q.in("client_id", clientIds);
+  const { data, error } = await q.order("updated_at", { ascending: false }).limit(1000);
+  check(error);
+  type Row = { id: string; client_id: string; title: string; status: string; launch_reminders: unknown; updated_at: string };
+  const rows = (data ?? []) as Row[];
+  const missing = rows.filter((r) => cleanReminders(r.launch_reminders) === null).slice(0, FILL_AT_ONCE);
+  const filled = new Map<string, ReminderEntry[]>();
+  if (missing.length) {
+    const { data: full, error: readError } = await db
+      .from("campaign_plans")
+      .select("id, content")
+      .eq("owner_id", ownerId)
+      .in(
+        "id",
+        missing.map((r) => r.id)
+      );
+    check(readError);
+    for (const f of (full ?? []) as { id: string; content: unknown }[]) filled.set(f.id, planReminders(cleanPlan(f.content)));
+    await Promise.all(
+      missing.map(async (r) => {
+        const reminders = filled.get(r.id);
+        if (!reminders) return;
+        const { error: saveError } = await db
+          .from("campaign_plans")
+          .update({ launch_reminders: reminders })
+          .eq("owner_id", ownerId)
+          .eq("id", r.id)
+          .eq("updated_at", r.updated_at);
+        if (saveError) console.error("Campaign plans: reminders not saved:", saveError.message?.slice(0, 200) ?? "unknown");
+      })
+    );
+  }
+  return rows.map((r) => ({
+    id: r.id,
+    clientId: r.client_id,
+    title: r.title,
+    status: isPlanStatus(r.status) ? r.status : "approved",
+    reminders: cleanReminders(r.launch_reminders) ?? filled.get(r.id) ?? [],
   }));
 }
 

@@ -1,8 +1,9 @@
 "use client";
 
 // One campaign plan (/c/<slug>/campaign-plans/<id>): the plan as it reads and
-// prints, its Flow, its Checks and its client Review (`?tab=review` opens on
-// it). Analysts edit it a section at a time (each save is checked against what
+// prints, its Flow, its Checks, its client Review, its Launch steps and its
+// Results (`?tab=review`, `launch` or `results` opens on one). Analysts edit
+// it a section at a time (each save is checked against what
 // the editor opened, so two people editing different parts never overwrite
 // each other), set its status by hand and send it to the client. Print saves
 // the plan as a PDF for the client: the plan only, without the app, the
@@ -19,6 +20,8 @@ import { PlanChecks } from "@/components/campaign-plans/PlanChecks";
 import { CampaignSheet, DetailsSheet, GroupSheet, type SaveOutcome } from "@/components/campaign-plans/PlanEditors";
 import { NewPlanSheet } from "@/components/campaign-plans/PlanList";
 import { ClaudePanel, newerRecord, useClaudeStatus } from "@/components/campaign-plans/PlanAi";
+import { PlanLaunch, useLaunch } from "@/components/campaign-plans/PlanLaunch";
+import { PlanResults, type ResultsLoad } from "@/components/campaign-plans/PlanResults";
 import { PlanStatusBadge, iconButton, primaryButton, secondaryButton, selectClass, sendJson } from "@/components/campaign-plans/ui";
 import { api, useClientPath } from "@/lib/client-scope";
 import { downloadCsv } from "@/lib/csv";
@@ -30,6 +33,7 @@ import { checkPlan, indexIssues, issueCounts, type IssueWhere } from "@/lib/camp
 import { typeSpec } from "@/lib/campaign-plan-specs";
 import { planCsvRows, planFileName, planPrintTitle } from "@/lib/campaign-plan-text";
 import { anchorOf, isOpen, needsTeam, threadsOf } from "@/lib/campaign-plan-review";
+import { launchItems, remindersDue } from "@/lib/campaign-plan-launch";
 import { refreshPlanAttention } from "@/lib/use-plan-attention";
 import type { PlanEvent, PlanRecord } from "@/lib/campaign-plan-store";
 
@@ -40,7 +44,9 @@ type Editing =
   | { kind: "copy" }
   | { kind: "send" };
 
-export type Tab = "plan" | "flow" | "checks" | "review";
+export type Tab = "plan" | "flow" | "checks" | "review" | "launch" | "results";
+
+export const isTab = (v: unknown): v is Tab => v === "plan" || v === "flow" || v === "checks" || v === "review" || v === "launch" || v === "results";
 
 type Load = { status: "loading" } | { status: "ready" } | { status: "missing" } | { status: "error"; error: string; setup: boolean };
 
@@ -140,6 +146,18 @@ export function PlanPage({ id, initialTab = "plan" }: { id: string; initialTab?:
     [threads]
   );
   const notes = useMemo(() => teamNotes(threads, openThread), [threads, openThread]);
+
+  // The launch steps as saved (ticks, notes, the team's own) and the reminders
+  // due, counted on the tab while the plan is approved or live.
+  const launch = useLaunch(id, load.status === "ready");
+  const items = useMemo(() => (rec ? launchItems(rec.plan, launch.records ?? []) : []), [rec, launch.records]);
+  const due = rec && launch.records ? remindersDue(items, rec.status, today) : 0;
+
+  // The results, kept while the plan stays as it was read (a change reads them again).
+  const [results, setResults] = useState<{ key: string; load: ResultsLoad } | null>(null);
+  const resultsKey = rec ? `${rec.id}:${rec.updatedAt}` : "";
+  const resultsLoad = results?.key === resultsKey ? results.load : null;
+  const setResultsLoad = useCallback((l: ResultsLoad | null) => setResults(l ? { key: resultsKey, load: l } : null), [resultsKey]);
 
   // One edit, sent with the plan's id; the page shows the plan the server
   // answers with (the latest, also when the edit was refused).
@@ -365,6 +383,8 @@ export function PlanPage({ id, initialTab = "plan" }: { id: string; initialTab?:
                     ["flow", "Flow"],
                     ["checks", "Checks"],
                     ["review", "Review"],
+                    ["launch", "Launch"],
+                    ["results", "Results"],
                   ] as const
                 ).map(([t, label]) => (
                   <button
@@ -385,6 +405,12 @@ export function PlanPage({ id, initialTab = "plan" }: { id: string; initialTab?:
                       <span className="rounded-full bg-amber-100 px-1.5 text-xs text-amber-800">
                         {waiting}
                         <span className="sr-only">{waiting === 1 ? " comment waits for an answer" : " comments wait for an answer"}</span>
+                      </span>
+                    )}
+                    {t === "launch" && due > 0 && (
+                      <span className="rounded-full bg-amber-100 px-1.5 text-xs text-amber-800">
+                        {due}
+                        <span className="sr-only">{due === 1 ? " reminder due" : " reminders due"}</span>
                       </span>
                     )}
                   </button>
@@ -427,6 +453,16 @@ export function PlanPage({ id, initialTab = "plan" }: { id: string; initialTab?:
                     onSend={() => setEditing({ kind: "send" })}
                     onShow={showTarget}
                   />
+                </div>
+              )}
+              {tab === "launch" && (
+                <div id="plan-panel-launch" role="tabpanel" aria-labelledby="plan-tab-launch" className="print:hidden">
+                  <PlanLaunch rec={rec} launch={launch} items={items} canEdit={canEdit} today={today} onShowCampaign={(cid) => goTo({ campaignId: cid })} />
+                </div>
+              )}
+              {tab === "results" && (
+                <div id="plan-panel-results" role="tabpanel" aria-labelledby="plan-tab-results" className="print:hidden">
+                  <PlanResults rec={rec} load={resultsLoad} setLoad={setResultsLoad} />
                 </div>
               )}
             </>

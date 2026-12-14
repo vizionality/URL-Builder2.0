@@ -300,6 +300,17 @@ describe("campaign plan sentences", () => {
     expect(say("plans.review_link", { title: "Spring 2027", change: "revoked" })).toBe('Turned off the review link of the campaign plan "Spring 2027"');
     expect(say("plans.review_link", { title: "Spring 2027", change: "password_set" })).toBe('Set a password on the review link of the campaign plan "Spring 2027"');
   });
+
+  it("says what happened to a launch step", () => {
+    const step = (change: string) => say("plans.launch_step", { title: "Spring 2027", step: "Turn on Garage_Search", change });
+    expect(step("done")).toBe('Marked "Turn on Garage_Search" done in the campaign plan "Spring 2027"');
+    expect(step("undone")).toBe('Marked "Turn on Garage_Search" not done in the campaign plan "Spring 2027"');
+    expect(step("note")).toBe('Changed the note on "Turn on Garage_Search" in the campaign plan "Spring 2027"');
+    expect(step("added")).toBe('Added the launch step "Turn on Garage_Search" to the campaign plan "Spring 2027"');
+    expect(step("edited")).toBe('Changed the launch step "Turn on Garage_Search" in the campaign plan "Spring 2027"');
+    expect(step("removed")).toBe('Removed the launch step "Turn on Garage_Search" from the campaign plan "Spring 2027"');
+    expect(say("plans.launch_step", { change: "nope" })).toBe("Changed a launch step in a campaign plan");
+  });
 });
 
 describe("sameClients", () => {
