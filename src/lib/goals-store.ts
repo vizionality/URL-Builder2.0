@@ -82,31 +82,42 @@ export async function goalRows(ownerId: string, clientId: string): Promise<GoalR
   return (await goalRowsByClient(ownerId, [clientId])).get(clientId) ?? [];
 }
 
-// Saves a client's goals from `month` on (one row per client and month).
+// Saves a client's goals from `month` on (one row per client and month), only
+// while that month is still the version read (`expected`: its updated_at
+// then, null when it had none). False when someone saved it since.
 export async function saveGoalRow(
   ownerId: string,
   clientId: string,
   month: string,
   values: GoalValues,
   currency: string | null,
-  by: string | null
-): Promise<void> {
-  const { error } = await createAdminClient()
-    .from("client_goals")
-    .upsert(
-      {
-        owner_id: ownerId,
-        client_id: clientId,
-        month: `${month}-01`,
-        leads: values.leads,
-        sessions: values.sessions,
-        ads_spend: values.adsSpend,
-        ads_cpl: values.adsCpl,
-        currency,
-        updated_by: by,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "client_id,month" }
-    );
+  by: string | null,
+  expected: string | null
+): Promise<boolean> {
+  const fields = {
+    leads: values.leads,
+    sessions: values.sessions,
+    ads_spend: values.adsSpend,
+    ads_cpl: values.adsCpl,
+    currency,
+    updated_by: by,
+    updated_at: new Date().toISOString(),
+  };
+  const table = createAdminClient().from("client_goals");
+  if (expected === null) {
+    const { error } = await table.insert({ owner_id: ownerId, client_id: clientId, month: `${month}-01`, ...fields });
+    // Someone saved this month first.
+    if (error?.code === "23505") return false;
+    check(error);
+    return true;
+  }
+  const { data, error } = await table
+    .update(fields)
+    .eq("owner_id", ownerId)
+    .eq("client_id", clientId)
+    .eq("month", `${month}-01`)
+    .eq("updated_at", expected)
+    .select("client_id");
   check(error);
+  return Boolean(data?.length);
 }

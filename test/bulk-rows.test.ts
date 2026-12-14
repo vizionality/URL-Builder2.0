@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { editRow, rowContent, rowLink } from "@/lib/bulk-rows";
+import { editRow, rowContent, rowLink, withRowsAdded } from "@/lib/bulk-rows";
 import { buildUtmUrl } from "@/lib/utm";
 import type { BulkRow } from "@/lib/types";
 
@@ -106,5 +106,17 @@ describe("editRow", () => {
     expect(next.generatedUrl).toBe("");
     expect(next.builtAt).toBeUndefined();
     expect(next.content).toBe("story");
+  });
+});
+
+describe("withRowsAdded", () => {
+  const a = oldRow("story", { id: "a" });
+  const b = oldRow("reel", { id: "b" });
+
+  it("adds rows at the end, each once however often the change is applied", () => {
+    const once = withRowsAdded([a], [b]);
+    expect(once.map((r) => r.id)).toEqual(["a", "b"]);
+    expect(withRowsAdded(once, [b])).toBe(once);
+    expect(withRowsAdded([], [a, b]).map((r) => r.id)).toEqual(["a", "b"]);
   });
 });

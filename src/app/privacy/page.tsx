@@ -386,7 +386,12 @@ export default function PrivacyPage() {
       <p>
         Your browser also stores a copy of your builder data and a few settings, such as chart choices and
         whether you&rsquo;ve taken the tour, and, while the tab is open, the text of a document you imported
-        into a campaign plan. On a campaign plan review page, it remembers the name the reviewer typed.
+        into a campaign plan. The copy of your builder data is marked with a one-way code made from your
+        account&rsquo;s ID: if someone else signs in on that browser, it&rsquo;s removed as soon as the app
+        answers for them, and none of it is saved to their account. Changes that haven&rsquo;t saved to your
+        account yet stay in the open tab, which asks before you leave it. Signing out removes the builder
+        data and what the tab kept from your browser. On a campaign plan review page, it remembers the name
+        the reviewer typed.
         When they&rsquo;re on, the analytics and advertising tags set
         their own cookies on our public pages. You can block or delete cookies in your browser settings, but
         you can&rsquo;t sign in without the sign-in cookies.

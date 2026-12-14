@@ -57,8 +57,10 @@ export function withProjectRows(state: BulkProjectsState, projectId: string, upd
   return { ...base, projects: base.projects.map((p) => (p.id === projectId ? { ...p, rows: update(p.rows) } : p)) };
 }
 
-// Adds a project and opens it, unless the others already reach `max`.
+// Adds a project and opens it, unless the others already reach `max`. Once it's
+// there (the change applied again), it only opens it.
 export function withNewProject(state: BulkProjectsState, project: BulkProject, max: number): BulkProjectsState {
+  if (state.projects.some((p) => p.id === project.id)) return { ...state, activeProjectId: project.id };
   if (regularProjects(state).length >= max) return state;
   return { projects: [...state.projects, project], activeProjectId: project.id };
 }

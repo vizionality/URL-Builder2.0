@@ -32,6 +32,7 @@ import {
   hasVoice,
   hashtagsIn,
   matchPillars,
+  mergeVoice,
   normalizeHashtag,
   parseDrafts,
   parseGenerateInput,
@@ -48,6 +49,7 @@ import {
   taggedLink,
   urlsIn,
   utmContentFor,
+  voiceFieldsText,
   type DraftLinkInput,
   type DraftStatus,
   type GenerateInput,
@@ -114,6 +116,42 @@ describe("cleanVoice", () => {
     expect(hasVoice(EMPTY_VOICE)).toBe(false);
     expect(hasVoice({ ...EMPTY_VOICE, authorName: "Only a name" })).toBe(false);
     expect(cleanVoice({ pillars: Array.from({ length: 12 }, (_, i) => `P${i}`) }).pillars).toHaveLength(8);
+  });
+});
+
+describe("mergeVoice", () => {
+  const base: Voice = { ...voice, tone: "Plain", facts: "Two showrooms." };
+
+  it("puts the editor's changes on the newer voice and keeps the other person's", () => {
+    const mine = { ...base, tone: "Plain and warm" };
+    const theirs = { ...base, facts: "Two showrooms. Amarr dealer.", hashtags: ["#b2b"] };
+    const { voice: merged, clashes } = mergeVoice(base, mine, theirs);
+    expect(clashes).toEqual([]);
+    expect(merged.tone).toBe("Plain and warm");
+    expect(merged.facts).toBe("Two showrooms. Amarr dealer.");
+    expect(merged.hashtags).toEqual(["#b2b"]);
+  });
+
+  it("lists the parts both changed differently and keeps the editor's there", () => {
+    const mine = { ...base, tone: "Warm", pillars: ["Outcome-led"] };
+    const theirs = { ...base, tone: "Formal", pillars: ["Outcome-led"] };
+    const { voice: merged, clashes } = mergeVoice(base, mine, theirs);
+    expect(clashes).toEqual(["tone"]);
+    expect(merged.tone).toBe("Warm");
+    expect(merged.pillars).toEqual(["Outcome-led"]);
+  });
+
+  it("reads the same text with other spacing as unchanged", () => {
+    const mine = { ...base, tone: "  Plain  " };
+    const theirs = { ...base, tone: "Formal" };
+    expect(mergeVoice(base, mine, theirs)).toEqual({ voice: cleanVoice(theirs), clashes: [] });
+  });
+
+  it("names the parts in words", () => {
+    expect(voiceFieldsText([])).toBe("");
+    expect(voiceFieldsText(["tone"])).toBe("tone");
+    expect(voiceFieldsText(["tone", "facts"])).toBe("tone and facts about the business");
+    expect(voiceFieldsText(["pillars", "tone", "samplePost"])).toBe("messaging pillars, tone and sample post");
   });
 });
 

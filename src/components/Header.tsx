@@ -14,12 +14,14 @@ export function Header({
   actions?: React.ReactNode;
   subtitle?: string;
   onExport?: () => void;
-  onSave?: () => void;
+  // False when there's nothing to confirm yet (still saving, or not saved):
+  // the button doesn't say "Saved!" then.
+  onSave?: () => void | boolean;
 }) {
   const [saved, setSaved] = useState(false);
 
   function handleSave() {
-    onSave?.();
+    if (onSave?.() === false) return;
     setSaved(true);
     setTimeout(() => setSaved(false), 1500);
   }

@@ -47,18 +47,22 @@ export async function PUT(req: Request) {
   try {
     const rows = await goalRows(me.id, client.id);
     const own = rows.find((r) => r.month === input.month) ?? null;
-    if ((own?.updatedAt ?? null) !== expected) {
-      return NextResponse.json(
+    const changedSince = async () =>
+      NextResponse.json(
         {
           error: "Someone changed these goals since you opened them. Check them and save again.",
-          edit: await goalsEdit(me.id, client, rows, input.month),
+          edit: await goalsEdit(me.id, client, await goalRows(me.id, client.id), input.month),
         },
         { status: 409 }
       );
-    }
+    if ((own?.updatedAt ?? null) !== expected) return await changedSince();
     const inEffect = valuesOf(goalsFor(rows, input.month));
     const currency = await saveCurrencyFor(me.id, client.id, goalsFor(rows, input.month));
-    await saveGoalRow(me.id, client.id, input.month, input.values, currency, me.email || null);
+    // The write itself checks the version too, so two saves at once can't both
+    // go through.
+    if (!(await saveGoalRow(me.id, client.id, input.month, input.values, currency, me.email || null, expected))) {
+      return await changedSince();
+    }
     if (GOAL_METRICS.some((m) => inEffect[m] !== input.values[m])) {
       recordActivity(me, "reports.goals_saved", { month: input.month, goals: input.values, currency }, client);
     }

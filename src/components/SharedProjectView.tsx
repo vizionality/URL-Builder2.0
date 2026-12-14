@@ -6,6 +6,7 @@ import { Copy, Check, FolderPlus } from "lucide-react";
 import { Card } from "@/components/Card";
 import { MAX_PROJECTS, useBulkProjects } from "@/lib/storage";
 import { rowContent } from "@/lib/bulk-rows";
+import { saveRoom } from "@/lib/bulk-import";
 import { regularProjects, withNewProject } from "@/lib/social-posts";
 import type { BulkRow } from "@/lib/types";
 import { copyText } from "@/lib/clipboard";
@@ -46,8 +47,18 @@ export function SharedProjectView({
       name: `${name} (shared)`,
       rows: rows.map((r) => ({ ...r, id: crypto.randomUUID(), content: rowContent(r) })),
     };
+    // Not when the client's data would be too large to save to the account.
+    const room = saveRoom(projectsState, withNewProject(projectsState, newProject, MAX_PROJECTS), newProject.rows.length);
+    if (room !== null) {
+      setImportError(
+        room > 0
+          ? `That's more than this client's Bulk Builder can save: about ${room} of these rows fit. Delete rows you no longer need, then import.`
+          : "This client's Bulk Builder is full. Delete rows you no longer need, then import."
+      );
+      return;
+    }
     // Applied again to the team's latest copy when it's saved, so the limit is
-    // checked there too.
+    // checked there too (and the project is added once).
     setProjectsState((prev) => withNewProject(prev, newProject, MAX_PROJECTS));
     router.push("/bulk");
   }

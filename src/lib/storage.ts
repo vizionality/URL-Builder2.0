@@ -9,7 +9,18 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { BulkProjectsState, BulkRow, UtmOptions } from "@/lib/types";
-import { asCopy, changes, keepLocal, saveQueue } from "@/lib/storage-merge";
+import {
+  asCopy,
+  builderKeys,
+  changes,
+  keepLocal,
+  keepRefused,
+  saveQueue,
+  withChanges,
+  worstStatus,
+  type Change,
+  type SaveStatus,
+} from "@/lib/storage-merge";
 
 const EVENT_PREFIX = "utm-builder:event:";
 
@@ -32,7 +43,7 @@ function adoptLegacy(key: string) {
   const at = key.lastIndexOf("@");
   if (at < 0) return;
   const slug = key.slice(at + 1);
-  if (!isLegacyOwner(slug) || window.localStorage.getItem(key) !== null) return;
+  if (closed || !isLegacyOwner(slug) || window.localStorage.getItem(key) !== null) return;
   const legacy = window.localStorage.getItem(key.slice(0, at));
   if (legacy !== null) window.localStorage.setItem(key, legacy);
 }
@@ -58,6 +69,7 @@ function readStorage<T>(key: string, fallback: T): T {
 }
 
 function writeStorage<T>(key: string, value: T) {
+  if (closed) return;
   const raw = JSON.stringify(value);
   window.localStorage.setItem(key, raw);
   cache.set(key, { raw, value });
@@ -94,7 +106,16 @@ const SERVER_KEY: Record<string, string> = {
 // failed never sends this browser's copy over the account's. Changes must work
 // on whatever the account holds and give the same result each time they're
 // applied (ids they add are made outside them).
-const merging = new Map<string, ((prev: unknown) => unknown)[]>();
+const merging = new Map<string, Change[]>();
+// Changes that didn't save, per "<key>@<slug>": the account refused them for
+// now (too large, signed out) or saves kept failing. They stay in this
+// browser on top of each copy read from the account and go with the next
+// save, and leaving the page asks first.
+type Waiting = { baseKey: string; slug: string; key: string; fallback: unknown; changes: Change[] };
+const unsaved = new Map<string, Waiting>();
+// Where saving stands per "<key>@<slug>" (useSaveStatus), and who listens.
+const statuses = new Map<string, SaveStatus>();
+const statusListeners = new Set<() => void>();
 // Local changes per "<key>@<slug>", so a read that started before one doesn't
 // replace it when it comes back.
 const edits = new Map<string, number>();
@@ -108,16 +129,100 @@ const PULL_EVERY_MS = 15_000;
 // pause instead of once per key.
 const SAVE_DELAY_MS = 500;
 
+// Whose builder data this browser keeps (accountTag in lib/builder-account.ts,
+// a one-way code of who signed in), stored beside it.
+const ACCOUNT_KEY = "builderAccount";
+// The account this tab's changes are made for: the one the app's first answer
+// named (null until then).
+let tabAccount: string | null = null;
+// Bumped when this tab's changes are dropped: saves started before then stop
+// without saving or writing anything.
+let generation = 0;
+// Signing out: nothing more is written here or saved from this tab.
+let closed = false;
+// Asks every page's builder data to be read from the account again.
+const REFRESH_EVENT = "utm-builder:refresh";
+
+function notifyStatus() {
+  for (const listener of statusListeners) listener();
+}
+
+// Removes the builder data kept in this browser: every client's, and what was
+// saved before clients existed. True when there was some.
+function clearStoredData(): boolean {
+  let keys: string[];
+  try {
+    const all: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const key = window.localStorage.key(i);
+      if (key !== null) all.push(key);
+    }
+    keys = builderKeys(all, SYNCED);
+  } catch {
+    return false;
+  }
+  for (const key of keys) {
+    try {
+      window.localStorage.removeItem(key);
+    } catch {}
+    cache.delete(key);
+  }
+  // Only once all are gone, as reading a client's key copies the data from
+  // before clients into it while that's still there (adoptLegacy).
+  for (const key of keys) window.dispatchEvent(new Event(EVENT_PREFIX + key));
+  return keys.length > 0;
+}
+
+// Drops this tab's changes that haven't saved, and what it says about saving,
+// then reads every page's data from the account again.
+function dropTabChanges() {
+  generation++;
+  merging.clear();
+  unsaved.clear();
+  statuses.clear();
+  lastPull.clear();
+  notifyStatus();
+  window.dispatchEvent(new Event(REFRESH_EVENT));
+}
+
+// Every answer from the account names who is signed in. Builder data this
+// browser kept for someone else (a shared computer), or from before it was
+// marked, is cleared before the answer is used, so it never saves to this
+// account; changes this tab made on it, or for another account (someone else
+// signed in from another tab since), are dropped.
+function claimBrowser(account: unknown) {
+  if (typeof account !== "string" || !account || closed) return;
+  const switched = tabAccount !== null && tabAccount !== account;
+  tabAccount = account;
+  let cleared = false;
+  try {
+    if (window.localStorage.getItem(ACCOUNT_KEY) !== account) {
+      cleared = clearStoredData();
+      window.localStorage.setItem(ACCOUNT_KEY, account);
+    }
+  } catch {}
+  if (switched || cleared) dropTabChanges();
+}
+
+const fieldOf = (d: unknown, name: string): unknown =>
+  typeof d === "object" && d !== null ? (d as Record<string, unknown>)[name] : undefined;
+
 function dataUrl(baseKey: string, slug: string): string {
   return `/api/client-data?client=${encodeURIComponent(slug)}&key=${SERVER_KEY[baseKey]}`;
 }
 
 // Saves a value to the account if its copy is still the one read at
-// `expectedUpdatedAt` (null: it had none). keepalive lets the save finish if
-// the page closes, but browsers refuse keepalive bodies over 64 KB, so larger
-// ones go without it.
-function putValue(baseKey: string, slug: string, value: unknown, expectedUpdatedAt: string | null): Promise<Response> {
-  const body = JSON.stringify({ value, expectedUpdatedAt });
+// `expectedUpdatedAt` (null: it had none) and it's still `account` signed in.
+// keepalive lets the save finish if the page closes, but browsers refuse
+// keepalive bodies over 64 KB, so larger ones go without it.
+function putValue(
+  baseKey: string,
+  slug: string,
+  value: unknown,
+  expectedUpdatedAt: string | null,
+  account: string | null
+): Promise<Response> {
+  const body = JSON.stringify({ value, expectedUpdatedAt, ...(account ? { account } : {}) });
   return fetch(dataUrl(baseKey, slug), {
     method: "PUT",
     headers: { "content-type": "application/json" },
@@ -129,7 +234,31 @@ function putValue(baseKey: string, slug: string, value: unknown, expectedUpdated
 // An answer that retrying won't change (no access, too large, unknown client).
 const refused = (r: Response) => r.status >= 400 && r.status < 500 && r.status !== 429;
 
+// Why the account refused: its status and message.
+function refusalOf(r: Response, d: unknown): { status: number; message: string } {
+  const error = fieldOf(d, "error");
+  return { status: r.status, message: typeof error === "string" ? error : "" };
+}
+
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+function setStatus(id: string, status: SaveStatus) {
+  statuses.set(id, status);
+  notifyStatus();
+}
+
+// Leaving the page while changes are saving or wait here asks first (the
+// browser's own "Leave site?" prompt).
+let guarded = false;
+function guardUnload() {
+  if (guarded) return;
+  guarded = true;
+  window.addEventListener("beforeunload", (e) => {
+    if (!merging.size && !unsaved.size) return;
+    e.preventDefault();
+    e.returnValue = "";
+  });
+}
 
 // Writes the account's copy here, keeping what stays per browser, and only if
 // it differs (so nothing re-renders for nothing).
@@ -139,32 +268,63 @@ function adopt(baseKey: string, key: string, value: unknown, fallback: unknown) 
   if (changes(local, next)) writeStorage(key, next);
 }
 
-// Saves the queued changes (saveQueue in storage-merge.ts). If it gives up, the
-// changes stay in this browser until it next reads the account's copy.
+// Saves the queued changes (saveQueue in storage-merge.ts) and says how it
+// went (useSaveStatus). Changes it couldn't save wait here (`unsaved`), unless
+// the account will never take them (no access), when the account's copy
+// shows again at the next read.
 async function saveMerged(baseKey: string, slug: string, key: string, fallback: unknown) {
   const id = `${baseKey}@${slug}`;
   const queue = merging.get(id) ?? [];
+  // Until this tab's changes are dropped (dropTabChanges) or it signs out:
+  // then this stops without saving or writing anything more.
+  const gen = generation;
+  const live = () => gen === generation && !closed;
+  // The account these changes are for, from this run's read.
+  let account: string | null = null;
+  let refusal = { status: 0, message: "" };
+  let result: Awaited<ReturnType<typeof saveQueue>> = "gave_up";
+  setStatus(id, { state: "saving" });
+  guardUnload();
   try {
-    await saveQueue(
+    result = await saveQueue(
       queue,
       {
         read: async () => {
+          if (!live()) return { kind: "refused" };
           const r = await fetch(dataUrl(baseKey, slug), { cache: "no-store" });
-          if (refused(r)) return { kind: "refused" };
-          const copy = r.ok ? asCopy(await r.json()) : null;
-          return copy ? { kind: "read", copy } : { kind: "failed" };
+          const d: unknown = await r.json().catch(() => null);
+          if (r.ok) claimBrowser(fieldOf(d, "account"));
+          if (!live()) return { kind: "refused" };
+          if (refused(r)) {
+            refusal = refusalOf(r, d);
+            return { kind: "refused" };
+          }
+          const copy = r.ok ? asCopy(d) : null;
+          if (!copy) return { kind: "failed" };
+          account = tabAccount;
+          return { kind: "read", copy };
         },
         save: async (value, expectedUpdatedAt) => {
-          const r = await putValue(baseKey, slug, value, expectedUpdatedAt);
-          if (r.status === 409) return { kind: "conflict", latest: asCopy(await r.json().catch(() => null)) };
-          if (refused(r)) return { kind: "refused" };
+          if (!live()) return { kind: "refused" };
+          const r = await putValue(baseKey, slug, value, expectedUpdatedAt, account);
+          const d: unknown = await r.json().catch(() => null);
+          // Someone else signed in on this browser since: these changes aren't
+          // theirs.
+          if (fieldOf(d, "code") === "account") claimBrowser(fieldOf(d, "account"));
+          if (!live()) return { kind: "refused" };
+          if (r.status === 409) return { kind: "conflict", latest: asCopy(d) };
+          if (refused(r)) {
+            refusal = refusalOf(r, d);
+            return { kind: "refused" };
+          }
           if (!r.ok) return { kind: "failed" };
-          const d = (await r.json().catch(() => null)) as { updatedAt?: unknown } | null;
-          return { kind: "saved", updatedAt: typeof d?.updatedAt === "string" ? d.updatedAt : null };
+          const updatedAt = fieldOf(d, "updatedAt");
+          return { kind: "saved", updatedAt: typeof updatedAt === "string" ? updatedAt : null };
         },
         local: () => readStorage(key, fallback),
         // Reads that started before the save mustn't replace this.
         setLocal: (value) => {
+          if (!live()) return;
           adopt(baseKey, key, value, fallback);
           edits.set(id, (edits.get(id) ?? 0) + 1);
         },
@@ -173,38 +333,64 @@ async function saveMerged(baseKey: string, slug: string, key: string, fallback: 
       SAVE_DELAY_MS
     );
   } finally {
-    merging.delete(id);
+    if (merging.get(id) === queue) merging.delete(id);
   }
+  // Dropped: nothing waits here and there's nothing to say.
+  if (!live()) return;
+  if (result === "done") return setStatus(id, { state: "saved", at: Date.now() });
+  const kept = result === "gave_up" || keepRefused(refusal.status);
+  // What's left in the queue never saved.
+  if (kept && queue.length) unsaved.set(id, { baseKey, slug, key, fallback, changes: [...queue] });
+  setStatus(id, result === "gave_up" ? { state: "gave_up" } : { state: "refused", ...refusal, kept });
 }
 
-function enqueue(baseKey: string, slug: string, key: string, fallback: unknown, change: (prev: unknown) => unknown) {
+function enqueue(baseKey: string, slug: string, key: string, fallback: unknown, change: Change) {
   const id = `${baseKey}@${slug}`;
   const queue = merging.get(id);
   if (queue) {
     queue.push(change);
     return;
   }
-  merging.set(id, [change]);
+  // Changes that didn't save before go first.
+  const waiting = unsaved.get(id)?.changes ?? [];
+  unsaved.delete(id);
+  merging.set(id, [...waiting, change]);
   void saveMerged(baseKey, slug, key, fallback);
+}
+
+// Tries the changes waiting here again.
+function retryWaiting(id: string) {
+  const waiting = unsaved.get(id);
+  if (!waiting || merging.has(id)) return;
+  unsaved.delete(id);
+  merging.set(id, [...waiting.changes]);
+  void saveMerged(waiting.baseKey, waiting.slug, waiting.key, waiting.fallback);
 }
 
 // Takes the account's copy, or while it has none, uploads this browser's copy
 // (data saved before syncing existed).
 function pull(baseKey: string, slug: string, key: string, fallback: unknown) {
   const id = `${baseKey}@${slug}`;
-  if (pulling.has(id)) return;
+  if (pulling.has(id) || closed) return;
   pulling.add(id);
   lastPull.set(id, Date.now());
   const at = edits.get(id) ?? 0;
   fetch(dataUrl(baseKey, slug), { cache: "no-store" })
     .then((r) => (r.ok ? r.json() : null))
     .then((d: unknown) => {
+      if (closed) return;
+      // What this browser kept for someone else goes first.
+      claimBrowser(fieldOf(d, "account"));
       const copy = asCopy(d);
       // Not over a change made here since this read started (its own save
       // covers it).
       if (!copy || merging.has(id) || (edits.get(id) ?? 0) !== at) return;
       if (copy.value !== null) {
-        adopt(baseKey, key, copy.value, fallback);
+        // Changes that didn't save stay on top of it.
+        const waiting = unsaved.get(id);
+        adopt(baseKey, key, waiting ? withChanges(copy.value, waiting.changes) : copy.value, fallback);
+        // Saves that kept failing go again now that the app answers.
+        if (statuses.get(id)?.state === "gave_up") retryWaiting(id);
       } else {
         adoptLegacy(key);
         if (window.localStorage.getItem(key) !== null) enqueue(baseKey, slug, key, fallback, (v) => v);
@@ -233,9 +419,11 @@ export function useStoredState<T>(baseKey: string, fallback: T) {
     };
     refresh();
     window.addEventListener("focus", refresh);
+    window.addEventListener(REFRESH_EVENT, refresh);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       window.removeEventListener("focus", refresh);
+      window.removeEventListener(REFRESH_EVENT, refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [baseKey, key, slug]);
@@ -254,6 +442,7 @@ export function useStoredState<T>(baseKey: string, fallback: T) {
 
   const update = useCallback(
     (next: T | ((prev: T) => T)) => {
+      if (closed) return;
       const prev = readStorage(key, fallbackRef.current);
       const resolved = typeof next === "function" ? (next as (prev: T) => T)(prev) : next;
       writeStorage(key, resolved);
@@ -267,6 +456,57 @@ export function useStoredState<T>(baseKey: string, fallback: T) {
   );
 
   return [value, update] as const;
+}
+
+function subscribeStatus(callback: () => void) {
+  statusListeners.add(callback);
+  return () => {
+    statusListeners.delete(callback);
+  };
+}
+
+// Where saving these keys stands for the client shown, the one that needs
+// attention most (null before any change this visit), and `retry` for changes
+// that wait here.
+export function useSaveStatus(baseKeys: readonly string[]): { status: SaveStatus | null; retry: () => void } {
+  const slug = useClientSlug() || lastClient();
+  const ids = baseKeys.map((k) => `${k}@${slug}`).join("\n");
+  const getSnapshot = useCallback(() => worstStatus(ids.split("\n").map((id) => statuses.get(id))), [ids]);
+  const status = useSyncExternalStore(subscribeStatus, getSnapshot, () => null);
+  const retry = useCallback(() => {
+    for (const id of ids.split("\n")) retryWaiting(id);
+  }, [ids]);
+  return { status, retry };
+}
+
+// Whether this tab has builder changes saving or not saved to the account.
+export function hasUnsavedBuilderChanges(): boolean {
+  return merging.size > 0 || unsaved.size > 0;
+}
+
+// Waits up to `ms` for the saves under way to finish.
+export async function settleSaves(ms: number): Promise<void> {
+  const until = Date.now() + ms;
+  while (merging.size > 0 && Date.now() < until) await sleep(100);
+}
+
+// Signing out: removes the builder data kept in this browser (every client's)
+// and whose it was, and stops this tab from writing or saving any more, so the
+// next person to sign in here never sees or saves it.
+export function clearBuilderData(): void {
+  if (typeof window === "undefined") return;
+  closed = true;
+  tabAccount = null;
+  generation++;
+  merging.clear();
+  unsaved.clear();
+  statuses.clear();
+  lastPull.clear();
+  notifyStatus();
+  clearStoredData();
+  try {
+    window.localStorage.removeItem(ACCOUNT_KEY);
+  } catch {}
 }
 
 export function useUtmOptions() {

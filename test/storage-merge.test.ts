@@ -1,13 +1,20 @@
 import { describe, expect, it } from "vitest";
+import { accountTag } from "@/lib/builder-account";
 import {
   asCopy,
+  builderKeys,
   changes,
   keepLocal,
+  keepRefused,
   saveQueue,
+  waitingHere,
+  withChanges,
+  worstStatus,
   type AccountCopy,
   type Change,
   type ReadAnswer,
   type SaveAnswer,
+  type SaveStatus,
 } from "@/lib/storage-merge";
 
 // A fake account: holds one copy with a version, answers like /api/client-data.
@@ -201,6 +208,18 @@ describe("saveQueue", () => {
     expect(acct.copy.value).toEqual(["a", "theirs", "mine"]);
   });
 
+  it("leaves the changes it couldn't save in the queue", async () => {
+    const queue: Change[] = [append("mine"), append("more")];
+    const { result } = run(queue, {
+      read: async () => ({ kind: "read", copy: { value: ["a"], updatedAt: "t1" } }),
+      save: async () => ({ kind: "refused" }),
+    });
+    expect(await result).toBe("refused");
+    expect(queue).toHaveLength(2);
+    // Applied to a newer copy, they give what the person made.
+    expect(withChanges(["a", "theirs"], queue)).toEqual(["a", "theirs", "mine", "more"]);
+  });
+
   it("doesn't save when a change can't apply to the account's copy", async () => {
     const acct = account({ value: { not: "a list" }, updatedAt: "t1" });
     const { result } = run([(prev) => (prev as string[]).map((s) => s)], acct);
@@ -246,5 +265,66 @@ describe("asCopy and changes", () => {
   it("compares values", () => {
     expect(changes({ a: [1] }, { a: [1] })).toBe(false);
     expect(changes({ a: [1] }, { a: [2] })).toBe(true);
+  });
+});
+
+describe("save status", () => {
+  const saving: SaveStatus = { state: "saving" };
+  const early: SaveStatus = { state: "saved", at: 1 };
+  const late: SaveStatus = { state: "saved", at: 2 };
+  const tooBig: SaveStatus = { state: "refused", status: 413, message: "Too much data to save.", kept: true };
+  const noAccess: SaveStatus = { state: "refused", status: 403, message: "Your role is view-only.", kept: false };
+  const failing: SaveStatus = { state: "gave_up" };
+
+  it("keeps refused changes only when a later try can save them", () => {
+    expect(keepRefused(413)).toBe(true);
+    expect(keepRefused(401)).toBe(true);
+    expect(keepRefused(403)).toBe(false);
+    expect(keepRefused(404)).toBe(false);
+    expect(keepRefused(400)).toBe(false);
+  });
+
+  it("says when changes wait in this browser", () => {
+    expect(waitingHere(tooBig)).toBe(true);
+    expect(waitingHere(failing)).toBe(true);
+    expect(waitingHere(noAccess)).toBe(false);
+    expect(waitingHere(saving)).toBe(false);
+    expect(waitingHere(late)).toBe(false);
+    expect(waitingHere(null)).toBe(false);
+  });
+
+  it("shows the status that needs attention most", () => {
+    expect(worstStatus([])).toBeNull();
+    expect(worstStatus([undefined, null])).toBeNull();
+    expect(worstStatus([early, saving])).toBe(saving);
+    expect(worstStatus([saving, failing])).toBe(failing);
+    expect(worstStatus([failing, tooBig, saving])).toBe(tooBig);
+    expect(worstStatus([early, late])).toBe(late);
+    expect(worstStatus([late, early])).toBe(late);
+  });
+});
+
+describe("whose builder data a browser keeps", () => {
+  it("marks it with a short one-way code of who signed in", () => {
+    const id = "3f1c2a90-5b7d-4e2a-9c1e-1234567890ab";
+    const tag = accountTag(id);
+    expect(tag).toMatch(/^[0-9a-f]{16}$/);
+    expect(accountTag(id)).toBe(tag);
+    expect(accountTag("8d0e6b21-0c4f-4a7e-b3d2-0987654321fe")).not.toBe(tag);
+    expect(tag).not.toContain(id.slice(0, 8));
+  });
+
+  it("finds the builder data among the browser's keys", () => {
+    const synced = new Set(["bulk-utm-projects", "utm-builder:utmOptions"]);
+    const keys = [
+      "bulk-utm-projects@acme",
+      "utm-builder:utmOptions@north-co",
+      "bulk-utm-projects",
+      "builderAccount",
+      "dashboardChartMetrics",
+      "bulk-utm-projects-old@acme",
+      "planReviewName",
+    ];
+    expect(builderKeys(keys, synced)).toEqual(["bulk-utm-projects@acme", "utm-builder:utmOptions@north-co", "bulk-utm-projects"]);
   });
 });
