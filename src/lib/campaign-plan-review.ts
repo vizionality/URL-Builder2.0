@@ -6,6 +6,7 @@
 
 import { ASSET_LABELS, CALLOUT_CHARS, KEYWORD_LIMITS, PLATFORMS, SITELINK_CHARS, AD_FIELD_KEYS, adFormatOf, typeLabel, typeSpec, type AdFieldKey } from "@/lib/campaign-plan-specs";
 import {
+  STATUS_LABELS,
   cleanLine,
   cleanPlan,
   cleanText,
@@ -518,6 +519,25 @@ export function statusAfterSend(kind: VersionKind, status: PlanStatus): PlanStat
   return kind === "review" ? "with_client" : status;
 }
 
+export type SentState = { status: PlanStatus; decision: Decision | null; decidedVersion: number | null; sentVersion: number | null };
+
+// Why a version shouldn't go out from a page that read the plan in status
+// `seen`: the client decided, or someone moved the plan, since. A version to
+// review would otherwise move an approved plan back to With client. Null
+// while the plan is as the page read it.
+export function sendStatusProblem(seen: PlanStatus, now: SentState): string | null {
+  if (now.status === seen) return null;
+  const v = now.sentVersion;
+  const decided = v !== null && now.decidedVersion === v ? now.decision : null;
+  if (decided === "approved" && now.status === "approved") {
+    return `The client approved version ${v} while you had this page open. Check where the plan stands now, then send again if you still mean to.`;
+  }
+  if (decided === "changes_requested" && now.status === "changes_requested") {
+    return `The client asked for changes to version ${v} while you had this page open. Read what they asked, then send again.`;
+  }
+  return `This plan moved to ${STATUS_LABELS[now.status]} while you had this page open. Check where it stands, then send again.`;
+}
+
 // The version a version is compared with, to show what changed: the one
 // before it, or for a final version the one the client approved.
 export function baseVersionFor(kind: VersionKind, version: number, approvedVersion: number | null): number | null {
@@ -600,6 +620,13 @@ export type CommentStats = { count: number; bytes: number };
 // Whether a plan whose comments are `stats` takes one more.
 export function commentFits(stats: CommentStats, next: CommentText): boolean {
   return stats.count < MAX_COMMENTS && stats.bytes + commentBytes(next) <= MAX_COMMENT_BYTES;
+}
+
+// Whether a plan's comments, counted with one just saved, are within its
+// limits: two saved at once each passed commentFits on the count before
+// either, so the one over the limit is taken back.
+export function commentsWithin(stats: CommentStats): boolean {
+  return stats.count <= MAX_COMMENTS && stats.bytes <= MAX_COMMENT_BYTES;
 }
 
 export const isOpen = (t: Thread) => t.root.resolvedAt === null;

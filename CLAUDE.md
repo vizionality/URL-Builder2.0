@@ -110,7 +110,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   add campaign negatives and sitelinks, callouts, structured snippets and promotions. Their groups (ad groups, asset
   groups, ad sets; LinkedIn's campaigns) have a focus, audience, locations, keywords and negatives (exact, phrase,
   broad), search themes, images, videos and ads; each ad its format's text (headlines, long headlines, descriptions,
-  primary text, ...), paths, call to action and final URL. Up to 500 plans per client, 50 campaigns a plan, 100
+  primary text, ...), paths, call to action and final URL. Up to 500 plans per client (counted again once a new one is
+  saved, so plans made at once can't pass it together: `insertPlanWithin`), 50 campaigns a plan, 100
   groups a campaign, 20 ads a group and 500 KB a plan. Nothing is ever sent to an ad platform: campaigns are typed
   here or written with Claude, and people set them up themselves (the Google Ads Editor file is imported by hand, see
   Launch). Only the Results tab reads Google data (GA4 and the synced Google Ads rows, on read); Claude never does.
@@ -185,9 +186,15 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   plan, what changed between versions, the send and decision rules, what needs the team). Send to client (analyst+)
   saves the plan as it is now as the next numbered version (up to 100) with an optional note to the client: a version
   to review moves the plan to With client; once the client approved, the final version (the plan as it will run, with
-  the changes they asked for: their approval stands, nothing more to approve) leaves the status as it is. The first
+  the changes they asked for: their approval stands, nothing more to approve) leaves the status as it is. A send carries
+  the status the page read (`expectedStatus`), and the save checks it too: when the client decided, or the status
+  changed, since the page read the plan, 409 `status` with the plan as it is now and what happened
+  (`sendStatusProblem`), and the sheet shows it, nothing sent. The first
   send makes the plan's review link, like a client portal link: a random token, an optional password (6 to 200
-  characters, scrypt), turned off at any time or replaced by a new one, one in use a plan. Nothing is emailed: the team copies the link. A version
+  characters, scrypt), turned off at any time or replaced by a new one, one in use a plan. A new link asks for the
+  password the plan's last link had, turned off or not (`lastLinkPasswordHash`), unless one is set for it (Send's
+  password box says so); New link says which. Making one turns off only the link in use as read, so two made at once
+  leave one (the second gets the first's). Nothing is emailed: the team copies the link. A version
   keeps the plan as the client saw it, without the team notes or the brief (`clientPlan`).
 - The client's page, `/review/<token>` (public, noindex, never framed, no tags; `/review` and `/api/review` are public
   paths in the proxy, `/review/` is disallowed in robots): no account; the latest version sent with what changed since
@@ -223,7 +230,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   it, last opened at most hourly, turned off), `campaign_plan_versions` and `campaign_plan_comments` (the client's with
   their name and the team's replies: what it's about, where it was and what the line said then, new wording, waiting
   for the team, resolved, applied; up to 1,000 a plan and 1.5 MB of text in all, `MAX_COMMENT_BYTES`, so the
-  comments always fit in one response: `commentFits`).
+  comments always fit in one response: `commentFits`, checked again once a comment is saved, `insertCommentWithin`;
+  a decision whose note no longer fits stands without it).
 - Launch tab (`components/campaign-plans/PlanLaunch.tsx`): what to do to run the plan, worked out from it each time
   it's read (`planSteps`), and the team's own steps. Reminders, by day (Today, Tomorrow, In N days, N days late): Turn
   on a campaign set up paused or in the Editor file on its first day, Pause each campaign the day after its last, and
@@ -231,7 +239,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   Then the steps: import the Editor file, set each campaign up (what the plan says to set, Show in plan), put the
   tagged links on its Meta and LinkedIn ads, and each line of the plan's launch checklist. Each tick saves who and
   when (the box shows it while it saves); each step takes a note (up to 500 characters). Analysts add their own steps
-  (up to 100 a plan, up to 300 characters, an optional day that makes one a reminder), change and remove them. The
+  (up to 100 a plan, counted again once one is saved; up to 300 characters, an optional day that makes one a
+  reminder), change and remove them. The
   tab counts the reminders due by today, however late, while the plan is Approved or Live; "N of M steps done".
   Saved ticks of steps the plan no longer has aren't shown. Viewers read.
 - Google Ads Editor file (Download, on the Launch tab; `editorFile`): the plan's new Google Ads Search campaigns as an
@@ -241,14 +250,19 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   responsive search ads (3 to 15 headlines, 2 to 4 descriptions, paths, the final URL, else the campaign's). "Already
   running" campaigns and other types are left out (an import would change their live parts), and so are locations,
   languages, networks, bidding, conversion goals and assets; notes list what's left out and why (an ad short of
-  headlines, descriptions or a final URL, a keyword written as a negative). People import it in Editor, check its
-  summary and post it themselves.
+  headlines, descriptions or a final URL, a keyword written as a negative). Text that starts with "=" or "@" (wording a
+  client suggested, say) would run as a formula if the file is opened in a spreadsheet, so it's left out with a note
+  (`formulaLike`): a campaign or ad group so named with all it holds, else the keyword, negative, headline,
+  description, path or final URL alone ("+" and "-" stay, as ad text like "-20% off" starts with them). People import
+  it in Editor, check its summary and post it themselves.
 - Tagged links (`taggedLinks`): each Meta and LinkedIn ad's final URL (else its campaign's, its UTM tags removed)
   tagged utm_source facebook or linkedin, utm_medium paid_social (GA4's Paid Social), utm_campaign the campaign's name
   and a utm_content from its group's and its own name (unique in the plan); an ad without a link, or in a campaign
   without a name, says why. Copy one or all; Save to Bulk Builder (analyst+) adds them to the plan's own project
   (`plan-<id>`, named after the plan, one of the client's 5), only the links it doesn't have, with their values added
-  to UTM Options, so Campaign Performance counts them as built here.
+  to UTM Options, so Campaign Performance counts them as built here. It says how that went once the account's copy
+  saved (the change is applied to the team's latest copy, which may have 5 projects by then: `savedPlanLinks`), and
+  while it saves or when it didn't, as the Bulk Builder's save line does (Try again).
 - Results tab (`components/campaign-plans/PlanResults.tsx`; `GET /api/campaign-plans/results?id=`, any team member,
   not share links, computed on read, never stored): the plan against what ran, from its first campaign's start to the
   client's last complete day (yesterday in its GA4 property's time zone, else its Google Ads accounts', else UTC; up
@@ -264,8 +278,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   its campaigns' days, and the total's pace covers only the names whose campaigns all have a budget ("for campaigns
   with a budget", with a note of the spend it leaves out). Meta, LinkedIn, Microsoft Ads and Other get GA4 only, as
   the app doesn't sync their spend. Tiles for the totals, notices for what's missing (GA4, Google Ads, still syncing,
-  synced data that starts after the first day or stops before the last, another currency, no match by name), Export
-  (CSV, with a Shared name column).
+  synced data that starts after the first day or stops before the last, another currency, no match by name, GA4
+  rows past what one report returns: `ga4Cut`), Export (CSV, with a Shared name column).
 - Launch data (migration `20261023_campaign_plan_launch.sql`, RLS-no-policies; `lib/campaign-plan-launch-store.ts`
   queries `campaign_plan_steps`, `lib/campaign-plan-store.ts` the plans): `campaign_plan_steps` (a row a plan and step:
   the tick with who, their user id and when, the note, and for the team's own steps their text, day and who added

@@ -21,7 +21,7 @@ import {
   countPlans,
   deletePlan,
   getPlan,
-  insertPlan,
+  insertPlanWithin,
   listPlans,
   planEvents,
   savePlanContent,
@@ -86,10 +86,10 @@ export async function POST(req: Request) {
   const { me, client, body } = ctx;
   const title = cleanLine(body.title, TITLE_CHARS);
   if (!title) return NextResponse.json({ error: "Give the plan a title." }, { status: 400 });
+  const full = () =>
+    NextResponse.json({ error: `This client has ${MAX_PLANS_PER_CLIENT} plans, the most it can have. Delete old ones first.` }, { status: 400 });
   try {
-    if ((await countPlans(me.id, client.id)) >= MAX_PLANS_PER_CLIENT) {
-      return NextResponse.json({ error: `This client has ${MAX_PLANS_PER_CLIENT} plans, the most it can have. Delete old ones first.` }, { status: 400 });
-    }
+    if ((await countPlans(me.id, client.id)) >= MAX_PLANS_PER_CLIENT) return full();
     let plan: Plan;
     let copiedFrom: string | null = null;
     const nextYear = body.nextYear === true;
@@ -108,7 +108,8 @@ export async function POST(req: Request) {
         currency: typeof body.currency === "string" ? body.currency : undefined,
       });
     }
-    const rec = await insertPlan(me.id, client.id, plan, me.email || null);
+    const rec = await insertPlanWithin(me.id, client.id, plan, me.email || null);
+    if (!rec) return full();
     const note = copiedFrom ? `Copied from "${copiedFrom}"${nextYear ? ", dates moved a year later" : ""}.` : null;
     await addPlanEvent(me.id, rec.id, { kind: "created", note }, { id: me.sessionUserId, email: me.email || null });
     recordActivity(me, "plans.created", { title: rec.title, copiedFrom, datesMoved: Boolean(copiedFrom) && nextYear }, client);

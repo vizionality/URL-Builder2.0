@@ -34,7 +34,9 @@ import type { Plan } from "@/lib/campaign-plans";
 import type { PlanRecord } from "@/lib/campaign-plan-store";
 import type { ReviewLink, VersionInfo } from "@/lib/campaign-plan-review-store";
 
-export type ReviewData = { link: ReviewLink | null; versions: VersionInfo[]; comments: ReviewComment[] };
+// `previousPassword`: no link in use, and a new one would ask for the last
+// link's password.
+export type ReviewData = { link: ReviewLink | null; previousPassword: boolean; versions: VersionInfo[]; comments: ReviewComment[] };
 
 const card = "rounded-xl border border-zinc-200 bg-white p-5 shadow-sm";
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
@@ -67,6 +69,7 @@ export function usePlanReview(planId: string, ready: boolean) {
         setError(null);
         setData({
           link: isReviewLink(d.link) ? d.link : null,
+          previousPassword: d.previousPassword === true,
           versions: Array.isArray(d.versions) ? (d.versions as VersionInfo[]) : [],
           comments: Array.isArray(d.comments) ? (d.comments as ReviewComment[]).filter(isComment) : [],
         });
@@ -98,7 +101,12 @@ export function usePlanReview(planId: string, ready: boolean) {
       }),
     []
   );
-  const setLink = useCallback((link: ReviewLink | null) => setData((cur) => (cur ? { ...cur, link } : cur)), []);
+  // The link in use now (null: turned off, and a new one keeps its password).
+  const setLink = useCallback(
+    (link: ReviewLink | null) =>
+      setData((cur) => (cur ? { ...cur, link, previousPassword: link ? false : cur.link ? cur.link.hasPassword : cur.previousPassword } : cur)),
+    []
+  );
   const addVersion = useCallback(
     (v: VersionInfo) => setData((cur) => (cur ? { ...cur, versions: [v, ...cur.versions.filter((x) => x.version !== v.version)] } : cur)),
     []
@@ -259,6 +267,10 @@ export function ReviewStrip({
 
 // ---------- Send to client ----------
 
+// A final version follows the client's approval: the plan as it will run,
+// with the changes they asked for.
+const canFinalOf = (r: PlanRecord) => r.approvedVersion !== null && (r.status === "approved" || r.status === "live");
+
 export function SendSheet({
   rec,
   data,
@@ -276,9 +288,7 @@ export function SendSheet({
   onSent: (r: { plan: PlanRecord; link: ReviewLink | null; version: VersionInfo }) => void;
   onPlan: (rec: PlanRecord) => void;
 }) {
-  // A final version follows the client's approval: the plan as it will run,
-  // with the changes they asked for.
-  const canFinal = rec.approvedVersion !== null && (rec.status === "approved" || rec.status === "live");
+  const canFinal = canFinalOf(rec);
   const [kind, setKind] = useState<VersionKind>(canFinal ? "final" : "review");
   const [note, setNote] = useState("");
   const [password, setPassword] = useState("");
@@ -295,10 +305,22 @@ export function SendSheet({
     if (password && password.length < LINK_PASSWORD_MIN) return setError(`Use a password of at least ${LINK_PASSWORD_MIN} characters, or leave it empty.`);
     setBusy(true);
     setError(null);
-    const r = await sendJson("POST", "/api/campaign-plans/review", { action: "send", id: rec.id, kind, note, ...(password && !hasLink ? { password } : {}) });
+    // The status this page shows: if the client decided since (or someone
+    // moved the plan), nothing goes out and the page shows where it stands.
+    const r = await sendJson("POST", "/api/campaign-plans/review", {
+      action: "send",
+      id: rec.id,
+      kind,
+      note,
+      expectedStatus: rec.status,
+      ...(password && !hasLink ? { password } : {}),
+    });
     setBusy(false);
     if (!r.ok) {
-      if (isPlanRecord(r.data.plan)) onPlan(r.data.plan);
+      if (isPlanRecord(r.data.plan)) {
+        onPlan(r.data.plan);
+        setKind(canFinalOf(r.data.plan) ? "final" : "review");
+      }
       return setError(r.error);
     }
     const link = isReviewLink(r.data.link) ? r.data.link : null;
@@ -341,7 +363,7 @@ export function SendSheet({
               </div>
               <p className="text-sm text-zinc-600">
                 {"Nothing was emailed: send the link to the client yourself. They don't need an account"}
-                {sent.link?.hasPassword ? ", only the password you set." : "."}
+                {sent.link?.hasPassword ? ", only the link's password." : "."}
               </p>
             </>
           ) : (
@@ -466,7 +488,11 @@ export function SendSheet({
                 onChange={(e) => setPassword(e.target.value)}
                 className={inputClass}
               />
-              <p className="mt-1 text-xs text-zinc-500">{`Leave it empty for a link anyone who has it can open. ${LINK_PASSWORD_MIN} to ${LINK_PASSWORD_MAX} characters.`}</p>
+              <p className="mt-1 text-xs text-zinc-500">
+                {data?.previousPassword
+                  ? `Leave it empty to keep the old link's password. ${LINK_PASSWORD_MIN} to ${LINK_PASSWORD_MAX} characters.`
+                  : `Leave it empty for a link anyone who has it can open. ${LINK_PASSWORD_MIN} to ${LINK_PASSWORD_MAX} characters.`}
+              </p>
             </div>
           )}
 
@@ -520,7 +546,14 @@ export function ReviewTab({
   }
   return (
     <div className="space-y-4">
-      <LinkCard rec={rec} link={review.data.link} canEdit={canEdit} onLink={review.setLink} onSend={onSend} />
+      <LinkCard
+        rec={rec}
+        link={review.data.link}
+        previousPassword={review.data.previousPassword}
+        canEdit={canEdit}
+        onLink={review.setLink}
+        onSend={onSend}
+      />
       <CommentsCard
         rec={rec}
         threads={threads}
@@ -539,18 +572,21 @@ export function ReviewTab({
 function LinkCard({
   rec,
   link,
+  previousPassword,
   canEdit,
   onLink,
   onSend,
 }: {
   rec: PlanRecord;
   link: ReviewLink | null;
+  previousPassword: boolean;
   canEdit: boolean;
   onLink: (link: ReviewLink | null) => void;
   onSend: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [settingPassword, setSettingPassword] = useState(false);
   const [password, setPassword] = useState("");
 
@@ -558,12 +594,22 @@ function LinkCard({
     if (confirmText && !window.confirm(confirmText)) return;
     setBusy(true);
     setError(null);
+    setNotice(null);
     const r = await sendJson("POST", "/api/campaign-plans/review", { id: rec.id, ...body });
     setBusy(false);
     if (!r.ok) return setError(r.error);
-    onLink(isReviewLink(r.data.link) ? r.data.link : null);
+    const next = isReviewLink(r.data.link) ? r.data.link : null;
+    onLink(next);
     setSettingPassword(false);
     setPassword("");
+    // A new link keeps the old one's password: say which it is.
+    if (body.reset === true && next) {
+      setNotice(
+        next.hasPassword
+          ? "New link made. It asks for the same password as the old one: send the client the new link."
+          : "New link made, without a password: anyone who has it can open the plan."
+      );
+    }
   }
 
   const url = link?.token ? reviewUrl(link.token) : "";
@@ -603,6 +649,12 @@ function LinkCard({
               link.hasPassword ? "Needs a password." : "No password.",
             ].join(" ")}
           </p>
+          {notice && (
+            <p className="mt-2 flex items-start gap-2 text-sm text-zinc-700" role="status">
+              <Check size={16} className="mt-0.5 shrink-0 text-green-600" aria-hidden />
+              {notice}
+            </p>
+          )}
           {canEdit && !settingPassword && (
             <div className="mt-3 flex flex-wrap gap-2">
               <button type="button" onClick={() => setSettingPassword(true)} disabled={busy} className={smallButton}>
@@ -680,7 +732,10 @@ function LinkCard({
         </>
       ) : (
         <div className="mt-2 space-y-3">
-          <p className="text-sm text-zinc-600">{"The link is off: the client can't open the plan."}</p>
+          <p className="text-sm text-zinc-600">
+            {"The link is off: the client can't open the plan."}
+            {previousPassword ? " A new link asks for the same password as the old one." : ""}
+          </p>
           {canEdit && (
             <button type="button" onClick={() => post({ action: "link", reset: true })} disabled={busy} className={secondaryButton}>
               Make a new link

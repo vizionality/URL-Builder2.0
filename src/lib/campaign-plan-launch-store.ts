@@ -111,7 +111,9 @@ export class TooManyStepsError extends Error {
   }
 }
 
-// Adds one of the team's own steps (a dated one is a reminder).
+// Adds one of the team's own steps (a dated one is a reminder). Counted before
+// and again once it's saved: steps added at once can't pass the limit
+// together (both of two added at the very limit may be refused).
 export async function addOwnStep(
   ownerId: string,
   planId: string,
@@ -119,14 +121,17 @@ export async function addOwnStep(
   by: Actor
 ): Promise<StepRecord> {
   const db = createAdminClient();
-  const { count, error: countError } = await db
-    .from("campaign_plan_steps")
-    .select("id", { count: "exact", head: true })
-    .eq("owner_id", ownerId)
-    .eq("plan_id", planId)
-    .like("key", "own:%");
-  check(countError);
-  if ((count ?? 0) >= MAX_OWN_STEPS) throw new TooManyStepsError();
+  const ownSteps = async () => {
+    const { count, error } = await db
+      .from("campaign_plan_steps")
+      .select("id", { count: "exact", head: true })
+      .eq("owner_id", ownerId)
+      .eq("plan_id", planId)
+      .like("key", "own:%");
+    check(error);
+    return count ?? 0;
+  };
+  if ((await ownSteps()) >= MAX_OWN_STEPS) throw new TooManyStepsError();
   const now = new Date().toISOString();
   const { data, error } = await db
     .from("campaign_plan_steps")
@@ -144,6 +149,10 @@ export async function addOwnStep(
     .select(COLUMNS)
     .single();
   check(error);
+  if ((await ownSteps()) > MAX_OWN_STEPS) {
+    await removeOwnStep(ownerId, planId, step.key);
+    throw new TooManyStepsError();
+  }
   return stepRecord(data as Row);
 }
 

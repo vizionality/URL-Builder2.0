@@ -506,7 +506,13 @@ export function PlanPage({ id, initialTab = "plan" }: { id: string; initialTab?:
           sentPlan={sentPlan}
           errors={counts.errors}
           onClose={closeEditor}
-          onPlan={takePlan}
+          onPlan={(next) => {
+            // A send refused because the client decided (or the plan moved)
+            // meanwhile: their note, comments and step show too.
+            takePlan(next);
+            review.reload();
+            setReloads((n) => n + 1);
+          }}
           onSent={({ plan: sent, link, version }) => {
             takePlan(sent);
             if (link) review.setLink(link);

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { capChars } from "@/lib/campaign-plans";
 import { QUOTE_CHARS, cleanBody, cleanName, cleanSuggestion, commentFits, contextOf, locateTarget, publicComment } from "@/lib/campaign-plan-review";
 import { CampaignPlansSetupError } from "@/lib/campaign-plan-store";
-import { commentStats, getComment, getVersion, insertComment, updateComment, type NewComment } from "@/lib/campaign-plan-review-store";
+import { commentStats, getComment, getVersion, insertCommentWithin, updateComment, type NewComment } from "@/lib/campaign-plan-review-store";
 import { reviewRequest } from "@/lib/plan-review-access";
 
 const noStore = { headers: { "cache-control": "no-store" } };
@@ -46,7 +46,8 @@ export async function POST(req: Request) {
         needsTeam: false,
       };
       if (!commentFits(await commentStats(owner, plan.id), reply)) return full();
-      const saved = await insertComment(owner, plan.id, reply);
+      const saved = await insertCommentWithin(owner, plan.id, reply);
+      if (!saved) return full();
       const updated = (await updateComment(owner, plan.id, root.id, { needs_team: true, resolved_at: null, resolved_by: null })) ?? root;
       return NextResponse.json({ comment: publicComment(saved), root: publicComment(updated) }, noStore);
     }
@@ -77,7 +78,8 @@ export async function POST(req: Request) {
       needsTeam: true,
     };
     if (!commentFits(await commentStats(owner, plan.id), comment)) return full();
-    const saved = await insertComment(owner, plan.id, comment);
+    const saved = await insertCommentWithin(owner, plan.id, comment);
+    if (!saved) return full();
     return NextResponse.json({ comment: publicComment(saved) }, noStore);
   } catch (err) {
     if (err instanceof CampaignPlansSetupError) return NextResponse.json({ error: "This link isn't active." }, { status: 404 });

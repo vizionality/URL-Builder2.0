@@ -14,6 +14,7 @@ import {
   editorFile,
   editorFileName,
   editorText,
+  formulaLike,
   isStepKey,
   launchItems,
   launchProgress,
@@ -28,6 +29,7 @@ import {
   reminderState,
   remindersDue,
   reminderToday,
+  savedPlanLinks,
   splitLaunch,
   taggedLinks,
   whenText,
@@ -407,6 +409,64 @@ describe("the Google Ads Editor file", () => {
     const unnamed = cleanPlan({ ...plan, campaigns: [{ ...plan.campaigns[0], name: "" }] });
     expect(editorFile(unnamed, "2026-07-01")).toMatchObject({ rows: [], notes: ["A Search campaign without a name is left out: name it first."] });
   });
+
+  it("leaves out text a spreadsheet would run as a formula, and says so", () => {
+    expect(["=1+1", "@SUM(A1)", "+20% off", "-diy", "Save = more"].map(formulaLike)).toEqual([true, true, false, false, false]);
+    const risky = cleanPlan({
+      ...plan,
+      campaigns: [
+        { id: "x1", platform: "google", type: "search", name: "=1+2", budget: 10, budgetPeriod: "daily" },
+        {
+          id: "x2",
+          platform: "google",
+          type: "search",
+          name: "Doors_Search",
+          budget: 10,
+          budgetPeriod: "daily",
+          finalUrl: "https://example.com/doors",
+          negatives: ["=cmd", "@sum", "cheap"],
+          groups: [
+            { id: "xg1", name: "=Group", keywords: ["[doors]"] },
+            {
+              id: "xg2",
+              name: "Doors",
+              keywords: ["=1+1", "[garage doors]"],
+              negatives: ["@x"],
+              ads: [
+                {
+                  id: "xa1",
+                  name: "RSA",
+                  paths: ["@p", "deals"],
+                  fields: { headlines: ["=Bad", "One", "Two", "Three"], descriptions: ["@Bad", "Good one.", "Good two."] },
+                },
+                { id: "xa2", name: "RSA 2", finalUrl: "=HYPERLINK(1)", fields: { headlines: ["One", "Two", "Three"], descriptions: ["Good one.", "Good two."] } },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const out = editorFile(risky, "2026-07-01");
+    const formula = (what: string, text: string, where: string, fix = "reword it") =>
+      `${what} "${text}"${where ? ` in ${where}` : ""} starts with "${text[0]}", which a spreadsheet would run as a formula, so the file leaves it out: ${fix}.`;
+    expect(out.notes).toEqual([
+      formula("The campaign", "=1+2", "", "rename it"),
+      formula("The negative keyword", "=cmd", "Doors_Search"),
+      formula("The negative keyword", "@sum", "Doors_Search"),
+      formula("The ad group", "=Group", "Doors_Search", "rename it"),
+      formula("The keyword", "=1+1", "Doors_Search > Doors"),
+      formula("The negative keyword", "@x", "Doors_Search > Doors"),
+      formula("A headline", "=Bad", "Doors_Search > Doors > RSA"),
+      formula("A description", "@Bad", "Doors_Search > Doors > RSA"),
+      formula("The path", "@p", "Doors_Search > Doors > RSA"),
+      formula("The final URL", "=HYPERLINK(1)", "Doors_Search > Doors > RSA 2"),
+      "RSA 2 in Doors_Search > Doors is left out: it needs a final URL.",
+    ]);
+    expect(out).toMatchObject({ campaigns: 1, groups: 1, keywords: 1, negatives: 1, ads: 1 });
+    // No cell of the file starts with "=" or "@".
+    expect(out.rows.flatMap((r) => Object.values(r)).filter(formulaLike)).toEqual([]);
+    expect(out.rows.at(-1)).toMatchObject({ "Headline 1": "One", "Headline 3": "Three", "Headline 4": "", "Description 1": "Good one.", "Path 1": "", "Path 2": "deals" });
+  });
 });
 
 describe("tagged links", () => {
@@ -453,5 +513,22 @@ describe("tagged links", () => {
     const full: BulkProjectsState = { projects: [1, 2, 3, 4, 5].map((n) => ({ id: `p${n}`, name: `P${n}`, rows: [] })), activeProjectId: "p1" };
     expect(withPlanLinks(full, project, rows, 5)).toBe(full);
     expect(planProjectName("  ")).toBe("Campaign plan");
+  });
+
+  it("says how the save went from the team's copy it saved to", () => {
+    const rows = linkRows(links, ["r1", "r2", "r3"], "2026-07-15T12:00:00Z");
+    const urls = rows.map((r) => r.generatedUrl);
+    const project = { id: planProjectId("abc"), name: planProjectName(plan.title) };
+    // This browser had 4 projects, so the click went ahead.
+    const four: BulkProjectsState = { projects: [1, 2, 3, 4].map((n) => ({ id: `p${n}`, name: `P${n}`, rows: [] })), activeProjectId: "p1" };
+    expect(savedPlanLinks(withPlanLinks(four, project, rows, 5), project.id, urls)).toBe(2);
+    // Someone added a fifth since: the change applied to their copy adds nothing.
+    const theirs: BulkProjectsState = { ...four, projects: [...four.projects, { id: "p5", name: "P5", rows: [] }] };
+    expect(savedPlanLinks(withPlanLinks(theirs, project, rows, 5), project.id, urls)).toBeNull();
+    // The project is one of the five: the links go into it.
+    const withPlan: BulkProjectsState = { ...four, projects: [...four.projects, { id: project.id, name: project.name, rows: [rows[0]] }] };
+    expect(savedPlanLinks(withPlanLinks(withPlan, project, rows, 5), project.id, urls)).toBe(2);
+    expect(savedPlanLinks(withPlan, project.id, urls)).toBe(1);
+    expect(savedPlanLinks(four, project.id, [])).toBeNull();
   });
 });

@@ -16,7 +16,8 @@ import { CopyButton, PlatformChip, inputClass, labelClass, primaryButton, second
 import { api, useClientPath } from "@/lib/client-scope";
 import { downloadFile, utf16Le } from "@/lib/csv";
 import { formatWhen } from "@/lib/dates";
-import { MAX_PROJECTS, useBulkProjects, useUtmOptions } from "@/lib/storage";
+import { SaveStatusLine } from "@/components/bulk/SaveStatusLine";
+import { MAX_PROJECTS, STORAGE_KEYS, useBulkProjects, useSaveStatus, useUtmOptions } from "@/lib/storage";
 import { optionsAfterImport, saveRoom } from "@/lib/bulk-import";
 import { regularProjects } from "@/lib/social-posts";
 import { refreshPlanAttention } from "@/lib/use-plan-attention";
@@ -36,6 +37,7 @@ import {
   planProjectId,
   planProjectName,
   reminderState,
+  savedPlanLinks,
   splitLaunch,
   taggedLinks,
   whenText,
@@ -662,7 +664,17 @@ function TaggedLinksCard({ rec, links, canEdit }: { rec: PlanRecord; links: Tagg
   );
 }
 
-type Saved = { kind: "saved"; count: number } | { kind: "had" } | { kind: "full" } | { kind: "too_big" };
+// What Save to Bulk Builder says: while the account saves the links (from
+// `at`, the links it adds), then how it went, or why nothing was added.
+type Saved =
+  | { kind: "saving"; at: number; urls: string[] }
+  | { kind: "saved"; count: number }
+  | { kind: "had" }
+  | { kind: "full" }
+  | { kind: "too_big" };
+
+// The Bulk Builder's projects, whose save Save to Bulk Builder waits for.
+const BULK_KEYS = [STORAGE_KEYS.bulkProjects];
 
 // Saves the links to the plan's own Bulk Builder project (the same one each
 // time, so saving again adds only new links) and their values to UTM Options,
@@ -671,9 +683,18 @@ function SaveToBulk({ planId, title, links }: { planId: string; title: string; l
   const to = useClientPath();
   const [projects, setProjects] = useBulkProjects();
   const [, setOptions] = useUtmOptions();
+  const bulkSave = useSaveStatus(BULK_KEYS);
   const [saved, setSaved] = useState<Saved | null>(null);
   const project = { id: planProjectId(planId), name: planProjectName(title) };
   const href = to(`/bulk?project=${encodeURIComponent(project.id)}`);
+
+  // The change is applied again to the team's latest copy when it saves, which
+  // may have changed since this page read it (another project added, so the
+  // plan's no longer fits): once that copy saved, it says how it went.
+  if (saved?.kind === "saving" && bulkSave.status?.state === "saved" && bulkSave.status.at >= saved.at) {
+    const count = savedPlanLinks(projects, project.id, saved.urls);
+    setSaved(count === null ? { kind: "full" } : { kind: "saved", count });
+  }
 
   function save() {
     const rows = linkRows(
@@ -686,13 +707,17 @@ function SaveToBulk({ planId, title, links }: { planId: string; title: string; l
     const adding = newLinkRows(projects, project.id, rows);
     if (adding.length === 0) return setSaved({ kind: "had" });
     if (saveRoom(projects, withPlanLinks(projects, project, rows, MAX_PROJECTS), adding.length) !== null) return setSaved({ kind: "too_big" });
+    const at = Date.now();
     // Applied again to the team's latest copy when it saves: links it has
     // since are skipped, and the project limit is checked there too.
     setProjects((prev) => withPlanLinks(prev, project, rows, MAX_PROJECTS));
     setOptions((prev) => optionsAfterImport(prev, adding));
-    setSaved({ kind: "saved", count: adding.length });
+    setSaved({ kind: "saving", at, urls: adding.map((r) => r.generatedUrl) });
   }
 
+  // While the links save, and when they didn't (kept in this browser with Try
+  // again, or refused), as the Bulk Builder says it.
+  const pending = saved?.kind === "saving" ? bulkSave.status : null;
   const open = (
     <Link href={href} className="font-medium text-green-700 hover:underline">
       Open it
@@ -700,10 +725,15 @@ function SaveToBulk({ planId, title, links }: { planId: string; title: string; l
   );
   return (
     <>
-      <button type="button" onClick={save} className={secondaryButton}>
+      <button type="button" onClick={save} disabled={pending !== null} className={secondaryButton}>
         <FolderPlus size={15} aria-hidden /> Save to Bulk Builder
       </button>
-      {saved && (
+      {pending && pending.state !== "saved" && (
+        <div className="basis-full">
+          <SaveStatusLine status={pending} onRetry={bulkSave.retry} />
+        </div>
+      )}
+      {saved && saved.kind !== "saving" && (
         <p className="basis-full text-xs text-zinc-600" role="status">
           {saved.kind === "saved" && (
             <>

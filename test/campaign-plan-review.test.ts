@@ -20,6 +20,7 @@ import {
   planAttentionTotal,
   publicComment,
   sendProblem,
+  sendStatusProblem,
   setLineText,
   statusAfterSend,
   threadsOf,
@@ -301,6 +302,27 @@ describe("versions and decisions", () => {
     expect(sendProblem("review", "draft", null, 100)).toMatch(/up to 100 versions/);
     expect(statusAfterSend("review", "approved")).toBe("with_client");
     expect(statusAfterSend("final", "live")).toBe("live");
+  });
+
+  it("doesn't send from a page that read the plan before the client decided", () => {
+    const withClient = { status: "with_client" as const, decision: null, decidedVersion: null, sentVersion: 2 };
+    // As the page read it: nothing to say.
+    expect(sendStatusProblem("with_client", withClient)).toBeNull();
+    expect(sendStatusProblem("approved", { status: "approved", decision: "approved", decidedVersion: 2, sentVersion: 2 })).toBeNull();
+    // The client approved, or asked for changes, while the page was open.
+    expect(sendStatusProblem("with_client", { status: "approved", decision: "approved", decidedVersion: 2, sentVersion: 2 })).toMatch(
+      /^The client approved version 2 while you had this page open/
+    );
+    expect(sendStatusProblem("with_client", { status: "changes_requested", decision: "changes_requested", decidedVersion: 2, sentVersion: 2 })).toMatch(
+      /^The client asked for changes to version 2 while you had this page open/
+    );
+    // Someone else moved it (by hand, or sent another version).
+    expect(sendStatusProblem("approved", withClient)).toMatch(/^This plan moved to With client while you had this page open/);
+    expect(sendStatusProblem("with_client", { status: "approved", decision: null, decidedVersion: null, sentVersion: 2 })).toMatch(
+      /^This plan moved to Approved/
+    );
+    // A decision on an older version, then a status set by hand, reads as a move.
+    expect(sendStatusProblem("draft", { status: "approved", decision: "approved", decidedVersion: 1, sentVersion: 2 })).toMatch(/^This plan moved to Approved/);
   });
 
   it("compares a version with the one before, or a final one with the approved one", () => {
