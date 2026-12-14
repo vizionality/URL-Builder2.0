@@ -27,6 +27,7 @@ describe("tagsAllowed", () => {
       "/team",
       "/activity",
       "/portal/abc123",
+      "/review/abc123",
       "/invite/abc123",
       "/shared/abc123",
       "/unsubscribe",

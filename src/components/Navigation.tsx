@@ -10,6 +10,7 @@ import { ClientSwitcher } from "@/components/clients/ClientSwitcher";
 import { hasRole, useMe } from "@/lib/use-me";
 import { atLeast } from "@/lib/roles";
 import { useContentAttention } from "@/lib/use-content-attention";
+import { usePlanAttention } from "@/lib/use-plan-attention";
 
 // Nav items for this person's team role (items with a minimum role wait for it).
 function useVisibleItems(): NavItem[] {
@@ -17,12 +18,15 @@ function useVisibleItems(): NavItem[] {
   return NAV_ITEMS.filter((item) => !item.minRole || hasRole(me, item.minRole));
 }
 
-// Content drafts that need this person (waiting for their approval, or their
-// own sent back or ready to post), for a count on Content.
-function useContentBadge(): number {
+// What needs this person, as a count on the item (by href): Content drafts
+// waiting for their approval or their own sent back or ready to post, and the
+// campaign plans they sent that the client asked changes to, approved or
+// commented on.
+function useBadges(): Record<string, number> {
   const me = useMe();
-  const attention = useContentAttention(Boolean(me && (atLeast(me.role, "analyst") || me.canApproveContent)));
-  return attention?.total ?? 0;
+  const content = useContentAttention(Boolean(me && (atLeast(me.role, "analyst") || me.canApproveContent)));
+  const plans = usePlanAttention(Boolean(me && atLeast(me.role, "analyst")));
+  return { "/content": content?.total ?? 0, "/campaign-plans": plans?.total ?? 0 };
 }
 
 function NavBadge({ count }: { count: number }) {
@@ -112,7 +116,7 @@ function ProfileMenu({ profile }: { profile?: SidebarProfile }) {
 export function Sidebar({ profile }: { profile?: SidebarProfile }) {
   const pathname = usePathname();
   const items = useVisibleItems();
-  const contentBadge = useContentBadge();
+  const badges = useBadges();
   return (
     <aside className="hidden w-60 shrink-0 flex-col border-r border-zinc-200 bg-white md:flex print:hidden">
       <Logo />
@@ -135,7 +139,7 @@ export function Sidebar({ profile }: { profile?: SidebarProfile }) {
             >
               <Icon size={18} />
               {item.label}
-              {item.href === "/content" && <NavBadge count={contentBadge} />}
+              <NavBadge count={badges[item.href] ?? 0} />
             </Link>
           );
         })}
@@ -151,7 +155,9 @@ export function Sidebar({ profile }: { profile?: SidebarProfile }) {
 export function MobileTabBar() {
   const pathname = usePathname();
   const items = useVisibleItems();
-  const contentBadge = useContentBadge();
+  const badges = useBadges();
+  // The items something needs this person on, for a dot on the menu button.
+  const waiting = items.filter((item) => (badges[item.href] ?? 0) > 0).map((item) => item.label);
   const [open, setOpen] = useState(false);
 
   // Close the menu on navigation.
@@ -199,12 +205,14 @@ export function MobileTabBar() {
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
-          aria-label={open ? "Close menu" : contentBadge > 0 ? "Open menu (Content needs you)" : "Open menu"}
+          aria-label={
+            open ? "Close menu" : waiting.length > 0 ? `Open menu (${waiting.join(" and ")} ${waiting.length === 1 ? "needs" : "need"} you)` : "Open menu"
+          }
           aria-expanded={open}
           className="relative flex h-9 w-9 items-center justify-center rounded-md border border-zinc-200 text-zinc-600 hover:bg-zinc-100"
         >
           {open ? <X size={18} /> : <Menu size={18} />}
-          {!open && contentBadge > 0 && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-green-600 ring-2 ring-white" aria-hidden />}
+          {!open && waiting.length > 0 && <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-green-600 ring-2 ring-white" aria-hidden />}
         </button>
       </div>
 
@@ -252,7 +260,7 @@ export function MobileTabBar() {
                   >
                     <Icon size={18} />
                     {item.label}
-                    {item.href === "/content" && <NavBadge count={contentBadge} />}
+                    <NavBadge count={badges[item.href] ?? 0} />
                   </Link>
                 );
               })}

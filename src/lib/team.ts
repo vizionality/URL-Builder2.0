@@ -17,6 +17,9 @@ export type AppUser = {
   // Approves Content drafts: the owner and admins always, anyone else when an
   // admin turned on "Can approve content" for them on the Team page.
   canApproveContent: boolean;
+  // Their name from their profile (Google, or the Account page), when set:
+  // a client sees it on the team's replies to their comments.
+  name?: string | null;
 };
 
 // One lookup per request. Route handlers run outside React rendering, where
@@ -43,6 +46,8 @@ async function loadAppUser(): Promise<AppUser | null> {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return null;
   const email = user.email ?? "";
+  const fullName = user.user_metadata?.full_name;
+  const name = typeof fullName === "string" && fullName.trim() ? fullName.trim().slice(0, 100) : null;
   // "*" rather than a column list: can_approve_content arrives with a later
   // migration, and naming a missing column would fail the whole read.
   const { data, error } = await createAdminClient()
@@ -65,6 +70,7 @@ async function loadAppUser(): Promise<AppUser | null> {
       clients: (data.client_slugs as string[] | null) ?? null,
       ownerEmail: owner?.user?.email ?? null,
       canApproveContent: role === "admin" || data.can_approve_content === true,
+      name,
     };
   }
   return {
@@ -75,6 +81,7 @@ async function loadAppUser(): Promise<AppUser | null> {
     clients: null,
     ownerEmail: null,
     canApproveContent: true,
+    name,
   };
 }
 

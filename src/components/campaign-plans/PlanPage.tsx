@@ -1,23 +1,25 @@
 "use client";
 
 // One campaign plan (/c/<slug>/campaign-plans/<id>): the plan as it reads and
-// prints, its Flow and its Checks. Analysts edit it a section at a time (each
-// save is checked against what the editor opened, so two people editing
-// different parts never overwrite each other) and set its status by hand.
-// Print saves the plan as a PDF for the client: the plan only, without the
-// app, the checks' notes, team notes or the history.
+// prints, its Flow, its Checks and its client Review (`?tab=review` opens on
+// it). Analysts edit it a section at a time (each save is checked against what
+// the editor opened, so two people editing different parts never overwrite
+// each other), set its status by hand and send it to the client. Print saves
+// the plan as a PDF for the client: the plan only, without the app, the
+// checks' notes, team notes, comments or the history.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CircleAlert, CircleCheck, CopyPlus, Loader2, Printer, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowLeft, CircleAlert, CircleCheck, CopyPlus, Loader2, Printer, Send, Trash2, TriangleAlert } from "lucide-react";
 import { Header } from "@/components/Header";
-import { PlanDocument, type PlanActions } from "@/components/campaign-plans/PlanDocument";
+import { PlanDocument, PlanHistory, type PlanActions } from "@/components/campaign-plans/PlanDocument";
+import { ReviewStrip, ReviewTab, SendSheet, teamNotes, usePlanReview, useVersionPlans } from "@/components/campaign-plans/PlanReview";
 import { PlanFlow } from "@/components/campaign-plans/PlanFlow";
 import { PlanChecks } from "@/components/campaign-plans/PlanChecks";
 import { CampaignSheet, DetailsSheet, GroupSheet, type SaveOutcome } from "@/components/campaign-plans/PlanEditors";
 import { NewPlanSheet } from "@/components/campaign-plans/PlanList";
 import { ClaudePanel, newerRecord, useClaudeStatus } from "@/components/campaign-plans/PlanAi";
-import { PlanStatusBadge, iconButton, secondaryButton, selectClass, sendJson } from "@/components/campaign-plans/ui";
+import { PlanStatusBadge, iconButton, primaryButton, secondaryButton, selectClass, sendJson } from "@/components/campaign-plans/ui";
 import { api, useClientPath } from "@/lib/client-scope";
 import { downloadCsv } from "@/lib/csv";
 import { localToday } from "@/lib/dates";
@@ -27,38 +29,46 @@ import { PLAN_STATUSES, STATUS_LABELS, duplicateCampaign, duplicateGroup, isPlan
 import { checkPlan, indexIssues, issueCounts, type IssueWhere } from "@/lib/campaign-plan-checks";
 import { typeSpec } from "@/lib/campaign-plan-specs";
 import { planCsvRows, planFileName, planPrintTitle } from "@/lib/campaign-plan-text";
+import { anchorOf, isOpen, needsTeam, threadsOf } from "@/lib/campaign-plan-review";
+import { refreshPlanAttention } from "@/lib/use-plan-attention";
 import type { PlanEvent, PlanRecord } from "@/lib/campaign-plan-store";
 
 type Editing =
   | { kind: "details" }
   | { kind: "campaign"; id: string | null }
   | { kind: "group"; campaignId: string; id: string | null }
-  | { kind: "copy" };
+  | { kind: "copy" }
+  | { kind: "send" };
 
-type Tab = "plan" | "flow" | "checks";
+export type Tab = "plan" | "flow" | "checks" | "review";
 
 type Load = { status: "loading" } | { status: "ready" } | { status: "missing" } | { status: "error"; error: string; setup: boolean };
 
 const isRecord = (v: unknown): v is PlanRecord => typeof v === "object" && v !== null && "plan" in v && "status" in v;
 
-// Shows a part of the plan: the line, ad, group or campaign, whichever is on
-// the page, with a short highlight.
-function reveal(where: IssueWhere) {
-  const ids = [
-    where.lineId && `pl-${where.lineId}`,
-    where.adId && `pa-${where.adId}`,
-    where.groupId && `pg-${where.groupId}`,
-    where.campaignId && `pc-${where.campaignId}`,
-    "plan-top",
-  ].filter((x): x is string => Boolean(x));
-  const el = ids.map((x) => document.getElementById(x)).find((x): x is HTMLElement => x !== null);
+// Shows the first of these parts of the plan that's on the page, with a
+// short highlight.
+function revealFirst(ids: string[]) {
+  const el = [...ids, "plan-top"].map((x) => document.getElementById(x)).find((x): x is HTMLElement => x !== null);
   if (!el) return;
   el.scrollIntoView({ behavior: "smooth", block: "center" });
   el.classList.add("ring-2", "ring-green-400", "ring-offset-2");
   window.setTimeout(() => el.classList.remove("ring-2", "ring-green-400", "ring-offset-2"), 1600);
 }
 
-export function PlanPage({ id }: { id: string }) {
+// The line, ad, group or campaign, whichever is on the page.
+function reveal(where: IssueWhere) {
+  revealFirst(
+    [
+      where.lineId && `pl-${where.lineId}`,
+      where.adId && `pa-${where.adId}`,
+      where.groupId && `pg-${where.groupId}`,
+      where.campaignId && `pc-${where.campaignId}`,
+    ].filter((x): x is string => Boolean(x))
+  );
+}
+
+export function PlanPage({ id, initialTab = "plan" }: { id: string; initialTab?: Tab }) {
   const me = useMe();
   const canEdit = hasRole(me, "analyst");
   const to = useClientPath();
@@ -69,7 +79,7 @@ export function PlanPage({ id }: { id: string }) {
   const [clientName, setClientName] = useState("");
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [reloads, setReloads] = useState(0);
-  const [tab, setTab] = useState<Tab>("plan");
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -106,6 +116,31 @@ export function PlanPage({ id }: { id: string }) {
   const counts = issueCounts(all);
   usePrintTitle(rec ? planPrintTitle(clientName, rec.plan.title) : null);
 
+  // The client review: its link, versions and comments, and the latest
+  // version sent as the client saw it (for what was edited since).
+  const review = usePlanReview(id, load.status === "ready");
+  const versionPlans = useVersionPlans(id);
+  const { load: loadVersion } = versionPlans;
+  const sentVersion = rec?.sentVersion ?? null;
+  useEffect(() => {
+    if (sentVersion !== null) loadVersion(sentVersion);
+  }, [sentVersion, loadVersion]);
+  const sentPlan = sentVersion !== null ? (versionPlans.plans[sentVersion] ?? null) : null;
+  const threads = useMemo(() => threadsOf(review.data?.comments ?? []), [review.data]);
+  const waiting = threads.filter(needsTeam).length;
+  const [focus, setFocus] = useState<{ threadId: string; at: number } | null>(null);
+  // A part's comment count opens its first open comment in the Review tab.
+  const openThread = useCallback(
+    (target: string) => {
+      const t = threads.find((x) => x.root.target === target && isOpen(x));
+      if (!t) return;
+      setTab("review");
+      setFocus({ threadId: t.root.id, at: Date.now() });
+    },
+    [threads]
+  );
+  const notes = useMemo(() => teamNotes(threads, openThread), [threads, openThread]);
+
   // One edit, sent with the plan's id; the page shows the plan the server
   // answers with (the latest, also when the edit was refused).
   const apply = useCallback(
@@ -138,6 +173,12 @@ export function PlanPage({ id }: { id: string }) {
     window.setTimeout(() => reveal(where), 60);
   }
 
+  // A comment's part or line, from the Review tab.
+  function showTarget(target: string) {
+    setTab("plan");
+    window.setTimeout(() => revealFirst([anchorOf(target)]), 60);
+  }
+
   async function changeStatus(next: PlanStatus) {
     if (!rec || next === rec.status) return;
     if ((next === "with_client" || next === "live") && counts.errors > 0) {
@@ -156,6 +197,7 @@ export function PlanPage({ id }: { id: string }) {
     if (isRecord(r.data.plan)) takePlan(r.data.plan);
     // The history gains the step.
     setReloads((n) => n + 1);
+    refreshPlanAttention();
   }
 
   async function removePlan() {
@@ -246,6 +288,11 @@ export function PlanPage({ id }: { id: string }) {
                   <PlanStatusBadge status={rec.status} />
                 )}
                 {canEdit && (
+                  <button type="button" onClick={() => setEditing({ kind: "send" })} disabled={busy} className={primaryButton}>
+                    <Send size={15} aria-hidden /> Send to client
+                  </button>
+                )}
+                {canEdit && (
                   <button type="button" onClick={() => setEditing({ kind: "copy" })} disabled={busy} className={secondaryButton}>
                     <CopyPlus size={15} aria-hidden /> Make a copy
                   </button>
@@ -301,6 +348,15 @@ export function PlanPage({ id }: { id: string }) {
                   </button>
                 </div>
               )}
+              <ReviewStrip
+                rec={rec}
+                data={review.data}
+                threads={threads}
+                sentPlan={sentPlan}
+                canEdit={canEdit}
+                onSend={() => setEditing({ kind: "send" })}
+                onOpenReview={() => setTab("review")}
+              />
               {claudeOn && <ClaudePanel rec={rec} usage={claude.status?.usage ?? null} onPlan={takePlan} onUsage={claude.setUsage} apply={apply} />}
               <div className="flex gap-1 overflow-x-auto border-b border-zinc-200 print:hidden" role="tablist" aria-label="Plan views">
                 {(
@@ -308,6 +364,7 @@ export function PlanPage({ id }: { id: string }) {
                     ["plan", "Plan"],
                     ["flow", "Flow"],
                     ["checks", "Checks"],
+                    ["review", "Review"],
                   ] as const
                 ).map(([t, label]) => (
                   <button
@@ -324,11 +381,20 @@ export function PlanPage({ id }: { id: string }) {
                   >
                     {label}
                     {t === "checks" && <ChecksBadge errors={counts.errors} warnings={counts.warnings} />}
+                    {t === "review" && waiting > 0 && (
+                      <span className="rounded-full bg-amber-100 px-1.5 text-xs text-amber-800">
+                        {waiting}
+                        <span className="sr-only">{waiting === 1 ? " comment waits for an answer" : " comments wait for an answer"}</span>
+                      </span>
+                    )}
                   </button>
                 ))}
               </div>
               <div id="plan-panel-plan" role="tabpanel" aria-labelledby="plan-tab-plan" className={tab === "plan" ? undefined : "hidden print:block"}>
-                <PlanDocument rec={rec} clientName={clientName} issues={issues} events={events} actions={actions} today={today} />
+                <PlanDocument plan={rec.plan} status={rec.status} clientName={clientName} issues={issues} actions={actions} today={today} notes={notes} />
+                <div className="mt-6">
+                  <PlanHistory rec={rec} events={events} />
+                </div>
               </div>
               {tab === "flow" && (
                 <div id="plan-panel-flow" role="tabpanel" aria-labelledby="plan-tab-flow" className="print:hidden">
@@ -345,6 +411,21 @@ export function PlanPage({ id }: { id: string }) {
                     onEditDetails={actions.editDetails}
                     onEditCampaign={actions.editCampaign}
                     onEditGroup={actions.editGroup}
+                  />
+                </div>
+              )}
+              {tab === "review" && (
+                <div id="plan-panel-review" role="tabpanel" aria-labelledby="plan-tab-review" className="print:hidden">
+                  <ReviewTab
+                    rec={rec}
+                    review={review}
+                    threads={threads}
+                    canEdit={canEdit}
+                    versionPlans={versionPlans}
+                    focus={focus}
+                    onPlan={takePlan}
+                    onSend={() => setEditing({ kind: "send" })}
+                    onShow={showTarget}
                   />
                 </div>
               )}
@@ -379,6 +460,23 @@ export function PlanPage({ id }: { id: string }) {
             const campaignId = editing.campaignId;
             closeEditor();
             goTo({ campaignId, groupId: gid });
+          }}
+        />
+      )}
+      {rec && editing?.kind === "send" && (
+        <SendSheet
+          rec={rec}
+          data={review.data}
+          sentPlan={sentPlan}
+          errors={counts.errors}
+          onClose={closeEditor}
+          onPlan={takePlan}
+          onSent={({ plan: sent, link, version }) => {
+            takePlan(sent);
+            if (link) review.setLink(link);
+            review.addVersion(version);
+            // The history gains the step.
+            setReloads((n) => n + 1);
           }}
         />
       )}

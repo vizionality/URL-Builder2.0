@@ -90,6 +90,12 @@ export type ActivityDetails = {
   };
   "plans.status": { title: string; from: PlanStatus; to: PlanStatus };
   "plans.deleted": { title: string; status: PlanStatus };
+  // A version sent to the client: for review, or the final one.
+  "plans.sent": { title: string; version: number; final: boolean };
+  // The client's answer on the review page, under the name they typed (the
+  // entry's "who").
+  "plans.client_decision": { title: string; version: number; decision: "approved" | "changes_requested"; name: string };
+  "plans.review_link": { title: string; change: "created" | "new" | "password_set" | "password_removed" | "revoked" };
 };
 export type ActivityAction = keyof ActivityDetails;
 
@@ -395,6 +401,29 @@ const SENTENCES: { [A in ActivityAction]: (d: Details, ctx: Ctx) => string } = {
     const status = planStatusText(d.status);
     return `Deleted ${planRef(d.title)}${status ? ` (${status})` : ""}`;
   },
+  "plans.sent": (d) => {
+    const v = typeof d.version === "number" ? `version ${d.version} of ` : "";
+    return `Sent ${v}${planRef(d.title)} to the client${d.final === true ? " as the final version" : " for review"}`;
+  },
+  "plans.client_decision": (d) => {
+    const v = typeof d.version === "number" ? `version ${d.version} of ` : "";
+    return d.decision === "approved" ? `Approved ${v}${planRef(d.title)}` : `Asked for changes to ${v}${planRef(d.title)}`;
+  },
+  "plans.review_link": (d) => {
+    const plan = planRef(d.title);
+    switch (d.change) {
+      case "created":
+        return `Made a review link for ${plan}`;
+      case "new":
+        return `Replaced the review link of ${plan} (the old one stopped working)`;
+      case "password_set":
+        return `Set a password on the review link of ${plan}`;
+      case "password_removed":
+        return `Removed the password from the review link of ${plan}`;
+      default:
+        return `Turned off the review link of ${plan}`;
+    }
+  },
 };
 
 function planRef(title: unknown): string {
@@ -441,6 +470,13 @@ export type ActivityEntry = {
   text: string;
 };
 
+// A client's answer on a plan's review page: the name they typed.
+function clientActor(row: ActivityRow): string {
+  if (row.action !== "plans.client_decision") return "";
+  const name = str(obj(row.details)?.name);
+  return name ? `${name} (client)` : "The client";
+}
+
 // A row as the page shows it: the client by its name now (else as it was).
 export function toActivityEntry(row: ActivityRow, names: ReadonlyMap<string, string>): ActivityEntry {
   const slug = row.client_slug;
@@ -448,7 +484,7 @@ export function toActivityEntry(row: ActivityRow, names: ReadonlyMap<string, str
   return {
     id: Number(row.id),
     at: row.created_at,
-    actor: row.actor_email || "Someone",
+    actor: row.actor_email || clientActor(row) || "Someone",
     actorId: row.actor_id,
     group: groupOf(row.action),
     client: slug && clientName ? { slug, name: clientName } : null,

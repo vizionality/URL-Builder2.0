@@ -4,7 +4,11 @@
 // always been laid out: the summary, objectives and measurement, the budget,
 // then each campaign with its settings, assets and groups, each group's
 // keywords and ads, and the checklist. The checks' notes sit under what they're
-// about (on screen only); team notes and the history never print.
+// about (on screen only); team notes and the history never print. The client's
+// review page shows the same document (audience "client": no checks, team
+// notes or editing), and both put the review's comments beside and under each
+// part and line (`notes`), never in print.
+import { createContext, useContext } from "react";
 import { ArrowDown, ArrowUp, CopyPlus, Pencil, Plus, Trash2 } from "lucide-react";
 import {
   CharCounter,
@@ -35,11 +39,13 @@ import {
   type PlanAsset,
   type PlanCampaign,
   type PlanGroup,
+  type PlanStatus,
 } from "@/lib/campaign-plans";
 import { isHttpUrl, type IssueIndex, type PlanIssue } from "@/lib/campaign-plan-checks";
 import { budgetText, budgetWorkedOut, dateRangeText, dayText, displayUrlText, keywordsText, linesText } from "@/lib/campaign-plan-text";
 import { formatMoney } from "@/lib/google-ads-report";
 import { formatWhen } from "@/lib/dates";
+import { targetOf } from "@/lib/campaign-plan-review";
 import type { PlanEvent, PlanRecord } from "@/lib/campaign-plan-store";
 
 export type PlanActions = {
@@ -57,6 +63,87 @@ export type PlanActions = {
   duplicateGroup: (campaignId: string, id: string) => void;
   removeGroup: (campaignId: string, id: string) => void;
 };
+
+// The review's comments on the plan: a control beside each part and line (to
+// comment, or a count of the comments on it) and what shows under it (its
+// threads, a comment being written). By target (lib/campaign-plan-review.ts).
+export type PlanNotes = {
+  control: (target: string, label: string) => React.ReactNode;
+  below: (target: string) => React.ReactNode;
+};
+
+const NotesContext = createContext<PlanNotes | null>(null);
+
+// The client's copy leaves out the team's tools (copy buttons, character counts).
+const ClientContext = createContext(false);
+
+function NoteControl({ target, label }: { target: string; label: string }) {
+  const notes = useContext(NotesContext);
+  const node = notes ? notes.control(target, label) : null;
+  return node ? <span className="shrink-0 print:hidden">{node}</span> : null;
+}
+
+// A list's copy button, in Google Ads' paste format: the team's only.
+function ListCopy({ text, label }: { text: string; label: string }) {
+  return useContext(ClientContext) ? null : <CopyButton text={text} label={label} />;
+}
+
+function NoteBelow({ target }: { target: string }) {
+  const notes = useContext(NotesContext);
+  const node = notes?.below(target);
+  return node ? <div className="print:hidden">{node}</div> : null;
+}
+
+// A part's heading with its comment control.
+function Heading({ target, children, label }: { target: string; children: string; label?: string }) {
+  return (
+    <div className="flex items-start justify-between gap-2 break-after-avoid">
+      <h3 className="text-base font-semibold text-zinc-900">{children}</h3>
+      <NoteControl target={target} label={label ?? children} />
+    </div>
+  );
+}
+
+// One line of the plan (`pl-<id>`, for Show in plan): the line itself (`head`,
+// laid out in a row), its comment control at the end, then the checks' notes
+// (`children`) and its comments. In a grid, `wide` lets it take the whole row
+// while comments show under it.
+function NotedLine({
+  id,
+  label,
+  className = "",
+  wide = "",
+  indent = "",
+  head,
+  children,
+}: {
+  id: string;
+  label: string;
+  className?: string;
+  wide?: string;
+  indent?: string;
+  head: React.ReactNode;
+  children?: React.ReactNode;
+}) {
+  const notes = useContext(NotesContext);
+  const target = targetOf.line(id);
+  const control = notes ? notes.control(target, label) : null;
+  const below = notes ? notes.below(target) : null;
+  return (
+    <li id={`pl-${id}`} className={`scroll-mt-24 ${className} ${below ? wide : ""}`}>
+      <div className="flex items-start gap-2">
+        {head}
+        {control && <span className="shrink-0 print:hidden">{control}</span>}
+      </div>
+      {(children || below) && (
+        <div className={indent || undefined}>
+          {children}
+          {below && <div className="print:hidden">{below}</div>}
+        </div>
+      )}
+    </li>
+  );
+}
 
 const card = "rounded-xl border border-zinc-200 bg-white p-5 shadow-sm sm:p-6 print:rounded-none print:border-0 print:p-0 print:shadow-none";
 const subhead = "text-xs font-semibold uppercase tracking-wide text-zinc-500 break-after-avoid";
@@ -131,39 +218,48 @@ function ItemActions({
 }
 
 export function PlanDocument({
-  rec,
+  plan,
+  status,
   clientName,
   issues,
-  events,
   actions,
   today,
+  audience = "team",
+  notes = null,
 }: {
-  rec: PlanRecord;
+  plan: Plan;
+  // Null: no status badge (the client's page says where the plan stands).
+  status: PlanStatus | null;
   clientName: string;
   issues: IssueIndex;
-  events: PlanEvent[];
   actions: PlanActions;
   today: string;
+  audience?: "team" | "client";
+  notes?: PlanNotes | null;
 }) {
-  const plan = rec.plan;
   const { start, end } = planDates(plan);
   const dates = dateRangeText(start, end);
   const a = actions;
   const hasOverview = Boolean(plan.summary || plan.objectives.length || plan.measurement);
   return (
+    <NotesContext.Provider value={notes}>
+    <ClientContext.Provider value={audience === "client"}>
     <div className="report-print space-y-6 print:space-y-8">
       <header id="plan-top" className="scroll-mt-4">
         {clientName && <p className="text-sm font-medium text-green-700">{clientName}</p>}
         <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
           <h2 className="min-w-64 flex-1 text-2xl font-semibold text-zinc-900 wrap-anywhere print:min-w-0">{plan.title}</h2>
-          <div className="flex items-center gap-2 print:hidden">
-            <PlanStatusBadge status={rec.status} />
-            {a.canEdit && (
-              <button type="button" onClick={a.editDetails} disabled={a.busy} className={secondaryButton}>
-                <Pencil size={14} aria-hidden /> Edit details
-              </button>
-            )}
-          </div>
+          <NoteControl target="plan" label="the whole plan" />
+          {(status || a.canEdit) && (
+            <div className="flex items-center gap-2 print:hidden">
+              {status && <PlanStatusBadge status={status} />}
+              {a.canEdit && (
+                <button type="button" onClick={a.editDetails} disabled={a.busy} className={secondaryButton}>
+                  <Pencil size={14} aria-hidden /> Edit details
+                </button>
+              )}
+            </div>
+          )}
         </div>
         {plan.subtitle && <p className="mt-1 text-base text-zinc-600">{plan.subtitle}</p>}
         <p className="mt-1 text-sm text-zinc-500">
@@ -183,25 +279,34 @@ export function PlanDocument({
             </p>
           )}
           {plan.summary && (
-            <div>
-              <h3 className="text-base font-semibold text-zinc-900 break-after-avoid">Executive summary</h3>
+            <div id="plan-summary" className="scroll-mt-4">
+              <Heading target="summary">Executive summary</Heading>
               <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-zinc-700">{plan.summary}</p>
+              <NoteBelow target="summary" />
             </div>
           )}
           {plan.objectives.length > 0 && (
-            <div>
-              <h3 className="text-base font-semibold text-zinc-900 break-after-avoid">Objectives</h3>
+            <div id="plan-objectives" className="scroll-mt-4">
+              <Heading target="objectives">Objectives</Heading>
+              <NoteBelow target="objectives" />
               <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-zinc-700">
-                {plan.objectives.map((o) => (
-                  <li key={o.id}>{o.text}</li>
+                {plan.objectives.map((o, i) => (
+                  <li key={o.id} id={`pl-${o.id}`} className="scroll-mt-24">
+                    <div className="flex items-start gap-2">
+                      <span className="min-w-0 flex-1 wrap-anywhere">{o.text}</span>
+                      <NoteControl target={targetOf.line(o.id)} label={`objective ${i + 1}`} />
+                    </div>
+                    <NoteBelow target={targetOf.line(o.id)} />
+                  </li>
                 ))}
               </ul>
             </div>
           )}
           {plan.measurement && (
-            <div>
-              <h3 className="text-base font-semibold text-zinc-900 break-after-avoid">Measurement and tracking</h3>
+            <div id="plan-measurement" className="scroll-mt-4">
+              <Heading target="measurement">Measurement and tracking</Heading>
               <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-zinc-700">{plan.measurement}</p>
+              <NoteBelow target="measurement" />
             </div>
           )}
         </section>
@@ -225,20 +330,27 @@ export function PlanDocument({
       )}
 
       {plan.checklist.length > 0 && (
-        <section className={card}>
-          <h3 className="text-base font-semibold text-zinc-900 break-after-avoid">{plan.checklistTitle || "Launch checklist"}</h3>
+        <section id="plan-checklist" className={`${card} scroll-mt-4`}>
+          <Heading target="checklist">{plan.checklistTitle || "Launch checklist"}</Heading>
+          <NoteBelow target="checklist" />
           <ul className="mt-3 space-y-1.5 text-sm text-zinc-700">
-            {plan.checklist.map((item) => (
-              <li key={item.id} className="flex items-start gap-2">
-                <span className="mt-0.5 inline-block h-3.5 w-3.5 shrink-0 rounded-sm border border-zinc-400" aria-hidden />
-                <span className="min-w-0">{item.text}</span>
+            {plan.checklist.map((item, i) => (
+              <li key={item.id} id={`pl-${item.id}`} className="scroll-mt-24">
+                <div className="flex items-start gap-2">
+                  <span className="mt-0.5 inline-block h-3.5 w-3.5 shrink-0 rounded-sm border border-zinc-400" aria-hidden />
+                  <span className="min-w-0 flex-1 wrap-anywhere">{item.text}</span>
+                  <NoteControl target={targetOf.line(item.id)} label={`checklist item ${i + 1}`} />
+                </div>
+                <div className="pl-5">
+                  <NoteBelow target={targetOf.line(item.id)} />
+                </div>
               </li>
             ))}
           </ul>
         </section>
       )}
 
-      {(plan.internalNotes || plan.brief || a.canEdit) && (
+      {audience === "team" && (plan.internalNotes || plan.brief || a.canEdit) && (
         <section className={`${card} print:hidden`}>
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-base font-semibold text-zinc-900">Team notes</h3>
@@ -258,10 +370,10 @@ export function PlanDocument({
         </section>
       )}
 
-      <History rec={rec} events={events} />
-
       <p className="hidden border-t border-zinc-200 pt-3 text-xs text-zinc-500 print:block">{`Prepared on ${dayText(today)}.`}</p>
     </div>
+    </ClientContext.Provider>
+    </NotesContext.Provider>
   );
 }
 
@@ -281,8 +393,9 @@ function BudgetCard({ plan }: { plan: Plan }) {
     { key: "total", label: "Total", monthly: summary.total.monthly, flight: summary.total.flight, strong: true },
   ];
   return (
-    <section className={card}>
-      <h3 className="text-base font-semibold text-zinc-900 break-after-avoid">Budget</h3>
+    <section id="plan-budget" className={`${card} scroll-mt-4`}>
+      <Heading target="budget">Budget</Heading>
+      <NoteBelow target="budget" />
       {/* Phones: one campaign a row, then the totals. */}
       <ul className="mt-2 divide-y divide-zinc-100 sm:hidden print:hidden">
         {plan.campaigns.map((c) => {
@@ -404,6 +517,7 @@ function CampaignSection({ plan, campaign: c, index, issues, actions: a }: { pla
           </div>
           <h3 className="mt-1.5 text-lg font-semibold text-zinc-900 wrap-anywhere">{label}</h3>
         </div>
+        <NoteControl target={targetOf.campaign(c.id)} label={label} />
         {a.canEdit && (
           <ItemActions
             what={label}
@@ -419,6 +533,7 @@ function CampaignSection({ plan, campaign: c, index, issues, actions: a }: { pla
         )}
       </div>
       <Issues issues={issues.campaignOwn.get(c.id)} />
+      <NoteBelow target={targetOf.campaign(c.id)} />
 
       <dl className="mt-4 grid gap-x-6 gap-y-3 sm:grid-cols-2">
         {(start || end) && <Field label="Dates">{dateRangeText(start, end)}</Field>}
@@ -470,6 +585,8 @@ function CampaignSection({ plan, campaign: c, index, issues, actions: a }: { pla
 const ASSET_ORDER: AssetKind[] = ["sitelink", "callout", "snippet", "promotion", "other"];
 
 function AssetsView({ assets, issues }: { assets: PlanAsset[]; issues: IssueIndex }) {
+  // Callouts read as a row of chips, except while comments sit beside each.
+  const notes = useContext(NotesContext);
   return (
     <div className="mt-5 space-y-4">
       {ASSET_ORDER.map((kind) => {
@@ -481,9 +598,9 @@ function AssetsView({ assets, issues }: { assets: PlanAsset[]; issues: IssueInde
           <div key={kind}>
             <div className="flex items-center justify-between gap-2">
               <p className={subhead}>{`${ASSET_LABELS[kind]}s (${list.length})`}</p>
-              {copy && <CopyButton text={copy} label={`Copy the ${ASSET_LABELS[kind].toLowerCase()}s`} />}
+              {copy && <ListCopy text={copy} label={`Copy the ${ASSET_LABELS[kind].toLowerCase()}s`} />}
             </div>
-            {kind === "callout" ? (
+            {kind === "callout" && !notes ? (
               <ul className="mt-1.5 flex flex-wrap gap-1.5">
                 {list.map((x) => (
                   <li key={x.id} id={`pl-${x.id}`} className="scroll-mt-24">
@@ -494,17 +611,31 @@ function AssetsView({ assets, issues }: { assets: PlanAsset[]; issues: IssueInde
               </ul>
             ) : (
               <ul className="mt-1.5 grid gap-2 sm:grid-cols-2">
-                {list.map((x) => (
-                  <li key={x.id} id={`pl-${x.id}`} className="scroll-mt-24 rounded-md border border-zinc-200 px-3 py-2 text-sm break-inside-avoid">
-                    {x.text && <p className="font-medium text-zinc-900 wrap-anywhere">{kind === "snippet" ? `${x.text}:` : x.text}</p>}
-                    {x.detail && <p className="whitespace-pre-wrap text-zinc-700 wrap-anywhere">{kind === "snippet" ? x.detail.split(/\n/).map((v) => v.trim()).filter(Boolean).join(", ") : x.detail}</p>}
-                    {x.url && (
-                      <p className="text-xs text-zinc-500 wrap-anywhere">
-                        <MaybeLink text={x.url} />
-                      </p>
-                    )}
+                {list.map((x, i) => (
+                  <NotedLine
+                    key={x.id}
+                    id={x.id}
+                    label={`${ASSET_LABELS[kind].toLowerCase()} ${i + 1}`}
+                    className="rounded-md border border-zinc-200 px-3 py-2 text-sm break-inside-avoid"
+                    wide="sm:col-span-2"
+                    head={
+                      <div className="min-w-0 flex-1">
+                        {x.text && <p className="font-medium text-zinc-900 wrap-anywhere">{kind === "snippet" ? `${x.text}:` : x.text}</p>}
+                        {x.detail && (
+                          <p className="whitespace-pre-wrap text-zinc-700 wrap-anywhere">
+                            {kind === "snippet" ? x.detail.split(/\n/).map((v) => v.trim()).filter(Boolean).join(", ") : x.detail}
+                          </p>
+                        )}
+                        {x.url && (
+                          <p className="text-xs text-zinc-500 wrap-anywhere">
+                            <MaybeLink text={x.url} />
+                          </p>
+                        )}
+                      </div>
+                    }
+                  >
                     <Issues issues={issues.line.get(x.id)} />
-                  </li>
+                  </NotedLine>
                 ))}
               </ul>
             )}
@@ -520,32 +651,36 @@ function KeywordList({ title, keywords, issues, copyLabel }: { title: string; ke
     <div>
       <div className="flex items-center justify-between gap-2">
         <p className={subhead}>{`${title} (${keywords.length})`}</p>
-        <CopyButton text={keywordsText(keywords)} label={copyLabel} />
+        <ListCopy text={keywordsText(keywords)} label={copyLabel} />
       </div>
       <ul className="mt-1.5 grid gap-x-6 gap-y-0.5 sm:grid-cols-2">
         {keywords.map((k) => (
-          <li key={k.id} id={`pl-${k.id}`} className="scroll-mt-24 text-sm text-zinc-800">
-            <span className="font-mono text-[13px] wrap-anywhere">{formatKeyword(k)}</span>
+          <NotedLine
+            key={k.id}
+            id={k.id}
+            label={`keyword ${formatKeyword(k)}`}
+            className="text-sm text-zinc-800"
+            wide="sm:col-span-2"
+            head={<span className="min-w-0 flex-1 font-mono text-[13px] wrap-anywhere">{formatKeyword(k)}</span>}
+          >
             <Issues issues={issues.line.get(k.id)} />
-          </li>
+          </NotedLine>
         ))}
       </ul>
     </div>
   );
 }
 
-function PlainList({ title, lines, copyLabel }: { title: string; lines: Line[]; copyLabel?: string }) {
+function PlainList({ title, one, lines, copyLabel }: { title: string; one: string; lines: Line[]; copyLabel?: string }) {
   return (
     <div>
       <div className="flex items-center justify-between gap-2">
         <p className={subhead}>{`${title} (${lines.length})`}</p>
-        {copyLabel && <CopyButton text={linesText(lines)} label={copyLabel} />}
+        {copyLabel && <ListCopy text={linesText(lines)} label={copyLabel} />}
       </div>
       <ol className="mt-1.5 list-decimal space-y-0.5 pl-6 text-sm text-zinc-800">
-        {lines.map((l) => (
-          <li key={l.id} className="wrap-anywhere">
-            <MaybeLink text={l.text} />
-          </li>
+        {lines.map((l, i) => (
+          <NotedLine key={l.id} id={l.id} label={`${one} ${i + 1}`} head={<span className="min-w-0 flex-1 wrap-anywhere"><MaybeLink text={l.text} /></span>} />
         ))}
       </ol>
     </div>
@@ -580,6 +715,7 @@ function GroupSection({
           <h4 className="text-base font-semibold text-zinc-900 wrap-anywhere">{label}</h4>
           <IssueCount issues={issues.allGroup.get(g.id) ?? []} />
         </div>
+        <NoteControl target={targetOf.group(g.id)} label={label} />
         {a.canEdit && (
           <ItemActions
             what={label}
@@ -595,6 +731,7 @@ function GroupSection({
         )}
       </div>
       <Issues issues={issues.groupOwn.get(g.id)} />
+      <NoteBelow target={targetOf.group(g.id)} />
       {(g.focus || g.audience || g.locations || g.notes) && (
         <dl className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">
           {g.focus && <Field label="Focus">{g.focus}</Field>}
@@ -610,9 +747,9 @@ function GroupSection({
       <div className="mt-4 space-y-4">
         {g.keywords.length > 0 && <KeywordList title="Keywords" keywords={g.keywords} issues={issues} copyLabel={`Copy the keywords of ${label}`} />}
         {g.negatives.length > 0 && <KeywordList title="Negative keywords" keywords={g.negatives} issues={issues} copyLabel={`Copy the negative keywords of ${label}`} />}
-        {g.searchThemes.length > 0 && <PlainList title="Search themes" lines={g.searchThemes} copyLabel={`Copy the search themes of ${label}`} />}
-        {g.images.length > 0 && <PlainList title="Images" lines={g.images} />}
-        {g.videos.length > 0 && <PlainList title="Videos" lines={g.videos} />}
+        {g.searchThemes.length > 0 && <PlainList title="Search themes" one="search theme" lines={g.searchThemes} copyLabel={`Copy the search themes of ${label}`} />}
+        {g.images.length > 0 && <PlainList title="Images" one="image" lines={g.images} />}
+        {g.videos.length > 0 && <PlainList title="Videos" one="video" lines={g.videos} />}
         {g.ads.map((ad, i) => (
           <AdView key={ad.id} ad={ad} index={i} format={format} campaign={c} search={isSearch} issues={issues} />
         ))}
@@ -633,7 +770,10 @@ function AdView({ ad, index, format, campaign, search, issues }: { ad: PlanAd; i
   const at = (field: string) => issues.ad.get(`${ad.id}:${field}`);
   return (
     <div id={`pa-${ad.id}`} className="scroll-mt-4 rounded-lg bg-zinc-50 p-3 break-inside-avoid print:border print:border-zinc-200 print:bg-white">
-      <p className="text-sm font-semibold text-zinc-900">{name}</p>
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-sm font-semibold text-zinc-900">{name}</p>
+        <NoteControl target={targetOf.ad(ad.id)} label={name} />
+      </div>
       {(ad.finalUrl || shown) && (
         <p className="mt-0.5 text-xs text-zinc-500 wrap-anywhere">
           {ad.finalUrl && <MaybeLink text={ad.finalUrl} />}
@@ -641,6 +781,7 @@ function AdView({ ad, index, format, campaign, search, issues }: { ad: PlanAd; i
         </p>
       )}
       <Issues issues={[...(issues.ad.get(ad.id) ?? []), ...(at("finalUrl") ?? []), ...(at("paths") ?? []), ...(at("cta") ?? [])]} />
+      <NoteBelow target={targetOf.ad(ad.id)} />
       <div className="mt-2 space-y-3">
         {format.fields.map((spec) => {
           const lines = ad.fields[spec.key] ?? [];
@@ -670,29 +811,36 @@ function AdView({ ad, index, format, campaign, search, issues }: { ad: PlanAd; i
 
 function FieldLines({ spec, lines, search, issues, fieldIssues }: { spec: FieldSpec; lines: Line[]; search: boolean; issues: IssueIndex; fieldIssues: PlanIssue[] | undefined }) {
   const label = spec.max === 1 ? spec.one : spec.label;
+  const counted = !useContext(ClientContext) && (search || spec.chars !== null || spec.recommended !== undefined);
   return (
     <div>
       <div className="flex items-center justify-between gap-2">
         <p className={subhead}>{lines.length > 1 ? `${label} (${lines.length})` : label}</p>
-        {lines.length > 1 && <CopyButton text={linesText(lines)} label={`Copy the ${spec.label.toLowerCase()}`} />}
+        {lines.length > 1 && <ListCopy text={linesText(lines)} label={`Copy the ${spec.label.toLowerCase()}`} />}
       </div>
       <Issues issues={fieldIssues} />
       <ol className="mt-1 space-y-1">
         {lines.map((l, i) => (
-          <li key={l.id} id={`pl-${l.id}`} className="scroll-mt-24">
-            <div className="flex items-start gap-2 text-sm">
-              {lines.length > 1 && <span className="w-5 shrink-0 pt-px text-right text-xs tabular-nums text-zinc-400">{i + 1}</span>}
-              <span className="min-w-0 flex-1 whitespace-pre-wrap text-zinc-800 wrap-anywhere">{l.text}</span>
-              {(search || spec.chars !== null || spec.recommended !== undefined) && (
-                <span className="print:hidden">
-                  <CharCounter text={l.text} limit={spec.chars} recommended={spec.recommended} />
-                </span>
-              )}
-            </div>
-            <div className={lines.length > 1 ? "pl-7" : undefined}>
-              <Issues issues={issues.line.get(l.id)} />
-            </div>
-          </li>
+          <NotedLine
+            key={l.id}
+            id={l.id}
+            label={spec.max === 1 ? spec.one.toLowerCase() : `${spec.one.toLowerCase()} ${i + 1}`}
+            className="text-sm"
+            indent={lines.length > 1 ? "pl-7" : ""}
+            head={
+              <>
+                {lines.length > 1 && <span className="w-5 shrink-0 pt-px text-right text-xs tabular-nums text-zinc-400">{i + 1}</span>}
+                <span className="min-w-0 flex-1 whitespace-pre-wrap text-zinc-800 wrap-anywhere">{l.text}</span>
+                {counted && (
+                  <span className="print:hidden">
+                    <CharCounter text={l.text} limit={spec.chars} recommended={spec.recommended} />
+                  </span>
+                )}
+              </>
+            }
+          >
+            <Issues issues={issues.line.get(l.id)} />
+          </NotedLine>
         ))}
       </ol>
     </div>
@@ -701,7 +849,29 @@ function FieldLines({ spec, lines, search, issues, fieldIssues }: { spec: FieldS
 
 // ---------- History ----------
 
-function History({ rec, events }: { rec: PlanRecord; events: PlanEvent[] }) {
+// What a step says in the plan's history.
+function eventText(e: PlanEvent): string {
+  const v = e.version ? ` ${e.version}` : "";
+  switch (e.kind) {
+    case "created":
+      return "Created";
+    case "sent":
+      return `Sent version${v} to the client for review`;
+    case "final":
+      return `Sent version${v} as the final version`;
+    case "client": {
+      const who = `${e.actorName || "The client"} (client)`;
+      return e.toStatus === "approved" ? `${who} approved version${v}` : `${who} asked for changes to version${v}`;
+    }
+    case "link":
+      return "Review link";
+    default:
+      return e.fromStatus && e.toStatus ? `Moved from ${STATUS_LABELS[e.fromStatus]} to ${STATUS_LABELS[e.toStatus]}` : "Status changed";
+  }
+}
+
+// Every step of the plan, newest first (on screen only).
+export function PlanHistory({ rec, events }: { rec: PlanRecord; events: PlanEvent[] }) {
   const list = events.slice().reverse();
   return (
     <section className={`${card} print:hidden`}>
@@ -709,19 +879,19 @@ function History({ rec, events }: { rec: PlanRecord; events: PlanEvent[] }) {
       <p className="mt-1 text-xs text-zinc-500">{`Last edited ${formatWhen(rec.updatedAt)}${rec.updatedBy ? ` by ${rec.updatedBy}` : ""}.`}</p>
       {list.length > 0 && (
         <ol className="mt-3 space-y-2">
-          {list.map((e) => (
-            <li key={e.id} className="text-sm">
-              <p className="text-zinc-800">
-                {e.kind === "created"
-                  ? "Created"
-                  : e.fromStatus && e.toStatus
-                    ? `Moved from ${STATUS_LABELS[e.fromStatus]} to ${STATUS_LABELS[e.toStatus]}`
-                    : "Status changed"}
-                <span className="text-zinc-500">{`, ${formatWhen(e.createdAt)}${e.actorEmail ? ` by ${e.actorEmail}` : ""}`}</span>
-              </p>
-              {e.note && <p className="text-xs text-zinc-500">{e.note}</p>}
-            </li>
-          ))}
+          {list.map((e) => {
+            // A link's step says what changed in its note.
+            const link = e.kind === "link" && e.note;
+            return (
+              <li key={e.id} className="text-sm">
+                <p className="text-zinc-800">
+                  {link ? e.note : eventText(e)}
+                  <span className="text-zinc-500">{`, ${formatWhen(e.createdAt)}${e.kind !== "client" && e.actorEmail ? ` by ${e.actorEmail}` : ""}`}</span>
+                </p>
+                {e.note && !link && <p className="whitespace-pre-wrap text-xs text-zinc-500 wrap-anywhere">{e.note}</p>}
+              </li>
+            );
+          })}
         </ol>
       )}
     </section>

@@ -278,6 +278,22 @@ describe("campaign plan sentences", () => {
     );
     expect(say("content.facts_saved", {})).toBe("Saved the facts about the business that Claude may use");
   });
+
+  it("says what went to the client and what they answered", () => {
+    expect(say("plans.sent", { title: "Spring 2027", version: 2, final: false })).toBe('Sent version 2 of the campaign plan "Spring 2027" to the client for review');
+    expect(say("plans.sent", { title: "Spring 2027", version: 3, final: true })).toBe(
+      'Sent version 3 of the campaign plan "Spring 2027" to the client as the final version'
+    );
+    expect(say("plans.client_decision", { title: "Spring 2027", version: 2, decision: "approved", name: "Jane" })).toBe(
+      'Approved version 2 of the campaign plan "Spring 2027"'
+    );
+    expect(say("plans.client_decision", { title: "Spring 2027", version: 2, decision: "changes_requested", name: "Jane" })).toBe(
+      'Asked for changes to version 2 of the campaign plan "Spring 2027"'
+    );
+    expect(say("plans.review_link", { title: "Spring 2027", change: "created" })).toBe('Made a review link for the campaign plan "Spring 2027"');
+    expect(say("plans.review_link", { title: "Spring 2027", change: "revoked" })).toBe('Turned off the review link of the campaign plan "Spring 2027"');
+    expect(say("plans.review_link", { title: "Spring 2027", change: "password_set" })).toBe('Set a password on the review link of the campaign plan "Spring 2027"');
+  });
 });
 
 describe("sameClients", () => {
@@ -362,6 +378,10 @@ describe("entries", () => {
     const e = toActivityEntry({ ...row, client_slug: null, client_name: null, actor_email: null, action: "team.joined", details: { role: "viewer" } }, names);
     expect(e.client).toBeNull();
     expect(e.actor).toBe("Someone");
+    // A client's answer on a review link: the name they typed.
+    const answer = { ...row, actor_id: null, actor_email: null, action: "plans.client_decision", details: { title: "Spring", version: 1, decision: "approved", name: "Jane" } };
+    expect(toActivityEntry(answer, names).actor).toBe("Jane (client)");
+    expect(toActivityEntry({ ...answer, details: {} }, names).actor).toBe("The client");
     expect(e.text).toBe("Joined the team as Viewer");
   });
 

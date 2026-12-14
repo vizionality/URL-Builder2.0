@@ -1,22 +1,26 @@
 "use client";
 
 // The Campaign Plans page (/c/<slug>/campaign-plans): the client's plans, newest
-// change first, by status, with a search; analysts start a new one blank or as
-// a copy of another (next year's version moves its dates and the years in its
-// title on a year).
+// change first, by status, with a search, where each stands with the client
+// and its open comments; analysts start a new one blank or as a copy of
+// another (next year's version moves its dates and the years in its title on
+// a year). Above the list, what needs the person: their plans the client
+// asked changes to, approved or commented on, here and for other clients.
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ClipboardList, Loader2, Plus, Search, Sparkles } from "lucide-react";
+import { ClipboardList, Loader2, MessageSquare, Plus, Search, Sparkles } from "lucide-react";
 import { Header } from "@/components/Header";
 import { PlanStatusBadge, PlatformChip, Sheet, inputClass, labelClass, primaryButton, secondaryButton, selectClass, sendJson } from "@/components/campaign-plans/ui";
 import { BriefFields, ImportFields, OutlineProgress, UsageLine, useClaudePlanForm, useClaudeStatus, type ClaudeStatus } from "@/components/campaign-plans/PlanAi";
-import { api, useClientPath } from "@/lib/client-scope";
+import { api, clientPath, useClientPath, useClientSlug } from "@/lib/client-scope";
 import { formatWhen } from "@/lib/dates";
 import { formatMoney } from "@/lib/google-ads-report";
 import { PLAN_STATUSES, STATUS_LABELS, TITLE_CHARS, copyTitle, type PlanStatus } from "@/lib/campaign-plans";
+import { planAttentionKind } from "@/lib/campaign-plan-review";
 import { dateRangeText } from "@/lib/campaign-plan-text";
 import { hasRole, useMe } from "@/lib/use-me";
+import { usePlanAttention, type ClientPlanAttention } from "@/lib/use-plan-attention";
 import type { PlanListItem } from "@/lib/campaign-plan-store";
 
 type Loaded = { plans: PlanListItem[]; max: number };
@@ -32,10 +36,40 @@ function budgetLine(p: PlanListItem): string {
   return parts.join(", ");
 }
 
+const on = (iso: string | null) => (iso ? ` on ${formatWhen(iso)}` : "");
+
+// Where a plan stands with the client, in a few words ("" before it's sent).
+function reviewLine(p: PlanListItem): string {
+  if (p.sentVersion === null) return "";
+  if (p.status === "with_client") return `Waiting on the client since ${formatWhen(p.sentAt)}, version ${p.sentVersion}`;
+  if (p.decision && p.decidedVersion === p.sentVersion) {
+    return p.decision === "approved"
+      ? `Version ${p.sentVersion} approved by ${p.decidedBy ?? "the client"}${on(p.decidedAt)}`
+      : `${p.decidedBy ?? "The client"} asked for changes to version ${p.sentVersion}${on(p.decidedAt)}`;
+  }
+  if (p.approvedVersion !== null && p.approvedVersion < p.sentVersion) {
+    return `Version ${p.approvedVersion} approved, version ${p.sentVersion} sent${on(p.sentAt)}`;
+  }
+  return `Version ${p.sentVersion} sent${on(p.sentAt)}`;
+}
+
+// What one of the person's plans needs from them.
+function needs(p: PlanListItem): string {
+  const kind = planAttentionKind(p);
+  return [
+    kind === "changes" ? "changes asked" : kind === "approved" ? "approved, ready to set up" : "",
+    p.newComments > 0 ? `${plural(p.newComments, "comment")} to answer` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
 export function PlanList() {
   const me = useMe();
   const canEdit = hasRole(me, "analyst");
   const to = useClientPath();
+  const slug = useClientSlug();
+  const attention = usePlanAttention(canEdit);
   const router = useRouter();
   const [data, setData] = useState<Loaded | Failed | null>(null);
   const [tab, setTab] = useState<"all" | PlanStatus>("all");
@@ -69,6 +103,9 @@ export function PlanList() {
     return (plans ?? []).filter((p) => (tab === "all" || p.status === tab) && (!q || p.title.toLowerCase().includes(q)));
   }, [plans, tab, query]);
   const atLimit = data !== null && "plans" in data && data.plans.length >= data.max;
+  // The plans this person sent that need them, and other clients' counts.
+  const mine = canEdit ? (plans ?? []).filter((p) => p.sentByMe && needs(p) !== "") : [];
+  const elsewhere = (attention?.clients ?? []).filter((c) => c.slug !== slug);
 
   return (
     <>
@@ -94,6 +131,7 @@ export function PlanList() {
           {data && "error" in data && (
             <p className={`rounded-lg border px-4 py-3 text-sm ${data.setup ? "border-amber-200 bg-amber-50 text-amber-900" : "border-rose-200 bg-rose-50 text-rose-800"}`}>{data.error}</p>
           )}
+          {plans && <NeedsYou plans={mine} elsewhere={elsewhere} to={to} />}
           {plans && plans.length === 0 && (
             <div className="rounded-xl border border-dashed border-zinc-300 bg-white px-6 py-14 text-center">
               <ClipboardList size={28} className="mx-auto text-zinc-400" aria-hidden />
@@ -164,9 +202,57 @@ export function PlanList() {
   );
 }
 
+function NeedsYou({ plans, elsewhere, to }: { plans: PlanListItem[]; elsewhere: ClientPlanAttention[]; to: (path: string) => string }) {
+  if (!plans.length && !elsewhere.length) return null;
+  return (
+    <section className="rounded-xl border border-green-200 bg-green-50/60 px-5 py-3 shadow-sm" aria-label="Needs you">
+      {plans.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-semibold text-zinc-900">Needs you:</span>
+          {plans.map((p) => (
+            <Link
+              key={p.id}
+              href={to(`/campaign-plans/${p.id}${p.newComments > 0 || p.status === "changes_requested" ? "?tab=review" : ""}`)}
+              className="inline-flex min-w-0 items-center gap-1 rounded-full bg-white px-3 py-1 text-sm font-medium text-green-800 ring-1 ring-green-200 hover:bg-green-50"
+            >
+              <span className="min-w-0 wrap-anywhere">{`${p.title}: ${needs(p)}`}</span> <span aria-hidden>→</span>
+            </Link>
+          ))}
+        </div>
+      )}
+      {elsewhere.length > 0 && (
+        <p className={`text-sm text-zinc-700 ${plans.length ? "mt-2" : ""}`}>
+          <span className="font-medium">Other clients:</span>{" "}
+          {elsewhere.map((c, i) => (
+            <span key={c.slug}>
+              {i > 0 && " · "}
+              <Link href={clientPath("/campaign-plans", c.slug)} className="font-medium text-green-700 hover:underline">
+                {c.name}
+              </Link>{" "}
+              <span className="text-zinc-500">
+                (
+                {[
+                  c.changes ? `${plural(c.changes, "plan")} with changes asked` : "",
+                  c.approved ? `${plural(c.approved, "plan")} approved` : "",
+                  c.comments ? `${plural(c.comments, "comment")} to answer` : "",
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+                )
+              </span>
+            </span>
+          ))}
+        </p>
+      )}
+    </section>
+  );
+}
+
 function PlanRow({ plan: p, href }: { plan: PlanListItem; href: string }) {
   const dates = dateRangeText(p.startDate, p.endDate);
   const budget = budgetLine(p);
+  const review = reviewLine(p);
+  const waiting = p.sentByMe && planAttentionKind(p) !== null;
   return (
     <li>
       <Link href={href} className="block px-4 py-3 hover:bg-zinc-50 focus-visible:bg-zinc-50 focus-visible:outline-none">
@@ -180,6 +266,21 @@ function PlanRow({ plan: p, href }: { plan: PlanListItem; href: string }) {
           {budget && <span>{budget}</span>}
           <span>{`Updated ${formatWhen(p.updatedAt)}${p.updatedBy ? ` by ${p.updatedBy}` : ""}`}</span>
         </div>
+        {(review || p.openComments > 0) && (
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+            {review && <span className={waiting ? "font-medium text-amber-800" : "text-zinc-600"}>{review}</span>}
+            {p.openComments > 0 && (
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ${
+                  p.newComments > 0 ? "bg-amber-50 text-amber-800" : "bg-zinc-100 text-zinc-600"
+                }`}
+              >
+                <MessageSquare size={12} aria-hidden />
+                {`${plural(p.openComments, "open comment")}${p.newComments > 0 ? `, ${p.newComments.toLocaleString("en-US")} to answer` : ""}`}
+              </span>
+            )}
+          </div>
+        )}
         {p.channels.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {p.channels.map((c) => (

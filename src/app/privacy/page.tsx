@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { LegalPage } from "@/components/marketing/LegalPage";
 import { absoluteUrl } from "@/lib/site";
 
-const UPDATED = "December 13, 2026";
+const UPDATED = "December 14, 2026";
 const USER_DATA_POLICY = "https://developers.google.com/terms/api-services-user-data-policy";
 
 export const metadata: Metadata = {
@@ -69,6 +69,19 @@ export default function PrivacyPage() {
         copy of the builder data so pages open quickly.
       </p>
 
+      <h3>Clients who review a campaign plan</h3>
+      <p>
+        When your team sends a campaign plan to a client, we save that version of the plan, without the team
+        notes or the brief, and make a review link for it, with a password if your team sets one (stored
+        hashed, never as typed). Anyone with the link and its password can read the latest version sent,
+        comment on it, suggest new wording and approve it or ask for changes, without an account. We keep the
+        name they type, what they write, their decision and when, and when the link was last opened. We
+        don&rsquo;t ask for their email address, their IP address is used only to limit abusive traffic and
+        isn&rsquo;t stored with what they write, and we don&rsquo;t email them: your team shares the link.
+        Their decisions also show in your account&rsquo;s activity log, and all of this is deleted with the
+        plan.
+      </p>
+
       <h3>Data from your Google accounts</h3>
       <p>
         If you connect Google Analytics, Google Search Console or Google Ads, we read data from them.{" "}
@@ -105,9 +118,9 @@ export default function PrivacyPage() {
         When we turn them on, Google Tag Manager (with Google Analytics) and the Meta Pixel load on our
         public pages only: the home page, the blog, our landing pages, this privacy policy and the terms,
         and the welcome page you see once, after creating an account. They never load in the app, on the
-        sign-up and sign-in pages, in client portal links, in team invites or on the unsubscribe page, so
-        they never see your password, your clients, data from your Google accounts or anything you do in
-        the app.
+        sign-up and sign-in pages, in client portal links, in campaign plan review links, in team invites or
+        on the unsubscribe page, so they never see your password, your clients, data from your Google
+        accounts or anything you do in the app.
       </p>
       <p>
         They show us how people find the Service and when someone creates an account. Google and Meta
@@ -309,8 +322,11 @@ export default function PrivacyPage() {
         <li>
           <strong>People you share with</strong>: a client portal link shows that client&rsquo;s
           dashboards, SEO data and the monthly reports you choose to anyone who has the link (and its
-          password, if it has one) until you turn it off. A shared Bulk Builder project can be opened by
-          anyone signed in to the Service who has its link.
+          password, if it has one) until you turn it off. A campaign plan&rsquo;s review link shows the
+          latest version your team sent of that plan, and the comments on it, to anyone who has the link (and
+          its password, if it has one) until you turn it off or replace it; your team&rsquo;s replies there
+          show the replier&rsquo;s name, if they set one, never an email address. A shared Bulk Builder
+          project can be opened by anyone signed in to the Service who has its link.
         </li>
         <li>
           <strong>Service providers</strong> that run the Service for us and may use information only to do
@@ -351,7 +367,10 @@ export default function PrivacyPage() {
           <code>ga4_oauth_state</code> and <code>ga4_oauth_return</code>, while you connect a Google account
           (10 minutes).
         </li>
-        <li>A cookie that remembers you entered a client portal link&rsquo;s password (30 days).</li>
+        <li>
+          A cookie that remembers you entered the password of a client portal link or a campaign plan review
+          link (30 days).
+        </li>
         <li>
           <code>welcome_next</code>, which remembers the page to open after the welcome page you see once,
           after creating an account (10 minutes), and <code>welcome_done</code>, set only if we
@@ -360,7 +379,9 @@ export default function PrivacyPage() {
       </ul>
       <p>
         Your browser also stores a copy of your builder data and a few settings, such as chart choices and
-        whether you&rsquo;ve taken the tour. When they&rsquo;re on, the analytics and advertising tags set
+        whether you&rsquo;ve taken the tour, and, while the tab is open, the text of a document you imported
+        into a campaign plan. On a campaign plan review page, it remembers the name the reviewer typed.
+        When they&rsquo;re on, the analytics and advertising tags set
         their own cookies on our public pages. You can block or delete cookies in your browser settings, but
         you can&rsquo;t sign in without the sign-in cookies.
       </p>
@@ -388,7 +409,10 @@ export default function PrivacyPage() {
         <li>
           Turn the daily email off on your Account page, or with the unsubscribe link in any daily email.
         </li>
-        <li>Turn off client portal links on the Client portal page.</li>
+        <li>
+          Turn off client portal links on the Client portal page, and a campaign plan&rsquo;s review link on
+          the plan&rsquo;s Review tab.
+        </li>
         <li>Edit or delete drafts, uploads and the other things you create.</li>
         <li>
           Email us to get a copy of your information, correct it or delete your account. Depending on where

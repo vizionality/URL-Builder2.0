@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronRight as Caret } from "lucide-react";
 import { PRESET_GROUPS, presetLabel, presetRange, type DatePreset } from "@/lib/report";
+import { useInBrowser } from "@/lib/use-in-browser";
 
 export type DateValue = {
   preset: DatePreset;
@@ -21,19 +22,6 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 export function formatDay(iso: string): string {
   const [y, m, d] = iso.split("-").map(Number);
   return `${MONTHS[m - 1]} ${d}, ${y}`;
-}
-
-const noSubscribe = () => () => {};
-
-// False in the server HTML and while the page hydrates, then true. The range
-// comes from "today" in the browser, which the server (UTC) can't know: in a US
-// evening the server is already a day ahead, so its dates would not match.
-function useInBrowser(): boolean {
-  return useSyncExternalStore(
-    noSubscribe,
-    () => true,
-    () => false
-  );
 }
 
 // Looker Studio-style date control: a preset menu (with "This ..." and
