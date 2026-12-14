@@ -1,8 +1,8 @@
 // What the daily email reads: each account with clients and who in it gets an
 // email, each client's alerts (lib/anomaly-checks.ts, the Anomalies tab's own
-// checks), the drafts waiting on someone, the campaign plans sent to clients,
-// and one person's digest as of now (the Account page's preview and test
-// email). Server-only.
+// checks), the drafts waiting on someone, the campaign plans sent to clients
+// and the approved and live plans' launch reminders, and one person's digest
+// as of now (the Account page's preview and test email). Server-only.
 import { createAdminClient } from "@/lib/supabase/admin";
 import { listClients, type ClientRecord } from "@/lib/clients";
 import { runAnomalyChecks } from "@/lib/anomaly-checks";
@@ -10,6 +10,7 @@ import { listGoogleAccounts } from "@/lib/google-accounts";
 import { ContentSetupError, attentionDrafts } from "@/lib/content-store";
 import { CampaignPlansSetupError, sentPlans } from "@/lib/campaign-plan-store";
 import { openCommentCounts } from "@/lib/campaign-plan-review-store";
+import { dueByPlan } from "@/lib/campaign-plan-launch-store";
 import type { AttentionDraft } from "@/lib/content";
 import { addDays, todayUtc } from "@/lib/dates";
 import { SITE_URL } from "@/lib/site";
@@ -26,6 +27,7 @@ import {
   type Digest,
   type DigestPlan,
   type DigestRecipient,
+  type DigestReminder,
   type TeamRow,
 } from "@/lib/notifications";
 import { NotificationsSetupError, digestHistory } from "@/lib/notifications-store";
@@ -136,6 +138,18 @@ export async function accountPlans(ownerId: string, clients: ClientRecord[]): Pr
   }
 }
 
+// The launch reminders of these clients' approved and live plans due by
+// `today` (up to a week late) that nobody ticked; none before the launch steps
+// are set up.
+export async function accountReminders(ownerId: string, clients: ClientRecord[], today: string): Promise<DigestReminder[]> {
+  const plans = await dueByPlan(
+    ownerId,
+    clients.map((c) => c.id),
+    today
+  );
+  return plans.flatMap(({ plan, due }) => due.map((d) => ({ ...d, planId: plan.id, clientId: plan.clientId, plan: plan.title })));
+}
+
 export type DigestEmail = { subject: string; html: string; text: string; headers: Record<string, string> };
 
 // The email itself, with the person's unsubscribe link and the headers that
@@ -158,10 +172,12 @@ export function digestEmail(digest: Digest, unsubscribeToken: string | null, tod
 // their emails of the last 30 days listed.
 export async function personalDigest(me: AppUser, deadline: number): Promise<Digest> {
   const clients = await listClients(me.id);
-  const [findings, drafts, plans, history] = await Promise.all([
+  const today = todayUtc();
+  const [findings, drafts, plans, reminders, history] = await Promise.all([
     clientFindings(me.id, clients, deadline),
     accountDrafts(me.id, clients),
     accountPlans(me.id, clients),
+    accountReminders(me.id, clients, today),
     digestHistory([me.sessionUserId], addDays(todayUtc(), -DIGEST_MEMORY_DAYS)).catch((e: unknown) => {
       if (e instanceof NotificationsSetupError) return new Map<string, Set<string>>();
       throw e;
@@ -172,7 +188,8 @@ export async function personalDigest(me: AppUser, deadline: number): Promise<Dig
     findings,
     drafts,
     plans,
+    reminders,
     reported: history.get(me.sessionUserId) ?? new Set(),
-    today: todayUtc(),
+    today,
   });
 }

@@ -63,7 +63,8 @@ export default function PrivacyPage() {
       <p>
         Clients (names and websites), UTM links and Bulk Builder projects, UTM options, campaign names,
         campaign plans (their campaigns, budgets, keywords and ad text, team notes, the brief Claude writes
-        from, and who changed their status and when), dashboard layouts and pages, monthly goals, bot filter
+        from, who changed their status and when, and their launch steps: who ticked each one and when, notes
+        and the steps your team adds), dashboard layouts and pages, monthly goals, bot filter
         rules, saved tests and scans, content drafts with their approval notes, brand voice settings and facts
         about each client&rsquo;s business, and images you upload to the Media Library. We store these in our database so your team sees the same thing, and your browser keeps a
         copy of the builder data so pages open quickly.
@@ -196,7 +197,9 @@ export default function PrivacyPage() {
           they&rsquo;re used. Google offers no read-only permission for Google Ads. We change something in
           an Ads account in one case only: when someone on your team clicks Pause or Undo on the Campaigns
           page and confirms it, we add or remove that negative keyword in the campaigns the confirmation
-          lists. Nothing is changed automatically.
+          lists. Nothing is changed automatically. A campaign plan&rsquo;s Google Ads Editor file is a
+          download that your team imports into Google Ads Editor and posts themselves: we don&rsquo;t send it
+          to Google.
         </li>
         <li>
           <strong>Your Google email address</strong> (<code>openid</code>, <code>email</code>): to show
@@ -207,8 +210,9 @@ export default function PrivacyPage() {
       <h3>How we use it</h3>
       <p>
         Only to provide the features you see in the Service: the dashboards and reports, Campaign
-        Performance, the SEO dashboard, Signals, alerts and bot detection, the Campaigns and Media Library
-        pages, monthly goals, the client portal pages you share, the AI answers and report summaries your
+        Performance, a campaign plan&rsquo;s results against its budget, the SEO dashboard, Signals, alerts
+        and bot detection, the Campaigns and Media Library pages, monthly goals, the client portal pages you
+        share, the AI answers and report summaries your
         team asks for (see <a href="#ai">AI features</a>), and the daily email. We don&rsquo;t use it for
         advertising, we don&rsquo;t sell it, and we don&rsquo;t use it to train AI or machine learning
         models, ours or anyone else&rsquo;s.

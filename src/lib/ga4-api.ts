@@ -74,6 +74,26 @@ export async function runReportWithMeta(
   }, isTransient);
 }
 
+// A property's time zone and currency, which rarely change: kept a few hours
+// per server instance.
+const META_TTL_MS = 6 * 3600_000;
+const metaCache = new Map<string, { timeZone: string | null; currency: string | null; at: number }>();
+
+export async function propertyMeta(propertyId: string, token: string, signal?: AbortSignal) {
+  const hit = metaCache.get(propertyId);
+  if (hit && Date.now() - hit.at < META_TTL_MS) return hit;
+  const { timeZone, currencyCode } = await runReportWithMeta(
+    propertyId,
+    token,
+    { dateRanges: [{ startDate: "yesterday", endDate: "today" }], metrics: [{ name: "sessions" }], limit: 1 },
+    signal
+  );
+  const meta = { timeZone, currency: currencyCode, at: Date.now() };
+  if (metaCache.size >= 500) metaCache.clear();
+  metaCache.set(propertyId, meta);
+  return meta;
+}
+
 export async function runReport(
   propertyId: string,
   token: string,

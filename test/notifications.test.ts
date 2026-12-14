@@ -22,6 +22,7 @@ import {
   type DigestCounts,
   type DigestPlan,
   type DigestRecipient,
+  type DigestReminder,
   type TeamRow,
 } from "@/lib/notifications";
 
@@ -90,7 +91,18 @@ const owner: DigestRecipient = { userId: "u-owner", email: "owner@example.com", 
 const writer: DigestRecipient = { userId: "u-writer", email: "writer@example.com", role: "analyst", clients: null, canApprove: false };
 const links = { base: "https://app.example.com", unsubscribe: "https://app.example.com/unsubscribe?t=tok", today: "2026-12-13" };
 const none: ReadonlySet<string> = new Set();
-const zero: DigestCounts = { waiting: 0, changes: 0, ready: 0, planChanges: 0, planComments: 0, planApproved: 0, fixes: 0, newAlerts: 0, openAlerts: 0 };
+const zero: DigestCounts = {
+  waiting: 0,
+  changes: 0,
+  ready: 0,
+  planChanges: 0,
+  planComments: 0,
+  planApproved: 0,
+  reminders: 0,
+  fixes: 0,
+  newAlerts: 0,
+  openAlerts: 0,
+};
 
 function plan(over: Partial<DigestPlan> = {}): DigestPlan {
   return {
@@ -255,6 +267,51 @@ describe("buildDigest: campaign plans", () => {
     expect(digestHtml(d, links)).toContain(">Open Campaign Plans</a>");
     expect(digestSubject(buildDigest({ recipient: writer, findings: findings(), drafts: [], plans: [talking], reported: none }))).toBe("Acme: 3 client comments to answer");
     expect(digestSubject(buildDigest({ recipient: writer, findings: findings(), drafts: [], plans: [approved], reported: none }))).toBe("Acme: 1 plan approved by the client");
+  });
+});
+
+describe("buildDigest: launch reminders", () => {
+  const reminder = (over: Partial<DigestReminder> = {}): DigestReminder => ({
+    key: "on:g1",
+    date: "2026-12-13",
+    text: "Turn on Garage_TaxFreeWeek_MA_Search",
+    late: 0,
+    planId: "p1",
+    clientId: "c1",
+    plan: "Tax Free Week 2026",
+    ...over,
+  });
+  const due = [
+    reminder(),
+    reminder({ key: "off:m1", date: "2026-12-11", text: "Pause Holiday_ItsTime_2026", late: 2 }),
+    reminder({ key: "own:abc", clientId: "c2", planId: "p2", plan: "Spring", text: "Send the client the launch note" }),
+  ];
+
+  it("gives every analyst and admin who sees the client the reminders due, whoever sent the plan", () => {
+    const d = buildDigest({ recipient: owner, findings: findings(), drafts: [], reminders: due, reported: none, today: "2026-12-13" });
+    expect(d.clients.map((c) => [c.client.slug, c.reminders.map((m) => m.key)])).toEqual([
+      ["acme", ["on:g1", "off:m1"]],
+      ["beta", ["own:abc"]],
+    ]);
+    expect(d.counts).toEqual({ ...zero, reminders: 3 });
+    expect(digestSubject(d)).toBe("3 launch reminders due");
+    expect(buildDigest({ recipient: writer, findings: findings(), drafts: [], reminders: due, reported: none }).counts.reminders).toBe(3);
+    const viewer: DigestRecipient = { ...writer, role: "viewer" };
+    expect(buildDigest({ recipient: viewer, findings: findings(), drafts: [], reminders: due, reported: none }).worthSending).toBe(false);
+    const limited: DigestRecipient = { ...writer, clients: ["beta"] };
+    expect(digestSubject(buildDigest({ recipient: limited, findings: findings(), drafts: [], reminders: due, reported: none }))).toBe("Beta Co: 1 launch reminder due");
+  });
+
+  it("lists each with its plan, when it was due and a link to the plan's Launch tab", () => {
+    const d = buildDigest({ recipient: writer, findings: findings(), drafts: [], reminders: due.slice(0, 2), reported: none });
+    const text = digestText(d, links);
+    expect(text).toContain(
+      "Launch reminders (2)\n- Turn on Garage_TaxFreeWeek_MA_Search\n  Tax Free Week 2026 · Due today\n  https://app.example.com/c/acme/campaign-plans/p1?tab=launch"
+    );
+    expect(text).toContain("- Pause Holiday_ItsTime_2026\n  Tax Free Week 2026 · Due Dec 11, 2 days late");
+    expect(digestHtml(d, links)).toContain(">Open Campaign Plans</a>");
+    const both = buildDigest({ recipient: writer, findings: findings([alert()]), drafts: [draft({ status: "approved", submittedById: "u-writer" })], reminders: due.slice(0, 1), reported: none });
+    expect(digestSubject(both)).toBe("Acme: 1 draft ready to post, 1 launch reminder due and 1 new alert");
   });
 });
 

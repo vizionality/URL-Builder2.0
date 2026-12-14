@@ -5,16 +5,18 @@
 // and its open comments; analysts start a new one blank or as a copy of
 // another (next year's version moves its dates and the years in its title on
 // a year). Above the list, what needs the person: their plans the client
-// asked changes to, approved or commented on, here and for other clients.
+// asked changes to, approved or commented on, and the launch reminders due
+// (approved and live plans, for every analyst and admin), here and for other
+// clients.
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ClipboardList, Loader2, MessageSquare, Plus, Search, Sparkles } from "lucide-react";
+import { BellRing, ClipboardList, Loader2, MessageSquare, Plus, Search, Sparkles } from "lucide-react";
 import { Header } from "@/components/Header";
 import { PlanStatusBadge, PlatformChip, Sheet, inputClass, labelClass, primaryButton, secondaryButton, selectClass, sendJson } from "@/components/campaign-plans/ui";
 import { BriefFields, ImportFields, OutlineProgress, UsageLine, useClaudePlanForm, useClaudeStatus, type ClaudeStatus } from "@/components/campaign-plans/PlanAi";
 import { api, clientPath, useClientPath, useClientSlug } from "@/lib/client-scope";
-import { formatWhen } from "@/lib/dates";
+import { formatWhen, localToday } from "@/lib/dates";
 import { formatMoney } from "@/lib/google-ads-report";
 import { PLAN_STATUSES, STATUS_LABELS, TITLE_CHARS, copyTitle, type PlanStatus } from "@/lib/campaign-plans";
 import { planAttentionKind } from "@/lib/campaign-plan-review";
@@ -22,6 +24,7 @@ import { dateRangeText } from "@/lib/campaign-plan-text";
 import { hasRole, useMe } from "@/lib/use-me";
 import { usePlanAttention, type ClientPlanAttention } from "@/lib/use-plan-attention";
 import type { PlanListItem } from "@/lib/campaign-plan-store";
+import type { DueReminder } from "@/lib/campaign-plan-launch";
 
 type Loaded = { plans: PlanListItem[]; max: number };
 type Failed = { error: string; setup: boolean };
@@ -53,15 +56,28 @@ function reviewLine(p: PlanListItem): string {
   return `Version ${p.sentVersion} sent${on(p.sentAt)}`;
 }
 
-// What one of the person's plans needs from them.
+// "Today: Turn on Garage_Search", "2 days late: Pause Holiday_Search".
+const dueLine = (d: DueReminder) => `${d.late === 0 ? "Today" : d.late === 1 ? "1 day late" : `${d.late} days late`}: ${d.text}`;
+
+// What a plan needs from the person: the plans they sent (the client asked
+// for changes, approved it or left comments), and any plan's launch reminders
+// due.
 function needs(p: PlanListItem): string {
-  const kind = planAttentionKind(p);
+  const kind = p.sentByMe ? planAttentionKind(p) : null;
   return [
     kind === "changes" ? "changes asked" : kind === "approved" ? "approved, ready to set up" : "",
-    p.newComments > 0 ? `${plural(p.newComments, "comment")} to answer` : "",
+    p.sentByMe && p.newComments > 0 ? `${plural(p.newComments, "comment")} to answer` : "",
+    p.due.length > 0 ? `${plural(p.due.length, "launch reminder")} due` : "",
   ]
     .filter(Boolean)
     .join(", ");
+}
+
+// Where Needs you opens a plan: the review for changes asked and comments,
+// else the launch steps.
+function needsTab(p: PlanListItem): string {
+  if (p.sentByMe && (p.newComments > 0 || p.status === "changes_requested")) return "?tab=review";
+  return "?tab=launch";
 }
 
 export function PlanList() {
@@ -79,7 +95,8 @@ export function PlanList() {
 
   useEffect(() => {
     let alive = true;
-    fetch(api("/api/campaign-plans"))
+    // This device's date, for the launch reminders due.
+    fetch(api(`/api/campaign-plans?today=${localToday()}`))
       .then(async (r) => {
         const d = (await r.json().catch(() => ({}))) as Record<string, unknown>;
         if (!alive) return;
@@ -103,8 +120,8 @@ export function PlanList() {
     return (plans ?? []).filter((p) => (tab === "all" || p.status === tab) && (!q || p.title.toLowerCase().includes(q)));
   }, [plans, tab, query]);
   const atLimit = data !== null && "plans" in data && data.plans.length >= data.max;
-  // The plans this person sent that need them, and other clients' counts.
-  const mine = canEdit ? (plans ?? []).filter((p) => p.sentByMe && needs(p) !== "") : [];
+  // The plans that need this person, and other clients' counts.
+  const mine = canEdit ? (plans ?? []).filter((p) => needs(p) !== "") : [];
   const elsewhere = (attention?.clients ?? []).filter((c) => c.slug !== slug);
 
   return (
@@ -212,7 +229,7 @@ function NeedsYou({ plans, elsewhere, to }: { plans: PlanListItem[]; elsewhere: 
           {plans.map((p) => (
             <Link
               key={p.id}
-              href={to(`/campaign-plans/${p.id}${p.newComments > 0 || p.status === "changes_requested" ? "?tab=review" : ""}`)}
+              href={to(`/campaign-plans/${p.id}${needsTab(p)}`)}
               className="inline-flex min-w-0 items-center gap-1 rounded-full bg-white px-3 py-1 text-sm font-medium text-green-800 ring-1 ring-green-200 hover:bg-green-50"
             >
               <span className="min-w-0 wrap-anywhere">{`${p.title}: ${needs(p)}`}</span> <span aria-hidden>→</span>
@@ -235,6 +252,7 @@ function NeedsYou({ plans, elsewhere, to }: { plans: PlanListItem[]; elsewhere: 
                   c.changes ? `${plural(c.changes, "plan")} with changes asked` : "",
                   c.approved ? `${plural(c.approved, "plan")} approved` : "",
                   c.comments ? `${plural(c.comments, "comment")} to answer` : "",
+                  c.reminders ? `${plural(c.reminders, "launch reminder")} due` : "",
                 ]
                   .filter(Boolean)
                   .join(", ")}
@@ -280,6 +298,17 @@ function PlanRow({ plan: p, href }: { plan: PlanListItem; href: string }) {
               </span>
             )}
           </div>
+        )}
+        {p.due.length > 0 && (
+          <ul className="mt-1 space-y-0.5 text-xs font-medium text-amber-800">
+            {p.due.slice(0, 2).map((d) => (
+              <li key={d.key} className="flex items-start gap-1">
+                <BellRing size={12} className="mt-0.5 shrink-0" aria-hidden />
+                <span className="min-w-0 wrap-anywhere">{dueLine(d)}</span>
+              </li>
+            ))}
+            {p.due.length > 2 && <li className="pl-4 font-normal text-amber-700">{`and ${plural(p.due.length - 2, "more reminder")}`}</li>}
+          </ul>
         )}
         {p.channels.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1.5">

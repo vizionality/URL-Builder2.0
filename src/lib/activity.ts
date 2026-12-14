@@ -99,6 +99,9 @@ export type ActivityDetails = {
   // entry's "who").
   "plans.client_decision": { title: string; version: number; decision: "approved" | "changes_requested"; name: string };
   "plans.review_link": { title: string; change: "created" | "new" | "password_set" | "password_removed" | "revoked" };
+  // A step on the plan's Launch tab: ticked or unticked, its note changed, or
+  // one of the team's own added, changed or removed.
+  "plans.launch_step": { title: string; step: string; change: "done" | "undone" | "note" | "added" | "edited" | "removed" };
 };
 export type ActivityAction = keyof ActivityDetails;
 
@@ -427,6 +430,26 @@ const SENTENCES: { [A in ActivityAction]: (d: Details, ctx: Ctx) => string } = {
         return `Removed the password from the review link of ${plan}`;
       default:
         return `Turned off the review link of ${plan}`;
+    }
+  },
+  "plans.launch_step": (d) => {
+    const plan = planRef(d.title);
+    const step = str(d.step) ? quote(str(d.step)) : "a launch step";
+    switch (d.change) {
+      case "done":
+        return `Marked ${step} done in ${plan}`;
+      case "undone":
+        return `Marked ${step} not done in ${plan}`;
+      case "note":
+        return `Changed the note on ${step} in ${plan}`;
+      case "added":
+        return `Added the launch step ${step} to ${plan}`;
+      case "edited":
+        return `Changed the launch step ${step} in ${plan}`;
+      case "removed":
+        return `Removed the launch step ${step} from ${plan}`;
+      default:
+        return `Changed a launch step in ${plan}`;
     }
   },
 };

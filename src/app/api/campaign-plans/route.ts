@@ -28,14 +28,18 @@ import {
   setPlanStatus,
 } from "@/lib/campaign-plan-store";
 import { openCommentCounts } from "@/lib/campaign-plan-review-store";
+import { dueByPlan } from "@/lib/campaign-plan-launch-store";
+import { reminderToday } from "@/lib/campaign-plan-launch";
+import { todayUtc } from "@/lib/dates";
 
 export const maxDuration = 60;
 
 const noStore = { headers: { "cache-control": "no-store" } };
 
-// A client's plans (newest change first), or one plan with its steps (`id`).
-// Any team member who can see the client; not on shared links. Plans read no
-// Google data: their campaigns are typed here.
+// A client's plans (newest change first), with the launch reminders due by
+// `today` (the browser's date), or one plan with its steps (`id`). Any team
+// member who can see the client; not on shared links. Plans read no Google
+// data: their campaigns are typed here.
 export async function GET(req: Request) {
   const ctx = await contentContext(req, "read");
   if ("error" in ctx) return ctx.error;
@@ -49,17 +53,23 @@ export async function GET(req: Request) {
       return NextResponse.json({ plan: rec, events: await planEvents(me.id, rec.id), client: { name: client.name, slug: client.slug } }, noStore);
     }
     const plans = await listPlans(me.id, client.id, MAX_PLANS_PER_CLIENT, me.sessionUserId);
-    // Open comment threads, and those the client wrote last, per plan sent.
-    const counts = await openCommentCounts(
-      me.id,
-      plans.filter((p) => p.sentVersion !== null).map((p) => p.id)
-    );
+    // Open comment threads, and those the client wrote last, per plan sent;
+    // the approved and live plans' reminders due.
+    const [counts, due] = await Promise.all([
+      openCommentCounts(
+        me.id,
+        plans.filter((p) => p.sentVersion !== null).map((p) => p.id)
+      ),
+      dueByPlan(me.id, [client.id], reminderToday(params.get("today"), todayUtc())),
+    ]);
+    const dueOf = new Map(due.map((d) => [d.plan.id, d.due]));
     for (const p of plans) {
       const c = counts.get(p.id);
       if (c) {
         p.openComments = c.open;
         p.newComments = c.needsTeam;
       }
+      p.due = dueOf.get(p.id) ?? [];
     }
     return NextResponse.json({ plans, max: MAX_PLANS_PER_CLIENT }, noStore);
   } catch (err) {

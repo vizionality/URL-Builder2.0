@@ -7,6 +7,7 @@ import { SOURCE_LABELS, anomalyPill, anomalyWhen, shortDate, type Anomaly, type 
 import { atLeast, canSeeClient, parseMemberRole, type Role } from "@/lib/roles";
 import { planAttentionKind, type Decision } from "@/lib/campaign-plan-review";
 import type { PlanStatus } from "@/lib/campaign-plans";
+import type { DueReminder } from "@/lib/campaign-plan-launch";
 import { addDays } from "@/lib/dates";
 
 // When the email goes out (vercel.json runs /api/cron/digest then): 12:00 UTC
@@ -54,6 +55,10 @@ export type DigestPlan = {
   newComments: number;
 };
 
+// A launch reminder of an approved or live plan (any client of the account)
+// due by the email's day, up to a week late, that nobody ticked.
+export type DigestReminder = DueReminder & { planId: string; clientId: string; plan: string };
+
 export type DigestInput = {
   recipient: DigestRecipient;
   // The account's clients, in the order the email lists them.
@@ -62,6 +67,8 @@ export type DigestInput = {
   drafts: AttentionDraft[];
   // The account's plans sent to clients.
   plans?: DigestPlan[];
+  // The account's launch reminders due.
+  reminders?: DigestReminder[];
   // The alerts (alertKey) of the emails this person got in the last 30 days.
   reported: ReadonlySet<string>;
   // The day the email is for (YYYY-MM-DD): a client's approval older than the
@@ -79,6 +86,9 @@ export type ClientDigest = {
   planChanges: DigestPlan[];
   planComments: DigestPlan[];
   planApproved: DigestPlan[];
+  // Launch reminders due (analysts and admins), every day until ticked or a
+  // week late.
+  reminders: DigestReminder[];
   // Connection problems (admins and the owner), every day until fixed.
   fixes: Anomaly[];
   // Alerts no earlier email listed.
@@ -95,6 +105,7 @@ export type DigestCounts = {
   planChanges: number;
   planComments: number;
   planApproved: number;
+  reminders: number;
   // A Google login several clients use counts once.
   fixes: number;
   newAlerts: number;
@@ -172,14 +183,27 @@ export function buildDigest(input: DigestInput): Digest {
   const { recipient: r, findings, drafts, reported } = input;
   const rights = { userId: r.userId, canEdit: atLeast(r.role, "analyst"), canApprove: r.canApprove };
   const isAdmin = atLeast(r.role, "admin");
-  // Analysts and admins send plans; each hears about their own.
+  // Analysts and admins send plans; each hears about their own. The launch
+  // reminders go to each of them who sees the client.
   const plans = rights.canEdit ? (input.plans ?? []).filter((p) => p.sentById === r.userId) : [];
+  const reminders = rights.canEdit ? (input.reminders ?? []) : [];
   const approvalsSince = input.today ? addDays(input.today, -DIGEST_MEMORY_DAYS) : "";
   const clients: ClientDigest[] = [];
   const unchecked: DigestClient[] = [];
   const keys: string[] = [];
   const fixKeys = new Set<string>();
-  const counts: DigestCounts = { waiting: 0, changes: 0, ready: 0, planChanges: 0, planComments: 0, planApproved: 0, fixes: 0, newAlerts: 0, openAlerts: 0 };
+  const counts: DigestCounts = {
+    waiting: 0,
+    changes: 0,
+    ready: 0,
+    planChanges: 0,
+    planComments: 0,
+    planApproved: 0,
+    reminders: 0,
+    fixes: 0,
+    newAlerts: 0,
+    openAlerts: 0,
+  };
 
   for (const f of findings) {
     if (!canSeeClient(r.clients, f.client.slug)) continue;
@@ -191,6 +215,7 @@ export function buildDigest(input: DigestInput): Digest {
       planChanges: [],
       planComments: [],
       planApproved: [],
+      reminders: reminders.filter((m) => m.clientId === f.client.id),
       fixes: [],
       newAlerts: [],
       openAlerts: 0,
@@ -232,9 +257,10 @@ export function buildDigest(input: DigestInput): Digest {
     counts.planChanges += c.planChanges.length;
     counts.planComments += c.planComments.reduce((n, p) => n + p.newComments, 0);
     counts.planApproved += c.planApproved.length;
+    counts.reminders += c.reminders.length;
     counts.newAlerts += c.newAlerts.length;
     counts.openAlerts += c.openAlerts;
-    const plansNews = c.planChanges.length + c.planComments.length + c.planApproved.length;
+    const plansNews = c.planChanges.length + c.planComments.length + c.planApproved.length + c.reminders.length;
     if (c.waiting.length || c.changes.length || c.ready.length || plansNews || c.fixes.length || c.newAlerts.length) clients.push(c);
   }
   counts.fixes = fixKeys.size;
@@ -276,6 +302,7 @@ export function digestSummary(digest: Digest): string {
           : c.ready
             ? plural(c.ready, "draft ready to post", "drafts ready to post")
             : "",
+    c.reminders ? plural(c.reminders, "launch reminder due", "launch reminders due") : "",
     plansSummary(c),
     c.fixes ? plural(c.fixes, "connection to fix", "connections to fix") : "",
     c.newAlerts ? plural(c.newAlerts, "new alert", "new alerts") : "",
@@ -379,6 +406,20 @@ function blocksFor(c: ClientDigest, you: string, links: DigestLinks): Block[] {
       moreLabel: "Open Campaign Plans",
     });
   };
+  if (c.reminders.length) {
+    out.push({
+      heading: `Launch reminders (${c.reminders.length})`,
+      lines: c.reminders.slice(0, DIGEST_LIST_MAX).map((m) => ({
+        title: clip(m.text, 160),
+        meta: [clip(m.plan || "Untitled plan", 80), dueText(m)].join(" · "),
+        note: null,
+        href: clientUrl(links, slug, `/campaign-plans/${encodeURIComponent(m.planId)}?tab=launch`),
+      })),
+      more: c.reminders.length - DIGEST_LIST_MAX,
+      moreHref: plansPage,
+      moreLabel: "Open Campaign Plans",
+    });
+  }
   const decided = (p: DigestPlan, what: string) => {
     const on = day(p.decidedAt);
     return p.decidedBy ? `${what} by ${p.decidedBy}${on ? ` on ${on}` : ""}` : `${what}${on ? ` on ${on}` : ""}`;
@@ -423,6 +464,11 @@ function blocksFor(c: ClientDigest, you: string, links: DigestLinks): Block[] {
     });
   }
   return out;
+}
+
+// "Due today", "Due Dec 12, 2 days late"
+function dueText(m: DueReminder): string {
+  return m.late <= 0 ? "Due today" : `Due ${shortDate(m.date)}, ${m.late === 1 ? "1 day late" : `${m.late} days late`}`;
 }
 
 function openLine(n: number): string {
@@ -512,7 +558,9 @@ export function digestHtml(digest: Digest, links: DigestLinks, subject = digestS
     if (c.openAlerts) parts.push(`<p style="margin:8px 0 0;font-size:13px;color:${BODY};">${escapeHtml(openLine(c.openAlerts))}</p>`);
     const actions: string[] = [];
     if (c.waiting.length || c.changes.length || c.ready.length) actions.push(button(clientUrl(links, c.client.slug, "/content"), "Open Content"));
-    if (c.planChanges.length || c.planComments.length || c.planApproved.length) actions.push(button(clientUrl(links, c.client.slug, "/campaign-plans"), "Open Campaign Plans"));
+    if (c.planChanges.length || c.planComments.length || c.planApproved.length || c.reminders.length) {
+      actions.push(button(clientUrl(links, c.client.slug, "/campaign-plans"), "Open Campaign Plans"));
+    }
     if (c.newAlerts.length || c.openAlerts) actions.push(button(clientUrl(links, c.client.slug, "/measurement/signals?view=anomalies"), "See the alerts"));
     if (actions.length) parts.push(`<div style="margin-top:12px;">${actions.join("")}</div>`);
     return `<tr><td style="padding:20px 24px;border-top:1px solid ${LINE};">${parts.join("")}</td></tr>`;

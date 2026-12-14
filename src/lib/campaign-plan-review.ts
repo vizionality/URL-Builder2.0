@@ -621,8 +621,10 @@ export function planAttentionKind(p: { status: PlanStatus; decision: Decision | 
   return null;
 }
 
-export type PlanAttention = { changes: number; approved: number; comments: number };
+// reminders: launch reminders due (approved and live plans), for every analyst
+// and admin who sees the client.
+export type PlanAttention = { changes: number; approved: number; comments: number; reminders: number };
 
 export function planAttentionTotal(a: PlanAttention): number {
-  return a.changes + a.approved + a.comments;
+  return a.changes + a.approved + a.comments + a.reminders;
 }
