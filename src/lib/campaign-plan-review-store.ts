@@ -6,8 +6,16 @@
 // lib/campaign-plan-store.ts.
 import { createAdminClient } from "@/lib/supabase/admin";
 import { CampaignPlansSetupError, REVIEW_MIGRATION } from "@/lib/campaign-plan-store";
-import { cleanPlan, type Plan } from "@/lib/campaign-plans";
-import { isVersionKind, type AuthorKind, type ReviewComment, type VersionKind } from "@/lib/campaign-plan-review";
+import { capChars, cleanPlan, type Plan } from "@/lib/campaign-plans";
+import {
+  MAX_COMMENTS,
+  commentBytes,
+  isVersionKind,
+  type AuthorKind,
+  type CommentStats,
+  type ReviewComment,
+  type VersionKind,
+} from "@/lib/campaign-plan-review";
 
 function check(error: { code?: string } | null): void {
   if (!error) return;
@@ -241,7 +249,7 @@ export async function insertVersion(
       owner_id: ownerId,
       version: v.version,
       kind: v.kind,
-      title: v.plan.title.slice(0, 200) || "Untitled plan",
+      title: capChars(v.plan.title, 200) || "Untitled plan",
       content: v.plan,
       note: v.note,
       sent_by: v.by,
@@ -335,14 +343,53 @@ export async function getComment(ownerId: string, planId: string, id: string): P
   return data ? commentOf(data as CommentRow) : null;
 }
 
-export async function countComments(ownerId: string, planId: string): Promise<number> {
-  const { count, error } = await createAdminClient()
+// How many comments the plan has and the bytes their text takes, read before
+// each new one (commentFits). The count is exact even past the rows read.
+export async function commentStats(ownerId: string, planId: string): Promise<CommentStats> {
+  if (!isUuid(planId)) return { count: 0, bytes: 0 };
+  const { data, count, error } = await createAdminClient()
     .from("campaign_plan_comments")
-    .select("id", { count: "exact", head: true })
+    .select("context, quote, body, suggestion, author_name", { count: "exact" })
     .eq("owner_id", ownerId)
-    .eq("plan_id", planId);
+    .eq("plan_id", planId)
+    .limit(MAX_COMMENTS);
   check(error);
-  return count ?? 0;
+  const rows = (data ?? []) as Pick<CommentRow, "context" | "quote" | "body" | "suggestion" | "author_name">[];
+  const bytes = rows.reduce(
+    (n, r) => n + commentBytes({ context: r.context, quote: r.quote, body: r.body, suggestion: r.suggestion, authorName: r.author_name }),
+    0
+  );
+  return { count: count ?? rows.length, bytes };
+}
+
+// A thread's replies, oldest first.
+export async function listReplies(ownerId: string, planId: string, rootId: string): Promise<ReviewComment[]> {
+  if (!isUuid(planId) || !isUuid(rootId)) return [];
+  const { data, error } = await createAdminClient()
+    .from("campaign_plan_comments")
+    .select(COMMENT_COLUMNS)
+    .eq("owner_id", ownerId)
+    .eq("plan_id", planId)
+    .eq("parent_id", rootId)
+    .order("created_at", { ascending: true })
+    .limit(MAX_COMMENTS);
+  check(error);
+  return ((data ?? []) as CommentRow[]).map(commentOf);
+}
+
+// Deletes a comment and, for a thread's first comment, its replies. Returns
+// the ids deleted (none when it was already gone).
+export async function deleteComment(ownerId: string, planId: string, id: string): Promise<string[]> {
+  if (!isUuid(planId) || !isUuid(id)) return [];
+  const { data, error } = await createAdminClient()
+    .from("campaign_plan_comments")
+    .delete()
+    .eq("owner_id", ownerId)
+    .eq("plan_id", planId)
+    .or(`id.eq.${id},parent_id.eq.${id}`)
+    .select("id");
+  check(error);
+  return ((data ?? []) as { id: string }[]).map((r) => r.id);
 }
 
 export type NewComment = {

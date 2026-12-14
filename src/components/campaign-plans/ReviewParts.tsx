@@ -71,13 +71,16 @@ function authorOf(c: ReviewComment, viewer: "team" | "client"): string {
   return c.authorKind === "team" && c.authorName !== "The team" ? `${c.authorName} (team)` : c.authorName;
 }
 
-function CommentItem({ c, viewer }: { c: ReviewComment; viewer: "team" | "client" }) {
+function CommentItem({ c, viewer, action }: { c: ReviewComment; viewer: "team" | "client"; action?: React.ReactNode }) {
   return (
     <div>
-      <p className="text-xs text-zinc-500">
-        <span className="font-medium text-zinc-800">{authorOf(c, viewer)}</span>
-        {`, ${formatWhen(c.createdAt)}`}
-      </p>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <p className="text-xs text-zinc-500">
+          <span className="font-medium text-zinc-800">{authorOf(c, viewer)}</span>
+          {`, ${formatWhen(c.createdAt)}`}
+        </p>
+        {action}
+      </div>
       {c.body && <p className="mt-0.5 whitespace-pre-wrap text-sm text-zinc-800 wrap-anywhere">{c.body}</p>}
     </div>
   );
@@ -90,6 +93,7 @@ export function ThreadView({
   viewer,
   currentVersion,
   showContext = true,
+  replyAction,
   children,
 }: {
   thread: Thread;
@@ -98,6 +102,8 @@ export function ThreadView({
   currentVersion: number | null;
   // Off under the line itself, where the place and the line show already.
   showContext?: boolean;
+  // Beside each reply (the team's Delete).
+  replyAction?: (reply: ReviewComment) => React.ReactNode;
   children?: React.ReactNode;
 }) {
   const { root, replies } = thread;
@@ -132,7 +138,7 @@ export function ThreadView({
         <ol className="mt-2 space-y-2 border-l-2 border-zinc-100 pl-3">
           {replies.map((r) => (
             <li key={r.id}>
-              <CommentItem c={r} viewer={viewer} />
+              <CommentItem c={r} viewer={viewer} action={replyAction?.(r)} />
             </li>
           ))}
         </ol>

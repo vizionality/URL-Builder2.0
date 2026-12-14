@@ -340,6 +340,19 @@ function clip(s: string, max: number): string {
 const who = (person: string | null, you: string) => (person === null ? "someone" : person.toLowerCase() === you.toLowerCase() ? "you" : person);
 const day = (iso: string | null) => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? shortDate(iso.slice(0, 10)) : null);
 
+// An address, a link or a domain ("acme.com", also with a full-width dot):
+// mail apps turn these into links.
+const LINK_LIKE = /@|:\/\/|[\p{L}\p{N}][.。．｡]\p{L}{2,}/u;
+
+// The name the client typed on the review page, as the email shows it: in
+// quotes and marked as the client's, so it never reads as the team's own
+// words, or "the client" when it reads like a link or an address (the email
+// comes from the team's own address, and anyone with the link can type it).
+export function clientNameText(name: string | null): string {
+  const n = clip(name ?? "", 60);
+  return !n || LINK_LIKE.test(n) ? "the client" : `"${n}" (client)`;
+}
+
 // An alert's line has its severity (the colored edge) and pill; alerts all
 // open the Anomalies tab, so the plain text gives that link once instead.
 type Line = { title: string; meta: string | null; note: string | null; href: string; severity?: AnomalySeverity; pill?: string; sharedLink?: boolean };
@@ -422,7 +435,7 @@ function blocksFor(c: ClientDigest, you: string, links: DigestLinks): Block[] {
   }
   const decided = (p: DigestPlan, what: string) => {
     const on = day(p.decidedAt);
-    return p.decidedBy ? `${what} by ${p.decidedBy}${on ? ` on ${on}` : ""}` : `${what}${on ? ` on ${on}` : ""}`;
+    return `${what} by ${clientNameText(p.decidedBy)}${on ? ` on ${on}` : ""}`;
   };
   plan(c.planChanges, `Plans sent back by the client (${c.planChanges.length})`, (p) =>
     p.decision === "changes_requested" ? decided(p, `Changes asked for on version ${p.decidedVersion}`) : "Moved to Changes requested"

@@ -2,8 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   anchorOf,
   baseVersionFor,
+  MAX_COMMENTS,
+  MAX_COMMENT_BYTES,
   changeCount,
   clientPlan,
+  commentBytes,
+  commentFits,
   contextOf,
   decisionNeedsNote,
   decisionProblem,
@@ -19,6 +23,7 @@ import {
   setLineText,
   statusAfterSend,
   threadsOf,
+  waitingAfterDelete,
   type ReviewComment,
 } from "@/lib/campaign-plan-review";
 import { cleanPlan, type Plan } from "@/lib/campaign-plans";
@@ -374,5 +379,45 @@ describe("threads and attention", () => {
     expect(planAttentionKind({ status: "approved", decision: null })).toBeNull();
     expect(planAttentionKind({ status: "live", decision: "approved" })).toBeNull();
     expect(planAttentionTotal({ changes: 1, approved: 2, comments: 3, reminders: 4 })).toBe(10);
+  });
+
+  it("settles whether a thread waits for the team once a reply is deleted", () => {
+    const root = comment({ id: "a", createdAt: "2026-07-01T09:00:00Z", needsTeam: true });
+    const answer = comment({ id: "r1", parentId: "a", authorKind: "team", needsTeam: false, createdAt: "2026-07-01T10:00:00Z" });
+    const spam = comment({ id: "r2", parentId: "a", createdAt: "2026-07-01T11:00:00Z" });
+    // The client's last reply deleted: the team's answer is the latest, so nothing waits.
+    expect(waitingAfterDelete(root, [answer], spam)).toBe(false);
+    // The team's only answer deleted: the client's question waits again.
+    expect(waitingAfterDelete({ ...root, needsTeam: false }, [], answer)).toBe(true);
+    // Already as it should be: no change.
+    expect(waitingAfterDelete({ ...root, needsTeam: false }, [answer], spam)).toBeNull();
+    // A reply that wasn't the latest leaves the thread as it is.
+    expect(waitingAfterDelete({ ...root, needsTeam: false }, [spam], answer)).toBeNull();
+    // A resolved thread never waits.
+    expect(waitingAfterDelete({ ...root, resolvedAt: "2026-07-02T00:00:00Z", needsTeam: false }, [], answer)).toBeNull();
+    // The list may still hold the deleted reply.
+    expect(waitingAfterDelete(root, [answer, spam], spam)).toBe(false);
+  });
+});
+
+describe("comment limits", () => {
+  const text = { context: "Search ad", quote: "Old headline", body: "Shorter?", suggestion: null, authorName: "Jo" };
+
+  it("counts a comment's text in UTF-8 bytes as a response carries it", () => {
+    const base = commentBytes(text);
+    expect(base).toBe(new TextEncoder().encode(JSON.stringify(["Search ad", "Old headline", "Shorter?", "", "Jo"])).length);
+    // An emoji takes 4 bytes, a quote mark 2 once escaped.
+    expect(commentBytes({ ...text, body: "Shorter?\u{1F600}" })).toBe(base + 4);
+    expect(commentBytes({ ...text, body: 'Shorter?"' })).toBe(base + 2);
+    expect(commentBytes({ ...text, suggestion: "New" })).toBe(base + 3);
+  });
+
+  it("takes a comment while the plan has room in count and in text", () => {
+    const one = commentBytes(text);
+    expect(commentFits({ count: 0, bytes: 0 }, text)).toBe(true);
+    expect(commentFits({ count: MAX_COMMENTS - 1, bytes: 0 }, text)).toBe(true);
+    expect(commentFits({ count: MAX_COMMENTS, bytes: 0 }, text)).toBe(false);
+    expect(commentFits({ count: 10, bytes: MAX_COMMENT_BYTES - one }, text)).toBe(true);
+    expect(commentFits({ count: 10, bytes: MAX_COMMENT_BYTES - one + 1 }, text)).toBe(false);
   });
 });

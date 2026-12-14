@@ -15,6 +15,10 @@ const MAX_BUCKETS = 50_000;
 // on every request.
 const SWEEP_EVERY_MS = 60_000;
 let lastSweep = 0;
+// Keys are short: a bucket name with an IP, a user id or a token the route
+// already checked. A longer key is refused and never stored, so a caller
+// can't fill the map with large values of its own.
+export const MAX_KEY_CHARS = 256;
 
 function makeRoom(now: number): void {
   if (buckets.size < MAX_BUCKETS) return;
@@ -42,6 +46,9 @@ export function rateLimit(
   windowMs: number
 ): RateLimitResult {
   const now = Date.now();
+  if (key.length > MAX_KEY_CHARS) {
+    return { allowed: false, remaining: 0, resetAt: now + windowMs, retryAfterSeconds: Math.max(1, Math.ceil(windowMs / 1000)) };
+  }
   if (now - lastSweep >= SWEEP_EVERY_MS) {
     lastSweep = now;
     sweepExpired(now);

@@ -311,6 +311,19 @@ describe("campaign plan sentences", () => {
     expect(step("removed")).toBe('Removed the launch step "Turn on Garage_Search" from the campaign plan "Spring 2027"');
     expect(say("plans.launch_step", { change: "nope" })).toBe("Changed a launch step in a campaign plan");
   });
+
+  it("says which comment the team deleted from a plan's review", () => {
+    expect(say("plans.comment_deleted", { title: "Spring 2027", author: "Jo", by: "client", reply: false, replies: 2 })).toBe(
+      'Deleted a comment by "Jo" (client) and its 2 replies on the campaign plan "Spring 2027"'
+    );
+    expect(say("plans.comment_deleted", { title: "Spring 2027", author: "Jo", by: "client", reply: false, replies: 1 })).toBe(
+      'Deleted a comment by "Jo" (client) and its reply on the campaign plan "Spring 2027"'
+    );
+    expect(say("plans.comment_deleted", { title: "Spring 2027", author: "Sam Lee", by: "team", reply: true, replies: 0 })).toBe(
+      'Deleted a reply by "Sam Lee" on the campaign plan "Spring 2027"'
+    );
+    expect(say("plans.comment_deleted", {})).toBe("Deleted a comment on a campaign plan");
+  });
 });
 
 describe("sameClients", () => {

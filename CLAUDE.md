@@ -107,7 +107,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   `campaign_plans` (the plan as `content` JSON, cleaned by `cleanPlan`, beside its summary for the list: title,
   status, dates, campaigns per platform, monthly and total budget, currency, who made it and who last changed it) and
   `campaign_plan_events` (made, copied from another plan, drafted or imported with Claude, and each status change:
-  who, when). Until the migration runs, the pages say to run it (the routes answer 503 `setup`).
+  who, when; saved after the change it records, and a step that fails to save is only logged: `addPlanEvent`). Until
+  the migration runs, the pages say to run it (the routes answer 503 `setup`).
 - `GET /api/campaign-plans` (any team member who can see the client, not share links): the client's plans, newest
   change first, each with its launch reminders due (`today`, see Launch), or one with its history (`id`). `POST`
   (analyst+, JSON only): a blank plan, or a copy of another (`from`;
@@ -165,8 +166,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   saves the plan as it is now as the next numbered version (up to 100) with an optional note to the client: a version
   to review moves the plan to With client; once the client approved, the final version (the plan as it will run, with
   the changes they asked for: their approval stands, nothing more to approve) leaves the status as it is. The first
-  send makes the plan's review link, like a client portal link: a random token, an optional password (scrypt), turned
-  off at any time or replaced by a new one, one in use a plan. Nothing is emailed: the team copies the link. A version
+  send makes the plan's review link, like a client portal link: a random token, an optional password (6 to 200
+  characters, scrypt), turned off at any time or replaced by a new one, one in use a plan. Nothing is emailed: the team copies the link. A version
   keeps the plan as the client saw it, without the team notes or the brief (`clientPlan`).
 - The client's page, `/review/<token>` (public, noindex, never framed, no tags; `/review` and `/api/review` are public
   paths in the proxy, `/review/` is disallowed in robots): no account; the latest version sent with what changed since
@@ -181,16 +182,19 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   email). Times render in the browser (`useInBrowser`); Print prints the plan alone. `GET /api/review?t=` (60 a
   minute per visitor and link), `POST /api/review/unlock` (10 tries in 10 minutes), `/api/review/comments` (30 a
   minute) and `/api/review/decision` (10 a minute), JSON only (`lib/plan-review-access.ts`); a link turned off, or a
-  plan deleted or not sent, answers 404 "This link isn't active.".
+  plan deleted or not sent, answers 404 "This link isn't active.", as does a token that can't be a link's (`TOKEN_RE`,
+  checked before the rate limit, so its keys hold only real tokens). Text is cut by characters (`capChars`), never
+  between an emoji's halves.
 - The team's side: a strip above the tabs (where the review stands; edits since the last version sent, with See what
   changed and Send version N, or Send the final version after an approval; comments waiting; Copy link) and a Review
   tab: the link (copy, open, who made it, last opened, set, change or remove the password, new link, turn off), the
   comments, open and resolved (Reply, Resolve or Reopen, Show in plan, and on new wording Accept the wording: a normal
-  edit when the line still says what the client read, which resolves it), and the versions with what changed from one
-  to another or to the plan now. Parts of the plan with open comments show their count. `GET
+  edit when the line still says what the client read, which resolves it; Delete, after a confirm, removes a comment
+  with its replies, or one reply, from both sides, and a deleted latest reply settles whether the thread still waits
+  for the team: `waitingAfterDelete`), and the versions with what changed from one to another or to the plan now. Parts of the plan with open comments show their count. `GET
   /api/campaign-plans/review` (any team member; the link's address only for analyst+), `POST` (analyst+, JSON only,
   `action` send / link / unlink) and `POST /api/campaign-plans/comments` (analyst+, JSON only, `action` reply /
-  resolve / reopen / apply). The client's decision sets the status (Approved, with `approved_version`, or Changes
+  resolve / reopen / apply / delete). The client's decision sets the status (Approved, with `approved_version`, or Changes
   requested) and is one of the plan's steps, under their name.
 - Review data (migration `20261022_campaign_plan_review.sql`, RLS-no-policies, only `lib/campaign-plan-store.ts` and
   `lib/campaign-plan-review-store.ts` query them): `campaign_plans` gains the latest version sent (who, when), the
@@ -198,7 +202,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   client and link steps with the version and the client's name; `campaign_plan_links` (token, password hash, who made
   it, last opened at most hourly, turned off), `campaign_plan_versions` and `campaign_plan_comments` (the client's with
   their name and the team's replies: what it's about, where it was and what the line said then, new wording, waiting
-  for the team, resolved, applied; up to 1,000 a plan).
+  for the team, resolved, applied; up to 1,000 a plan and 1.5 MB of text in all, `MAX_COMMENT_BYTES`, so the
+  comments always fit in one response: `commentFits`).
 - Launch tab (`components/campaign-plans/PlanLaunch.tsx`): what to do to run the plan, worked out from it each time
   it's read (`planSteps`), and the team's own steps. Reminders, by day (Today, Tomorrow, In N days, N days late): Turn
   on a campaign set up paused or in the Editor file on its first day, Pause each campaign the day after its last, and
@@ -820,7 +825,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   time zone only once hydrated (`useInBrowser`, `lib/use-in-browser.ts`) and the sidebar's shared counts of what needs
   someone (`attentionStore`, `lib/use-attention.ts`).
 - Rate limits: `rateLimit` (`lib/rate-limit.ts`, in memory per server instance, best effort) drops its own expired
-  windows once a minute; routes only call `rateLimit`.
+  windows once a minute and refuses keys over 256 characters without storing them (`MAX_KEY_CHARS`); routes only call
+  `rateLimit`, and public routes check a token's shape before it goes into a key.
 - JSX text: the compiler (SWC) drops the space at the start of text that follows an element or {expression} on the
   same line when the text runs onto another line and contains an entity such as &apos;. Put {" "} before such text
   (`test/jsx-text-spaces.test.ts` fails on it).
@@ -966,8 +972,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   newest, or on the month in `?report=YYYY-MM` (`pickPortalMonth`; another tab drops it). A month picker when there
   are several, Print, the summary text without who wrote it and the report in the client's wording with nothing that
   links into the app (View post only). `GET /api/reports?month=&share=` answers only for a month that's shown (404
-  `not_shared` otherwise), 10 a minute per link, with `portalReport` (no draft ids, goals without who saved them,
-  client wording for sources that couldn't load).
+  `not_shared` otherwise), 10 a minute per link, with `portalReport` (no draft or row ids: posts are numbered
+  `post-<n>`; goals without who saved them, client wording for sources that couldn't load).
 
 ## Team members and roles
 - `team_members` (migration `20261001_team_members.sql`, RLS-no-policies): owner_id, email, role
@@ -1015,8 +1021,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   removed; the brand voice and the facts about the business; Media Library uploads, edits and deletes; campaign plans
   created (blank, copied, drafted by Claude or imported), their status changes and deletes, the versions sent to the
   client (for review or final), their review links (made, replaced, password set or removed, turned off), the
-  client's decisions (under the name they typed, "(client)") and their launch steps (ticked, unticked, notes, the
-  team's own added, changed or removed).
+  client's decisions (under the name they typed, "(client)"), review comments the team deleted and their launch steps
+  (ticked, unticked, notes, the team's own added, changed or removed).
 - `GET /api/activity` (admins and the owner, not share links): newest first, 50 a page (`before` the last entry's
   id, `limit` up to 200), filtered by `client` (or `account=1` for the account's own changes), `group`, `person`
   (user id) and `q` (searches who, the client, the action and its details); `people=1` adds the people and clients
@@ -1034,7 +1040,9 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   they can see (`accountRecipients`). It's on for everyone until they turn it off. What: drafts waiting for their
   approval (approvers) and their own drafts sent back or ready to post (writers), as Content's "Needs you" bar counts
   them (`attentionKind`); for analysts and admins, the campaign plans they sent that the client sent back or left
-  comments on (every day until dealt with) or approved (once, within 30 days: `planApprovalKey`) and the launch
+  comments on (every day until dealt with) or approved (once, within 30 days: `planApprovalKey`; the name the client
+  typed shows in quotes with "(client)", or as "the client" when it reads like a link or an address:
+  `clientNameText`) and the launch
   reminders of Approved and Live plans that nobody ticked (every day, up to 7 days late); new alerts from the
   Anomalies tab's checks (`runAnomalyChecks`; not acknowledged, not connection alerts), each listed in one email only:
   one an email of the last 30 days listed counts as still open (a line, not listed again); and for admins and the

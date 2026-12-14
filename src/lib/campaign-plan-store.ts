@@ -8,7 +8,7 @@
 // lib/campaign-plan-launch-store.ts.
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isPlatform } from "@/lib/campaign-plan-specs";
-import { cleanPlan, isPlanStatus, planSummary, type Plan, type PlanChannel, type PlanStatus } from "@/lib/campaign-plans";
+import { capChars, cleanPlan, isPlanStatus, planSummary, type Plan, type PlanChannel, type PlanStatus } from "@/lib/campaign-plans";
 import { LAUNCH_STATUSES, cleanReminders, planReminders, type DueReminder, type ReminderEntry } from "@/lib/campaign-plan-launch";
 import type { Decision, VersionKind } from "@/lib/campaign-plan-review";
 
@@ -547,27 +547,34 @@ export async function deletePlan(ownerId: string, clientId: string, id: string):
   return Boolean(data?.length);
 }
 
+// A step in the plan's history, saved once the change it records went
+// through. A step that can't be saved is logged and never fails that change
+// (a plan made, a status set, a version sent or the client's decision stand).
 export async function addPlanEvent(
   ownerId: string,
   planId: string,
   event: { kind: PlanEventKind; fromStatus?: PlanStatus | null; toStatus?: PlanStatus | null; note?: string | null; version?: number | null },
   actor: { id: string | null; email: string | null; name?: string | null }
 ): Promise<void> {
-  const { error } = await createAdminClient()
-    .from("campaign_plan_events")
-    .insert({
-      plan_id: planId,
-      owner_id: ownerId,
-      kind: event.kind,
-      from_status: event.fromStatus ?? null,
-      to_status: event.toStatus ?? null,
-      note: event.note ? event.note.slice(0, 2000) : null,
-      version: event.version ?? null,
-      actor_name: actor.name ? actor.name.slice(0, 100) : null,
-      actor_id: actor.id,
-      actor_email: actor.email,
-    });
-  check(error);
+  try {
+    const { error } = await createAdminClient()
+      .from("campaign_plan_events")
+      .insert({
+        plan_id: planId,
+        owner_id: ownerId,
+        kind: event.kind,
+        from_status: event.fromStatus ?? null,
+        to_status: event.toStatus ?? null,
+        note: event.note ? capChars(event.note, 2000) : null,
+        version: event.version ?? null,
+        actor_name: actor.name ? capChars(actor.name, 100) : null,
+        actor_id: actor.id,
+        actor_email: actor.email,
+      });
+    check(error);
+  } catch (err) {
+    console.error("Campaign plans: couldn't save a step of a plan's history:", err instanceof Error ? err.message.slice(0, 200) : "unknown");
+  }
 }
 
 type EventRow = {

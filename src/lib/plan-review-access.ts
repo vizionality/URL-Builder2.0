@@ -10,7 +10,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { isJsonRequest } from "@/lib/request-guard";
 import { getClientForLink } from "@/lib/clients";
 import { getPlanForReview, type PlanRecord } from "@/lib/campaign-plan-store";
-import { getVersion, linkByToken, listComments, type ReviewLinkRow, type VersionInfo } from "@/lib/campaign-plan-review-store";
+import { TOKEN_RE, getVersion, linkByToken, listComments, type ReviewLinkRow, type VersionInfo } from "@/lib/campaign-plan-review-store";
 import {
   baseVersionFor,
   clientPlan,
@@ -65,6 +65,8 @@ export async function reviewAccess(token: string): Promise<ReviewAccess> {
 
 // A change from the review page (its link's token in `t`): JSON only, a few a
 // minute per visitor and link, and only once the link's password was entered.
+// A token that can't be a link's is turned away before the rate limit, whose
+// keys hold only real tokens.
 export async function reviewRequest(
   req: Request,
   bucket: string,
@@ -75,6 +77,7 @@ export async function reviewRequest(
   if (!body || typeof body !== "object" || Array.isArray(body)) return { error: NextResponse.json({ error: "Invalid request." }, { status: 400 }) };
   const o = body as Record<string, unknown>;
   const token = typeof o.t === "string" ? o.t : "";
+  if (!TOKEN_RE.test(token)) return { error: NextResponse.json({ error: "This link isn't active." }, { status: 404 }) };
   if (!rateLimit(`${bucket}:${clientIp(req)}:${token}`, perMinute, 60_000).allowed) {
     return { error: NextResponse.json({ error: "Too many requests. Wait a minute and try again." }, { status: 429 }) };
   }

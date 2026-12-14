@@ -33,6 +33,7 @@ export const SUGGESTION_CHARS = 5_000;
 export const CONTEXT_CHARS = 500;
 export const QUOTE_CHARS = 5_000;
 export const LINK_PASSWORD_MIN = 6;
+export const LINK_PASSWORD_MAX = 200;
 
 // ---------- Targets ----------
 
@@ -581,9 +582,43 @@ export function threadsOf(comments: ReviewComment[]): Thread[] {
     .map((root) => ({ root, replies: (replies.get(root.id) ?? []).sort(byCreated) }));
 }
 
+// A plan's comments hold up to this many bytes of text in all, so the list the
+// team's Review tab and the client's page get in one response stays well under
+// the 4.5 MB a response can carry. A long comment with new wording is about 12
+// KB, an ordinary one well under 1 KB.
+export const MAX_COMMENT_BYTES = 1_500_000;
+
+export type CommentText = Pick<ReviewComment, "context" | "quote" | "body" | "suggestion" | "authorName">;
+
+// The bytes a comment's text takes in a response.
+export function commentBytes(c: CommentText): number {
+  return new TextEncoder().encode(JSON.stringify([c.context, c.quote, c.body, c.suggestion ?? "", c.authorName])).length;
+}
+
+export type CommentStats = { count: number; bytes: number };
+
+// Whether a plan whose comments are `stats` takes one more.
+export function commentFits(stats: CommentStats, next: CommentText): boolean {
+  return stats.count < MAX_COMMENTS && stats.bytes + commentBytes(next) <= MAX_COMMENT_BYTES;
+}
+
 export const isOpen = (t: Thread) => t.root.resolvedAt === null;
 // The client wrote last and nobody on the team has answered or resolved it.
 export const needsTeam = (t: Thread) => isOpen(t) && t.root.needsTeam;
+
+// After the team deletes a reply (`deleted`) from an open thread: whether the
+// thread now waits for the team, or null to leave it as it is. Only a deleted
+// latest message changes it: then whoever wrote what is now the latest
+// decides (a client's reply deleted after the team's answer stops the wait; a
+// team answer deleted after the client's question brings it back).
+export function waitingAfterDelete(root: ReviewComment, replies: ReviewComment[], deleted: ReviewComment): boolean | null {
+  if (root.resolvedAt !== null) return null;
+  const left = replies.filter((r) => r.id !== deleted.id);
+  if (left.some((r) => r.createdAt > deleted.createdAt)) return null;
+  const last = [root, ...left].sort(byCreated)[left.length];
+  const waiting = last.authorKind === "client";
+  return waiting === root.needsTeam ? null : waiting;
+}
 
 // A comment as the review page gets it: without who on the team resolved or
 // applied it, and a team member known only by their email as "The team" (the

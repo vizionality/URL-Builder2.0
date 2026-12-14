@@ -3,7 +3,7 @@ import { contentContext } from "@/lib/content-api";
 import { recordActivity } from "@/lib/activity-store";
 import { atLeast } from "@/lib/roles";
 import { hashPassword, newToken } from "@/lib/portal";
-import { LINK_PASSWORD_MIN, cleanNote, clientPlan, isVersionKind, sendProblem, statusAfterSend } from "@/lib/campaign-plan-review";
+import { LINK_PASSWORD_MAX, LINK_PASSWORD_MIN, cleanNote, clientPlan, isVersionKind, sendProblem, statusAfterSend } from "@/lib/campaign-plan-review";
 import { CampaignPlansSetupError, addPlanEvent, getPlan, markPlanSent } from "@/lib/campaign-plan-store";
 import {
   activeLink,
@@ -74,6 +74,9 @@ export async function POST(req: Request) {
   const password = body.password === null ? null : typeof body.password === "string" ? body.password : undefined;
   if (typeof password === "string" && password.length < LINK_PASSWORD_MIN) {
     return NextResponse.json({ error: `Use a password of at least ${LINK_PASSWORD_MIN} characters.` }, { status: 400 });
+  }
+  if (typeof password === "string" && password.length > LINK_PASSWORD_MAX) {
+    return NextResponse.json({ error: `Use a password of at most ${LINK_PASSWORD_MAX} characters.` }, { status: 400 });
   }
   try {
     if (body.action === "send") {

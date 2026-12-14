@@ -561,6 +561,9 @@ describe("the client portal", () => {
     expect(p.gsc).toEqual({ state: "not_connected", message: "Google search data isn't part of this report." });
     expect(p.ads).toEqual({ state: "waiting", message: "Google Ads data isn't ready yet." });
     expect(p.posts.posts[0].draftId).toBeNull();
+    // Posts are numbered, never named by a draft's or a row's id.
+    expect(p.posts.posts.map((x) => x.id)).toEqual(r.posts.posts.map((_, i) => `post-${i + 1}`));
+    expect(JSON.stringify(p.posts)).not.toContain("content:");
     expect(p.posts.posts[0].results).toEqual(r.posts.posts[0].results);
     // Goals stay, without who on the team set them.
     expect(p.goals).toEqual({ ...r.goals, updatedBy: null });

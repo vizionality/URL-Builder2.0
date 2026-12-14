@@ -171,7 +171,9 @@ export function charCount(text: string): number {
   return Array.from(text).length;
 }
 
-function capChars(s: string, max: number): string {
+// The first `max` characters as people count them, so an emoji is never cut
+// in two (half of one is text Postgres refuses).
+export function capChars(s: string, max: number): string {
   if (s.length <= max) return s;
   return Array.from(s).slice(0, max).join("");
 }

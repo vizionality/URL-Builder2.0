@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { rateLimit, sweepExpired } from "@/lib/rate-limit";
+import { MAX_KEY_CHARS, rateLimit, sweepExpired } from "@/lib/rate-limit";
 
 describe("fixed-window rate limiter", () => {
   beforeEach(() => {
@@ -40,6 +40,16 @@ describe("fixed-window rate limiter", () => {
     const key = `k-${Math.random()}`;
     expect(rateLimit(key, 5, 60_000).remaining).toBe(4);
     expect(rateLimit(key, 5, 60_000).remaining).toBe(3);
+  });
+
+  it("refuses keys longer than MAX_KEY_CHARS from the first request, without counting them", () => {
+    const long = `review-unlock:1.2.3.4:${"x".repeat(MAX_KEY_CHARS)}`;
+    const first = rateLimit(long, 10, 60_000);
+    expect(first.allowed).toBe(false);
+    expect(first.retryAfterSeconds).toBe(60);
+    expect(rateLimit(long, 10, 60_000).allowed).toBe(false);
+    // A key of exactly the limit is an ordinary key.
+    expect(rateLimit("y".repeat(MAX_KEY_CHARS), 1, 60_000).allowed).toBe(true);
   });
 
   it("sweepExpired drops elapsed windows without affecting live ones", () => {
