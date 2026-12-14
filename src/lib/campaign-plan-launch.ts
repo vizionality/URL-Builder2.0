@@ -446,12 +446,21 @@ const keywordText = (k: Keyword, negative: boolean) => {
   return negative ? text.replace(/^-+\s*/, "") : text;
 };
 
+// Text a spreadsheet would run as a formula: the file is a .csv, which Excel
+// opens too, so such a cell is left out. "+" and "-" stay: ad text often
+// starts with them ("-20% this week").
+export const formulaLike = (text: string) => /^[=@]/.test(text);
+
+const formulaNote = (what: string, text: string, where: string, fix: string) =>
+  `${what} "${text}"${where ? ` in ${where}` : ""} starts with "${text[0]}", which a spreadsheet would run as a formula, so the file leaves it out: ${fix}.`;
+
 // The plan's new Google Ads Search campaigns as a Google Ads Editor import:
 // each campaign paused (so nothing runs until it's turned on) with its budget a
 // day and dates, its negative keywords, ad groups, keywords and responsive
 // search ads. Locations, bidding, conversion goals and assets are left to the
 // person setting it up. `today`: a start date before it is left out (a new
-// campaign can't start in the past).
+// campaign can't start in the past). Text that would run as a formula in a
+// spreadsheet is left out too (`formulaLike`), each with a note.
 export function editorFile(plan: Plan, today: string): EditorFile {
   const out: EditorFile = { rows: [], campaigns: 0, groups: 0, keywords: 0, negatives: 0, ads: 0, notes: [] };
   const row = (cells: Partial<Record<EditorColumn, string>>) => {
@@ -466,6 +475,10 @@ export function editorFile(plan: Plan, today: string): EditorFile {
     const name = c.name.trim();
     if (!name) {
       out.notes.push("A Search campaign without a name is left out: name it first.");
+      continue;
+    }
+    if (formulaLike(name)) {
+      out.notes.push(formulaNote("The campaign", name, "", "rename it"));
       continue;
     }
     const { start, end } = campaignDates(c, plan);
@@ -489,11 +502,19 @@ export function editorFile(plan: Plan, today: string): EditorFile {
     for (const k of c.negatives) {
       const text = keywordText(k, true);
       if (!text) continue;
+      if (formulaLike(text)) {
+        out.notes.push(formulaNote("The negative keyword", text, name, "reword it"));
+        continue;
+      }
       row({ Campaign: name, Keyword: text, "Criterion Type": `Campaign Negative ${MATCH_NAMES[k.match]}` });
       out.negatives += 1;
     }
     c.groups.forEach((g, gi) => {
       const group = g.name.trim() || `Ad group ${gi + 1}`;
+      if (formulaLike(group)) {
+        out.notes.push(formulaNote("The ad group", group, name, "rename it"));
+        return;
+      }
       row({ Campaign: name, "Ad group": group, "Ad group status": "Enabled" });
       out.groups += 1;
       for (const k of g.keywords) {
@@ -504,19 +525,37 @@ export function editorFile(plan: Plan, today: string): EditorFile {
           out.notes.push(`"${text}" in ${name} > ${group} starts with "-", so it's left out: move it to the negative keywords.`);
           continue;
         }
+        if (formulaLike(text)) {
+          out.notes.push(formulaNote("The keyword", text, `${name} > ${group}`, "reword it"));
+          continue;
+        }
         row({ Campaign: name, "Ad group": group, Keyword: text, "Criterion Type": MATCH_NAMES[k.match], Status: "Enabled" });
         out.keywords += 1;
       }
       for (const k of g.negatives) {
         const text = keywordText(k, true);
         if (!text) continue;
+        if (formulaLike(text)) {
+          out.notes.push(formulaNote("The negative keyword", text, `${name} > ${group}`, "reword it"));
+          continue;
+        }
         row({ Campaign: name, "Ad group": group, Keyword: text, "Criterion Type": `Negative ${MATCH_NAMES[k.match]}` });
         out.negatives += 1;
       }
       g.ads.forEach((ad, ai) => {
-        const headlines = (ad.fields.headlines ?? []).map((l) => l.text).filter(Boolean).slice(0, HEADLINES);
-        const descriptions = (ad.fields.descriptions ?? []).map((l) => l.text).filter(Boolean).slice(0, DESCRIPTIONS);
-        const url = ad.finalUrl || c.finalUrl;
+        const where = `${name} > ${group} > ${ad.name || `Ad ${ai + 1}`}`;
+        // Lines that would run as a formula are left out, each with a note;
+        // the ad may then be short of lines, which the note below says.
+        const keep = (what: string) => (text: string) => {
+          if (!formulaLike(text)) return true;
+          out.notes.push(formulaNote(what, text, where, "reword it"));
+          return false;
+        };
+        const headlines = (ad.fields.headlines ?? []).map((l) => l.text).filter(Boolean).filter(keep("A headline")).slice(0, HEADLINES);
+        const descriptions = (ad.fields.descriptions ?? []).map((l) => l.text).filter(Boolean).filter(keep("A description")).slice(0, DESCRIPTIONS);
+        const link = ad.finalUrl || c.finalUrl;
+        const url = link && keep("The final URL")(link) ? link : "";
+        const [path1, path2] = ad.paths.map((p) => (p && keep("The path")(p) ? p : ""));
         if (headlines.length < 3 || descriptions.length < 2 || !url) {
           // What it lacks, e.g. "2 more headlines and 2 descriptions".
           const lacks = [
@@ -532,8 +571,8 @@ export function editorFile(plan: Plan, today: string): EditorFile {
           Campaign: name,
           "Ad group": group,
           "Ad type": "Responsive search ad",
-          "Path 1": ad.paths[0],
-          "Path 2": ad.paths[1],
+          "Path 1": path1,
+          "Path 2": path2,
           "Final URL": url,
           Status: "Enabled",
         };
@@ -690,4 +729,15 @@ export function withPlanLinks(state: BulkProjectsState, project: { id: string; n
   }
   if (regularProjects(state).length >= max) return state;
   return withNewProject(state, { id: project.id, name: project.name, rows }, max);
+}
+
+// Once the save went through, what the account's copy holds says how it went:
+// how many of the links (`urls`) the plan's project has, or null when it isn't
+// there (the team's latest copy already had the most projects, so
+// withPlanLinks left it as it was).
+export function savedPlanLinks(state: BulkProjectsState, projectId: string, urls: string[]): number | null {
+  const project = state.projects.find((p) => p.id === projectId);
+  if (!project) return null;
+  const have = new Set(project.rows.map((r) => r.generatedUrl));
+  return urls.filter((u) => have.has(u)).length;
 }

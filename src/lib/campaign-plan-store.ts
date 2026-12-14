@@ -9,7 +9,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { allRows, chunked, paged } from "@/lib/db-paging";
 import { isPlatform } from "@/lib/campaign-plan-specs";
-import { capChars, cleanPlan, isPlanStatus, planSummary, type Plan, type PlanChannel, type PlanStatus } from "@/lib/campaign-plans";
+import { MAX_PLANS_PER_CLIENT, capChars, cleanPlan, isPlanStatus, planSummary, type Plan, type PlanChannel, type PlanStatus } from "@/lib/campaign-plans";
 import { LAUNCH_STATUSES, cleanReminders, planReminders, type DueReminder, type ReminderEntry } from "@/lib/campaign-plan-launch";
 import type { Decision, VersionKind } from "@/lib/campaign-plan-review";
 
@@ -279,7 +279,18 @@ export async function getPlanForReview(ownerId: string, id: string): Promise<(Pl
   return { ...record(row), clientId: row.client_id };
 }
 
-export async function insertPlan(ownerId: string, clientId: string, plan: Plan, by: string | null): Promise<PlanRecord> {
+// A new plan, only while the client stays within its plans: counted once it's
+// saved, so plans made at once can't pass the limit together (both of two
+// made at the very limit may be refused). Null, and nothing kept, when it
+// would take the client over.
+export async function insertPlanWithin(ownerId: string, clientId: string, plan: Plan, by: string | null): Promise<PlanRecord | null> {
+  const rec = await insertPlan(ownerId, clientId, plan, by);
+  if ((await countPlans(ownerId, clientId)) <= MAX_PLANS_PER_CLIENT) return rec;
+  await deletePlan(ownerId, clientId, rec.id);
+  return null;
+}
+
+async function insertPlan(ownerId: string, clientId: string, plan: Plan, by: string | null): Promise<PlanRecord> {
   const now = new Date().toISOString();
   const { data, error } = await writeSummary(plan, (columns) =>
     createAdminClient()
@@ -357,16 +368,18 @@ export async function setPlanStatus(
   return data ? record(data as ListRow & { content: unknown }) : null;
 }
 
-// Records a version sent, only while the plan is as read (so the version
-// holds what the plan says now). A version to review moves the plan to With
-// client and clears the last decision; a final one leaves both. Null: gone,
-// or someone changed it since.
+// Records a version sent, only while the plan is as read: its content (so the
+// version holds what the plan says now) and its status (the client's decision
+// leaves updated_at alone, and a version to review must not clear one made in
+// between). A version to review moves the plan to With client and clears the
+// last decision; a final one leaves both. Null: gone, or someone changed it
+// since.
 export async function markPlanSent(
   ownerId: string,
   clientId: string,
   id: string,
   sent: { version: number; kind: VersionKind; status: PlanStatus; by: string | null; byId: string | null },
-  expectedUpdatedAt: string
+  expected: { updatedAt: string; status: PlanStatus }
 ): Promise<PlanRecord | null> {
   if (!isUuid(id)) return null;
   const now = new Date().toISOString();
@@ -389,7 +402,8 @@ export async function markPlanSent(
     .eq("owner_id", ownerId)
     .eq("client_id", clientId)
     .eq("id", id)
-    .eq("updated_at", expectedUpdatedAt)
+    .eq("updated_at", expected.updatedAt)
+    .eq("status", expected.status)
     .select(`${LIST_COLUMNS}, content`)
     .maybeSingle();
   check(error);

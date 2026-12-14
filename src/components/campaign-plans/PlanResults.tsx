@@ -144,6 +144,11 @@ function noticesOf(r: PlanResultsResponse): string[] {
   if (r.ga4.state === "not_connected") out.push("GA4 isn't connected for this client, so sessions and key events don't show.");
   else if (r.ga4.state === "no_property") out.push("This client has no GA4 property picked yet, so sessions and key events don't show.");
   else if (r.ga4.state === "error") out.push(r.ga4.message ?? "GA4 couldn't be read. Try again.");
+  else if (r.ga4Cut) {
+    out.push(
+      "GA4 has more rows for this plan's campaign names and dates than the app reads at once, so some days are left out and the GA4 numbers here are low. Campaign Performance shows each campaign in full for a shorter range."
+    );
+  }
   const google = r.rows.some((x) => x.platform === "google");
   const ads = r.ads;
   if (google && ads) {

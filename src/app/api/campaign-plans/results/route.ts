@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { ResultsState } from "@/lib/content";
 import { contentContext } from "@/lib/content-api";
-import { detectKeyMetric, propertyMeta, runReport, type RawRow } from "@/lib/ga4-api";
+import { detectKeyMetric, propertyMeta, runReportWithMeta, type RawRow } from "@/lib/ga4-api";
 import { pageFilterExpr } from "@/lib/ga4-filters";
 import { todayIn } from "@/lib/dates";
 import { parseGa4Date } from "@/lib/indicators/dates";
@@ -66,6 +66,7 @@ export async function GET(req: Request) {
         window,
         through,
         ga4: ga4State,
+        ga4Cut: false,
         ads: null,
         ...planResults({ plan, through, ga4: null, ads: null, adsCurrency: null, adsStart: null, adsEnd: null }),
         currency: plan.currency,
@@ -75,7 +76,7 @@ export async function GET(req: Request) {
 
     const range = { startDate: window.start, endDate: window.end };
     const [ga4, ads] = await Promise.all([
-      ga4State.state === "ok" && !("state" in access) ? planGa4(access, ga4Names(plan), range, signal) : { state: ga4State, rows: [] },
+      ga4State.state === "ok" && !("state" in access) ? planGa4(access, ga4Names(plan), range, signal) : { state: ga4State, rows: [], cut: false },
       // Accounts in the plan's currency when some use it, so spend compares with its budgets.
       readAds(me.id, client.id, range, LABEL, plan.currency),
     ]);
@@ -84,6 +85,7 @@ export async function GET(req: Request) {
       window,
       through,
       ga4: ga4.state,
+      ga4Cut: ga4.cut,
       ads: ads.status,
       ...planResults({
         plan,
@@ -119,12 +121,13 @@ const num = (r: RawRow, i: number) => Number(r.metricValues?.[i]?.value ?? 0) ||
 const dim = (r: RawRow, i: number) => r.dimensionValues?.[i]?.value ?? "";
 
 // GA4 by day and campaign name, for the plan's campaign names only (in any case).
-async function planGa4(access: Ga4Access, names: string[], range: Range, signal: AbortSignal): Promise<{ state: ResultsState; rows: Ga4DayRow[] }> {
-  if (!names.length) return { state: { state: "ok" }, rows: [] };
+// `cut`: GA4 had more rows than the report reads (its row count says so).
+async function planGa4(access: Ga4Access, names: string[], range: Range, signal: AbortSignal): Promise<{ state: ResultsState; rows: Ga4DayRow[]; cut: boolean }> {
+  if (!names.length) return { state: { state: "ok" }, rows: [], cut: false };
   try {
     const keyMetric = await detectKeyMetric(access.propertyId, access.token, signal);
     const only = { filter: { fieldName: "sessionCampaignName", inListFilter: { values: names, caseSensitive: false } } };
-    const raw = await runReport(
+    const { rows: raw, rowCount } = await runReportWithMeta(
       access.propertyId,
       access.token,
       {
@@ -149,8 +152,8 @@ async function planGa4(access: Ga4Access, names: string[], range: Range, signal:
         revenue: num(r, 3),
       });
     }
-    return { state: { state: "ok" }, rows };
+    return { state: { state: "ok" }, rows, cut: rowCount > raw.length };
   } catch (err) {
-    return { state: ga4Failed(err, signal, LABEL), rows: [] };
+    return { state: ga4Failed(err, signal, LABEL), rows: [], cut: false };
   }
 }

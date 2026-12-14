@@ -173,6 +173,7 @@ describe("plan vs actual", () => {
       window: { state: "ok", start: "2026-07-20", end: through },
       through,
       ga4: { state: "ok" },
+      ga4Cut: false,
       ads: { state: "ok", currency: "USD", dataStart: null, dataEnd: null, updatedAt: null, accounts: [], waiting: 0, otherCurrency: 0 },
       rows,
       totals,

@@ -189,6 +189,8 @@ export type PlanResultsResponse = {
   // The client's last complete day.
   through: string;
   ga4: ResultsState;
+  // GA4 had more rows than the app reads in one report, so some are left out.
+  ga4Cut: boolean;
   // Null: not read (nothing in the plan's dates has run yet).
   ads: AdsStatus | null;
   rows: PlanResultRow[];

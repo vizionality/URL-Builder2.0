@@ -8,7 +8,7 @@ import {
   commentStats,
   deleteComment,
   getComment,
-  insertComment,
+  insertCommentWithin,
   listReplies,
   updateComment,
   type NewComment,
@@ -80,13 +80,11 @@ export async function POST(req: Request) {
         authorId: me.sessionUserId,
         needsTeam: false,
       };
-      if (!commentFits(await commentStats(me.id, rec.id), reply)) {
-        return NextResponse.json(
-          { error: "This plan has as many comments as it can hold. Delete the ones you no longer need, then reply." },
-          { status: 400 }
-        );
-      }
-      const saved = await insertComment(me.id, rec.id, reply);
+      const full = () =>
+        NextResponse.json({ error: "This plan has as many comments as it can hold. Delete the ones you no longer need, then reply." }, { status: 400 });
+      if (!commentFits(await commentStats(me.id, rec.id), reply)) return full();
+      const saved = await insertCommentWithin(me.id, rec.id, reply);
+      if (!saved) return full();
       const updated = (await updateComment(me.id, rec.id, root.id, { needs_team: false })) ?? root;
       return NextResponse.json({ comment: updated, reply: saved }, noStore);
     }

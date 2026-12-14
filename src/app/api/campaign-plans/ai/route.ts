@@ -71,7 +71,7 @@ import {
   stableJson,
   type PlanOp,
 } from "@/lib/campaign-plans";
-import { CampaignPlansSetupError, addPlanEvent, countPlans, getPlan, insertPlan, savePlanContent, type PlanRecord } from "@/lib/campaign-plan-store";
+import { CampaignPlansSetupError, addPlanEvent, countPlans, getPlan, insertPlanWithin, savePlanContent, type PlanRecord } from "@/lib/campaign-plan-store";
 
 // One Claude call per request, so each fits the limit: the outline of a new
 // plan (drafted from a brief or imported from a document), then the copy of
@@ -405,7 +405,14 @@ async function outline({ me, client, body }: Ctx, apiKey: string, deadline: numb
     if (planBytes(plan) > MAX_PLAN_BYTES) return send({ type: "error", error: "This plan is too big to save. Import the document in parts." });
     let rec: PlanRecord;
     try {
-      rec = await insertPlan(me.id, client.id, plan, me.email || null);
+      const saved = await insertPlanWithin(me.id, client.id, plan, me.email || null);
+      if (!saved) {
+        return send({
+          type: "error",
+          error: `This client reached ${MAX_PLANS_PER_CLIENT} plans while Claude was writing, so the plan wasn't saved. Delete old ones, then try again.`,
+        });
+      }
+      rec = saved;
       const note =
         (mode === "draft" ? `Drafted by Claude from a brief${example ? `, in the format of "${example.rec.title}"` : ""}.` : `Imported${fileName ? ` from "${fileName}"` : ""} with Claude.`) +
         (cut ? " Claude stopped before the end of the outline: check for missing campaigns." : "");

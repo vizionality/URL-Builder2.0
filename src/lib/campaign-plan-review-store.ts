@@ -11,6 +11,7 @@ import { capChars, cleanPlan, type Plan } from "@/lib/campaign-plans";
 import {
   MAX_COMMENTS,
   commentBytes,
+  commentsWithin,
   isVersionKind,
   type AuthorKind,
   type CommentStats,
@@ -114,13 +115,41 @@ export async function revokeLinks(ownerId: string, planId: string): Promise<numb
   return data?.length ?? 0;
 }
 
-// A new link for the plan (the one in use, if any, is turned off first).
+// The password hash of the plan's newest link, in use or turned off: a new
+// link made after one was turned off asks for the same password.
+export async function lastLinkPasswordHash(ownerId: string, planId: string): Promise<string | null> {
+  if (!isUuid(planId)) return null;
+  const { data, error } = await createAdminClient()
+    .from("campaign_plan_links")
+    .select("password_hash")
+    .eq("owner_id", ownerId)
+    .eq("plan_id", planId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  check(error);
+  return (data as { password_hash: string | null } | null)?.password_hash ?? null;
+}
+
+// A new link for the plan, turning off `replacing` (the link in use as the
+// caller read it) first. Only that one: a link someone made in the meantime
+// stays, and this returns it (`made` false) instead of a second one.
 export async function createLink(
   ownerId: string,
   planId: string,
+  replacing: string | null,
   link: { token: string; passwordHash: string | null; by: string | null; byId: string | null }
-): Promise<ReviewLinkRow> {
-  await revokeLinks(ownerId, planId);
+): Promise<{ link: ReviewLinkRow; made: boolean }> {
+  if (replacing) {
+    const { error } = await createAdminClient()
+      .from("campaign_plan_links")
+      .update({ revoked_at: new Date().toISOString() })
+      .eq("owner_id", ownerId)
+      .eq("plan_id", planId)
+      .eq("id", replacing)
+      .is("revoked_at", null);
+    check(error);
+  }
   const { data, error } = await createAdminClient()
     .from("campaign_plan_links")
     .insert({
@@ -136,10 +165,10 @@ export async function createLink(
   // Someone made one at the same moment: use theirs.
   if (error?.code === "23505") {
     const theirs = await activeLink(ownerId, planId);
-    if (theirs) return theirs;
+    if (theirs) return { link: theirs, made: false };
   }
   check(error);
-  return linkOf(data as LinkRow);
+  return { link: linkOf(data as LinkRow), made: true };
 }
 
 // Sets or removes the password of the plan's link in use. Anyone who opened
@@ -407,7 +436,18 @@ export type NewComment = {
   needsTeam: boolean;
 };
 
-export async function insertComment(ownerId: string, planId: string, c: NewComment): Promise<ReviewComment> {
+// Saves a comment only while the plan's comments stay within their limits,
+// counted once it's saved: comments saved at once can't pass them together.
+// Null (and nothing saved) when it would take the plan over, which can
+// refuse both of two saved at the very limit.
+export async function insertCommentWithin(ownerId: string, planId: string, c: NewComment): Promise<ReviewComment | null> {
+  const saved = await insertComment(ownerId, planId, c);
+  if (commentsWithin(await commentStats(ownerId, planId))) return saved;
+  await deleteComment(ownerId, planId, saved.id);
+  return null;
+}
+
+async function insertComment(ownerId: string, planId: string, c: NewComment): Promise<ReviewComment> {
   const { data, error } = await createAdminClient()
     .from("campaign_plan_comments")
     .insert({
