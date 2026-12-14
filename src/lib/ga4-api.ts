@@ -124,6 +124,18 @@ export async function batchRunReports(
   signal?: AbortSignal,
   parallel = 2
 ): Promise<RawRow[][]> {
+  return (await batchRunReportsWithMeta(propertyId, token, bodies, signal, parallel)).map((r) => r.rows);
+}
+
+// The same, with how many rows each report has in all: more than `rows` when
+// its limit cut the list.
+export async function batchRunReportsWithMeta(
+  propertyId: string,
+  token: string,
+  bodies: unknown[],
+  signal?: AbortSignal,
+  parallel = 2
+): Promise<{ rows: RawRow[]; rowCount: number }[]> {
   if (bodies.length === 0) return [];
   const batches = chunk(bodies, MAX_BATCH);
   const results = await limitAll(
@@ -137,9 +149,13 @@ export async function batchRunReports(
         });
         if (!res.ok) throw new Ga4Error(res.status, await res.text());
         const data = await res.json();
-        const reports = (data.reports ?? []) as { rows?: RawRow[] }[];
+        const reports = (data.reports ?? []) as { rows?: RawRow[]; rowCount?: number }[];
         // Index by position so a missing report can never shift later results.
-        return requests.map((_, i) => reports[i]?.rows ?? []);
+        return requests.map((_, i) => {
+          const rows = reports[i]?.rows ?? [];
+          const rowCount = Number(reports[i]?.rowCount);
+          return { rows, rowCount: Number.isFinite(rowCount) ? rowCount : rows.length };
+        });
       }, isTransient)
     ),
     parallel

@@ -3,6 +3,8 @@
 // Each goal's line: where it is, what it's out of, a bar with the target
 // marked and the projection shaded, and its status in words with an icon (never
 // color alone). "compact" for the Clients cards, "tile" for the dashboard card.
+// `note` shows why a goal can't be measured some other way (the monthly
+// report's print and portal use the client's words).
 import { AlertTriangle, CircleAlert, CircleCheck, Clock, type LucideIcon } from "lucide-react";
 import { GOAL_INFO, goalText, statusLabel, type GoalLine, type Tone } from "@/lib/goals";
 
@@ -48,12 +50,16 @@ export function GoalLines({
   month,
   currency,
   variant,
+  note,
 }: {
   lines: GoalLine[];
   month: string;
   currency: string | null;
   variant: "compact" | "tile";
+  note?: (line: GoalLine, detail: string) => React.ReactNode;
 }) {
+  // A sentence on where it's heading, or why it can't be measured.
+  const detailOf = (l: GoalLine, detail: string) => (l.status === "unavailable" && note ? note(l, detail) : detail);
   if (variant === "compact") {
     return (
       <ul className="space-y-2.5">
@@ -70,7 +76,7 @@ export function GoalLines({
                 {w.short && <> · {w.short}</>}
               </p>
               {/* Why it can't be measured, in full; otherwise the bar. */}
-              {l.status === "unavailable" ? <p className="mt-0.5 text-[11px] leading-snug text-zinc-500">{w.detail}</p> : <GoalBar line={l} />}
+              {l.status === "unavailable" ? <p className="mt-0.5 text-[11px] leading-snug text-zinc-500">{detailOf(l, w.detail)}</p> : <GoalBar line={l} />}
             </li>
           );
         })}
@@ -93,7 +99,7 @@ export function GoalLines({
               <span className="text-xs text-zinc-500">{w.sub}</span>
             </p>
             <GoalBar line={l} />
-            <p className="mt-2 text-xs text-zinc-500">{w.detail}</p>
+            <p className="mt-2 text-xs text-zinc-500">{detailOf(l, w.detail)}</p>
           </li>
         );
       })}

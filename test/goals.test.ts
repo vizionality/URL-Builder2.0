@@ -5,6 +5,8 @@ import {
   NO_GOALS,
   SPEND_PACE,
   addMonths,
+  clientGoalLines,
+  clientGoalNote,
   countLine,
   cplLine,
   daysIn,
@@ -307,13 +309,34 @@ describe("goalLines", () => {
   });
 
   it("says why a goal can't be measured", () => {
-    const lines = goalLines(all, DEC, "2026-12-13", { note: "Connect Google Analytics to track this goal." }, null);
-    expect(lines.map((l) => [l.status, l.note])).toEqual([
-      ["unavailable", "Connect Google Analytics to track this goal."],
-      ["unavailable", "Connect Google Analytics to track this goal."],
-      ["unavailable", "Google Ads data couldn't load."],
-      ["unavailable", "Google Ads data couldn't load."],
+    const lines = goalLines(all, DEC, "2026-12-13", { note: "Connect Google Analytics to track this goal.", reason: "setup" }, null);
+    expect(lines.map((l) => [l.status, l.note, l.reason])).toEqual([
+      ["unavailable", "Connect Google Analytics to track this goal.", "setup"],
+      ["unavailable", "Connect Google Analytics to track this goal.", "setup"],
+      ["unavailable", "Google Ads data couldn't load.", "error"],
+      ["unavailable", "Google Ads data couldn't load.", "error"],
     ]);
+  });
+
+  it("says why in the client's words, without the team's setup steps", () => {
+    expect(clientGoalNote({ metric: "leads", reason: "setup" })).toBe("Website traffic data isn't part of this report, so this goal isn't tracked here.");
+    expect(clientGoalNote({ metric: "adsSpend", reason: "waiting" })).toBe("Google Ads data isn't ready yet.");
+    expect(clientGoalNote({ metric: "adsCpl", reason: "error" })).toBe("Google Ads data couldn't load.");
+    expect(clientGoalNote({ metric: "sessions", reason: "unavailable" })).toBe("Website traffic data isn't available for this month.");
+    // Lines saved before reasons existed read as not part of the report.
+    expect(clientGoalNote({ metric: "adsSpend" })).toBe("Google Ads data isn't part of this report, so this goal isn't tracked here.");
+    const lines = [
+      unavailableLine("adsSpend", 900, "Link Google Ads accounts to this client to track this goal.", "setup"),
+      unavailableLine("adsCpl", 40, "The client's Google Ads accounts are still syncing.", "waiting"),
+      upcomingLine("leads", 120),
+    ];
+    expect(clientGoalLines(lines).map((l) => l.note)).toEqual([
+      "Google Ads data isn't part of this report, so this goal isn't tracked here.",
+      "Google Ads data isn't ready yet.",
+      null,
+    ]);
+    // Only the note changes.
+    expect(clientGoalLines(lines)[0]).toEqual({ ...lines[0], note: "Google Ads data isn't part of this report, so this goal isn't tracked here." });
   });
 
   it("needs synced Google Ads data for the whole month", () => {
@@ -370,7 +393,7 @@ describe("words", () => {
 
   it("covers months that haven't begun and goals without data", () => {
     expect(goalText(upcomingLine("leads", 120), "2027-01", null)).toMatchObject({ value: "120", sub: "goal", detail: "Starts Jan 1" });
-    expect(goalText(unavailableLine("adsSpend", 900, "Link Google Ads accounts."), DEC, "USD")).toMatchObject({
+    expect(goalText(unavailableLine("adsSpend", 900, "Link Google Ads accounts.", "setup"), DEC, "USD")).toMatchObject({
       value: "$900",
       sub: "budget",
       detail: "Link Google Ads accounts.",
@@ -393,7 +416,7 @@ describe("words", () => {
     expect(cpl).toMatchObject({ status: "on_target" });
     expect(goalText(cpl, DEC, "USD").detail).toBe("Right at the target (20 conversions).");
     // A goal that can't be measured has no short form: the detail says why.
-    expect(goalText(unavailableLine("leads", 90, "Connect Google Analytics."), DEC, null).short).toBe("");
+    expect(goalText(unavailableLine("leads", 90, "Connect Google Analytics.", "setup"), DEC, null).short).toBe("");
   });
 
   it("calls an early projection an early estimate", () => {

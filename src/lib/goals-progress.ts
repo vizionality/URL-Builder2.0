@@ -11,7 +11,7 @@ import { applyBotFilter } from "@/lib/bot-filter";
 import { addDays, todayIn, todayUtc } from "@/lib/dates";
 import { parseGa4Date } from "@/lib/indicators/dates";
 import { AdsReportTooLargeError, AdsSetupError, linkedAccounts, reportRows, type AdsAccountRow } from "@/lib/google-ads-store";
-import { pickScope, scopeCoverage } from "@/lib/google-ads-report";
+import { adsDataEnd, pickScope, scopeCoverage } from "@/lib/google-ads-report";
 import {
   HISTORY_DAYS,
   addMonths,
@@ -113,12 +113,12 @@ type Ga4Read = { timeZone: string | null; sessions: Map<string, number>; leads: 
 async function ga4AccessFor(o: ViewOptions): Promise<Ga4Access | Unavailable> {
   if (o.ga4) return o.ga4;
   const conn = await getGa4Connection(o.ownerId, o.client.slug).catch(() => null);
-  if (!conn?.refresh_token) return { note: "Connect Google Analytics to track this goal." };
-  if (!conn.property_id) return { note: "Pick a GA4 property for this client to track this goal." };
+  if (!conn?.refresh_token) return { note: "Connect Google Analytics to track this goal.", reason: "setup" };
+  if (!conn.property_id) return { note: "Pick a GA4 property for this client to track this goal.", reason: "setup" };
   try {
     return { propertyId: conn.property_id, token: await getAccessToken(conn.refresh_token) };
   } catch {
-    return { note: "Google access expired. Reconnect Google Analytics." };
+    return { note: "Google access expired. Reconnect Google Analytics.", reason: "error" };
   }
 }
 
@@ -160,7 +160,7 @@ async function readGa4(o: ViewOptions, month: string, utcToday: string): Promise
   } catch (err) {
     if (o.signal?.aborted) throw err;
     console.error("Goals: GA4 failed:", err instanceof Error ? err.message.slice(0, 200) : "unknown");
-    return { note: ga4FailureMessage(err) };
+    return { note: ga4FailureMessage(err), reason: "error" };
   }
 }
 
@@ -183,9 +183,9 @@ async function readAccounts(ownerId: string, clientId: string): Promise<AdsAccou
   try {
     return await linkedAccounts(ownerId, clientId);
   } catch (e) {
-    if (e instanceof AdsSetupError) return { note: "Google Ads isn't set up in this app yet." };
+    if (e instanceof AdsSetupError) return { note: "Google Ads isn't set up in this app yet.", reason: "setup" };
     console.error("Goals: Google Ads accounts failed:", e instanceof Error ? e.message.slice(0, 200) : "unknown");
-    return { note: "Google Ads data couldn't load. Try again later." };
+    return { note: "Google Ads data couldn't load. Try again later.", reason: "error" };
   }
 }
 
@@ -195,13 +195,13 @@ type AdsScope = { currency: string; accounts: AdsAccountRow[] } | Unavailable;
 // The accounts in the goals' currency (totals never add up currencies);
 // without one saved, the currency most of the client's accounts use.
 function adsScope(accounts: AdsAccountRow[], currency: string | null): AdsScope {
-  if (!accounts.length) return { note: "Link Google Ads accounts to this client to track this goal." };
+  if (!accounts.length) return { note: "Link Google Ads accounts to this client to track this goal.", reason: "setup" };
   const scope = pickScope(
     accounts.map((a) => ({ customerId: a.customer_id, currencyCode: a.currency_code })),
     { currency }
   );
   if (currency && scope.currency !== currency) {
-    return { note: `None of the client's Google Ads accounts report in ${currency}, the goal's currency.` };
+    return { note: `None of the client's Google Ads accounts report in ${currency}, the goal's currency.`, reason: "setup" };
   }
   return { currency: scope.currency, accounts: accounts.filter((a) => scope.customerIds.includes(a.customer_id)) };
 }
@@ -212,10 +212,8 @@ function adsScope(accounts: AdsAccountRow[], currency: string | null): AdsScope 
 export function adsThrough(accounts: AdsAccountRow[]): string | null {
   let through: string | null = null;
   for (const a of accounts) {
-    const at = a.last_synced_at ? new Date(a.last_synced_at) : null;
-    if (!at || Number.isNaN(at.getTime())) continue;
-    const t = addDays(todayIn(a.time_zone, at), -1);
-    if (!through || t < through) through = t;
+    const t = adsDataEnd(a.time_zone, a.last_synced_at);
+    if (t && (!through || t < through)) through = t;
   }
   return through;
 }
@@ -229,11 +227,11 @@ async function readAdsDays(
   month: string
 ): Promise<AdsDays | Unavailable> {
   if (!Array.isArray(accounts)) return accounts;
-  if (!scope) return { note: "Google Ads data couldn't load. Try again later." };
+  if (!scope) return { note: "Google Ads data couldn't load. Try again later.", reason: "error" };
   if ("note" in scope) return scope;
   const synced = scope.accounts.filter((a) => a.backfilled_at);
   const through = adsThrough(synced);
-  if (!synced.length || !through) return { note: "The client's Google Ads accounts are still syncing." };
+  if (!synced.length || !through) return { note: "The client's Google Ads accounts are still syncing.", reason: "waiting" };
   const { dataStart } = scopeCoverage(
     synced.map((a) => ({ timeZone: a.time_zone, backfilledAt: a.backfilled_at, lastSyncedAt: a.last_synced_at }))
   );
@@ -261,8 +259,8 @@ async function readAdsDays(
       conversions,
     };
   } catch (e) {
-    if (e instanceof AdsReportTooLargeError) return { note: "This month has too much Google Ads data to add up here." };
+    if (e instanceof AdsReportTooLargeError) return { note: "This month has too much Google Ads data to add up here.", reason: "error" };
     console.error("Goals: Google Ads rows failed:", e instanceof Error ? e.message.slice(0, 200) : "unknown");
-    return { note: "Google Ads data couldn't load. Try again later." };
+    return { note: "Google Ads data couldn't load. Try again later.", reason: "error" };
   }
 }

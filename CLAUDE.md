@@ -236,10 +236,16 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   a monthly one by the share of each month so far, one for the dates spread over them); GA4 sessions, engaged sessions
   and key events of the sessions whose campaign is its name, ignoring case (the client's bot filter); and for Google
   Ads campaigns the synced spend, clicks and conversions of the Google Ads campaigns with its name (`campaignKey`;
-  never a Google Ads request; the accounts in the plan's currency when some use it), with spend against the budget to
-  date (within 10% either way is on plan) and cost per conversion. Meta, LinkedIn, Microsoft Ads and Other get GA4
-  only, as the app doesn't sync their spend. Tiles for the totals, notices for what's missing (GA4, Google Ads, still
-  syncing, another currency, no match by name), Export (CSV).
+  never a Google Ads request; the accounts in the plan's currency when some use it), with cost per conversion and
+  spend against the budget for the same days (within 10% either way is on plan): spend runs from the synced data's
+  first day to its last complete one (the day before the oldest last sync), and the budget is counted for those days
+  only (`plannedBetween`). Campaigns that share a name (ignoring case and spaces at the ends) each show that name's
+  sessions and spend, with a Shared name chip and no pace for Google Ads ones; the totals count each name once over
+  its campaigns' days, and the total's pace covers only the names whose campaigns all have a budget ("for campaigns
+  with a budget", with a note of the spend it leaves out). Meta, LinkedIn, Microsoft Ads and Other get GA4 only, as
+  the app doesn't sync their spend. Tiles for the totals, notices for what's missing (GA4, Google Ads, still syncing,
+  synced data that starts after the first day or stops before the last, another currency, no match by name), Export
+  (CSV, with a Shared name column).
 - Launch data (migration `20261023_campaign_plan_launch.sql`, RLS-no-policies; `lib/campaign-plan-launch-store.ts`
   queries `campaign_plan_steps`, `lib/campaign-plan-store.ts` the plans): `campaign_plan_steps` (a row a plan and step:
   the tick with who, their user id and when, the note, and for the team's own steps their text, day and who added
@@ -411,7 +417,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   period, a bar chart stacked by network (sessions, engaged sessions or key events; Day / Week / Month / Quarter) with
   a diamond where posts went out, Networks and Top landing pages tables, and the posts (sort by sessions or key
   events; View post, Open in Content or in Social posts). Export (CSV) writes the posts. Without GA4 the posts still
-  list.
+  list. GA4 returns up to 100,000 rows a report: when the day by day report or the posts' results have more (its row
+  count, `batchRunReportsWithMeta`), a notice says what leaves days out and to pick a shorter range (`cutNotice`).
 - SEO Dashboard (/dashboard/seo): Google Search Console via the same Google OAuth connection (scope
   webmasters.readonly; older connections reconnect once). Each client's site is picked on Integrations and saved in
   `clients.gsc_site_url`. `GET /api/gsc/sites`, `POST /api/gsc/site`,
@@ -687,9 +694,11 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   Ads and Not built here (sessions under a name that wasn't built here and didn't spend in Google Ads: often a naming
   mismatch), search (names and spellings), sortable columns: sessions, engagement rate, key events, key event rate,
   revenue, spend and cost per key event (Google Ads spend per GA4 key event, only when the synced data covers every day
-  of the dates). Badges: Built here, Google Ads, No sessions yet, No GA4 sessions (spend without GA4 sessions: check
-  auto-tagging and the GA4 link). Without GA4 the built campaigns and their spend still list. Notices for Google Ads
-  data still syncing, starting after the first day, failing or in other currencies. Export (CSV) writes the rows shown.
+  of the dates: from their first day to their last, which needs the nightly sync to have filled it in; `adsComplete`).
+  Badges: Built here, Google Ads, No sessions yet, No GA4 sessions (spend without GA4 sessions: check auto-tagging and
+  the GA4 link). Without GA4 the built campaigns and their spend still list. Notices for Google Ads data still
+  syncing, starting after the first day or complete only up to a day before the last (`adsCoverage`; the spend tile
+  says how far it goes), failing or in other currencies. Export (CSV) writes the rows shown.
 - A campaign opens a side sheet: its numbers, a Day / Week / Month / Quarter chart (sessions, engaged sessions, key
   events or Google Ads spend), UTM Content and links (GA4 sessions per utm_content, with the links built here for the
   campaign: copy, Open in Content, Open in Bulk Builder for analyst+; a built link with no sessions yet still shows),
@@ -717,7 +726,9 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   color. Leads and sessions: on track at 100% of the goal or more, slightly behind from 90%, else behind; met or
   missed once the month is over. Spend: on budget within 10% either way, else over or under. Cost per lead: on target
   at or below it, slightly above up to 15% over, else above. Statuses go by the whole percent shown. A goal without
-  its data says why (no GA4 property, no linked Google Ads accounts, data still syncing, ...).
+  its data says why (no GA4 property, no linked Google Ads accounts, data still syncing, ...), with the kind of reason
+  (setup, waiting, error, unavailable), so the monthly report's print and portal say it in the client's words instead
+  of the team's steps (`clientGoalNote`).
 - Clients page: each card shows this month's goals with Edit goals, or Set monthly goals (analyst+);
   `/api/clients/overview` adds `goals` for clients with goals around this month. Dashboard: the Monthly goals card
   (Edit goals for analyst+). The editor is a side sheet: a month picker, the four goals, Clear all.
@@ -734,7 +745,11 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   month before, and the top 10 channels, source / mediums, campaigns and landing pages with their change. The goals as
   on the Monthly goals card. Search Console: totals, top searches and pages (it keeps 16 months, so older months leave
   it out). Google Ads from the synced rows only (never a Google Ads request; the accounts in the currency most of them
-  use, the campaigns with the most spend). Content's posted drafts and the Social posts rows with a Posted date in the
+  use, the campaigns with the most spend). Both stop at their own last complete day, and then the month before and a
+  year earlier count as many days (`periodsThrough`): Search Console's last day of final data, at least 4 days back
+  (`gscThrough`), and the day before the oldest Google Ads sync. The page, print, portal, Claude's text and the CSV (a
+  Dates row for a source that stops early) say so, and a source with no complete day of the month yet says it's
+  waiting (Open setup for Google Ads only). Content's posted drafts and the Social posts rows with a Posted date in the
   month (up to 100), each with GA4 sessions and key events by its utm_content from the day before it went out, and the
   UTM links built in the Bulk Builder in those days by campaign. A source that isn't set up is listed once at the end
   ("Not in this report"); one that fails says so with Try again, and such a report isn't kept in the browser's cache.
@@ -763,16 +778,18 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   sidebar, header, month picker, share strip and summary controls leave the page; the summary prints once without its
   byline; section headings move to the next page with what follows; tables wrap long names instead of scrolling; the
   daily chart prints as a fixed 720 x 240 copy scaled to the page; notes switch to the client's wording (`clientIssue`
-  for a source that couldn't load; no bot filter rules, syncs or app pages); "Not in this report", empty sections and
-  links into the app are left out; "Prepared on <date>." ends it. `usePrintTitle` (`lib/use-print-title.ts`) names the
-  saved PDF ("<client> report, <month>", `printTitle`) while printing.
+  for a source that couldn't load, `clientGoalNote` for a goal that can't be measured; no bot filter rules, syncs or
+  app pages); "Not in this report", empty sections and links into the app are left out; "Prepared on <date>." ends it.
+  `usePrintTitle` (`lib/use-print-title.ts`) names the saved PDF ("<client> report, <month>", `printTitle`) while
+  printing.
 
 ## GA4 integration (real data)
 - Reading GA4 uses the Google Analytics Data API over REST with the client's Google login (OAuth refresh
   token from `getGa4Connection`, exchanged by `getAccessToken`) and its numeric Property ID (NOT the
   Measurement ID, which only sends data). No service account and no GA4 client library.
 - Every server GA4 report goes through `lib/ga4-api.ts` (`runReport`, or `runReportWithMeta` for the property's time
-  zone, currency, row count and totals: retries 429 and 503, `Ga4Error`, `ga4FailureMessage`, `detectKeyMetric`).
+  zone, currency, row count and totals; `batchRunReports`, or `batchRunReportsWithMeta` for each report's row count:
+  retries 429 and 503, `Ga4Error`, `ga4FailureMessage`, `detectKeyMetric`).
 - /api/ga4/report: POST { startDate, endDate, reportType } for the client in `client=`, with the client's bot filter;
   reportType `utm-breakdown` (campaign, source and medium x sessions, for UTM Options' Import from GA4). Returns rows.
 - No property connected -> a connect prompt, never sample data.
@@ -975,7 +992,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   are several, Print, the summary text without who wrote it and the report in the client's wording with nothing that
   links into the app (View post only). `GET /api/reports?month=&share=` answers only for a month that's shown (404
   `not_shared` otherwise), 10 a minute per link, with `portalReport` (no draft or row ids: posts are numbered
-  `post-<n>`; goals without who saved them, client wording for sources that couldn't load).
+  `post-<n>`; goals without who saved them, client wording for sources that couldn't load and for goals that can't
+  be measured).
 
 ## Team members and roles
 - `team_members` (migration `20261001_team_members.sql`, RLS-no-policies): owner_id, email, role

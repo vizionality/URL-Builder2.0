@@ -354,6 +354,21 @@ export function socialPostResults(
 
 export type SocialPage = SocialMetrics & { page: string };
 
+// The most rows a GA4 report returns: the day by day report (a row per day,
+// channel and source) and the posts' results (a row per day and post) ask for
+// this many.
+export const SOCIAL_ROW_LIMIT = 100_000;
+
+// Which reports GA4 cut at SOCIAL_ROW_LIMIT, as a notice (null when none was).
+export function cutNotice(cut: { days: boolean; results: boolean }): string | null {
+  const parts = [
+    cut.days ? "the chart and the Networks table leave some days or sources out" : "",
+    cut.results ? "some posts' results leave days out" : "",
+  ].filter(Boolean);
+  if (!parts.length) return null;
+  return `GA4 returns up to ${SOCIAL_ROW_LIMIT.toLocaleString("en-US")} rows a report and these dates have more, so ${parts.join(", and ")}. Pick a shorter range to see them all.`;
+}
+
 export type SocialReportResponse = {
   startDate: string;
   endDate: string;
@@ -368,6 +383,9 @@ export type SocialReportResponse = {
   // the browser places each on its own calendar.
   posts: SocialPost[];
   results: Record<string, PostTotals>;
+  // GA4 stopped the day by day report or the posts' results at its row limit
+  // (`cutNotice`).
+  cut: { days: boolean; results: boolean };
   // Content's posts: "setup" before its migration has run, "error" when they
   // couldn't be read (the Social posts rows still show).
   content: "ok" | "setup" | "error";

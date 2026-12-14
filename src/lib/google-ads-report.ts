@@ -133,21 +133,35 @@ export function adsDataStart(timeZone: string | null, backfilledAt: string | nul
   return addDays(todayIn(timeZone, at), -BACKFILL_DAYS);
 }
 
+// The last complete day an account has synced data for: the day before its
+// last sync, in the account's time zone (that day was still running, so its
+// numbers were partial; the next nightly sync fills it in).
+export function adsDataEnd(timeZone: string | null, lastSyncedAt: string | null): string | null {
+  if (!lastSyncedAt) return null;
+  const at = new Date(lastSyncedAt);
+  if (Number.isNaN(at.getTime())) return null;
+  return addDays(todayIn(timeZone, at), -1);
+}
+
 // For the accounts in view that have synced: the first day all of them have
-// data for, and the last sync of the one updated longest ago.
+// data for, the last complete day all of them have, and the last sync of the
+// one updated longest ago.
 export function scopeCoverage(
   accounts: { timeZone: string | null; backfilledAt: string | null; lastSyncedAt: string | null }[]
-): { dataStart: string | null; updatedAt: string | null } {
+): { dataStart: string | null; dataEnd: string | null; updatedAt: string | null } {
   let dataStart: string | null = null;
+  let dataEnd: string | null = null;
   let updatedAt: string | null = null;
   for (const a of accounts) {
     const start = adsDataStart(a.timeZone, a.backfilledAt);
     if (!start) continue;
     if (!dataStart || start > dataStart) dataStart = start;
+    const end = adsDataEnd(a.timeZone, a.lastSyncedAt);
+    if (end && (!dataEnd || end < dataEnd)) dataEnd = end;
     const t = a.lastSyncedAt ? Date.parse(a.lastSyncedAt) : NaN;
     if (Number.isFinite(t) && (!updatedAt || t < Date.parse(updatedAt))) updatedAt = a.lastSyncedAt;
   }
-  return { dataStart, updatedAt };
+  return { dataStart, dataEnd, updatedAt };
 }
 
 // ---------- Which accounts a report covers ----------

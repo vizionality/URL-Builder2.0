@@ -5,6 +5,7 @@ import {
   bulkSocialPosts,
   contentSocialPosts,
   countDelta,
+  cutNotice,
   networkOf,
   networkRows,
   networksIn,
@@ -343,6 +344,19 @@ describe("socialPostsCsv", () => {
       "Key events since posted (GA4)": "1",
     });
     expect(rows[1]).toMatchObject({ Posted: "2026-12-03", Network: "Other social", From: "Social posts (Bulk Builder)", "Tagged link": "", "Sessions since posted (GA4)": "" });
+  });
+});
+
+describe("cutNotice", () => {
+  it("says which reports GA4 cut at its row limit", () => {
+    expect(cutNotice({ days: false, results: false })).toBeNull();
+    expect(cutNotice({ days: true, results: false })).toBe(
+      "GA4 returns up to 100,000 rows a report and these dates have more, so the chart and the Networks table leave some days or sources out. Pick a shorter range to see them all."
+    );
+    expect(cutNotice({ days: false, results: true })).toBe(
+      "GA4 returns up to 100,000 rows a report and these dates have more, so some posts' results leave days out. Pick a shorter range to see them all."
+    );
+    expect(cutNotice({ days: true, results: true })).toContain("leave some days or sources out, and some posts' results leave days out.");
   });
 });
 

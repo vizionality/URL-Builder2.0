@@ -53,6 +53,15 @@ export function plannedThrough(c: PlanCampaign, plan: Pick<Plan, "startDate" | "
   return end ? (c.budget * days) / (daysBetween(start, end) + 1) : null;
 }
 
+// What a campaign was planned to spend from `from` (null: its start) to `to`,
+// both counted: its plan to date at `to` less its plan to the day before.
+export function plannedBetween(c: PlanCampaign, plan: Pick<Plan, "startDate" | "endDate">, from: string | null, to: string): number | null {
+  const upTo = plannedThrough(c, plan, to);
+  if (upTo === null || from === null) return upTo;
+  if (to < from) return 0;
+  return upTo - (plannedThrough(c, plan, addDays(from, -1)) ?? 0);
+}
+
 // ---------- Rows read from GA4 and the synced Google Ads data ----------
 
 // GA4's [date, sessionCampaignName] rows.
@@ -139,26 +148,38 @@ export type PlanResultRow = {
   plannedToDate: number | null;
   // GA4 in its dates so far; null without GA4.
   ga4: CampaignMetrics | null;
-  // Google Ads in its dates so far: null with a note when there's nothing to
-  // show. Spend is in `adsCurrency`.
+  // Google Ads in its dates so far, up to the last complete synced day: null
+  // with a note when there's nothing to show. Spend is in `adsCurrency`.
   ads: (AdsBase & { campaigns: number }) | null;
   spend: number | null;
   costPerConversion: number | null;
-  // Spend against the plan to date (1 = on plan); only in the plan's currency.
+  // Spend against the plan for the same days (1 = on plan): from the first
+  // day of synced data to the last complete one. Only in the plan's currency,
+  // and not when another Google Ads campaign of the plan has its name (their
+  // spend can't be told apart).
   pace: number | null;
   spendNote: SpendNote | null;
+  // Another campaign of the plan has its name (ignoring case and spaces at the
+  // ends): GA4 sessions and Google Ads spend go by name, so both show them
+  // all, and the totals count them once.
+  sharedName: boolean;
 };
 
 export type PlanResultTotals = {
+  // Each name once.
   ga4: CampaignMetrics | null;
-  // Google Ads campaigns of the plan with synced spend in the plan's currency,
-  // and their planned budgets to date and for their dates.
+  // The plan's Google Ads campaigns with synced spend in the plan's currency,
+  // each name once, up to the last complete synced day.
   spend: number | null;
-  plannedToDate: number | null;
-  planned: number | null;
   conversions: number | null;
   costPerConversion: number | null;
+  // The part of `spend` the pace compares (the names whose campaigns all have
+  // a budget to date), their budgets for the same days, and the pace.
+  paceSpend: number | null;
+  plannedToDate: number | null;
   pace: number | null;
+  // Those Google Ads campaigns' budgets for their dates.
+  planned: number | null;
   // Every campaign's budget to date, whatever its platform.
   plannedToDateAll: number | null;
 };
@@ -176,10 +197,16 @@ export type PlanResultsResponse = {
   currency: string;
 };
 
-function sumGa4(days: Map<string, CampaignMetrics> | undefined, from: string, to: string): CampaignMetrics {
+// Days from the first to the last, both counted.
+type Span = readonly [string, string];
+
+const inSpans = (date: string, spans: readonly Span[]) => spans.some(([from, to]) => date >= from && date <= to);
+
+// Each day once, however many spans it's in.
+function sumGa4(days: Map<string, CampaignMetrics> | undefined, spans: readonly Span[]): CampaignMetrics {
   const out = { ...EMPTY_METRICS };
   for (const [date, m] of days ?? []) {
-    if (date < from || date > to) continue;
+    if (!inSpans(date, spans)) continue;
     out.sessions += m.sessions;
     out.engagedSessions += m.engagedSessions;
     out.keyEvents += m.keyEvents;
@@ -188,10 +215,10 @@ function sumGa4(days: Map<string, CampaignMetrics> | undefined, from: string, to
   return out;
 }
 
-function sumAds(days: Map<string, AdsBase>, from: string, to: string): AdsBase {
+function sumAds(days: Map<string, AdsBase> | undefined, spans: readonly Span[]): AdsBase {
   const out = { ...EMPTY_BASE };
-  for (const [date, m] of days) {
-    if (date < from || date > to) continue;
+  for (const [date, m] of days ?? []) {
+    if (!inSpans(date, spans)) continue;
     out.costMicros += m.costMicros;
     out.impressions += m.impressions;
     out.clicks += m.clicks;
@@ -212,41 +239,59 @@ export type ResultsInput = {
   ads: AdsDays | null;
   // The currency of the Google Ads accounts read.
   adsCurrency: string | null;
+  // The first day of synced Google Ads data and the last complete one (the
+  // day before the oldest last sync); null: no limit.
+  adsStart: string | null;
+  adsEnd: string | null;
 };
 
-// Each campaign of the plan in its own dates so far, and the totals.
+// A name's Google Ads campaigns in the plan, for the totals: the days they
+// ran with synced data, and their budgets for those days (unbudgeted: one has
+// no budget to date, so the name's spend has nothing to compare with).
+type AdsName = { spans: Span[]; planned: number; unbudgeted: boolean };
+
+// Each campaign of the plan in its own dates so far, and the totals, which
+// count each name once: campaigns that share a name share its GA4 sessions
+// and Google Ads spend. Spend runs to the last complete synced day and is
+// compared with the plan for the days it covers.
 export function planResults(o: ResultsInput): { rows: PlanResultRow[]; totals: PlanResultTotals } {
   const { plan, through } = o;
   const sameCurrency = !!o.adsCurrency && o.adsCurrency.toUpperCase() === plan.currency.toUpperCase();
-  const totals: PlanResultTotals = {
-    ga4: o.ga4 ? { ...EMPTY_METRICS } : null,
-    spend: null,
-    plannedToDate: null,
-    planned: null,
-    conversions: null,
-    costPerConversion: null,
-    pace: null,
-    plannedToDateAll: null,
-  };
-  const rows = plan.campaigns.map((c): PlanResultRow => {
+  const adsEnd = o.adsEnd && o.adsEnd < through ? o.adsEnd : through;
+  const keys = plan.campaigns.map((c) => campaignKey(c.name));
+  const named = new Map<string, { all: number; google: number }>();
+  plan.campaigns.forEach((c, i) => {
+    if (!keys[i]) return;
+    const n = named.get(keys[i]) ?? { all: 0, google: 0 };
+    n.all += 1;
+    if (c.platform === "google") n.google += 1;
+    named.set(keys[i], n);
+  });
+
+  const ga4Spans = new Map<string, Span[]>();
+  const adsNames = new Map<string, AdsName>();
+  let plannedToDateAll: number | null = null;
+  let adsPlanned: number | null = null;
+
+  const rows = plan.campaigns.map((c, i): PlanResultRow => {
     const { start, end } = campaignDates(c, plan);
     const run: CampaignRun = !start || start > through ? "not_started" : end && end < through ? "ended" : "running";
     const from = start ?? through;
     const to = end && end < through ? end : through;
     const live = run !== "not_started";
-    const key = campaignKey(c.name);
+    const key = keys[i];
+    const sharedName = !!key && (named.get(key)?.all ?? 0) > 1;
     const planned = campaignBudget(c, plan).flight;
     const plannedToDate = plannedThrough(c, plan, through);
-    totals.plannedToDateAll = addNullable(totals.plannedToDateAll, plannedToDate);
+    plannedToDateAll = addNullable(plannedToDateAll, plannedToDate);
 
-    const ga4 = o.ga4 ? (live && key ? sumGa4(o.ga4.get(key), from, to) : { ...EMPTY_METRICS }) : null;
-    if (ga4 && totals.ga4) {
-      totals.ga4.sessions += ga4.sessions;
-      totals.ga4.engagedSessions += ga4.engagedSessions;
-      totals.ga4.keyEvents += ga4.keyEvents;
-      totals.ga4.revenue += ga4.revenue;
-    }
+    if (live && key) ga4Spans.set(key, [...(ga4Spans.get(key) ?? []), [from, to]]);
+    const ga4 = o.ga4 ? (live && key ? sumGa4(o.ga4.get(key), [[from, to]]) : { ...EMPTY_METRICS }) : null;
 
+    // The days with synced Google Ads data.
+    const adsFrom = o.adsStart && o.adsStart > from ? o.adsStart : from;
+    const adsTo = to < adsEnd ? to : adsEnd;
+    const adsSpan: Span[] = live && adsFrom <= adsTo ? [[adsFrom, adsTo]] : [];
     let ads: PlanResultRow["ads"] = null;
     let spendNote: SpendNote | null = null;
     if (c.platform !== "google") spendNote = "not_google";
@@ -254,17 +299,22 @@ export function planResults(o: ResultsInput): { rows: PlanResultRow[]; totals: P
     else {
       const entry = key ? o.ads.get(key) : undefined;
       if (!entry) spendNote = "no_match";
-      else ads = { ...(live ? sumAds(entry.days, from, to) : { ...EMPTY_BASE }), campaigns: entry.campaigns.size };
+      else ads = { ...sumAds(entry.days, adsSpan), campaigns: entry.campaigns.size };
       if (ads && !sameCurrency) spendNote = "currency";
     }
     const spend = ads ? ads.costMicros / 1_000_000 : null;
     const costPerConversion = ads && ads.conversions > 0 && spend !== null ? spend / ads.conversions : null;
-    const pace = spend !== null && sameCurrency && plannedToDate ? spend / plannedToDate : null;
-    if (ads && sameCurrency && spend !== null) {
-      totals.spend = (totals.spend ?? 0) + spend;
-      totals.conversions = (totals.conversions ?? 0) + ads.conversions;
-      totals.plannedToDate = addNullable(totals.plannedToDate, plannedToDate);
-      totals.planned = addNullable(totals.planned, planned);
+    // The plan for the days the spend covers.
+    const plannedForSpend = adsSpan.length ? plannedBetween(c, plan, adsFrom, adsTo) : plannedToDate === null ? null : 0;
+    const sharesSpend = !!key && (named.get(key)?.google ?? 0) > 1;
+    const pace = spend !== null && sameCurrency && !sharesSpend && plannedForSpend ? spend / plannedForSpend : null;
+    if (ads && sameCurrency && key) {
+      const n = adsNames.get(key) ?? { spans: [], planned: 0, unbudgeted: false };
+      adsNames.set(key, n);
+      n.spans.push(...adsSpan);
+      if (plannedForSpend === null) n.unbudgeted = true;
+      else n.planned += plannedForSpend;
+      adsPlanned = addNullable(adsPlanned, planned);
     }
     return {
       campaignId: c.id,
@@ -282,11 +332,49 @@ export function planResults(o: ResultsInput): { rows: PlanResultRow[]; totals: P
       costPerConversion,
       pace,
       spendNote,
+      sharedName,
     };
   });
-  if (totals.spend !== null) {
-    totals.costPerConversion = totals.conversions ? totals.spend / totals.conversions : null;
-    totals.pace = totals.plannedToDate ? totals.spend / totals.plannedToDate : null;
+
+  const totals: PlanResultTotals = {
+    ga4: null,
+    spend: null,
+    conversions: null,
+    costPerConversion: null,
+    paceSpend: null,
+    plannedToDate: null,
+    pace: null,
+    planned: adsPlanned,
+    plannedToDateAll,
+  };
+  if (o.ga4) {
+    const sum = { ...EMPTY_METRICS };
+    for (const [key, spans] of ga4Spans) {
+      const m = sumGa4(o.ga4.get(key), spans);
+      sum.sessions += m.sessions;
+      sum.engagedSessions += m.engagedSessions;
+      sum.keyEvents += m.keyEvents;
+      sum.revenue += m.revenue;
+    }
+    totals.ga4 = sum;
+  }
+  if (o.ads && adsNames.size) {
+    let spend = 0;
+    let conversions = 0;
+    for (const [key, n] of adsNames) {
+      const sum = sumAds(o.ads.get(key)?.days, n.spans);
+      const s = sum.costMicros / 1_000_000;
+      spend += s;
+      conversions += sum.conversions;
+      if (!n.unbudgeted) {
+        totals.paceSpend = (totals.paceSpend ?? 0) + s;
+        totals.plannedToDate = (totals.plannedToDate ?? 0) + n.planned;
+      }
+    }
+    totals.spend = spend;
+    totals.conversions = conversions;
+    totals.costPerConversion = conversions ? spend / conversions : null;
+    totals.pace = totals.paceSpend !== null && totals.plannedToDate ? totals.paceSpend / totals.plannedToDate : null;
   }
   return { rows, totals };
 }
@@ -343,5 +431,7 @@ export function resultsCsv(r: PlanResultsResponse): Record<string, string>[] {
     "GA4 sessions": whole(row.ga4?.sessions),
     "GA4 engaged sessions": whole(row.ga4?.engagedSessions),
     "GA4 key events": whole(row.ga4?.keyEvents),
+    // Its numbers are the name's, which another campaign shares.
+    "Shared name": row.sharedName ? "Yes" : "",
   }));
 }

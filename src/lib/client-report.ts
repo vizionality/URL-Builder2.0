@@ -28,6 +28,7 @@ import {
 import {
   GOAL_INFO,
   addMonths,
+  clientGoalLines,
   daysIn,
   firstDay,
   goalText,
@@ -76,6 +77,23 @@ export function reportPeriods(month: string, today: string): ReportPeriods | nul
     end: partial ? earlier(addDays(firstDay(m), days - 1), lastDay(m)) : lastDay(m),
   });
   return { month, current: { start, end }, partial, previous: like(addMonths(month, -1)), lastYear: like(addMonths(month, -12)) };
+}
+
+// The days a source's numbers compare.
+export type ComparedPeriods = Pick<ReportPeriods, "current" | "previous" | "lastYear">;
+
+// The report's days cut to those a source has complete data for (Search
+// Console runs 2 to 3 days behind, Google Ads up to the day before its last
+// sync): the month through `through`, and as many of the first days of the
+// month before and of the same month a year earlier, so every change compares
+// the same number of days. The report's own days when `through` reaches their
+// end (or isn't known); null when the source has no complete day of the month.
+export function periodsThrough(p: ComparedPeriods, through: string | null): ComparedPeriods | null {
+  if (!through || through >= p.current.end) return { current: p.current, previous: p.previous, lastYear: p.lastYear };
+  if (through < p.current.start) return null;
+  const days = daysBetween(p.current.start, through) + 1;
+  const like = (q: Period): Period => ({ start: q.start, end: earlier(addDays(q.start, days - 1), q.end) });
+  return { current: { start: p.current.start, end: through }, previous: like(p.previous), lastYear: like(p.lastYear) };
 }
 
 // The months the page offers, newest first: this month once it has a complete
@@ -359,6 +377,17 @@ export function gscMovers(current: GscItem[], previous: GscItem[], n = 5): GscMo
   };
 }
 
+// Search Console's final numbers run 2 to 3 days behind, now and then 4.
+export const GSC_LAG_DAYS = 4;
+
+// The last day Search Console's numbers are complete for: the last day it has
+// rows for, or GSC_LAG_DAYS before today when that's later (a quiet site can
+// go days without showing in Google's results).
+export function gscThrough(lastRow: string | null, today: string): string {
+  const settled = addDays(today, -GSC_LAG_DAYS);
+  return lastRow && lastRow > settled ? lastRow : settled;
+}
+
 // The earliest day Search Console still has: 16 months before today.
 export function gscEarliest(today: string): string {
   const month = addMonths(monthOf(today), -GSC_MONTHS_KEPT);
@@ -496,7 +525,9 @@ export type ReportGsc = {
   // Null when Search Console has nothing for those days (older than 16 months, or before the site was added).
   previous: GscTotals | null;
   lastYear: GscTotals | null;
-  // The last of the report's days Search Console has data for (it runs 2 to 3 days behind).
+  // The last of the report's days its numbers count: Search Console runs 2 to
+  // 3 days behind, and the month before and a year earlier count as many days
+  // (`periodsThrough`).
   through: string | null;
   queries: GscRowView[];
   pages: GscRowView[];
@@ -510,7 +541,9 @@ export type ReportAds = {
   accounts: number;
   otherCurrencies: number;
   syncing: number;
-  // The last complete day every counted account has synced.
+  // The last complete day every counted account has synced. Before the
+  // report's last day, the numbers run to it, and the month before and a year
+  // earlier count as many days (`periodsThrough`).
   through: string | null;
 } & AdsSummary;
 
@@ -638,7 +671,10 @@ export function reportDataText(r: MonthlyReport, x: ReportExtras): string {
     lines.push(`Search Console: not available (${clean(r.gsc.message, 160)}).`);
   } else {
     const g = r.gsc;
-    const behind = g.through && g.through < p.current.end ? `; data through ${formatDay(g.through)}, as it runs 2 to 3 days behind` : "";
+    const behind =
+      g.through && g.through < p.current.end
+        ? `; data through ${formatDay(g.through)}, as it runs 2 to 3 days behind, against the same days of the month before and a year earlier`
+        : "";
     lines.push(`Search Console (Google search results for ${clean(siteLabel(g.siteUrl), 80)}${behind}):`);
     const both = (f: (v: GscTotals) => number) => ({ prev: g.previous ? f(g.previous) : null, ly: g.lastYear ? f(g.lastYear) : null });
     const clicks = both((v) => v.clicks);
@@ -670,7 +706,8 @@ export function reportDataText(r: MonthlyReport, x: ReportExtras): string {
   } else {
     const a = r.ads;
     const money = (v: number | null) => (v == null ? "n/a" : formatMoney(v, a.currency || null, "text"));
-    const behind = a.through && a.through < p.current.end ? `; synced data through ${formatDay(a.through)}` : "";
+    const behind =
+      a.through && a.through < p.current.end ? `; synced data through ${formatDay(a.through)}, against the same days of the month before and a year earlier` : "";
     const left =
       (a.otherCurrencies ? `; ${a.otherCurrencies} linked account${a.otherCurrencies === 1 ? "" : "s"} in other currencies left out` : "") +
       (a.syncing ? `; ${a.syncing} account${a.syncing === 1 ? "" : "s"} still on the first sync left out` : "");
@@ -789,7 +826,11 @@ export function reportCsv(r: MonthlyReport): Record<string, string>[] {
   const out: Record<string, string>[] = [];
   const row = (section: string, name: string, metric: string, now: string, before: string, lastYear: string) =>
     out.push({ Section: section, Name: name, Metric: metric, "This month": now, "Month before": before, "Same month last year": lastYear });
-  row("Report", r.client.name, "Dates", `${p.current.start} to ${p.current.end}`, `${p.previous.start} to ${p.previous.end}`, `${p.lastYear.start} to ${p.lastYear.end}`);
+  const span = (q: Period) => `${q.start} to ${q.end}`;
+  const dates = (section: string, name: string, q: ComparedPeriods) => row(section, name, "Dates", span(q.current), span(q.previous), span(q.lastYear));
+  dates("Report", r.client.name, p);
+  // A source whose data stops before the report's last day: its own days.
+  const cut = (through: string | null) => (through && through < p.current.end ? periodsThrough(p, through) : null);
 
   if (r.ga4.state === "ok") {
     const g = r.ga4;
@@ -828,6 +869,8 @@ export function reportCsv(r: MonthlyReport): Record<string, string>[] {
       ["Click-through rate", (v) => csvPct(v.ctr)],
       ["Average position", (v) => v.position.toFixed(1)],
     ];
+    const days = cut(g.through);
+    if (days) dates("Search Console", siteLabel(g.siteUrl), days);
     for (const [metric, f] of each) row("Search Console", siteLabel(g.siteUrl), metric, f(g.current), g.previous ? f(g.previous) : "", g.lastYear ? f(g.lastYear) : "");
     for (const q of g.queries) row("Search queries", q.key, "Clicks", csvCount(q.clicks), csvCount(q.previousClicks), "");
     for (const q of g.pages) row("Search pages", q.key, "Clicks", csvCount(q.clicks), csvCount(q.previousClicks), "");
@@ -847,6 +890,8 @@ export function reportCsv(r: MonthlyReport): Record<string, string>[] {
       [`Cost per conversion${cur}`, (m) => csvMoney(m.costPerConversion)],
       [`Conversion value${cur}`, (m) => csvMoney(m.conversionsValue)],
     ];
+    const days = cut(a.through);
+    if (days) dates("Google Ads", "All campaigns", days);
     for (const [metric, f] of each) row("Google Ads", "All campaigns", metric, f(now), before ? f(before) : "", ly ? f(ly) : "");
     for (const c of a.campaigns) {
       const m = deriveMetrics(c.current);
@@ -909,13 +954,13 @@ export function clientIssue(source: ReportSource, issue: SourceIssue): SourceIss
 }
 
 // The report as a portal link gets it: the same numbers, without the agency's
-// setup messages, who on the team set the goals, or the app's own ids
-// (Content's drafts and the Bulk Builder's rows: each post is "post-<n>").
+// setup messages (the goals' too), who on the team set the goals, or the app's
+// own ids (Content's drafts and the Bulk Builder's rows: each post is "post-<n>").
 export function portalReport(r: MonthlyReport): MonthlyReport {
   return {
     ...r,
     ga4: r.ga4.state === "ok" ? r.ga4 : clientIssue("ga4", r.ga4),
-    goals: r.goals ? { ...r.goals, updatedBy: null } : null,
+    goals: r.goals ? { ...r.goals, updatedBy: null, lines: clientGoalLines(r.goals.lines) } : null,
     gsc: r.gsc.state === "ok" ? r.gsc : clientIssue("gsc", r.gsc),
     ads: r.ads.state === "ok" ? r.ads : clientIssue("ads", r.ads),
     posts: { ...r.posts, posts: r.posts.posts.map((p, i) => ({ ...p, id: `post-${i + 1}`, draftId: null })) },

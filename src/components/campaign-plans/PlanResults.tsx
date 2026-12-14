@@ -151,9 +151,15 @@ function noticesOf(r: PlanResultsResponse): string[] {
     else if (ads.state === "setup") out.push("Google Ads data isn't set up in the app yet, so spend doesn't show.");
     else if (ads.state === "waiting") out.push("Google Ads is still syncing for the first time: spend shows once it's done.");
     else if (ads.state === "error") out.push(ads.message);
-    else {
-      if (r.window.state === "ok" && ads.dataStart && ads.dataStart > r.window.start) {
-        out.push(`The synced Google Ads data starts on ${dayText(ads.dataStart)}, so spend before then isn't counted.`);
+    else if (r.window.state === "ok") {
+      const w = r.window;
+      if (ads.dataStart && ads.dataStart > w.start) {
+        out.push(`The synced Google Ads data starts on ${dayText(ads.dataStart)}, so spend before then isn't counted, and it's compared with the plan from that day.`);
+      }
+      if (ads.dataEnd && ads.dataEnd < w.start) {
+        out.push("The synced Google Ads data doesn't have a complete day of these dates yet (each night's sync fills in the day before), so spend shows after the next one.");
+      } else if (ads.dataEnd && ads.dataEnd < w.end) {
+        out.push(`The synced Google Ads data is complete through ${dayText(ads.dataEnd)} (each night's sync fills in the day before), so spend runs to that day and is compared with the plan through it.`);
       }
       if (ads.currency && r.rows.some((x) => x.spendNote === "currency")) {
         out.push(`The Google Ads accounts report in ${ads.currency}, not the plan's ${r.currency}, so spend shows without comparing it with the budget.`);
@@ -184,7 +190,7 @@ function Tiles({ r }: { r: PlanResultsResponse }) {
   // Without synced data the notice above says why.
   const spendSub =
     t.pace !== null && level ? (
-      <Pace pace={t.pace} level={level} />
+      <Pace pace={t.pace} level={level} some={leftOut(t) > 0} />
     ) : t.spend !== null ? (
       "No budget to date to compare"
     ) : r.ads?.state === "ok" ? (
@@ -221,13 +227,16 @@ const PACE: Record<PaceLevel, { label: string; className: string }> = {
   over: { label: "over plan", className: "text-rose-700" },
 };
 
-// "92% of plan to date, on plan"
-function Pace({ pace, level }: { pace: number; level: PaceLevel }) {
+// The total's spend the pace leaves out: campaigns without a budget to date.
+const leftOut = (t: PlanResultsResponse["totals"]) => (t.spend !== null && t.paceSpend !== null ? Math.max(0, t.spend - t.paceSpend) : 0);
+
+// "92% of plan to date, on plan"; `some`: only the campaigns with a budget.
+function Pace({ pace, level, some }: { pace: number; level: PaceLevel; some: boolean }) {
   const { label, className } = PACE[level];
   return (
     <span className={`inline-flex items-center gap-1 ${className}`}>
       {level === "on_plan" ? <Check size={12} aria-hidden /> : <TriangleAlert size={12} aria-hidden />}
-      {`${Math.round(pace * 100)}% of plan to date, ${label}`}
+      {`${Math.round(pace * 100)}% of plan to date${some ? " for campaigns with a budget" : ""}, ${label}`}
     </span>
   );
 }
@@ -243,6 +252,8 @@ function ResultsTable({ r }: { r: PlanResultsResponse }) {
   const t = r.totals;
   const noMatch = r.rows.some((x) => x.spendNote === "no_match");
   const notSynced = r.rows.some((x) => x.spendNote === "not_google");
+  const shared = r.rows.some((x) => x.sharedName);
+  const unbudgeted = leftOut(t);
   const money = (v: number | null, currency: string | null = r.currency) => (v === null ? <NA /> : formatMoney(v, currency, "table"));
   const num = "px-3 py-3 text-right tabular-nums whitespace-nowrap";
   return (
@@ -289,6 +300,9 @@ function ResultsTable({ r }: { r: PlanResultsResponse }) {
                     <PlatformChip platform={row.platform} />
                     <span className={`whitespace-nowrap rounded-full px-2 py-0.5 font-medium ${RUN[row.run].className}`}>{RUN[row.run].label}</span>
                     <span>{dateRangeText(row.start, row.end)}</span>
+                    {row.sharedName && (
+                      <span className="whitespace-nowrap rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-800 ring-1 ring-amber-200">Shared name</span>
+                    )}
                   </span>
                 </th>
                 <td className={num}>{money(row.planned)}</td>
@@ -340,6 +354,16 @@ function ResultsTable({ r }: { r: PlanResultsResponse }) {
           </p>
         )}
         {notSynced && <p>Not synced: the app syncs Google Ads spend only. Other platforms show their visits from GA4.</p>}
+        {shared && (
+          <p>
+            {
+              "Shared name: GA4 sessions and Google Ads spend go by campaign name, so campaigns with the same name (capitals and spaces at the ends don't matter) each show them all, and All campaigns counts them once. Spend isn't compared with the plan for Google Ads campaigns that share a name."
+            }
+          </p>
+        )}
+        {t.pace !== null && unbudgeted > 0 && (
+          <p>{`The total's pace leaves out ${formatMoney(unbudgeted, r.currency, "text")} spent by campaigns without a budget to date.`}</p>
+        )}
       </div>
     </section>
   );
