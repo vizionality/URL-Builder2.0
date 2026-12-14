@@ -451,8 +451,10 @@ export type AdsStatus =
       state: "ok";
       // Every account in view uses it; accounts in other currencies are left out.
       currency: string | null;
-      // The first day every account in view has synced data for.
+      // The first day every account in view has synced data for, and the last
+      // complete one (the day before the oldest last sync).
       dataStart: string | null;
+      dataEnd: string | null;
       updatedAt: string | null;
       accounts: { customerId: string; name: string }[];
       // Linked accounts still waiting for their first sync, and those in another currency.
@@ -493,9 +495,30 @@ export type CampaignDetailResponse = {
   adsDays: AdsDay[];
 };
 
-// Whether the synced Google Ads data covers every day of the dates.
-export function adsComplete(ads: AdsStatus, startDate: string): boolean {
-  return ads.state === "ok" && (!ads.dataStart || ads.dataStart <= startDate);
+// The days of the dates the synced Google Ads data covers, when that isn't all
+// of them: it starts after their first day (the first sync went 90 days back)
+// or is complete only up to a day before their last (the nightly sync hasn't
+// filled that day in yet, or stopped). `from` after `to`: none of them.
+// Null when it covers every day, or there is no data.
+export type AdsCoverage = { from: string; to: string; startsLate: boolean; endsEarly: boolean };
+
+export function adsCoverage(ads: AdsStatus, startDate: string, endDate: string): AdsCoverage | null {
+  if (ads.state !== "ok") return null;
+  const startsLate = !!ads.dataStart && ads.dataStart > startDate;
+  const endsEarly = !!ads.dataEnd && ads.dataEnd < endDate;
+  if (!startsLate && !endsEarly) return null;
+  return {
+    from: startsLate && ads.dataStart ? ads.dataStart : startDate,
+    to: endsEarly && ads.dataEnd ? ads.dataEnd : endDate,
+    startsLate,
+    endsEarly,
+  };
+}
+
+// Whether the synced Google Ads data covers every day of the dates, so cost
+// per key event can be worked out.
+export function adsComplete(ads: AdsStatus, startDate: string, endDate: string): boolean {
+  return ads.state === "ok" && adsCoverage(ads, startDate, endDate) === null;
 }
 
 // ---------- CSV ----------

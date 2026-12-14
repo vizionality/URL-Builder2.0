@@ -6,7 +6,7 @@ import { ContentSetupError, postedInRange } from "@/lib/content-store";
 import { readClientData } from "@/lib/client-data-store";
 import { getGa4Connection } from "@/lib/ga4-connection";
 import { getAccessToken } from "@/lib/google-oauth";
-import { batchRunReports, detectKeyMetric, ga4FailureMessage, type RawRow } from "@/lib/ga4-api";
+import { batchRunReportsWithMeta, detectKeyMetric, ga4FailureMessage, type RawRow } from "@/lib/ga4-api";
 import { pageFilterExpr, parsePageFilters } from "@/lib/ga4-filters";
 import { applyBotFilter } from "@/lib/bot-filter";
 import { addDays, daysBetween, isIsoDate } from "@/lib/dates";
@@ -14,6 +14,7 @@ import { parseGa4Date } from "@/lib/indicators/dates";
 import { previousPeriod } from "@/lib/report";
 import {
   SOCIAL_CHANNELS,
+  SOCIAL_ROW_LIMIT,
   bulkSocialPosts,
   contentSocialPosts,
   networkRows,
@@ -88,9 +89,18 @@ export async function GET(req: Request) {
   }
 }
 
-type Ga4Part = Pick<SocialReportResponse, "ga4" | "totals" | "previousTotals" | "days" | "networks" | "pages" | "results">;
+type Ga4Part = Pick<SocialReportResponse, "ga4" | "totals" | "previousTotals" | "days" | "networks" | "pages" | "results" | "cut">;
 
-const none = (ga4: ResultsState): Ga4Part => ({ ga4, totals: null, previousTotals: null, days: [], networks: [], pages: [], results: {} });
+const none = (ga4: ResultsState): Ga4Part => ({
+  ga4,
+  totals: null,
+  previousTotals: null,
+  days: [],
+  networks: [],
+  pages: [],
+  results: {},
+  cut: { days: false, results: false },
+});
 
 const num = (r: RawRow, i: number) => Number(r.metricValues?.[i]?.value ?? 0) || 0;
 const dim = (r: RawRow, i: number) => r.dimensionValues?.[i]?.value ?? "";
@@ -140,7 +150,7 @@ async function ga4Report(
         dateRanges: [{ startDate, endDate }],
         dimensions: [{ name: "date" }, { name: "sessionDefaultChannelGroup" }, { name: "sessionSource" }],
         metrics,
-        limit: 100000,
+        limit: SOCIAL_ROW_LIMIT,
         ...pageFilterExpr(filters, [social]),
       },
       {
@@ -159,33 +169,36 @@ async function ga4Report(
         dateRanges: [{ startDate: resultPosts.map((p) => resultsFrom(p.postedAt)).reduce((a, b) => (b < a ? b : a)), endDate: "today" }],
         dimensions: [{ name: "date" }, { name: "sessionManualAdContent" }],
         metrics: metrics.slice(0, 3),
-        limit: 100000,
+        limit: SOCIAL_ROW_LIMIT,
         ...pageFilterExpr(filters, [{ filter: { fieldName: "sessionManualAdContent", inListFilter: { values, caseSensitive: false } } }]),
       });
     }
-    const [current, previous, daily, pages, posted] = await batchRunReports(conn.property_id, token, bodies, signal);
+    const [current, previous, daily, pages, posted] = await batchRunReportsWithMeta(conn.property_id, token, bodies, signal);
+    // GA4 has more rows than it returned: the report stopped at its limit.
+    const isCut = (r: { rows: RawRow[]; rowCount: number } | undefined) => !!r && r.rowCount > r.rows.length;
 
     const channelRows = (rows: RawRow[] | undefined): ChannelRow[] => (rows ?? []).map((r) => ({ channel: dim(r, 0), ...metricsOf(r, 0) }));
     const dayRows: SourceDayRow[] = [];
-    for (const r of daily ?? []) {
+    for (const r of daily?.rows ?? []) {
       const raw = dim(r, 0);
       if (!/^\d{8}$/.test(raw)) continue;
       dayRows.push({ date: parseGa4Date(raw), channel: dim(r, 1), source: dim(r, 2), ...metricsOf(r, 0) });
     }
     const postRows: { date: string; key: string; sessions: number; engagedSessions: number; keyEvents: number }[] = [];
-    for (const r of posted ?? []) {
+    for (const r of posted?.rows ?? []) {
       const raw = dim(r, 0);
       if (!/^\d{8}$/.test(raw)) continue;
       postRows.push({ date: parseGa4Date(raw), key: dim(r, 1), sessions: num(r, 0), engagedSessions: num(r, 1), keyEvents: num(r, 2) });
     }
     return {
       ga4: { state: "ok" },
-      totals: socialTotals(channelRows(current)),
-      previousTotals: socialTotals(channelRows(previous)),
+      totals: socialTotals(channelRows(current?.rows)),
+      previousTotals: socialTotals(channelRows(previous?.rows)),
       days: socialDays(dayRows, startDate, endDate),
       networks: networkRows(dayRows),
-      pages: (pages ?? []).map((r) => ({ page: dim(r, 0), ...metricsOf(r, 0) })),
+      pages: (pages?.rows ?? []).map((r) => ({ page: dim(r, 0), ...metricsOf(r, 0) })),
       results: socialPostResults(postRows, resultPosts),
+      cut: { days: isCut(daily), results: isCut(posted) },
     };
   } catch (err) {
     if (signal.aborted) throw err;

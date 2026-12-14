@@ -3,6 +3,7 @@ import {
   EMPTY_METRICS,
   adsByName,
   adsComplete,
+  adsCoverage,
   builtCampaigns,
   campaignKey,
   campaignLinks,
@@ -206,21 +207,52 @@ describe("costPerKeyEvent", () => {
     expect(costPerKeyEvent({ ...r, ads: null }, true)).toBeNull();
   });
 
+  const ok = (dataStart: string | null, dataEnd: string | null = null): AdsStatus => ({
+    state: "ok",
+    currency: "USD",
+    dataStart,
+    dataEnd,
+    updatedAt: null,
+    accounts: [],
+    waiting: 0,
+    otherCurrency: 0,
+  });
+
   it("knows when the synced data covers every day", () => {
-    const ok = (dataStart: string | null): AdsStatus => ({
-      state: "ok",
-      currency: "USD",
-      dataStart,
-      updatedAt: null,
-      accounts: [],
-      waiting: 0,
-      otherCurrency: 0,
+    expect(adsComplete(ok("2026-09-01"), "2026-10-01", "2026-10-28")).toBe(true);
+    expect(adsComplete(ok("2026-09-01"), "2026-09-01", "2026-10-28")).toBe(true);
+    expect(adsComplete(ok("2026-09-02"), "2026-09-01", "2026-10-28")).toBe(false);
+    expect(adsComplete(ok(null), "2020-01-01", "2026-10-28")).toBe(true);
+    expect(adsComplete({ state: "none" }, "2026-10-01", "2026-10-28")).toBe(false);
+  });
+
+  it("needs the synced data to reach the last day too", () => {
+    // The sync stopped on Oct 20: the dates' last 8 days have partial or no spend.
+    expect(adsComplete(ok("2026-09-01", "2026-10-20"), "2026-10-01", "2026-10-28")).toBe(false);
+    expect(adsComplete(ok("2026-09-01", "2026-10-28"), "2026-10-01", "2026-10-28")).toBe(true);
+    expect(adsComplete(ok("2026-09-01", "2026-10-29"), "2026-10-01", "2026-10-28")).toBe(true);
+  });
+
+  it("says which days the synced data covers when it isn't all of them", () => {
+    expect(adsCoverage(ok("2026-09-01", "2026-10-28"), "2026-10-01", "2026-10-28")).toBeNull();
+    expect(adsCoverage({ state: "waiting" }, "2026-10-01", "2026-10-28")).toBeNull();
+    expect(adsCoverage(ok("2026-10-05", "2026-10-28"), "2026-10-01", "2026-10-28")).toEqual({
+      from: "2026-10-05",
+      to: "2026-10-28",
+      startsLate: true,
+      endsEarly: false,
     });
-    expect(adsComplete(ok("2026-09-01"), "2026-10-01")).toBe(true);
-    expect(adsComplete(ok("2026-09-01"), "2026-09-01")).toBe(true);
-    expect(adsComplete(ok("2026-09-02"), "2026-09-01")).toBe(false);
-    expect(adsComplete(ok(null), "2020-01-01")).toBe(true);
-    expect(adsComplete({ state: "none" }, "2026-10-01")).toBe(false);
+    expect(adsCoverage(ok("2026-09-01", "2026-10-26"), "2026-10-01", "2026-10-28")).toEqual({
+      from: "2026-10-01",
+      to: "2026-10-26",
+      startsLate: false,
+      endsEarly: true,
+    });
+    expect(adsCoverage(ok("2026-10-05", "2026-10-26"), "2026-10-01", "2026-10-28")).toMatchObject({ from: "2026-10-05", to: "2026-10-26" });
+    // Today only, before tonight's sync: none of the dates are complete.
+    const today = adsCoverage(ok("2026-09-01", "2026-10-27"), "2026-10-28", "2026-10-28");
+    expect(today).toMatchObject({ endsEarly: true, to: "2026-10-27" });
+    expect(today && today.from > today.to).toBe(true);
   });
 });
 

@@ -77,7 +77,7 @@ export async function readAds(ownerId: string, clientId: string, range: Range, l
     const inScope = linked.filter((a) => scope.customerIds.includes(a.customer_id));
     const synced = inScope.filter((a) => a.backfilled_at);
     if (!synced.length) return without({ state: "waiting" }, timeZones);
-    const { dataStart, updatedAt } = scopeCoverage(
+    const { dataStart, dataEnd, updatedAt } = scopeCoverage(
       synced.map((a) => ({ timeZone: a.time_zone, backfilledAt: a.backfilled_at, lastSyncedAt: a.last_synced_at }))
     );
     const from = dataStart && dataStart > range.startDate ? dataStart : range.startDate;
@@ -87,6 +87,7 @@ export async function readAds(ownerId: string, clientId: string, range: Range, l
         state: "ok",
         currency: scope.currency || null,
         dataStart,
+        dataEnd,
         updatedAt,
         accounts: synced.map((a) => ({ customerId: a.customer_id, name: a.name || formatCustomerId(a.customer_id) })),
         waiting: inScope.length - synced.length,

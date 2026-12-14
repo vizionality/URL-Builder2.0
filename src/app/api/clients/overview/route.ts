@@ -8,7 +8,7 @@ import { searchAnalytics } from "@/lib/gsc";
 import { totalsOf } from "@/lib/gsc-report";
 import { healthFlags, last28, type Metric } from "@/lib/client-health";
 import { todayUtc } from "@/lib/dates";
-import { goalsAround, hasGoals, monthOf, type GoalRow, type GoalsView } from "@/lib/goals";
+import { goalsAround, hasGoals, monthOf, type GoalRow, type GoalsView, type Unavailable } from "@/lib/goals";
 import { goalsView, type Ga4Access } from "@/lib/goals-progress";
 import { GoalsSetupError, goalRowsByClient } from "@/lib/goals-store";
 
@@ -49,7 +49,7 @@ export async function GET() {
       const rows = goalRows.get(c.id) ?? [];
       const wantsGoals = goalsAround(rows, thisMonth).some(hasGoals);
       let goals: Promise<GoalsView | null> | null = null;
-      const loadGoals = (ga4?: Ga4Access | { note: string }) =>
+      const loadGoals = (ga4?: Ga4Access | Unavailable) =>
         goalsView({ ownerId: user.id, client: c, rows, month: null, ga4 }).catch((err) => {
           console.error(`clients overview: goals failed for ${c.slug}:`, err);
           return null;
@@ -84,7 +84,7 @@ export async function GET() {
       }
 
       if (wantsGoals && !goals) {
-        goals = loadGoals(conn && c.property_id ? { note: "Google access expired. Reconnect Google Analytics." } : undefined);
+        goals = loadGoals(conn && c.property_id ? { note: "Google access expired. Reconnect Google Analytics.", reason: "error" } : undefined);
       }
 
       if (conn && c.gsc_site_url) {

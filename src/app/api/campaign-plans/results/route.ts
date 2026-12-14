@@ -32,8 +32,9 @@ const MAX_GA4_ROWS = (MAX_RESULT_DAYS + 10) * 50;
 // accounts', else UTC): each campaign's GA4 sessions, engaged sessions and key
 // events by its name (the client's bot filter), and for Google Ads campaigns
 // the synced spend, clicks and conversions of the campaigns with its name
-// (never a Google Ads request), against its budget. Computed on read, never
-// stored. Any team member who can see the client; not on shared links.
+// (never a Google Ads request) up to the last complete synced day, against its
+// budget for the same days. Computed on read, never stored. Any team member
+// who can see the client; not on shared links.
 export async function GET(req: Request) {
   const ctx = await contentContext(req, "read");
   if ("error" in ctx) return ctx.error;
@@ -66,7 +67,7 @@ export async function GET(req: Request) {
         through,
         ga4: ga4State,
         ads: null,
-        ...planResults({ plan, through, ga4: null, ads: null, adsCurrency: null }),
+        ...planResults({ plan, through, ga4: null, ads: null, adsCurrency: null, adsStart: null, adsEnd: null }),
         currency: plan.currency,
       };
       return NextResponse.json(body, noStore);
@@ -90,6 +91,9 @@ export async function GET(req: Request) {
         ga4: ga4.state.state === "ok" ? ga4Days(ga4.rows) : null,
         ads: adsOk ? adsDays(ads.rows) : null,
         adsCurrency: adsOk?.currency ?? null,
+        // Spend runs to the last complete synced day, compared with the plan for the same days.
+        adsStart: adsOk?.dataStart ?? null,
+        adsEnd: adsOk?.dataEnd ?? null,
       }),
       currency: plan.currency,
     };

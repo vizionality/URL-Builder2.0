@@ -16,7 +16,7 @@ import { GscAccessError, searchAnalytics } from "@/lib/gsc";
 import { itemsOf, totalsOf, type GscRow } from "@/lib/gsc-report";
 import { AdsReportTooLargeError, AdsSetupError, linkedAccounts, reportRows, type AdsAccountRow } from "@/lib/google-ads-store";
 import { pickScope, scopeCoverage } from "@/lib/google-ads-report";
-import { goalsFor, hasGoals, valuesOf, type GoalRow, type GoalsView } from "@/lib/goals";
+import { goalsFor, hasGoals, valuesOf, type GoalReason, type GoalRow, type GoalsView } from "@/lib/goals";
 import { adsThrough, goalsView } from "@/lib/goals-progress";
 import { GoalsSetupError, goalRows } from "@/lib/goals-store";
 import { ContentSetupError, postedInRange } from "@/lib/content-store";
@@ -32,10 +32,13 @@ import {
   TABLE_BREAKDOWNS,
   adsSummary,
   fillDays,
+  GSC_LAG_DAYS,
   gscEarliest,
   gscMovers,
+  gscThrough,
   gscTop,
   linksBuilt,
+  periodsThrough,
   readTotals,
   reportDrivers,
   reportPeriods,
@@ -262,6 +265,11 @@ async function readGoalRows(ownerId: string, clientId: string): Promise<GoalRow[
   }
 }
 
+// A source's problem as the kind of reason a goal line keeps.
+function goalReason(s: SourceIssue): GoalReason {
+  return s.state === "waiting" || s.state === "unavailable" || s.state === "error" ? s.state : "setup";
+}
+
 // The month's goals and where they ended (or are heading), with the GA4 access
 // the report already has. Null when the month has no goals.
 async function readGoals(o: LoadOptions, rows: GoalRow[], ga4: Ga4Ready | SourceIssue): Promise<GoalsView | null> {
@@ -272,7 +280,7 @@ async function readGoals(o: LoadOptions, rows: GoalRow[], ga4: Ga4Ready | Source
       client: o.client,
       rows,
       month: o.month,
-      ga4: "ctx" in ga4 ? { propertyId: ga4.ctx.propertyId, token: ga4.ctx.token } : { note: ga4.message },
+      ga4: "ctx" in ga4 ? { propertyId: ga4.ctx.propertyId, token: ga4.ctx.token } : { note: ga4.message, reason: goalReason(ga4) },
       signal: o.signal,
     });
   } catch (err) {
@@ -306,23 +314,38 @@ async function readGsc(
   }
   const site = conn.gsc_site_url;
   const covered = (q: Period) => q.start >= earliest;
-  const read = (q: Period, dimension?: "date" | "query" | "page") =>
+  const read = (q: Period, dimension?: "query" | "page") =>
     searchAnalytics(token, site, { startDate: q.start, endDate: q.end, ...(dimension ? { dimensions: [dimension], rowLimit: GSC_ROWS } : {}) });
   const ifCovered = (q: Period, dimension?: "query" | "page"): Promise<GscRow[] | null> => (covered(q) ? read(q, dimension) : Promise.resolve(null));
   try {
-    const [cur, prev, lastYear, daily, queries, prevQueries, pages, prevPages] = await Promise.all([
-      read(p.current),
-      ifCovered(p.previous),
-      ifCovered(p.lastYear),
-      read(p.current, "date"),
-      read(p.current, "query"),
-      ifCovered(p.previous, "query"),
-      read(p.current, "page"),
-      ifCovered(p.previous, "page"),
+    // Search Console's last days are still being counted: the numbers stop at
+    // the last day it has finished (`gscThrough`), and the month before and a
+    // year earlier count as many days, so a change never compares fewer days
+    // with more.
+    let through = p.current.end;
+    if (p.current.end > addDays(today, -GSC_LAG_DAYS)) {
+      const daily = await searchAnalytics(token, site, {
+        startDate: p.current.start,
+        endDate: p.current.end,
+        dimensions: ["date"],
+        rowLimit: GSC_ROWS,
+        dataState: "final",
+      });
+      through = gscThrough(daily.map((r) => r.keys?.[0] ?? "").filter(Boolean).sort().at(-1) ?? null, today);
+    }
+    const days = periodsThrough(p, through);
+    if (!days) return none(issue("waiting", "Search Console runs 2 to 3 days behind, so it doesn't have a complete day of this month yet."));
+    const [cur, prev, lastYear, queries, prevQueries, pages, prevPages] = await Promise.all([
+      read(days.current),
+      ifCovered(days.previous),
+      ifCovered(days.lastYear),
+      read(days.current, "query"),
+      ifCovered(days.previous, "query"),
+      read(days.current, "page"),
+      ifCovered(days.previous, "page"),
     ]);
     // No rows: Search Console has nothing for those days (before the site was added).
     const totals = (rows: GscRow[] | null) => (rows?.length ? totalsOf(rows) : null);
-    const through = daily.map((r) => r.keys?.[0] ?? "").filter(Boolean).sort().at(-1) ?? null;
     const q = itemsOf(queries);
     const pq = prevQueries ? itemsOf(prevQueries) : null;
     const pg = itemsOf(pages);
@@ -334,7 +357,7 @@ async function readGsc(
         current: totalsOf(cur),
         previous: totals(prev),
         lastYear: totals(lastYear),
-        through,
+        through: days.current.end,
         queries: gscTop(q, pq),
         pages: gscTop(pg, ppg),
       },
@@ -361,7 +384,9 @@ async function readAccounts(ownerId: string, clientId: string): Promise<AdsAccou
 }
 
 // The accounts in the currency most of the client's accounts use (totals never
-// add up currencies), from the first day all of them have synced.
+// add up currencies), from the first day all of them have synced through the
+// last day all of them have (the month before and a year earlier then count
+// as many days).
 async function readAds(ownerId: string, accounts: AdsAccountRow[] | SourceIssue, p: ReportPeriods): Promise<ReportAds | SourceIssue> {
   if (!Array.isArray(accounts)) return accounts;
   if (!accounts.length) return issue("no_accounts", "No Google Ads accounts are linked to this client.");
@@ -378,12 +403,15 @@ async function readAds(ownerId: string, accounts: AdsAccountRow[] | SourceIssue,
   if (dataStart && dataStart > p.current.start) {
     return issue("unavailable", `The app's Google Ads data starts on ${formatDay(dataStart, true)}, after this month began.`);
   }
+  const through = adsThrough(synced);
+  const days = periodsThrough(p, through);
+  if (!days) return issue("waiting", "The synced Google Ads data doesn't have a complete day of this month yet: each night's sync fills in the day before.");
   const covered = (q: Period) => !dataStart || dataStart <= q.start;
   const ids = synced.map((a) => a.customer_id);
   try {
     const [recent, older] = await Promise.all([
-      reportRows(ownerId, ids, covered(p.previous) ? p.previous.start : p.current.start, p.current.end),
-      covered(p.lastYear) ? reportRows(ownerId, ids, p.lastYear.start, p.lastYear.end) : Promise.resolve([]),
+      reportRows(ownerId, ids, covered(days.previous) ? days.previous.start : days.current.start, days.current.end),
+      covered(days.lastYear) ? reportRows(ownerId, ids, days.lastYear.start, days.lastYear.end) : Promise.resolve([]),
     ]);
     return {
       state: "ok",
@@ -391,8 +419,8 @@ async function readAds(ownerId: string, accounts: AdsAccountRow[] | SourceIssue,
       accounts: synced.length,
       otherCurrencies: accounts.length - inScope.length,
       syncing: inScope.length - synced.length,
-      through: adsThrough(synced),
-      ...adsSummary([...older, ...recent], p, dataStart),
+      through,
+      ...adsSummary([...older, ...recent], days, dataStart),
     };
   } catch (err) {
     if (err instanceof AdsSetupError) return issue("setup", "Google Ads isn't set up in this app yet.");

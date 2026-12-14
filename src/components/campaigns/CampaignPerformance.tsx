@@ -22,6 +22,7 @@ import {
   CAMPAIGN_VIEWS,
   TREND_METRICS,
   adsComplete,
+  adsCoverage,
   builtCampaigns,
   campaignLinks,
   contentPerformance,
@@ -37,6 +38,7 @@ import {
   spendOf,
   summarize,
   trendPoints,
+  type AdsCoverage,
   type BuiltLink,
   type CampaignDetailResponse,
   type CampaignMetrics,
@@ -115,7 +117,7 @@ export function CampaignPerformance() {
   const built = useMemo(() => builtCampaigns(bulk, options, posts ?? []), [bulk, options, posts]);
   const ga4Ok = d?.ga4.state === "ok";
   const rows = useMemo(() => (d ? performanceRows(d.ga4.state === "ok" ? d.campaigns : [], built, d.adsCampaigns) : []), [d, built]);
-  const complete = d ? adsComplete(d.ads, d.startDate) : false;
+  const complete = d ? adsComplete(d.ads, d.startDate, d.endDate) : false;
   const showAds = d?.ads.state === "ok" && rows.some((r) => r.ads);
 
   const [view, setView] = useState<CampaignView>("all");
@@ -157,8 +159,8 @@ export function CampaignPerformance() {
   } else {
     body = (
       <div className={`space-y-4 transition-opacity ${report.loading ? "opacity-60" : ""}`}>
-        <Notices data={d} complete={complete} isAdmin={hasRole(me, "admin")} contentFailed={Boolean(content.error)} />
-        <Tiles data={d} rows={rows} complete={complete} />
+        <Notices data={d} isAdmin={hasRole(me, "admin")} contentFailed={Boolean(content.error)} />
+        <Tiles data={d} rows={rows} />
         <Card
           dataTour="campaigns-table"
           title="Campaigns"
@@ -209,9 +211,10 @@ export function CampaignPerformance() {
   );
 }
 
-function Notices({ data, complete, isAdmin, contentFailed }: { data: CampaignPerformanceResponse; complete: boolean; isAdmin: boolean; contentFailed: boolean }) {
+function Notices({ data, isAdmin, contentFailed }: { data: CampaignPerformanceResponse; isAdmin: boolean; contentFailed: boolean }) {
   const to = useClientPath();
   const ads = data.ads;
+  const cover = adsCoverage(ads, data.startDate, data.endDate);
   return (
     <>
       {data.ga4.state !== "ok" && (
@@ -241,13 +244,7 @@ function Notices({ data, complete, isAdmin, contentFailed }: { data: CampaignPer
       {ads.state === "setup" && isAdmin && (
         <Notice>Google Ads spend isn&apos;t shown: the Google Ads tables aren&apos;t set up in the database yet.</Notice>
       )}
-      {ads.state === "ok" && !complete && ads.dataStart && (
-        <Notice>
-          The synced Google Ads data starts {formatDay(ads.dataStart)}, so spend covers {formatDay(ads.dataStart)} to{" "}
-          {formatDay(data.endDate)}{" "}
-          and cost per key event isn&apos;t shown. Pick dates from then on to see it.
-        </Notice>
-      )}
+      {cover && <Notice>{coverageText(cover, data.startDate, data.endDate)}</Notice>}
       {ads.state === "ok" && ads.waiting > 0 && (
         <Notice>
           {ads.waiting === 1 ? "1 Google Ads account is" : `${ads.waiting} Google Ads accounts are`}{" "}
@@ -270,6 +267,28 @@ function Notices({ data, complete, isAdmin, contentFailed }: { data: CampaignPer
   );
 }
 
+// Why spend doesn't cover every day of the dates, and so cost per key event
+// isn't shown.
+function coverageText(c: AdsCoverage, startDate: string, endDate: string): string {
+  if (c.startsLate && c.from > endDate) return `The synced Google Ads data starts ${formatDay(c.from)}, after these dates, so there's no spend to show.`;
+  if (c.endsEarly && c.to < startDate) {
+    return `The synced Google Ads data is complete through ${formatDay(c.to)}, before these dates (each night's sync fills in the day before), so spend for them may be partial or missing and cost per key event isn't shown.`;
+  }
+  if (c.startsLate && c.endsEarly) {
+    return `The synced Google Ads data covers ${formatDay(c.from)} to ${formatDay(c.to)} of these dates, so spend for the other days is missing or partial and cost per key event isn't shown.`;
+  }
+  if (c.startsLate) {
+    return `The synced Google Ads data starts ${formatDay(c.from)}, so spend covers ${formatDay(c.from)} to ${formatDay(endDate)} and cost per key event isn't shown. Pick dates from then on to see it.`;
+  }
+  return `The synced Google Ads data is complete through ${formatDay(c.to)} (each night's sync fills in the day before), so spend after then may be partial or missing and cost per key event isn't shown. Pick dates through ${formatDay(c.to)} to see it.`;
+}
+
+// The spend tile's note when the synced data doesn't cover every day.
+function coverageNote(c: AdsCoverage): string {
+  if (c.startsLate && c.endsEarly) return `${formatDay(c.from)} to ${formatDay(c.to)}`;
+  return c.endsEarly ? `Complete through ${formatDay(c.to)}` : `From ${formatDay(c.from)}`;
+}
+
 // Tile rows: a class per tile count, so a short row doesn't leave gaps.
 const TILE_GRID: Record<number, string> = {
   1: "sm:grid-cols-2",
@@ -280,8 +299,9 @@ const TILE_GRID: Record<number, string> = {
   6: "sm:grid-cols-3 xl:grid-cols-6",
 };
 
-function Tiles({ data, rows, complete }: { data: CampaignPerformanceResponse; rows: PerformanceRow[]; complete: boolean }) {
+function Tiles({ data, rows }: { data: CampaignPerformanceResponse; rows: PerformanceRow[] }) {
   const ga4Ok = data.ga4.state === "ok";
+  const cover = adsCoverage(data.ads, data.startDate, data.endDate);
   const s = summarize(rows, data.ads.state === "ok");
   // GA4's grand totals less its (direct), (organic), ... rows: every campaign,
   // the ones past the table's 10,000 too.
@@ -318,12 +338,7 @@ function Tiles({ data, rows, complete }: { data: CampaignPerformanceResponse; ro
     tiles.push({
       label: "Google Ads spend",
       value: formatMoney(s.spend, data.ads.currency, "card"),
-      note:
-        !complete && data.ads.dataStart
-          ? `From ${formatDay(data.ads.dataStart)}`
-          : s.adsCampaigns === 1
-            ? "1 campaign"
-            : `${fmtInt(s.adsCampaigns)} campaigns`,
+      note: cover ? coverageNote(cover) : s.adsCampaigns === 1 ? "1 campaign" : `${fmtInt(s.adsCampaigns)} campaigns`,
       hint: data.ads.updatedAt ? `Synced from Google Ads, updated ${formatWhen(data.ads.updatedAt)}.` : "Synced from Google Ads.",
     });
   }

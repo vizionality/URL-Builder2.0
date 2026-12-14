@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { limitAll, withRetry, isTransient, Ga4Error, ga4FailureMessage, batchRunReports, chunk } from "@/lib/ga4-api";
+import { limitAll, withRetry, isTransient, Ga4Error, ga4FailureMessage, batchRunReports, batchRunReportsWithMeta, chunk } from "@/lib/ga4-api";
 
 const tick = () => new Promise((r) => setTimeout(r, 5));
 
@@ -115,6 +115,22 @@ describe("batchRunReports", () => {
     fakeGa4(calls);
     expect(await batchRunReports("123", "tok", [])).toEqual([]);
     expect(calls).toHaveLength(0);
+  });
+
+  it("says how many rows each report has in all", async () => {
+    vi.stubGlobal("fetch", async () => {
+      const row = { dimensionValues: [{ value: "x" }] };
+      // Cut at its limit; complete; GA4 leaving rowCount out (none, or no rows).
+      const reports = [{ rows: [row, row], rowCount: 5 }, { rows: [row], rowCount: 1 }, { rows: [row] }, {}];
+      return { ok: true, json: async () => ({ reports }) } as unknown as Response;
+    });
+    const out = await batchRunReportsWithMeta("123", "tok", [{}, {}, {}, {}]);
+    expect(out.map((r) => [r.rows.length, r.rowCount])).toEqual([
+      [2, 5],
+      [1, 1],
+      [1, 1],
+      [0, 0],
+    ]);
   });
 
   it("chunk splits in order", () => {

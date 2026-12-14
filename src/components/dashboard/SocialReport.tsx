@@ -20,6 +20,7 @@ import {
   NETWORKS,
   TREND_METRICS,
   countDelta,
+  cutNotice,
   dayPosted,
   networkName,
   networksIn,
@@ -172,6 +173,7 @@ function Report({
 }) {
   const to = useClientPath();
   const totals = data.ga4.state === "ok" ? data.totals : null;
+  const cut = data.ga4.state === "ok" ? cutNotice(data.cut) : null;
   const ga4Note =
     data.ga4.state === "not_connected"
       ? "Connect Google Analytics to see the traffic social networks send."
@@ -190,6 +192,7 @@ function Report({
           )}
         </Notice>
       )}
+      {cut && <Notice>{cut}</Notice>}
       {data.content === "setup" && <Notice>Posts from Content aren&apos;t included: Content isn&apos;t set up in the database yet.</Notice>}
       {data.content === "error" && <Notice>Posts from Content couldn&apos;t load, so only Social posts rows show. Try again later.</Notice>}
 

@@ -50,7 +50,7 @@ import {
 import { downloadCsv } from "@/lib/csv";
 import { localToday } from "@/lib/dates";
 import { formatDay, formatPeriod } from "@/lib/explain";
-import { addMonths, dayLabel, monthLabel, type GoalsView } from "@/lib/goals";
+import { addMonths, clientGoalNote, dayLabel, monthLabel, type GoalsView } from "@/lib/goals";
 import { channelLabel, deriveMetrics, formatMoney, statusLabel } from "@/lib/google-ads-report";
 import { pagePath, siteLabel } from "@/lib/gsc-report";
 import { compact } from "@/lib/report";
@@ -136,6 +136,12 @@ function labelsFor(month: string): Labels {
   const short = (m: string, year: boolean) => `${MONTH_SHORT[Number(m.slice(5, 7)) - 1]}${year ? ` ${m.slice(0, 4)}` : ""}`;
   const previous = addMonths(month, -1);
   return { previous: short(previous, previous.slice(0, 4) !== month.slice(0, 4)), lastYear: short(addMonths(month, -12), true) };
+}
+
+// A source whose numbers stop before the report's last day compares as many
+// days of the month before and a year earlier (`periodsThrough`).
+function sameDaysText(p: ReportPeriods): string {
+  return `the same days of ${monthLabel(addMonths(p.month, -1))} and ${monthLabel(addMonths(p.month, -12))}`;
 }
 
 function comparedText(p: ReportPeriods): string {
@@ -229,7 +235,8 @@ function RetryButton({ onRetry }: { onRetry: () => void }) {
 function IssueNotice({ source, issue, href, isAdmin, onRetry }: { source: ReportSource; issue: SourceIssue; href: string; isAdmin: boolean; onRetry: () => void }) {
   const to = useClientPath();
   const portal = useContext(PortalReportContext);
-  const fixable = !portal && isAdmin && (notSetUp(issue) || issue.state === "waiting" || /reconnect/i.test(issue.message));
+  // Waiting on Google Ads' sync: its setup page shows how far it got.
+  const fixable = !portal && isAdmin && (notSetUp(issue) || (issue.state === "waiting" && source === "ads") || /reconnect/i.test(issue.message));
   const retry = issue.state === "error" && (portal || /try again/i.test(issue.message));
   return (
     <Notice>
@@ -483,7 +490,13 @@ function GoalsSection({ goals }: { goals: GoalsView }) {
   return (
     <Section title="Goals">
       <Card>
-        <GoalLines lines={goals.lines} month={goals.month} currency={goals.currency} variant="tile" />
+        <GoalLines
+          lines={goals.lines}
+          month={goals.month}
+          currency={goals.currency}
+          variant="tile"
+          note={(line, detail) => <ForAudience agency={detail} client={clientGoalNote(line)} />}
+        />
         <p className="mt-3 text-xs text-zinc-500">{goalsFootnote(goals)}</p>
       </Card>
     </Section>
@@ -741,10 +754,8 @@ function GscSection({ gsc, periods, labels, isAdmin, onRetry }: SectionProps & {
   ];
   const behind =
     gsc.through && gsc.through < periods.current.end
-      ? ` Search Console runs 2 to 3 days behind, so these numbers go through ${dayLabel(gsc.through)}.`
-      : !gsc.through
-        ? " Search Console has nothing for these days yet."
-        : "";
+      ? ` Search Console runs 2 to 3 days behind, so these numbers go through ${dayLabel(gsc.through)}, compared with ${sameDaysText(periods)}.`
+      : "";
   return (
     <Section title="Google search" note={`Search Console for ${siteLabel(gsc.siteUrl)}.${behind}`}>
       <Tiles tiles={tiles} labels={labels} />
@@ -865,13 +876,13 @@ function AdsSection({ ads, periods, labels, isAdmin, onRetry }: SectionProps & {
   const behind = ads.through && ads.through < periods.current.end ? ads.through : null;
   const agency = [
     `${accounts}, from the app's nightly sync.`,
-    behind ? `Synced through ${dayLabel(behind)}.` : "",
+    behind ? `Synced through ${dayLabel(behind)}, compared with ${sameDaysText(periods)}.` : "",
     ads.otherCurrencies ? `${plural(ads.otherCurrencies, "linked account")} in other currencies ${ads.otherCurrencies === 1 ? "isn't" : "aren't"} counted, as totals never mix currencies.` : "",
     ads.syncing ? `${plural(ads.syncing, "account")} still on the first sync ${ads.syncing === 1 ? "isn't" : "aren't"} counted yet.` : "",
   ];
   const client = [
     `${accounts}.`,
-    behind ? `Data through ${dayLabel(behind)}.` : "",
+    behind ? `Data through ${dayLabel(behind)}, compared with ${sameDaysText(periods)}.` : "",
     ads.otherCurrencies ? "Accounts in other currencies aren't included." : "",
     ads.syncing ? "Some accounts aren't included yet." : "",
   ];

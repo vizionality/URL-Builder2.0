@@ -301,6 +301,11 @@ export const BUDGET_BAND = 0.1;
 // Cost per lead up to 15% above the target is only slightly above.
 export const CPL_CLOSE = 1.15;
 
+// Why a goal can't be measured, so the client's view can say it in its own
+// words (`clientGoalNote`): its source isn't set up, is still syncing, failed,
+// or has no data for this month.
+export type GoalReason = "setup" | "waiting" | "error" | "unavailable";
+
 export type GoalLine = {
   metric: GoalMetric;
   target: number;
@@ -320,8 +325,10 @@ export type GoalLine = {
   through: string | null;
   days: number;
   daysInMonth: number;
-  // Why it can't be measured (unavailable).
+  // Why it can't be measured (unavailable), in the team's words, and the kind
+  // of reason.
   note: string | null;
+  reason?: GoalReason;
   // Cost per lead's parts.
   spend?: number;
   conversions?: number;
@@ -424,13 +431,34 @@ export function upcomingLine(metric: GoalMetric, target: number): GoalLine {
   return { ...base(metric, target, null, null), actual: null, projected: null, pct: null, status: "upcoming", tone: "neutral" };
 }
 
-export function unavailableLine(metric: GoalMetric, target: number, note: string): GoalLine {
-  return { ...base(metric, target, null, null), actual: null, projected: null, pct: null, status: "unavailable", tone: "neutral", note };
+export function unavailableLine(metric: GoalMetric, target: number, note: string, reason: GoalReason): GoalLine {
+  return { ...base(metric, target, null, null), actual: null, projected: null, pct: null, status: "unavailable", tone: "neutral", note, reason };
+}
+
+// What the client reads when a goal can't be measured (a portal link or a
+// printed report): a plain line in place of the team's setup steps.
+export function clientGoalNote(l: Pick<GoalLine, "metric" | "reason">): string {
+  const what = GOAL_INFO[l.metric].money ? "Google Ads data" : "Website traffic data";
+  switch (l.reason) {
+    case "waiting":
+      return `${what} isn't ready yet.`;
+    case "error":
+      return `${what} couldn't load.`;
+    case "unavailable":
+      return `${what} isn't available for this month.`;
+    default:
+      return `${what} isn't part of this report, so this goal isn't tracked here.`;
+  }
+}
+
+// The lines as the client reads them.
+export function clientGoalLines(lines: GoalLine[]): GoalLine[] {
+  return lines.map((l) => (l.status === "unavailable" ? { ...l, note: clientGoalNote(l) } : l));
 }
 
 // ---------- A month's lines from the daily numbers ----------
 
-export type Unavailable = { note: string };
+export type Unavailable = { note: string; reason: GoalReason };
 
 // GA4 by day (the property's dates), complete through `through`.
 export type Ga4Days = {
@@ -474,21 +502,21 @@ export function goalLines(
       continue;
     }
     if (metric === "leads" || metric === "sessions") {
-      if (!ga4) lines.push(unavailableLine(metric, target, "GA4 data couldn't load."));
-      else if ("note" in ga4) lines.push(unavailableLine(metric, target, ga4.note));
+      if (!ga4) lines.push(unavailableLine(metric, target, "GA4 data couldn't load.", "error"));
+      else if ("note" in ga4) lines.push(unavailableLine(metric, target, ga4.note, ga4.reason));
       else {
         const p = paceSeries(ga4[metric], month, ga4.through, { ...COUNT_PACE, historyFrom: ga4.historyFrom });
         lines.push(countLine(metric, target, p, ga4.through));
       }
       continue;
     }
-    if (!ads) lines.push(unavailableLine(metric, target, "Google Ads data couldn't load."));
-    else if ("note" in ads) lines.push(unavailableLine(metric, target, ads.note));
+    if (!ads) lines.push(unavailableLine(metric, target, "Google Ads data couldn't load.", "error"));
+    else if ("note" in ads) lines.push(unavailableLine(metric, target, ads.note, ads.reason));
     else if (ads.dataStart && ads.dataStart > firstDay(month)) {
-      lines.push(unavailableLine(metric, target, `The synced Google Ads data starts ${dayLabel(ads.dataStart)}.`));
+      lines.push(unavailableLine(metric, target, `The synced Google Ads data starts ${dayLabel(ads.dataStart)}.`, "unavailable"));
     } else if (ads.through < firstDay(month) && today > addDays(firstDay(month), 2)) {
       // The syncs stopped before the month began (a new month waits a day or two for its first).
-      lines.push(unavailableLine(metric, target, `The synced Google Ads data runs through ${dayLabel(ads.through)}.`));
+      lines.push(unavailableLine(metric, target, `The synced Google Ads data runs through ${dayLabel(ads.through)}.`, "unavailable"));
     } else {
       const spend = paceSeries(ads.spend, month, ads.through, { ...SPEND_PACE, historyFrom: ads.historyFrom });
       if (metric === "adsSpend") lines.push(spendLine(target, spend, ads.through));

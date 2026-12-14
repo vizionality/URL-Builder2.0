@@ -42,13 +42,16 @@ export type GscQuery = {
   endDate: string;
   dimensions?: ("date" | "query" | "page" | "country" | "device")[];
   rowLimit?: number;
+  // "all" (the default) includes the last days' fresh, still changing numbers;
+  // "final" only days Google has finished counting.
+  dataState?: "all" | "final";
 };
 
 export async function searchAnalytics(token: string, siteUrl: string, q: GscQuery): Promise<GscRow[]> {
   const d = await call<{ rows?: GscRow[] }>(
     token,
     `/sites/${encodeURIComponent(siteUrl)}/searchAnalytics/query`,
-    { ...q, dataState: "all" }
+    { dataState: "all", ...q }
   );
   return d.rows ?? [];
 }

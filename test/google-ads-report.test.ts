@@ -4,6 +4,7 @@ import {
   ADS_METRICS,
   ADS_SCORECARDS,
   EMPTY_BASE,
+  adsDataEnd,
   adsDataStart,
   bucketAdsDays,
   buildAdsReport,
@@ -141,15 +142,25 @@ describe("synced data coverage", () => {
     expect(adsDataStart("UTC", "not a date")).toBeNull();
   });
 
-  it("takes the latest start and the oldest sync among synced accounts", () => {
+  it("is complete through the day before the last sync, in the account's time zone", () => {
+    // 03:00 UTC is still Dec 10 in Los Angeles, so Dec 10 was still running there.
+    expect(adsDataEnd("America/Los_Angeles", "2026-12-11T03:00:00Z")).toBe("2026-12-09");
+    expect(adsDataEnd("UTC", "2026-12-11T03:00:00Z")).toBe("2026-12-10");
+    // 10:00 UTC is 19:00 in Tokyo: Dec 11 isn't over there until the next sync.
+    expect(adsDataEnd("Asia/Tokyo", "2026-12-11T10:00:00Z")).toBe("2026-12-10");
+    expect(adsDataEnd("UTC", null)).toBeNull();
+    expect(adsDataEnd("UTC", "not a date")).toBeNull();
+  });
+
+  it("takes the latest start, the earliest complete day and the oldest sync among synced accounts", () => {
     expect(
       scopeCoverage([
         { timeZone: "UTC", backfilledAt: "2026-12-01T10:00:00Z", lastSyncedAt: "2026-12-11T10:00:00Z" },
         { timeZone: "UTC", backfilledAt: "2026-10-01T10:00:00Z", lastSyncedAt: "2026-12-10T10:00:00Z" },
         { timeZone: "UTC", backfilledAt: null, lastSyncedAt: null },
       ])
-    ).toEqual({ dataStart: "2026-09-02", updatedAt: "2026-12-10T10:00:00Z" });
-    expect(scopeCoverage([])).toEqual({ dataStart: null, updatedAt: null });
+    ).toEqual({ dataStart: "2026-09-02", dataEnd: "2026-12-09", updatedAt: "2026-12-10T10:00:00Z" });
+    expect(scopeCoverage([])).toEqual({ dataStart: null, dataEnd: null, updatedAt: null });
   });
 });
 
