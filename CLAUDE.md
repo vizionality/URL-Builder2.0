@@ -54,11 +54,12 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   website URL (keeping its other parameters and #fragment) and UTM fields; columns (Link or Website URL, UTM Source,
   UTM Medium, UTM Campaign, UTM Content, a date, Post link; names read loosely) win over the link's tags. A live
   preview shows the new rows, those skipped (already in the project, in Social posts from Content, or repeated) and
-  each line that can't be imported, with why. Up to 500 new rows at a time (importing the same text again adds the
-  rest). Rows keep the file's date (Social posts: Posted, plus the post link; elsewhere `builtAt`) or have none, never
-  the day of the import; their values are added to UTM Options, the empty rows on screen give way, and Undo takes
-  them out again. An import that would take the client's data past what `/api/client-data` saves (`MAX_SAVE_CHARS`,
-  `lib/storage-merge.ts`) is refused, saying about how many rows fit.
+  each line that can't be imported, with why (a line or row over 10,000 characters is listed, not read:
+  `MAX_LINE_CHARS`; the import reads in one pass, so crafted text can't hold the page up). Up to 500 new rows at a
+  time (importing the same text again adds the rest). Rows keep the file's date (Social posts: Posted, plus the post
+  link; elsewhere `builtAt`) or have none, never the day of the import; their values are added to UTM Options, the
+  empty rows on screen give way, and Undo takes them out again. An import that would take the client's data past what
+  `/api/client-data` saves (`MAX_SAVE_CHARS`, `lib/storage-merge.ts`) is refused, saying about how many rows fit.
 - Social posts (`lib/social-posts.ts`, unit-tested; `components/bulk/SocialPostsTable.tsx`): a project every client
   has (id `social-posts`) beside the others, outside the 5, never renamed or deleted, saved once it's opened or gets a
   row. It shows the drafts marked as posted in Content with the tagged links that went out, read from Content each
@@ -145,18 +146,20 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   route's `MODEL`, server-side fallbacks, effort low, the shared context cached), by `action`:
   - `outline`: a new plan, from New plan's Draft with Claude (a brief: what's promoted, the offer, dates, budget,
     channels, areas, landing pages, anything else and a working title, plus a past plan whose layout to follow,
-    `exampleId`, never its facts) or Import a plan (a .docx, read in the browser by `lib/docx-text.ts`, unit-tested, so
-    only its text is sent, or pasted text; up to 60,000 characters, copied as written). Streams JSON lines (`start`,
-    `progress` with the campaigns so far, then `done` with the saved plan, or `error`); it isn't tied to the page
-    (`after`), and a call stopped by the time limit saves the campaigns Claude finished, flagged as cut. The brief and
-    the plan followed save with the plan (`brief`, `examplePlanId`; Edit details and Team notes show the brief).
+    `exampleId`, never its facts) or Import a plan (a .docx, read in the browser by `lib/docx-text.ts`, one pass over
+    each part, unit-tested, so only its text is sent, or pasted text; up to 60,000 characters, copied as written).
+    Streams JSON lines (`start`, `progress` with the campaigns so far, then `done` with the saved plan, or `error`);
+    it isn't tied to the page (`after`), and a call stopped by the time limit saves the campaigns Claude finished,
+    flagged as cut. The brief and the plan followed save with the plan (`brief`, `examplePlanId`; Edit details and
+    Team notes show the brief).
   - `fill`: one ad group's keywords, negatives and ads, or one campaign's negatives and assets, saved only into what's
     still empty, against the plan as it is now (5 tries on a write race). The plan's Write with Claude panel lists
     what has none yet and writes them 3 at a time (Stop ends after the ones under way). For an imported plan it sends
     the document again (kept in the tab, sessionStorage `campaignPlanAi:<id>`; else choose or paste it again), so
     Claude copies its text instead of writing.
   - `rewrite`: the details, a campaign or a group as its editor has it, changed as an instruction says (up to 2,000
-    characters); back in the editor, not saved, with Undo Claude's change.
+    characters); back in the editor, not saved, with Undo Claude's change. A section over 100,000 characters as JSON
+    (`REWRITE_VALUE_CHARS`, more than a group with 20 full ads) is refused before the budget is read (413).
   - `fix`: the lines over their limits in a group's ads or a campaign's assets (up to 100), shortened: from the
     panel's Shorten them with Claude, each saved as a normal edit (a conflict leaves it), or the editors' Fix N lines.
 - What Claude reads: the plan, the brief, the client's name and website, Content's brand voice and the facts about the
@@ -164,11 +167,15 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   Draft with Claude shows the facts to edit: changed ones save first, on the version read (`PATCH
   /api/content/voice`); when someone saved other facts since, theirs show under the box (Use theirs, Keep mine) and
   nothing is sent until one is picked.
-  It writes a [placeholder] for anything it wasn't given, and a link it wasn't given (in the brief, facts, document or
-  plan, or the client's website) is dropped, so the checks ask for one. Each call counts against the monthly AI budget
-  (`ai_usage` features plan_outline, plan_copy, plan_rewrite and plan_fix); admins see "AI this month" in the panel
-  and New plan, nobody else sees costs. Claude gets until 8 seconds before the route's 60-second limit; a refusal says
-  so. Without ANTHROPIC_API_KEY the Claude buttons don't show.
+  It writes a [placeholder] for anything it wasn't given. A link counts as given when it's in the brief or document,
+  the facts, the plan or what was asked, or is the client's website (`givenLinks`; never the plan followed or the
+  sample post, which show a layout and a voice): any other is dropped from final URLs and sitelinks, so the checks ask
+  for one, and becomes [link] in image and video lines and creative notes, which show as links in the plan and the
+  client's review (a line or note that was only such links goes: `groupWithKnownLinks`). Each call counts against the
+  monthly AI budget (`ai_usage` features plan_outline, plan_copy, plan_rewrite and plan_fix; a call cut off part way
+  at the most it can have cost, all the output it was allowed: `cutUsage`, `lib/explain.ts`); admins see "AI this
+  month" in the panel and New plan, nobody else sees costs. Claude gets until 8 seconds before the route's 60-second
+  limit; a refusal says so. Without ANTHROPIC_API_KEY the Claude buttons don't show.
 - Print: the Plan tab whichever tab is open (`usePrintTitle`: "<client>, <title>"), without the app, the editing
   controls, copy buttons, checks, team notes or history; campaign and group headings stay with what follows; ends
   "Prepared on <date>.".
@@ -347,7 +354,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
 - Budget: one monthly AI budget per account shared with Ask AI, Campaign Creator's suggestions, report summaries and
   Campaign Plans (`lib/ai-budget.ts`, `AI_MONTHLY_BUDGET_USD`); admins see "AI this month" under the composer,
   nobody else sees costs. Claude gets until 8 seconds before the route's 60-second limit; a call stopped there keeps
-  the drafts it finished, and its cost counts either way.
+  the drafts it finished, and its cost counts either way (a call cut off part way at the most it can have cost, all
+  the output it was allowed, as its thinking isn't counted until the end: `cutUsage`).
 
 ### Dashboard (/dashboard)
 - A GA4 report modeled on the Hearthside Looker Studio dashboard. Header: session medium
@@ -477,8 +485,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   fallbacks on, effort low) and streams JSON lines back: `numbers`, `text` pieces, then `done` or `error`. The
   answer still finishes and saves if the chat closes (`after`). Claude gets until 8 seconds before the route's
   60-second limit (and isn't asked when gathering the numbers left less than 10 seconds); an answer stopped there is
-  saved as cut, so its cost still counts. Answers save per client in `ai_answers`
-  (migrations `20261007_ai_answers.sql` and `20261008_ai_answers_card.sql` for the card, `widget_id`;
+  saved as cut, so its cost still counts (at the most it can have cost: `cutUsage`). Answers save per client in
+  `ai_answers` (migrations `20261007_ai_answers.sql` and `20261008_ai_answers_card.sql` for the card, `widget_id`;
   RLS-no-policies, only `lib/ai-answers-store.ts` queries it); `GET /api/ai/explain?widget=` lists a card's chat
   (same filters) when it reopens. The same metric, dates, filters, bot rules, question and earlier answer reuse a
   saved answer at no cost (a period ending in the last 3 days is redone after 6 hours, as GA4 fills those days in).
@@ -781,10 +789,11 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   `error`. Claude reads only the app's compact text of the numbers (`reportDataText`: the comparisons, the segments
   that moved most across more GA4 breakdowns, Search Console's movers, goals, ads and posts), writes in plain words for
   the client and invents nothing. It finishes and saves if the page closes (`after`), gets until 8 seconds before the
-  route's 60-second limit, and counts against the monthly AI budget (`ai_usage`, feature `report_summary`). `PATCH`
-  saves a summary someone wrote or edited and `DELETE` removes it; these and Claude's send the version they read
-  (`expectedUpdatedAt`; 409 with theirs, shown under the editor). `GET` gives the month's summary, whether Claude is
-  set up and, for admins, the month's AI spend. Viewers read and copy it.
+  route's 60-second limit, and counts against the monthly AI budget (`ai_usage`, feature `report_summary`; cut off
+  part way, at the most it can have cost: `cutUsage`). `PATCH` saves a summary someone wrote or edited and `DELETE`
+  removes it; these and Claude's send the version they read (`expectedUpdatedAt`; 409 with theirs, shown under the
+  editor). `GET` gives the month's summary, whether Claude is set up and, for admins, the month's AI spend. Viewers
+  read and copy it.
 - Export (CSV): the report's numbers with the month before and the same month a year earlier (`reportCsv`).
 - Client portal: analysts show a month in the client portal from the strip above the summary (`ReportShare.tsx`), and
   every active portal link of the client then lists it under Monthly reports (see Client portal), with the summary and
@@ -856,6 +865,7 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   `lib/google-ads-report.ts`, with a "text" style for sentences), copy to clipboard (`copyText`, `lib/clipboard.ts`,
   which falls back to a prompt), Escape to close (`lib/use-escape.ts`), JSON-only requests (`isJsonRequest`,
   `lib/request-guard.ts`; 415 otherwise), the utm_content rule (`UTM_CONTENT_RE` / `cleanUtmContent`, `lib/utm.ts`),
+  the punctuation after a link found in text (`trimLinkEnd`, `lib/utm.ts`),
   reading a streamed JSON lines response in the browser (`readJsonLines`, `lib/ndjson.ts`), naming the PDF a page
   prints to (`usePrintTitle`, `lib/use-print-title.ts`), checking a cron route's CRON_SECRET (`cronAuthorized`,
   `lib/cron-auth.ts`), sending an email (`sendEmail`, `lib/email.ts`), showing what depends on the browser's clock or
@@ -863,6 +873,10 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   someone (`attentionStore`, `lib/use-attention.ts`) and server reads that can match more rows than Supabase returns
   at once (1,000) or more ids than fit in a request's address (`allRows` and `paged` read a page at a time by id,
   `chunked` splits id lists 100 at a time: `lib/db-paging.ts`).
+- Text someone pastes, uploads or imports is read in one pass: no pattern that goes back over a long run again and
+  again (a run then `$`, as in /[.,)]+$/, or a tag search that can run past the next "<", as in /<a[^>]*?>/); a loop
+  or a pattern that stops at the next "<" instead. Tests time such crafted input (`test/bulk-import.test.ts`,
+  `test/docx-text.test.ts`).
 - Rate limits: `rateLimit` (`lib/rate-limit.ts`, in memory per server instance, best effort) drops its own expired
   windows once a minute and refuses keys over 256 characters without storing them (`MAX_KEY_CHARS`); routes only call
   `rateLimit`, and public routes check a token's shape before it goes into a key.

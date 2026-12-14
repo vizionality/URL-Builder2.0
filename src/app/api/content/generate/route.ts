@@ -4,7 +4,7 @@ import { after, NextResponse } from "next/server";
 import { atLeast } from "@/lib/roles";
 import { rateLimit } from "@/lib/rate-limit";
 import { aiMonthUsage } from "@/lib/ai-budget";
-import { usageCost } from "@/lib/explain";
+import { cutUsage, usageCost } from "@/lib/explain";
 import {
   EMPTY_VOICE,
   MAX_BODY,
@@ -179,11 +179,9 @@ export async function POST(req: Request) {
     try {
       message = await s.finalMessage();
     } catch (err) {
-      // Cut off part way: count what it used so far against the budget.
+      // Cut off part way: count the most it can have used against the budget.
       const partial = s.currentMessage;
-      const usage = partial
-        ? { ...partial.usage, output_tokens: Math.max(partial.usage.output_tokens ?? 0, Math.ceil(streamed.length / 4)), iterations: null }
-        : null;
+      const usage = partial ? cutUsage(partial, MAX_TOKENS) : null;
       // Out of time: keep the drafts Claude had finished.
       const finished = outOfTime ? draftsIn(streamed) : [];
       if (finished.length && usage) {

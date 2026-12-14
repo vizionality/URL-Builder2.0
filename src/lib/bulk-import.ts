@@ -7,7 +7,7 @@ import { rowContent, rowLink, withOptionValues } from "@/lib/bulk-rows";
 import { checkPostUrl } from "@/lib/content";
 import { isIsoDate } from "@/lib/dates";
 import { MAX_SAVE_CHARS, saveSize } from "@/lib/storage-merge";
-import { buildUtmUrl, isValidHttpUrl } from "@/lib/utm";
+import { buildUtmUrl, isValidHttpUrl, trimLinkEnd } from "@/lib/utm";
 import type { BulkRow, UtmOptions } from "@/lib/types";
 
 // New rows added at a time. Importing the same file again adds the next ones,
@@ -15,6 +15,9 @@ import type { BulkRow, UtmOptions } from "@/lib/types";
 export const MAX_IMPORT_ROWS = 500;
 // The most text read at once (a paste or a file).
 export const MAX_IMPORT_CHARS = 2_000_000;
+// The longest line or row read: far more than a row of links needs, so a
+// pasted or crafted line that long is listed as a problem instead of read.
+export const MAX_LINE_CHARS = 10_000;
 // The longest link a row may make.
 const MAX_LINK = 2_000;
 
@@ -123,7 +126,7 @@ function linkInLine(line: string): string {
   if (s.length > 1 && s.startsWith('"') && s.endsWith('"')) s = s.slice(1, -1).replace(/""/g, '"').trim();
   if (!/\s/.test(s) && isValidHttpUrl(s)) return s;
   const found = /https?:\/\/[^\s"'<>]+/i.exec(s);
-  return found ? found[0].replace(/[),.;:!?\]}]+$/, "") : s;
+  return found ? trimLinkEnd(found[0]) : s;
 }
 
 // ---------------------------------------------------------------------------
@@ -337,11 +340,23 @@ function addLinkRow(out: ImportRead, line: number, text: string, link: string, t
   else addRow(out, line, text, read.fields, true, { today });
 }
 
+const tooLong = (what: "line" | "row") => `This ${what} is longer than ${MAX_LINE_CHARS.toLocaleString("en-US")} characters, so it isn't read.`;
+
+// A row longer than MAX_LINE_CHARS (a stray paste or a crafted file) is
+// listed as a problem instead of read.
+function rowTooLong(out: ImportRead, rec: TableRow): boolean {
+  if (rec.cells.reduce((n, c) => n + c.length, 0) <= MAX_LINE_CHARS) return false;
+  out.problems.push({ line: rec.line, text: short(rec.cells.map((c) => c.trim()).filter(Boolean).join(", ")), reason: tooLong("row") });
+  return true;
+}
+
 // Links one per line, from `from` (an index into `lines`).
 function readLines(out: ImportRead, lines: string[], from: number, today: string): ImportRead {
   for (let i = from; i < lines.length; i++) {
     const raw = lines[i].trim();
-    if (raw) addLinkRow(out, i + 1, raw, linkInLine(raw), today);
+    if (!raw) continue;
+    if (raw.length > MAX_LINE_CHARS) out.problems.push({ line: i + 1, text: short(raw), reason: tooLong("line") });
+    else addLinkRow(out, i + 1, raw, linkInLine(raw), today);
   }
   return out;
 }
@@ -350,6 +365,7 @@ function readLines(out: ImportRead, lines: string[], from: number, today: string
 // with UTM tags, else the first link.
 function readTabRows(out: ImportRead, records: TableRow[], today: string): ImportRead {
   for (const rec of records) {
+    if (rowTooLong(out, rec)) continue;
     const cells = rec.cells.map(cellText).filter(Boolean);
     const links = cells.filter((c) => /^https?:\/\//i.test(c));
     const link = links.find((c) => /[?&]utm_/i.test(c)) ?? links[0] ?? cells[0] ?? "";
@@ -383,6 +399,7 @@ function readTable(
   const order = columns.has("date") ? dateOrder(rows.map((r) => get(r, "date"))) : "mdy";
   if (order === "dmy") out.info.push("Dates are read day first (31/12/2026), as some can only be read that way.");
   for (const rec of rows) {
+    if (rowTooLong(out, rec)) continue;
     const linkText = get(rec, "link");
     const baseText = get(rec, "baseUrl");
     const text = linkText || baseText || rec.cells.map(cellText).filter(Boolean).join(", ");

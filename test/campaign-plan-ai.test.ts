@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  REWRITE_VALUE_CHARS,
   SYSTEM,
   adLinesOverLimit,
   applyAdFixes,
@@ -20,11 +21,13 @@ import {
   fillGroup,
   fixTask,
   fixesFromClaude,
+  givenLinks,
   groupForClaude,
   groupFormat,
   groupFromClaude,
   groupRewriteFromClaude,
   groupTask,
+  groupWithKnownLinks,
   jsonObjects,
   jsonReply,
   keepKnownLink,
@@ -34,7 +37,9 @@ import {
   planText,
   planWithKnownLinks,
   rewriteTask,
+  rewriteTooBig,
   sectionsOverLimit,
+  textWithKnownLinks,
   voiceText,
 } from "@/lib/campaign-plan-ai";
 import { blankGroup, campaignSettings, cleanPlan, formatKeyword, planDetails, type Plan } from "@/lib/campaign-plans";
@@ -193,6 +198,69 @@ describe("links", () => {
     expect(kept.campaigns[0].finalUrl).toBe("");
     expect(kept.campaigns[0].assets[0].url).toBe("https://acmedoors.com/financing");
     expect(kept.campaigns[0].groups[0].ads[0].finalUrl).toBe("");
+  });
+
+  it("takes links only from what Claude works from, never the plan it follows or the sample post", () => {
+    const voice = { ...EMPTY_VOICE, samplePost: "More at https://acmedoors.com/old-post", facts: "Financing: https://acmedoors.com/financing" };
+    const source = { mode: "draft" as const, brief: "Send people to https://acmedoors.com/spring." };
+    // Claude reads the plan it follows and the sample post, but their links aren't the client's pages for this plan.
+    const context = contextText({ client, voice, source, example: { title: "Last year", text: "Final URL: https://acmedoors.com/last-year" } });
+    expect(context).toContain("https://acmedoors.com/last-year");
+    expect(context).toContain("https://acmedoors.com/old-post");
+    const known = givenLinks({ source, facts: voice.facts, domain: client.domain });
+    const kept = (url: string, set = known) => keepKnownLink(url, set) !== "";
+    expect(["https://acmedoors.com/spring", "https://acmedoors.com/financing/", "https://www.acmedoors.com"].map((u) => kept(u))).toEqual([true, true, true]);
+    expect(["https://acmedoors.com/last-year", "https://acmedoors.com/old-post"].map((u) => kept(u))).toEqual([false, false]);
+    // An import's document, and what else the call carries (the plan, what was asked).
+    const imported = givenLinks({ source: { mode: "import", document: "Final URL: https://acmedoors.com/doc", fileName: null }, facts: "", domain: null }, [
+      "Plan: https://acmedoors.com/plan",
+      "Use https://acmedoors.com/asked",
+    ]);
+    expect(["https://acmedoors.com/doc", "https://acmedoors.com/plan", "https://acmedoors.com/asked", "https://acmedoors.com"].map((u) => kept(u, imported))).toEqual([
+      true,
+      true,
+      true,
+      false,
+    ]);
+  });
+
+  it("takes invented links out of text, keeping what's around them", () => {
+    const known = knownLinks(["https://acmedoors.com/financing"], "acmedoors.com");
+    expect(textWithKnownLinks("Video at https://acmedoors.com/financing.", known)).toBe("Video at https://acmedoors.com/financing.");
+    expect(textWithKnownLinks("Hero shot (see https://stock.example/photo-1).", known)).toBe("Hero shot (see [link]).");
+    expect(textWithKnownLinks("https://stock.example/photo-1", known)).toBe("");
+    expect(textWithKnownLinks(" https://a.example/x, https://b.example/y. ", known)).toBe("");
+    expect(textWithKnownLinks("[link] to add", known)).toBe("[link] to add");
+    expect(textWithKnownLinks("", known)).toBe("");
+  });
+
+  it("checks image and video lines and creative notes too, as they show as links", () => {
+    const p = plan([
+      {
+        ...search,
+        groups: [
+          {
+            name: "A",
+            images: ["Showroom photo", "https://acmedoors.com/financing", "https://stock.example/photo-1", "Hero from https://stock.example/photo-2"],
+            videos: ["https://video.example/invented"],
+            ads: [
+              { finalUrl: "https://acmedoors.com/financing", creative: "https://stock.example/clip.mp4", fields: { headlines: ["Hi"] } },
+              { creative: "Carousel, see https://acmedoors.com/financing" },
+            ],
+          },
+        ],
+      },
+    ]);
+    const known = knownLinks(["https://acmedoors.com/financing"], null);
+    const g = groupWithKnownLinks(p.campaigns[0].groups[0], known);
+    expect(g.images.map((l) => l.text)).toEqual(["Showroom photo", "https://acmedoors.com/financing", "Hero from [link]"]);
+    expect(g.images.map((l) => l.id)).toEqual([0, 1, 3].map((i) => p.campaigns[0].groups[0].images[i].id));
+    expect(g.videos).toEqual([]);
+    expect(g.ads.map((a) => [a.finalUrl, a.creative])).toEqual([
+      ["https://acmedoors.com/financing", ""],
+      ["", "Carousel, see https://acmedoors.com/financing"],
+    ]);
+    expect(planWithKnownLinks(p, known).campaigns[0].groups[0]).toEqual(g);
   });
 });
 
@@ -406,6 +474,24 @@ describe("rewrites", () => {
     expect(task).toContain('no "!"');
     expect(rewriteTask({ target: "details", plan: p, current: {}, instruction: "x" })).toContain("Rewrite the plan's details");
     expect(rewriteTask({ target: "campaign", plan: p, campaign: c, current: {}, instruction: "x" })).toContain("sitelink text 25 characters or fewer".replace("sitelink", "Sitelink"));
+  });
+
+  it(`refuses a section over ${REWRITE_VALUE_CHARS.toLocaleString("en-US")} characters, more than a full ad group`, () => {
+    // 20 responsive search ads with every headline and description at its
+    // limit, 100 keywords and 100 negatives, as the editor sends it (with ids).
+    const ad = {
+      finalUrl: "https://acmedoors.com/garage-doors",
+      paths: ["garage-doors", "replacement"],
+      fields: { headlines: Array.from({ length: 15 }, (_, i) => `Garage door headline ${i}`.padEnd(30, "x")), descriptions: Array.from({ length: 4 }, (_, i) => `Description ${i}`.padEnd(90, "y")) },
+    };
+    const keywords = (f: (i: number) => string) => Array.from({ length: 100 }, (_, i) => f(i));
+    const full = plan([{ ...search, groups: [{ name: "A", focus: "Doors", keywords: keywords((i) => `[garage door ${i}]`), negatives: keywords((i) => `"free ${i}"`), ads: Array(20).fill(ad) }] }]).campaigns[0].groups[0];
+    expect(full.ads).toHaveLength(20);
+    expect(rewriteTooBig(full)).toBe(false);
+    expect(rewriteTooBig({ notes: "x".repeat(REWRITE_VALUE_CHARS - 20) })).toBe(false);
+    expect(rewriteTooBig({ notes: "x".repeat(REWRITE_VALUE_CHARS) })).toBe(true);
+    expect(rewriteTooBig({ ...full, images: Array.from({ length: 200 }, (_, i) => ({ id: `i${i}`, text: "z".repeat(999) })) })).toBe(true);
+    expect(rewriteTooBig(undefined)).toBe(false);
   });
 });
 

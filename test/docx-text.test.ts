@@ -145,4 +145,43 @@ describe("documentText", () => {
     const styles = `<w:styles ${W}><w:style w:styleId="Custom7"><w:name w:val="Heading 3"/></w:style></w:styles>`;
     expect(documentText(doc(p("A", '<w:pStyle w:val="Custom7"/>') + p("B", '<w:pStyle w:val="ListBullet"/>')), { styles })).toBe("### A\n- B");
   });
+
+  it("reads each style on its own: one written as a single tag, one without a name or an id", () => {
+    const styles = [
+      `<w:styles ${W}>`,
+      '<w:style w:type="paragraph" w:styleId="Plain"/>',
+      '<w:style w:styleId="Custom7"><w:name w:val="heading 3"/></w:style>',
+      '<w:style w:styleId="NoName"><w:rPr/></w:style>',
+      '<w:style><w:name w:val="heading 1"/></w:style>',
+      '<w:style w:styleId="Other"><w:basedOn w:val="Normal"/></w:style>',
+      '<w:style w:styleId="Custom8">\n  <w:name w:val="heading 2"/>\n  <w:name w:val="heading 5"/>\n</w:style>',
+      "</w:styles>",
+    ].join("");
+    const body = ["Plain", "Custom7", "NoName", "Other", "Custom8"].map((id) => p(id, `<w:pStyle w:val="${id}"/>`)).join("");
+    expect(documentText(doc(body), { styles })).toBe("Plain\n### Custom7\nNoName\nOther\n## Custom8");
+  });
+
+  it("finds links written with a closing tag, and only hyperlinks", () => {
+    const rels = [
+      "<Relationships>",
+      '<Relationship Id="rId1" Type="x/hyperlink" Target="https://acme.com/one"></Relationship>',
+      '<Relationship\n  Id="rId2"\n  Type="x/image" Target="media/one.png"/>',
+      "</Relationships>",
+    ].join("");
+    const body = ["rId1", "rId2"].map((id) => `<w:p><w:hyperlink r:id="${id}"><w:r><w:t>See ${id}</w:t></w:r></w:hyperlink></w:p>`).join("");
+    expect(documentText(doc(body), { rels })).toBe("See rId1 (https://acme.com/one)\nSee rId2");
+  });
+
+  it("reads crafted parts quickly", () => {
+    // All but the unclosed attribute took 2 to 36 seconds each with patterns
+    // that went back over the rest of the part from every "<"; read in one
+    // pass, under 20 milliseconds each.
+    const start = performance.now();
+    expect(documentText("<a".repeat(200_000))).toBe("");
+    expect(documentText(`<${"a".repeat(400_000)}`)).toBe("");
+    expect(documentText(`<w:t a="${"b".repeat(400_000)}`)).toBe("");
+    expect(documentText(doc(p("Hi")), { styles: "<w:style>".repeat(40_000), rels: "<Relationship".repeat(40_000) })).toBe("Hi");
+    expect(documentText(doc(p("Hi")), { styles: '<w:style w:styleId="a"><w:name '.repeat(20_000), rels: '<Relationship Id="a" '.repeat(20_000) })).toBe("Hi");
+    expect(performance.now() - start).toBeLessThan(1500);
+  });
 });

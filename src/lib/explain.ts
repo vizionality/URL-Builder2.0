@@ -1270,6 +1270,44 @@ export function usageCost(usage: UsageLike, model: string): { inputTokens: numbe
   return { inputTokens, outputTokens, costUsd: Math.round(cost * 1_000_000) / 1_000_000 };
 }
 
+// A streamed call's message as far as it got (the SDK's `currentMessage`).
+export type PartialMessage = {
+  model?: string | null;
+  usage: TokenCounts;
+  content?: readonly { type: string; from?: { model?: string | null } | null }[] | null;
+};
+
+// What a call cut off part way (the time limit, or a dropped connection)
+// counts against the budget. The stream gives the output tokens only in its
+// last event, and thinking streams no text, so how much it wrote can't be
+// known: it counts as writing all it was allowed (`maxTokens`), the most it
+// can have written, with the input the first event gave. When a fallback
+// model took over a refusal (a "fallback" block), each model's attempt counts
+// at the most it can cost: the input and all the earlier attempts could write,
+// at the price of writing them to the cache, and all it was allowed to write.
+export function cutUsage(partial: PartialMessage, maxTokens: number): UsageLike {
+  const u = partial.usage;
+  const handedOver = (partial.content ?? []).filter((b) => b.type === "fallback");
+  if (!handedOver.length) {
+    return {
+      iterations: [
+        {
+          model: partial.model || null,
+          input_tokens: u.input_tokens ?? 0,
+          cache_creation_input_tokens: u.cache_creation_input_tokens ?? 0,
+          cache_read_input_tokens: u.cache_read_input_tokens ?? 0,
+          output_tokens: maxTokens,
+        },
+      ],
+    };
+  }
+  const sent = (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0);
+  const most = sent + maxTokens * handedOver.length;
+  // The models that declined, then the one writing when the call was cut.
+  const models = [...handedOver.map((b) => b.from?.model || null), partial.model || null];
+  return { iterations: models.map((model) => ({ model, cache_creation_input_tokens: most, output_tokens: maxTokens })) };
+}
+
 export const DEFAULT_MONTHLY_BUDGET_USD = 20;
 export function monthlyBudget(raw: string | undefined): number {
   const n = Number(raw);
