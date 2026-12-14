@@ -6,9 +6,12 @@ import {
   DIGEST_HOUR_UTC,
   DIGEST_LIST_MAX,
   DIGEST_MAX_REPORTED,
+  MIN_CHECK_MS,
   accountRecipients,
   alertKey,
   buildDigest,
+  checkBudget,
+  checkOrder,
   clientNameText,
   digestHtml,
   digestSubject,
@@ -17,8 +20,11 @@ import {
   escapeHtml,
   isUnsubscribeToken,
   longDate,
+  mergeChecked,
   planApprovalKey,
+  runOrder,
   unsubscribeLinks,
+  type AccountRun,
   type ClientFindings,
   type DigestCounts,
   type DigestPlan,
@@ -268,6 +274,103 @@ describe("buildDigest: campaign plans", () => {
     expect(digestHtml(d, links)).toContain(">Open Campaign Plans</a>");
     expect(digestSubject(buildDigest({ recipient: writer, findings: findings(), drafts: [], plans: [talking], reported: none }))).toBe("Acme: 3 client comments to answer");
     expect(digestSubject(buildDigest({ recipient: writer, findings: findings(), drafts: [], plans: [approved], reported: none }))).toBe("Acme: 1 plan approved by the client");
+  });
+});
+
+describe("buildDigest: parts that couldn't be read", () => {
+  const viewer: DigestRecipient = { ...writer, userId: "u-viewer", role: "viewer" };
+  const approved = plan({ id: "ok", status: "approved", decision: "approved", decidedVersion: 3, decidedBy: "Jo Client", decidedAt: "2026-12-12T09:00:00Z" });
+  const reminder: DigestReminder = { key: "on:g1", date: "2026-12-13", text: "Turn on Search", late: 0, planId: "p1", clientId: "c1", plan: "Tax Free Week" };
+
+  it("says what's left out to the people who'd hear about it", () => {
+    const drafts = { findings: findings(), drafts: [], reported: none, missing: ["drafts" as const] };
+    expect(buildDigest({ recipient: owner, ...drafts }).leftOut).toEqual(["drafts"]);
+    expect(buildDigest({ recipient: writer, ...drafts }).leftOut).toEqual(["drafts"]);
+    expect(buildDigest({ recipient: viewer, ...drafts }).leftOut).toEqual([]);
+    expect(buildDigest({ recipient: { ...viewer, canApprove: true }, ...drafts }).leftOut).toEqual(["drafts"]);
+    const plans = { findings: findings(), drafts: [], reported: none, missing: ["plans" as const, "reminders" as const] };
+    expect(buildDigest({ recipient: writer, ...plans }).leftOut).toEqual(["plans", "reminders"]);
+    expect(buildDigest({ recipient: viewer, ...plans }).leftOut).toEqual([]);
+    expect(buildDigest({ recipient: owner, findings: findings(), drafts: [], reported: none }).leftOut).toEqual([]);
+  });
+
+  it("without the earlier emails, keeps new alerts and approvals for another day and lists the rest", () => {
+    const d = buildDigest({
+      recipient: writer,
+      findings: findings([alert(), loginProblem()]),
+      drafts: [draft({ status: "approved" })],
+      plans: [approved, plan({ id: "talk", newComments: 2 })],
+      reminders: [reminder],
+      reported: none,
+      today: "2026-12-13",
+      missing: ["history"],
+    });
+    expect(d.counts).toEqual({ ...zero, ready: 1, planComments: 2, reminders: 1 });
+    expect(d.reported).toEqual([]);
+    expect(d.leftOut).toEqual(["alerts", "approvals"]);
+    // Connections to fix don't depend on what earlier emails listed.
+    const admin = buildDigest({ recipient: owner, findings: findings([alert(), loginProblem()]), drafts: [], reported: none, missing: ["history"] });
+    expect(admin.counts).toEqual({ ...zero, fixes: 1 });
+    expect(buildDigest({ recipient: viewer, findings: findings([alert()]), drafts: [], reported: none, missing: ["history"] }).leftOut).toEqual(["alerts"]);
+    expect(buildDigest({ recipient: writer, findings: findings(), drafts: [], reported: none, missing: ["plans", "history"] }).leftOut).toEqual([
+      "plans",
+      "alerts",
+    ]);
+  });
+
+  it("says so at the end of the email", () => {
+    const d = buildDigest({ recipient: writer, findings: findings(null), drafts: [draft({ status: "approved" })], reported: none, missing: ["drafts", "reminders"] });
+    const line = "This email leaves out Content drafts and launch reminders: they couldn't be loaded today. The app shows them.";
+    const text = digestText(d, links);
+    expect(text).toContain(`Alerts couldn't be checked today for Acme. The Anomalies tab checks them when it opens.\n\n${line}`);
+    expect(digestHtml(d, links)).toContain(`>${escapeHtml(line)}</td>`);
+    const one = buildDigest({ recipient: writer, findings: findings(), drafts: [draft({ status: "approved" })], reported: none, missing: ["history"] });
+    expect(digestText(one, links)).toContain("This email leaves out new alerts and client approvals: they couldn't be loaded today.");
+    expect(digestText(buildDigest({ recipient: writer, findings: findings(), drafts: [draft({ status: "approved" })], reported: none }), links)).not.toContain("leaves out");
+  });
+});
+
+describe("the daily run", () => {
+  const account = (ownerId: string, ...clients: string[]) => ({ ownerId, clients: clients.map((id) => ({ id })) });
+  const run = (reachedOn: string | null, checked: Record<string, string> = {}): AccountRun => ({ reachedOn, checked });
+
+  it("takes the accounts not dealt with today, the one that waited longest first", () => {
+    const accounts = [account("a", "a1"), account("b", "b1"), account("c", "c1"), account("d", "d1"), account("e", "e1", "e2")];
+    const runs = new Map<string, AccountRun>([
+      ["a", run("2026-12-13", { a1: "2026-12-13T12:00:05Z" })],
+      ["b", run("2026-12-14")],
+      ["c", run("2026-12-12", { c1: "2026-12-13T12:00:09Z" })],
+      // Reached yesterday, but one of its clients' checks was cut short.
+      ["e", run("2026-12-13", { e1: "2026-12-13T12:00:20Z" })],
+    ]);
+    expect(runOrder(accounts, runs, "2026-12-14").map((a) => a.ownerId)).toEqual(["d", "c", "e", "a"]);
+    expect(runOrder(accounts, new Map(), "2026-12-14").map((a) => a.ownerId)).toEqual(["a", "b", "c", "d", "e"]);
+  });
+
+  it("gives each account its share of the checks' time by its clients", () => {
+    expect(checkBudget(30_000, 2, 6)).toBe(10_000);
+    expect(checkBudget(30_000, 1, 30)).toBe(MIN_CHECK_MS);
+    expect(checkBudget(5_000, 1, 30)).toBe(5_000);
+    expect(checkBudget(30_000, 4, 4)).toBe(30_000);
+    expect(checkBudget(30_000, 4, 1)).toBe(30_000);
+    expect(checkBudget(0, 3, 9)).toBe(0);
+    expect(checkBudget(-200, 3, 9)).toBe(0);
+    expect(checkBudget(30_000, 0, 9)).toBe(0);
+  });
+
+  it("checks the clients never checked first, then the one checked longest ago", () => {
+    const checked = { c1: "2026-12-13T12:00:10Z", c2: "2026-12-12T12:00:10Z", c4: "2026-12-13T12:00:02Z" };
+    expect(checkOrder(["c1", "c2", "c3", "c4", "c5"], checked)).toEqual([2, 4, 1, 3, 0]);
+    expect(checkOrder([], checked)).toEqual([]);
+  });
+
+  it("remembers when each client's checks finished, for the clients still in the account", () => {
+    const before = { c1: "2026-12-12T12:00:00Z", c2: "2026-12-12T12:00:01Z", gone: "2026-12-01T12:00:00Z" };
+    expect(mergeChecked(before, ["c1", "c2", "c3", "c4"], ["c2", "c3"], "2026-12-14T12:00:30Z")).toEqual({
+      c1: "2026-12-12T12:00:00Z",
+      c2: "2026-12-14T12:00:30Z",
+      c3: "2026-12-14T12:00:30Z",
+    });
   });
 });
 

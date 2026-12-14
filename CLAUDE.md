@@ -822,8 +822,10 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   reading a streamed JSON lines response in the browser (`readJsonLines`, `lib/ndjson.ts`), naming the PDF a page
   prints to (`usePrintTitle`, `lib/use-print-title.ts`), checking a cron route's CRON_SECRET (`cronAuthorized`,
   `lib/cron-auth.ts`), sending an email (`sendEmail`, `lib/email.ts`), showing what depends on the browser's clock or
-  time zone only once hydrated (`useInBrowser`, `lib/use-in-browser.ts`) and the sidebar's shared counts of what needs
-  someone (`attentionStore`, `lib/use-attention.ts`).
+  time zone only once hydrated (`useInBrowser`, `lib/use-in-browser.ts`), the sidebar's shared counts of what needs
+  someone (`attentionStore`, `lib/use-attention.ts`) and server reads that can match more rows than Supabase returns
+  at once (1,000) or more ids than fit in a request's address (`allRows` and `paged` read a page at a time by id,
+  `chunked` splits id lists 100 at a time: `lib/db-paging.ts`).
 - Rate limits: `rateLimit` (`lib/rate-limit.ts`, in memory per server instance, best effort) drops its own expired
   windows once a minute and refuses keys over 256 characters without storing them (`MAX_KEY_CHARS`); routes only call
   `rateLimit`, and public routes check a token's shape before it goes into a key.
@@ -1049,14 +1051,26 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   owner, the connection alerts (Google logins to reconnect, lost GA4
   access, Ads accounts that can't sync or whose data is old; one login counts once). Up to 5 of each per client, then
   a link to the rest. No email on a day nothing new needs them.
-- Sent by Vercel Cron (`vercel.json`, 12:00 UTC, `DIGEST_HOUR_UTC`): `/api/cron/digest` with `CRON_SECRET`. Each
-  account in turn: its clients' checks 3 at a time until 35 seconds in (a client not checked in time is named at the
-  end of the email instead), emails until 50 seconds. Each email is claimed first (one row per person and day), so a
-  rerun the same day sends only what didn't go out. Without RESEND_API_KEY and EMAIL_FROM it only cleans up.
+- Sent by Vercel Cron (`vercel.json`, 12:00 UTC, `DIGEST_HOUR_UTC`): `/api/cron/digest` with `CRON_SECRET`. The
+  accounts whose emails today aren't all dealt with yet, the one that waited longest first (`runOrder`: never reached,
+  then the earliest day reached, then the account whose client's checks waited longest). Each account gets its share
+  of the checks' time (until 35 seconds in) by its number of clients, at least 8 seconds (`checkBudget`), and checks
+  its clients 3 at a time, those never checked first, then the one checked longest ago (`checkOrder`); a client not
+  checked in time is named at the end of the email instead. Emails go out until 50 seconds. The drafts, the plans sent
+  to clients, the launch reminders and what the emails of the last 30 days listed are read apart: one that can't be
+  read is left out of that day's emails, which say so (without the earlier emails, new alerts and client approvals
+  wait for the next day), instead of stopping them. Each person's email is built, claimed (one row per person and day)
+  and sent on its own, so one failure doesn't stop the others'. A rerun the same day takes only the accounts not
+  reached (an email that failed or wasn't sent in time, or a part left out) and sends only what didn't go out. Every
+  read takes all its rows, a page at a time and 100 ids a request (`lib/db-paging.ts`). Without RESEND_API_KEY and
+  EMAIL_FROM it only cleans up.
 - Data (migration `20261018_notifications.sql`, RLS-no-policies, only `lib/notifications-store.ts` queries it):
   `notification_settings` (one row per person: the daily email on or off, the unsubscribe token) and
   `notification_digests` (one row per person and day: sending / sent / failed, the counts, the alerts it listed,
-  Resend's message id or the error). The cron deletes rows older than 90 days.
+  Resend's message id or the error). The cron deletes rows older than 90 days. `notification_runs` (migration
+  `20261214_notification_runs.sql`, same rules): one row per account, the last day its emails were all dealt with and
+  nothing was left out (`reached_on`) and when each client's checks last finished (`checked`, `mergeChecked`), kept while
+  the account exists. Until it runs, the accounts go in a fixed order and nothing is recorded.
 - Unsubscribe: every email links to `/unsubscribe?t=<token>` (public, noindex, a confirm button) and carries
   `List-Unsubscribe` and `List-Unsubscribe-Post` headers for the mail app's own button (RFC 8058): `POST
   /api/notifications/unsubscribe` (public, 30 a minute per IP, open to other sites; a GET goes to the page). The

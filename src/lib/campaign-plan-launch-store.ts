@@ -5,8 +5,19 @@
 // by owner and plan; the routes check the plan is the client's first
 // (getPlan). updated_at has no trigger: writes here set it.
 import { createAdminClient } from "@/lib/supabase/admin";
+import { addDays } from "@/lib/dates";
+import { allRows, chunked, paged } from "@/lib/db-paging";
 import { CampaignPlansSetupError, checkPlans, launchPlans, type LaunchPlan } from "@/lib/campaign-plan-store";
-import { MAX_OWN_STEPS, isOwnKey, isStepKey, planDue, type DueReminder, type ReminderEntry, type StepRecord } from "@/lib/campaign-plan-launch";
+import {
+  MAX_OWN_STEPS,
+  REMINDER_LATE_DAYS,
+  isOwnKey,
+  isStepKey,
+  planDue,
+  type DueReminder,
+  type ReminderEntry,
+  type StepRecord,
+} from "@/lib/campaign-plan-launch";
 
 const check = checkPlans;
 
@@ -158,25 +169,63 @@ export async function removeOwnStep(ownerId: string, planId: string, key: string
 
 export type PlanLaunchState = { done: Set<string>; own: ReminderEntry[] };
 
-// For the sidebar's count, the plans list and the daily email: each plan's
-// ticked steps, and the team's own dated steps (their reminders).
-export async function launchStates(ownerId: string, planIds: string[]): Promise<Map<string, PlanLaunchState>> {
+type TickRow = { id: string; plan_id: string; key: string };
+type OwnRow = { id: string; plan_id: string; key: string; title: string | null; due_date: string | null; done_at: string | null };
+
+// What the reminders due by `today` (up to a week late) need of these plans'
+// saved steps, for the sidebar's count, the plans list and the daily email:
+// the ticked steps of each plan with one of the app's reminders in those days,
+// and the team's own steps dated in them. Only those rows, 100 plans a
+// request and a page at a time.
+export async function launchStates(
+  ownerId: string,
+  plans: Pick<LaunchPlan, "id" | "reminders">[],
+  today: string
+): Promise<Map<string, PlanLaunchState>> {
   const out = new Map<string, PlanLaunchState>();
-  if (!planIds.length) return out;
-  const { data, error } = await createAdminClient()
-    .from("campaign_plan_steps")
-    .select("plan_id, key, title, due_date, done_at")
-    .eq("owner_id", ownerId)
-    .in("plan_id", planIds.slice(0, 1000))
-    .or("done_at.not.is.null,due_date.not.is.null")
-    .limit(10_000);
-  check(error);
-  type StateRow = { plan_id: string; key: string; title: string | null; due_date: string | null; done_at: string | null };
-  for (const r of (data ?? []) as StateRow[]) {
-    const s = out.get(r.plan_id) ?? { done: new Set<string>(), own: [] };
-    out.set(r.plan_id, s);
-    if (r.done_at) s.done.add(r.key);
-    if (r.due_date && r.title && isOwnKey(r.key)) s.own.push({ key: r.key, date: r.due_date, text: r.title });
+  const stateOf = (id: string): PlanLaunchState => {
+    let s = out.get(id);
+    if (!s) {
+      s = { done: new Set<string>(), own: [] };
+      out.set(id, s);
+    }
+    return s;
+  };
+  const from = addDays(today, -REMINDER_LATE_DAYS);
+  const db = createAdminClient();
+  const withDue = plans.filter((p) => p.reminders.some((r) => r.date >= from && r.date <= today)).map((p) => p.id);
+  for (const ids of chunked(withDue)) {
+    const rows = await allRows<TickRow>(
+      (after) =>
+        paged(
+          db.from("campaign_plan_steps").select("id, plan_id, key").eq("owner_id", ownerId).in("plan_id", ids).not("done_at", "is", null),
+          after
+        ),
+      check
+    );
+    for (const r of rows) stateOf(r.plan_id).done.add(r.key);
+  }
+  for (const ids of chunked(plans.map((p) => p.id))) {
+    const rows = await allRows<OwnRow>(
+      (after) =>
+        paged(
+          db
+            .from("campaign_plan_steps")
+            .select("id, plan_id, key, title, due_date, done_at")
+            .eq("owner_id", ownerId)
+            .in("plan_id", ids)
+            .like("key", "own:%")
+            .gte("due_date", from)
+            .lte("due_date", today),
+          after
+        ),
+      check
+    );
+    for (const r of rows) {
+      const s = stateOf(r.plan_id);
+      if (r.done_at) s.done.add(r.key);
+      if (r.title && r.due_date && isOwnKey(r.key)) s.own.push({ key: r.key, date: r.due_date, text: r.title });
+    }
   }
   return out;
 }
@@ -188,10 +237,7 @@ export async function launchStates(ownerId: string, planIds: string[]): Promise<
 export async function dueByPlan(ownerId: string, clientIds: string[], today: string): Promise<{ plan: LaunchPlan; due: DueReminder[] }[]> {
   try {
     const plans = await launchPlans(ownerId, clientIds);
-    const states = await launchStates(
-      ownerId,
-      plans.map((p) => p.id)
-    );
+    const states = await launchStates(ownerId, plans, today);
     return plans.flatMap((plan) => {
       const due = planDue(plan.reminders, states.get(plan.id), today);
       return due.length ? [{ plan, due }] : [];

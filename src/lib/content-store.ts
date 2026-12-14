@@ -6,6 +6,7 @@
 // role, always filtered by owner and client. updated_at has no trigger:
 // writes here set it.
 import { createAdminClient } from "@/lib/supabase/admin";
+import { allRows, chunked, paged } from "@/lib/db-paging";
 import {
   MAX_DRAFTS_PER_CLIENT,
   type AttentionDraft,
@@ -568,37 +569,34 @@ export async function postedInRange(ownerId: string, clientId: string, fromIso: 
 }
 
 // Drafts that need someone (waiting, sent back, ready to post) in these
-// clients, for the "needs you" counts.
+// clients, for the "needs you" counts: every one, as the daily email counts
+// them (attentionDrafts).
 export async function attentionRows(ownerId: string, clientIds: string[]): Promise<AttentionRow[]> {
-  if (!clientIds.length) return [];
-  const { data, error } = await createAdminClient()
-    .from("content_drafts")
-    .select("client_id, status, submitted_by_id")
-    .eq("owner_id", ownerId)
-    .in("client_id", clientIds)
-    .in("status", ["in_review", "changes_requested", "approved"])
-    .limit(5000);
-  check(error);
-  return ((data ?? []) as { client_id: string; status: DraftStatus; submitted_by_id: string | null }[]).map((r) => ({
-    clientId: r.client_id,
-    status: r.status,
-    submittedById: r.submitted_by_id,
-  }));
+  type Row = { id: string; client_id: string; status: DraftStatus; submitted_by_id: string | null };
+  const db = createAdminClient();
+  const out: AttentionRow[] = [];
+  for (const ids of chunked(clientIds)) {
+    const rows = await allRows<Row>(
+      (after) =>
+        paged(
+          db
+            .from("content_drafts")
+            .select("id, client_id, status, submitted_by_id")
+            .eq("owner_id", ownerId)
+            .in("client_id", ids)
+            .in("status", ["in_review", "changes_requested", "approved"]),
+          after
+        ),
+      check
+    );
+    for (const r of rows) out.push({ clientId: r.client_id, status: r.status, submittedById: r.submitted_by_id });
+  }
+  return out;
 }
 
 // The same drafts with their topic, platform and who sent, reviewed or
 // approved them, oldest first (for the daily email).
 export async function attentionDrafts(ownerId: string, clientIds: string[]): Promise<AttentionDraft[]> {
-  if (!clientIds.length) return [];
-  const { data, error } = await createAdminClient()
-    .from("content_drafts")
-    .select("id, client_id, status, platform, topic, submitted_by, submitted_by_id, submitted_at, reviewed_by, review_note, approved_by")
-    .eq("owner_id", ownerId)
-    .in("client_id", clientIds)
-    .in("status", ["in_review", "changes_requested", "approved"])
-    .order("updated_at", { ascending: true })
-    .limit(1000);
-  check(error);
   type Row = {
     id: string;
     client_id: string;
@@ -611,8 +609,32 @@ export async function attentionDrafts(ownerId: string, clientIds: string[]): Pro
     reviewed_by: string | null;
     review_note: string | null;
     approved_by: string | null;
+    updated_at: string;
   };
-  return ((data ?? []) as Row[]).map((r) => ({
+  const db = createAdminClient();
+  const rows: Row[] = [];
+  // Every one, 100 clients a request and a page at a time, then the longest
+  // waiting first.
+  for (const ids of chunked(clientIds)) {
+    const part = await allRows<Row>(
+      (after) =>
+        paged(
+          db
+            .from("content_drafts")
+            .select(
+              "id, client_id, status, platform, topic, submitted_by, submitted_by_id, submitted_at, reviewed_by, review_note, approved_by, updated_at"
+            )
+            .eq("owner_id", ownerId)
+            .in("client_id", ids)
+            .in("status", ["in_review", "changes_requested", "approved"]),
+          after
+        ),
+      check
+    );
+    for (const r of part) rows.push(r);
+  }
+  rows.sort((a, b) => a.updated_at.localeCompare(b.updated_at) || a.id.localeCompare(b.id));
+  return rows.map((r) => ({
     id: r.id,
     clientId: r.client_id,
     status: r.status,
