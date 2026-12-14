@@ -27,6 +27,7 @@ import {
   savePlanContent,
   setPlanStatus,
 } from "@/lib/campaign-plan-store";
+import { openCommentCounts } from "@/lib/campaign-plan-review-store";
 
 export const maxDuration = 60;
 
@@ -43,11 +44,24 @@ export async function GET(req: Request) {
   try {
     const id = params.get("id");
     if (id) {
-      const rec = await getPlan(me.id, client.id, id);
+      const rec = await getPlan(me.id, client.id, id, me.sessionUserId);
       if (!rec) return NextResponse.json({ error: "This plan was deleted, or it isn't this client's." }, { status: 404 });
       return NextResponse.json({ plan: rec, events: await planEvents(me.id, rec.id), client: { name: client.name, slug: client.slug } }, noStore);
     }
-    return NextResponse.json({ plans: await listPlans(me.id, client.id), max: MAX_PLANS_PER_CLIENT }, noStore);
+    const plans = await listPlans(me.id, client.id, MAX_PLANS_PER_CLIENT, me.sessionUserId);
+    // Open comment threads, and those the client wrote last, per plan sent.
+    const counts = await openCommentCounts(
+      me.id,
+      plans.filter((p) => p.sentVersion !== null).map((p) => p.id)
+    );
+    for (const p of plans) {
+      const c = counts.get(p.id);
+      if (c) {
+        p.openComments = c.open;
+        p.newComments = c.needsTeam;
+      }
+    }
+    return NextResponse.json({ plans, max: MAX_PLANS_PER_CLIENT }, noStore);
   } catch (err) {
     return failure(err, "load the campaign plans");
   }
@@ -114,7 +128,7 @@ export async function PATCH(req: Request) {
         return NextResponse.json({ error: "Someone changed this plan's status since you opened it.", code: "conflict", plan: rec }, { status: 409 });
       }
       if (rec.status === body.status) return NextResponse.json({ plan: rec }, noStore);
-      const saved = await setPlanStatus(me.id, client.id, id, rec.status, body.status, by);
+      const saved = await setPlanStatus(me.id, client.id, id, rec.status, body.status, by, rec.sentVersion);
       if (!saved) return NextResponse.json({ error: "Someone changed this plan's status since you opened it.", code: "conflict" }, { status: 409 });
       await addPlanEvent(me.id, id, { kind: "status", fromStatus: rec.status, toStatus: saved.status }, { id: me.sessionUserId, email: by });
       recordActivity(me, "plans.status", { title: saved.title, from: rec.status, to: saved.status }, client);

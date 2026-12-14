@@ -4,7 +4,7 @@ import { emailConfigured, sendEmail } from "@/lib/email";
 import { addDays, todayUtc } from "@/lib/dates";
 import { canSeeClient } from "@/lib/roles";
 import { DIGEST_MEMORY_DAYS, buildDigest } from "@/lib/notifications";
-import { accountDrafts, clientFindings, digestAccounts, digestEmail, type DigestAccount } from "@/lib/digest-data";
+import { accountDrafts, accountPlans, clientFindings, digestAccounts, digestEmail, type DigestAccount } from "@/lib/digest-data";
 import {
   NotificationsSetupError,
   claimDigest,
@@ -25,8 +25,8 @@ const SEND_UNTIL_MS = 50_000;
 type Summary = { accounts: number; sent: number; failed: number; nothingNew: number; skipped: number; unchecked: number };
 
 // One account: whoever still wants and hasn't had today's email, the clients
-// they see checked like the Anomalies tab, the drafts waiting on someone, then
-// an email to each person something needs. Each email is claimed first, so a
+// they see checked like the Anomalies tab, the drafts waiting on someone, the
+// plans sent to clients, then an email to each person something needs. Each email is claimed first, so a
 // second run never sends it again.
 async function sendAccount(account: DigestAccount, today: string, started: number, summary: Summary): Promise<void> {
   const ids = account.recipients.map((r) => r.userId);
@@ -35,9 +35,10 @@ async function sendAccount(account: DigestAccount, today: string, started: numbe
   if (!due.length) return;
   summary.accounts += 1;
   const clients = account.clients.filter((c) => due.some((r) => canSeeClient(r.clients, c.slug)));
-  const [findings, drafts, history] = await Promise.all([
+  const [findings, drafts, plans, history] = await Promise.all([
     clientFindings(account.ownerId, clients, started + CHECKS_UNTIL_MS),
     accountDrafts(account.ownerId, clients),
+    accountPlans(account.ownerId, clients),
     digestHistory(
       due.map((r) => r.userId),
       addDays(today, -DIGEST_MEMORY_DAYS)
@@ -49,7 +50,7 @@ async function sendAccount(account: DigestAccount, today: string, started: numbe
       summary.skipped += 1;
       continue;
     }
-    const digest = buildDigest({ recipient: r, findings, drafts, reported: history.get(r.userId) ?? new Set() });
+    const digest = buildDigest({ recipient: r, findings, drafts, plans, reported: history.get(r.userId) ?? new Set(), today });
     if (!digest.worthSending) {
       summary.nothingNew += 1;
       continue;

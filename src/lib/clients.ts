@@ -95,6 +95,16 @@ export async function getClientBySlug(userId: string, slug: string | null | unde
   return canSeeClient(allowed, slug) ? (data as ClientRecord) : null;
 }
 
+// A client by its id, for a link that already names it (a campaign plan's
+// review link): whoever holds the link sees it, so it isn't limited to the
+// clients the signed-in person can see.
+export async function getClientForLink(userId: string, id: string): Promise<ClientRecord | null> {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
+  const { data, error } = await createAdminClient().from("clients").select(COLUMNS).eq("user_id", userId).eq("id", id).maybeSingle();
+  if (error) throw error;
+  return (data as ClientRecord | null) ?? null;
+}
+
 export async function createClientRecord(
   userId: string,
   name: string,

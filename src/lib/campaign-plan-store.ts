@@ -1,27 +1,41 @@
-// Campaign plans (migration 20261020_campaign_plans.sql): each client's plans
-// and their steps. Server-only: every read and write goes through the service
-// role, always filtered by owner and client. updated_at has no trigger: writes
-// here set it, and a plan's content only changes while it is as last read.
+// Campaign plans (migrations 20261020_campaign_plans.sql and
+// 20261022_campaign_plan_review.sql): each client's plans and their steps.
+// Server-only: every read and write goes through the service role, always
+// filtered by owner and client. updated_at has no trigger: writes here set
+// it, and a plan's content only changes while it is as last read. The review
+// (versions, links, comments) is in lib/campaign-plan-review-store.ts.
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isPlatform } from "@/lib/campaign-plan-specs";
 import { cleanPlan, isPlanStatus, planSummary, type Plan, type PlanChannel, type PlanStatus } from "@/lib/campaign-plans";
+import type { Decision, VersionKind } from "@/lib/campaign-plan-review";
 
 export const PLANS_MIGRATION = "20261020_campaign_plans.sql";
+export const REVIEW_MIGRATION = "20261022_campaign_plan_review.sql";
 
-// Thrown while the tables don't exist (the migration hasn't been run); the
-// routes answer 503 with code "setup" and the pages say what to run.
+// Thrown while the tables or the review's columns don't exist (a migration
+// hasn't been run); the routes answer 503 with code "setup" and the pages say
+// what to run.
 export class CampaignPlansSetupError extends Error {
-  constructor() {
-    super(`Campaign plans need their tables. Run supabase/migrations/${PLANS_MIGRATION} in Supabase.`);
+  constructor(migration = PLANS_MIGRATION) {
+    super(
+      migration === PLANS_MIGRATION
+        ? `Campaign plans need their tables. Run supabase/migrations/${PLANS_MIGRATION} in Supabase.`
+        : `Campaign plans need the client review's tables. Run supabase/migrations/${migration} in Supabase.`
+    );
     this.name = "CampaignPlansSetupError";
   }
 }
 
-function check(error: { code?: string } | null): void {
+// A missing table: the plans migration. A missing column: the review's.
+export function checkPlans(error: { code?: string } | null): void {
   if (!error) return;
-  if (["42P01", "PGRST205", "PGRST204", "42703"].includes(error.code ?? "")) throw new CampaignPlansSetupError();
+  const code = error.code ?? "";
+  if (code === "42P01" || code === "PGRST205") throw new CampaignPlansSetupError();
+  if (code === "PGRST204" || code === "42703") throw new CampaignPlansSetupError(REVIEW_MIGRATION);
   throw error;
 }
+
+const check = checkPlans;
 
 const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
 
@@ -40,11 +54,30 @@ export type PlanListItem = {
   updatedBy: string | null;
   createdAt: string;
   updatedAt: string;
+  // The client review: the latest version sent (and who sent it, when), the
+  // latest version the client approved, and the client's latest decision.
+  sentVersion: number | null;
+  sentAt: string | null;
+  sentBy: string | null;
+  sentByMe: boolean;
+  approvedVersion: number | null;
+  decision: Decision | null;
+  decidedVersion: number | null;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  // Comment threads not resolved yet, and those waiting for the team (the
+  // list only; 0 elsewhere).
+  openComments: number;
+  newComments: number;
 };
 
 export type PlanRecord = PlanListItem & { plan: Plan };
 
-export type PlanEventKind = "created" | "status";
+// created and status (PR 1); sent (a version for the client to review), final
+// (the final version), client (the client approved or asked for changes) and
+// link (the review link made, changed or turned off).
+export type PlanEventKind = "created" | "status" | "sent" | "final" | "client" | "link";
+const EVENT_KINDS: PlanEventKind[] = ["created", "status", "sent", "final", "client", "link"];
 
 export type PlanEvent = {
   id: string;
@@ -52,12 +85,15 @@ export type PlanEvent = {
   fromStatus: PlanStatus | null;
   toStatus: PlanStatus | null;
   note: string | null;
+  version: number | null;
+  // The client's name, for their decisions.
+  actorName: string | null;
   actorEmail: string | null;
   createdAt: string;
 };
 
 const LIST_COLUMNS =
-  "id, title, status, start_date, end_date, channels, campaign_count, budget_monthly, budget_flight, currency, created_by, updated_by, created_at, updated_at";
+  "id, title, status, start_date, end_date, channels, campaign_count, budget_monthly, budget_flight, currency, created_by, updated_by, created_at, updated_at, sent_version, sent_at, sent_by, sent_by_id, approved_version, decision, decided_version, decided_by, decided_at";
 
 type ListRow = {
   id: string;
@@ -74,6 +110,15 @@ type ListRow = {
   updated_by: string | null;
   created_at: string;
   updated_at: string;
+  sent_version: number | null;
+  sent_at: string | null;
+  sent_by: string | null;
+  sent_by_id: string | null;
+  approved_version: number | null;
+  decision: string | null;
+  decided_version: number | null;
+  decided_by: string | null;
+  decided_at: string | null;
 };
 
 // numeric columns may arrive as strings.
@@ -91,7 +136,9 @@ function channelsOf(v: unknown): PlanChannel[] {
   });
 }
 
-function listItem(r: ListRow): PlanListItem {
+const isDecision = (v: unknown): v is Decision => v === "approved" || v === "changes_requested";
+
+function listItem(r: ListRow, viewerId: string | null = null): PlanListItem {
   return {
     id: r.id,
     title: r.title,
@@ -107,11 +154,22 @@ function listItem(r: ListRow): PlanListItem {
     updatedBy: r.updated_by,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
+    sentVersion: r.sent_version ?? null,
+    sentAt: r.sent_at ?? null,
+    sentBy: r.sent_by ?? null,
+    sentByMe: Boolean(viewerId && r.sent_by_id === viewerId),
+    approvedVersion: r.approved_version ?? null,
+    decision: isDecision(r.decision) ? r.decision : null,
+    decidedVersion: r.decided_version ?? null,
+    decidedBy: r.decided_by ?? null,
+    decidedAt: r.decided_at ?? null,
+    openComments: 0,
+    newComments: 0,
   };
 }
 
-function record(r: ListRow & { content: unknown }): PlanRecord {
-  return { ...listItem(r), plan: cleanPlan(r.content) };
+function record(r: ListRow & { content: unknown }, viewerId: string | null = null): PlanRecord {
+  return { ...listItem(r, viewerId), plan: cleanPlan(r.content) };
 }
 
 // The columns that summarize a plan, from its content.
@@ -129,8 +187,9 @@ function summaryColumns(plan: Plan) {
   };
 }
 
-// A client's plans, most recently changed first.
-export async function listPlans(ownerId: string, clientId: string, limit = 500): Promise<PlanListItem[]> {
+// A client's plans, most recently changed first. `viewerId`: who is asking,
+// for sentByMe.
+export async function listPlans(ownerId: string, clientId: string, limit = 500, viewerId: string | null = null): Promise<PlanListItem[]> {
   const { data, error } = await createAdminClient()
     .from("campaign_plans")
     .select(LIST_COLUMNS)
@@ -139,7 +198,7 @@ export async function listPlans(ownerId: string, clientId: string, limit = 500):
     .order("updated_at", { ascending: false })
     .limit(limit);
   check(error);
-  return ((data ?? []) as ListRow[]).map(listItem);
+  return ((data ?? []) as ListRow[]).map((r) => listItem(r, viewerId));
 }
 
 export async function countPlans(ownerId: string, clientId: string): Promise<number> {
@@ -152,7 +211,7 @@ export async function countPlans(ownerId: string, clientId: string): Promise<num
   return count ?? 0;
 }
 
-export async function getPlan(ownerId: string, clientId: string, id: string): Promise<PlanRecord | null> {
+export async function getPlan(ownerId: string, clientId: string, id: string, viewerId: string | null = null): Promise<PlanRecord | null> {
   if (!isUuid(id)) return null;
   const { data, error } = await createAdminClient()
     .from("campaign_plans")
@@ -162,7 +221,23 @@ export async function getPlan(ownerId: string, clientId: string, id: string): Pr
     .eq("id", id)
     .maybeSingle();
   check(error);
-  return data ? record(data as ListRow & { content: unknown }) : null;
+  return data ? record(data as ListRow & { content: unknown }, viewerId) : null;
+}
+
+// A plan by its id alone (the review link knows the plan, not the client),
+// with its client.
+export async function getPlanForReview(ownerId: string, id: string): Promise<(PlanRecord & { clientId: string }) | null> {
+  if (!isUuid(id)) return null;
+  const { data, error } = await createAdminClient()
+    .from("campaign_plans")
+    .select(`${LIST_COLUMNS}, client_id, content`)
+    .eq("owner_id", ownerId)
+    .eq("id", id)
+    .maybeSingle();
+  check(error);
+  if (!data) return null;
+  const row = data as ListRow & { content: unknown; client_id: string };
+  return { ...record(row), clientId: row.client_id };
 }
 
 export async function insertPlan(ownerId: string, clientId: string, plan: Plan, by: string | null): Promise<PlanRecord> {
@@ -211,19 +286,23 @@ export async function savePlanContent(
 }
 
 // Changes a plan's status, only while it is the one read. Null: gone, or
-// someone changed it since.
+// someone changed it since. Moved to Approved by hand (the client said yes
+// outside the app), the latest version sent counts as the approved one, so a
+// final version can follow.
 export async function setPlanStatus(
   ownerId: string,
   clientId: string,
   id: string,
   from: PlanStatus,
   to: PlanStatus,
-  by: string | null
+  by: string | null,
+  sentVersion: number | null = null
 ): Promise<PlanRecord | null> {
   if (!isUuid(id)) return null;
+  const approved = to === "approved" && sentVersion !== null ? { approved_version: sentVersion } : {};
   const { data, error } = await createAdminClient()
     .from("campaign_plans")
-    .update({ status: to, updated_by: by, updated_at: new Date().toISOString() })
+    .update({ status: to, ...approved, updated_by: by, updated_at: new Date().toISOString() })
     .eq("owner_id", ownerId)
     .eq("client_id", clientId)
     .eq("id", id)
@@ -232,6 +311,124 @@ export async function setPlanStatus(
     .maybeSingle();
   check(error);
   return data ? record(data as ListRow & { content: unknown }) : null;
+}
+
+// Records a version sent, only while the plan is as read (so the version
+// holds what the plan says now). A version to review moves the plan to With
+// client and clears the last decision; a final one leaves both. Null: gone,
+// or someone changed it since.
+export async function markPlanSent(
+  ownerId: string,
+  clientId: string,
+  id: string,
+  sent: { version: number; kind: VersionKind; status: PlanStatus; by: string | null; byId: string | null },
+  expectedUpdatedAt: string
+): Promise<PlanRecord | null> {
+  if (!isUuid(id)) return null;
+  const now = new Date().toISOString();
+  const review =
+    sent.kind === "review"
+      ? { approved_version: null, decision: null, decided_version: null, decided_by: null, decided_at: null }
+      : {};
+  const { data, error } = await createAdminClient()
+    .from("campaign_plans")
+    .update({
+      status: sent.status,
+      sent_version: sent.version,
+      sent_at: now,
+      sent_by: sent.by,
+      sent_by_id: sent.byId,
+      ...review,
+      updated_by: sent.by,
+      updated_at: now,
+    })
+    .eq("owner_id", ownerId)
+    .eq("client_id", clientId)
+    .eq("id", id)
+    .eq("updated_at", expectedUpdatedAt)
+    .select(`${LIST_COLUMNS}, content`)
+    .maybeSingle();
+  check(error);
+  return data ? record(data as ListRow & { content: unknown }, sent.byId) : null;
+}
+
+// The client approves or asks for changes, only while the plan is with them
+// and the version is the latest sent. Leaves updated_at (the content's last
+// edit) alone. Null: the plan moved on since.
+export async function recordClientDecision(
+  ownerId: string,
+  id: string,
+  d: { version: number; decision: Decision; name: string }
+): Promise<PlanRecord | null> {
+  if (!isUuid(id)) return null;
+  const { data, error } = await createAdminClient()
+    .from("campaign_plans")
+    .update({
+      status: d.decision,
+      decision: d.decision,
+      decided_version: d.version,
+      decided_by: d.name,
+      decided_at: new Date().toISOString(),
+      ...(d.decision === "approved" ? { approved_version: d.version } : {}),
+    })
+    .eq("owner_id", ownerId)
+    .eq("id", id)
+    .eq("status", "with_client")
+    .eq("sent_version", d.version)
+    .select(`${LIST_COLUMNS}, content`)
+    .maybeSingle();
+  check(error);
+  return data ? record(data as ListRow & { content: unknown }) : null;
+}
+
+export type SentPlanRow = {
+  id: string;
+  clientId: string;
+  title: string;
+  status: PlanStatus;
+  decision: Decision | null;
+  decidedVersion: number | null;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  sentVersion: number | null;
+  sentById: string;
+};
+
+// The account's plans sent to a client (by one person, or by anyone), for
+// what needs each sender: the Needs you counts and the daily email.
+export async function sentPlans(ownerId: string, senderId: string | null = null): Promise<SentPlanRow[]> {
+  let q = createAdminClient()
+    .from("campaign_plans")
+    .select("id, client_id, title, status, decision, decided_version, decided_by, decided_at, sent_version, sent_by_id")
+    .eq("owner_id", ownerId)
+    .not("sent_by_id", "is", null);
+  if (senderId) q = q.eq("sent_by_id", senderId);
+  const { data, error } = await q.order("updated_at", { ascending: false }).limit(2000);
+  check(error);
+  type Row = {
+    id: string;
+    client_id: string;
+    title: string;
+    status: string;
+    decision: string | null;
+    decided_version: number | null;
+    decided_by: string | null;
+    decided_at: string | null;
+    sent_version: number | null;
+    sent_by_id: string;
+  };
+  return ((data ?? []) as Row[]).map((r) => ({
+    id: r.id,
+    clientId: r.client_id,
+    title: r.title,
+    status: isPlanStatus(r.status) ? r.status : "draft",
+    decision: isDecision(r.decision) ? r.decision : null,
+    decidedVersion: r.decided_version,
+    decidedBy: r.decided_by,
+    decidedAt: r.decided_at,
+    sentVersion: r.sent_version,
+    sentById: r.sent_by_id,
+  }));
 }
 
 // False: nothing deleted (it was gone).
@@ -251,8 +448,8 @@ export async function deletePlan(ownerId: string, clientId: string, id: string):
 export async function addPlanEvent(
   ownerId: string,
   planId: string,
-  event: { kind: PlanEventKind; fromStatus?: PlanStatus | null; toStatus?: PlanStatus | null; note?: string | null },
-  actor: { id: string | null; email: string | null }
+  event: { kind: PlanEventKind; fromStatus?: PlanStatus | null; toStatus?: PlanStatus | null; note?: string | null; version?: number | null },
+  actor: { id: string | null; email: string | null; name?: string | null }
 ): Promise<void> {
   const { error } = await createAdminClient()
     .from("campaign_plan_events")
@@ -263,6 +460,8 @@ export async function addPlanEvent(
       from_status: event.fromStatus ?? null,
       to_status: event.toStatus ?? null,
       note: event.note ? event.note.slice(0, 2000) : null,
+      version: event.version ?? null,
+      actor_name: actor.name ? actor.name.slice(0, 100) : null,
       actor_id: actor.id,
       actor_email: actor.email,
     });
@@ -275,6 +474,8 @@ type EventRow = {
   from_status: string | null;
   to_status: string | null;
   note: string | null;
+  version: number | null;
+  actor_name: string | null;
   actor_email: string | null;
   created_at: string;
 };
@@ -285,7 +486,7 @@ export async function planEvents(ownerId: string, planId: string): Promise<PlanE
   if (!isUuid(planId)) return [];
   const { data, error } = await createAdminClient()
     .from("campaign_plan_events")
-    .select("id, kind, from_status, to_status, note, actor_email, created_at")
+    .select("id, kind, from_status, to_status, note, version, actor_name, actor_email, created_at")
     .eq("owner_id", ownerId)
     .eq("plan_id", planId)
     .order("created_at", { ascending: true })
@@ -293,10 +494,12 @@ export async function planEvents(ownerId: string, planId: string): Promise<PlanE
   check(error);
   return ((data ?? []) as EventRow[]).map((r) => ({
     id: r.id,
-    kind: r.kind === "status" ? "status" : "created",
+    kind: (EVENT_KINDS as string[]).includes(r.kind) ? (r.kind as PlanEventKind) : "created",
     fromStatus: isPlanStatus(r.from_status) ? r.from_status : null,
     toStatus: isPlanStatus(r.to_status) ? r.to_status : null,
     note: r.note,
+    version: r.version,
+    actorName: r.actor_name,
     actorEmail: r.actor_email,
     createdAt: r.created_at,
   }));

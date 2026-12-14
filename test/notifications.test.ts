@@ -16,9 +16,11 @@ import {
   escapeHtml,
   isUnsubscribeToken,
   longDate,
+  planApprovalKey,
   unsubscribeLinks,
   type ClientFindings,
   type DigestCounts,
+  type DigestPlan,
   type DigestRecipient,
   type TeamRow,
 } from "@/lib/notifications";
@@ -88,7 +90,23 @@ const owner: DigestRecipient = { userId: "u-owner", email: "owner@example.com", 
 const writer: DigestRecipient = { userId: "u-writer", email: "writer@example.com", role: "analyst", clients: null, canApprove: false };
 const links = { base: "https://app.example.com", unsubscribe: "https://app.example.com/unsubscribe?t=tok", today: "2026-12-13" };
 const none: ReadonlySet<string> = new Set();
-const zero: DigestCounts = { waiting: 0, changes: 0, ready: 0, fixes: 0, newAlerts: 0, openAlerts: 0 };
+const zero: DigestCounts = { waiting: 0, changes: 0, ready: 0, planChanges: 0, planComments: 0, planApproved: 0, fixes: 0, newAlerts: 0, openAlerts: 0 };
+
+function plan(over: Partial<DigestPlan> = {}): DigestPlan {
+  return {
+    id: "p1",
+    clientId: "c1",
+    title: "Tax Free Week 2026",
+    status: "with_client",
+    decision: null,
+    decidedVersion: null,
+    decidedBy: null,
+    decidedAt: null,
+    sentById: "u-writer",
+    newComments: 0,
+    ...over,
+  };
+}
 
 function findings(acme: Anomaly[] | null = [], beta: Anomaly[] | null = []): ClientFindings[] {
   return [
@@ -185,6 +203,58 @@ describe("buildDigest: alerts and connections", () => {
   it("remembers at most the table's limit of alerts", () => {
     const many = Array.from({ length: DIGEST_MAX_REPORTED + 5 }, (_, i) => alert({ id: `ga4_tracking:${i}` }));
     expect(buildDigest({ recipient: owner, findings: findings(many), drafts: [], reported: none }).reported).toHaveLength(DIGEST_MAX_REPORTED);
+  });
+});
+
+describe("buildDigest: campaign plans", () => {
+  const sentBack = plan({ id: "back", status: "changes_requested", decision: "changes_requested", decidedVersion: 2, decidedBy: "Jo Client", decidedAt: "2026-12-11T16:00:00Z" });
+  const approved = plan({ id: "ok", status: "approved", decision: "approved", decidedVersion: 3, decidedBy: "Jo Client", decidedAt: "2026-12-12T09:00:00Z" });
+  const talking = plan({ id: "talk", newComments: 3 });
+
+  it("tells the sender what the client answered, every day until it's dealt with", () => {
+    const d = buildDigest({ recipient: writer, findings: findings(), drafts: [], plans: [sentBack, approved, talking], reported: none, today: "2026-12-13" });
+    expect(d.clients[0].planChanges.map((p) => p.id)).toEqual(["back"]);
+    expect(d.clients[0].planApproved.map((p) => p.id)).toEqual(["ok"]);
+    expect(d.clients[0].planComments.map((p) => p.id)).toEqual(["talk"]);
+    expect(d.counts).toEqual({ ...zero, planChanges: 1, planApproved: 1, planComments: 3 });
+    expect(digestSubject(d)).toBe("Acme: 5 client answers on your plans");
+    expect(d.reported).toEqual([planApprovalKey("acme", "ok", 3)]);
+  });
+
+  it("lists an approval once, and only while it's recent", () => {
+    const remembered = new Set([planApprovalKey("acme", "ok", 3)]);
+    const again = buildDigest({ recipient: writer, findings: findings(), drafts: [], plans: [approved], reported: remembered, today: "2026-12-13" });
+    expect(again.worthSending).toBe(false);
+    expect(again.reported).toEqual([planApprovalKey("acme", "ok", 3)]);
+    // A new version approved is news again.
+    const next = buildDigest({ recipient: writer, findings: findings(), drafts: [], plans: [{ ...approved, decidedVersion: 4 }], reported: remembered, today: "2026-12-13" });
+    expect(next.counts.planApproved).toBe(1);
+    const old = buildDigest({ recipient: writer, findings: findings(), drafts: [], plans: [approved], reported: none, today: "2027-02-01" });
+    expect(old.worthSending).toBe(false);
+  });
+
+  it("only tells the person who sent the plan, if they can still edit and see the client", () => {
+    expect(buildDigest({ recipient: owner, findings: findings(), drafts: [], plans: [sentBack], reported: none }).worthSending).toBe(false);
+    const viewer: DigestRecipient = { ...writer, role: "viewer" };
+    expect(buildDigest({ recipient: viewer, findings: findings(), drafts: [], plans: [sentBack], reported: none }).worthSending).toBe(false);
+    const limited: DigestRecipient = { ...writer, clients: ["beta"] };
+    expect(buildDigest({ recipient: limited, findings: findings(), drafts: [], plans: [sentBack], reported: none }).worthSending).toBe(false);
+    // A plan moved to Changes requested by hand still needs its sender.
+    const byHand = buildDigest({ recipient: writer, findings: findings(), drafts: [], plans: [plan({ status: "changes_requested" })], reported: none });
+    expect(digestSubject(byHand)).toBe("Acme: 1 plan sent back by the client");
+  });
+
+  it("writes each kind with a link to the plan's review", () => {
+    const d = buildDigest({ recipient: writer, findings: findings(), drafts: [], plans: [sentBack, approved, talking], reported: none, today: "2026-12-13" });
+    const text = digestText(d, links);
+    expect(text).toContain(
+      "Plans sent back by the client (1)\n- Tax Free Week 2026\n  Changes asked for on version 2 by Jo Client on Dec 11\n  https://app.example.com/c/acme/campaign-plans/back?tab=review"
+    );
+    expect(text).toContain("Client comments to answer (3)\n- Tax Free Week 2026\n  3 comments wait for you");
+    expect(text).toContain("Approved by the client (1)\n- Tax Free Week 2026\n  Version 3 approved by Jo Client on Dec 12. Set it up, then mark it Live.");
+    expect(digestHtml(d, links)).toContain(">Open Campaign Plans</a>");
+    expect(digestSubject(buildDigest({ recipient: writer, findings: findings(), drafts: [], plans: [talking], reported: none }))).toBe("Acme: 3 client comments to answer");
+    expect(digestSubject(buildDigest({ recipient: writer, findings: findings(), drafts: [], plans: [approved], reported: none }))).toBe("Acme: 1 plan approved by the client");
   });
 });
 

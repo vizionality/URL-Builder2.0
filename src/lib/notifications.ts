@@ -5,6 +5,9 @@
 import { PLATFORMS, attentionKind, type AttentionDraft } from "@/lib/content";
 import { SOURCE_LABELS, anomalyPill, anomalyWhen, shortDate, type Anomaly, type AnomalySeverity } from "@/lib/anomalies";
 import { atLeast, canSeeClient, parseMemberRole, type Role } from "@/lib/roles";
+import { planAttentionKind, type Decision } from "@/lib/campaign-plan-review";
+import type { PlanStatus } from "@/lib/campaign-plans";
+import { addDays } from "@/lib/dates";
 
 // When the email goes out (vercel.json runs /api/cron/digest then): 12:00 UTC
 // is 7am in New York in winter and 8am in summer, after the 10:00 Google Ads sync.
@@ -35,14 +38,35 @@ export type DigestClient = { id: string; slug: string; name: string };
 // didn't run today (out of time, or they failed).
 export type ClientFindings = { client: DigestClient; anomalies: Anomaly[] | null };
 
+// A campaign plan sent to a client (any client of the account), for what the
+// client answered: its sender hears about it.
+export type DigestPlan = {
+  id: string;
+  clientId: string;
+  title: string;
+  status: PlanStatus;
+  decision: Decision | null;
+  decidedVersion: number | null;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  sentById: string;
+  // Comment threads the client wrote last.
+  newComments: number;
+};
+
 export type DigestInput = {
   recipient: DigestRecipient;
   // The account's clients, in the order the email lists them.
   findings: ClientFindings[];
   // The account's drafts that wait on someone (any client).
   drafts: AttentionDraft[];
+  // The account's plans sent to clients.
+  plans?: DigestPlan[];
   // The alerts (alertKey) of the emails this person got in the last 30 days.
   reported: ReadonlySet<string>;
+  // The day the email is for (YYYY-MM-DD): a client's approval older than the
+  // emails' memory isn't news any more.
+  today?: string;
 };
 
 export type ClientDigest = {
@@ -50,6 +74,11 @@ export type ClientDigest = {
   waiting: AttentionDraft[];
   changes: AttentionDraft[];
   ready: AttentionDraft[];
+  // The person's plans the client sent back or left comments on (every day
+  // until they're dealt with), and those the client approved (once).
+  planChanges: DigestPlan[];
+  planComments: DigestPlan[];
+  planApproved: DigestPlan[];
   // Connection problems (admins and the owner), every day until fixed.
   fixes: Anomaly[];
   // Alerts no earlier email listed.
@@ -62,6 +91,10 @@ export type DigestCounts = {
   waiting: number;
   changes: number;
   ready: number;
+  // Plans; comments count each thread waiting for the team.
+  planChanges: number;
+  planComments: number;
+  planApproved: number;
   // A Google login several clients use counts once.
   fixes: number;
   newAlerts: number;
@@ -125,6 +158,11 @@ export function alertKey(slug: string, id: string): string {
   return `${slug}|${id}`;
 }
 
+// What an email remembers a client's approval by: the plan and the version.
+export function planApprovalKey(slug: string, planId: string, version: number): string {
+  return alertKey(slug, `plan:${planId}:approved:v${version}`);
+}
+
 // One expired Google login is one thing to fix, whichever clients use it.
 function fixKey(slug: string, a: Anomaly): string {
   return a.kind === "connection_login" ? a.id : alertKey(slug, a.id);
@@ -134,19 +172,44 @@ export function buildDigest(input: DigestInput): Digest {
   const { recipient: r, findings, drafts, reported } = input;
   const rights = { userId: r.userId, canEdit: atLeast(r.role, "analyst"), canApprove: r.canApprove };
   const isAdmin = atLeast(r.role, "admin");
+  // Analysts and admins send plans; each hears about their own.
+  const plans = rights.canEdit ? (input.plans ?? []).filter((p) => p.sentById === r.userId) : [];
+  const approvalsSince = input.today ? addDays(input.today, -DIGEST_MEMORY_DAYS) : "";
   const clients: ClientDigest[] = [];
   const unchecked: DigestClient[] = [];
   const keys: string[] = [];
   const fixKeys = new Set<string>();
-  const counts: DigestCounts = { waiting: 0, changes: 0, ready: 0, fixes: 0, newAlerts: 0, openAlerts: 0 };
+  const counts: DigestCounts = { waiting: 0, changes: 0, ready: 0, planChanges: 0, planComments: 0, planApproved: 0, fixes: 0, newAlerts: 0, openAlerts: 0 };
 
   for (const f of findings) {
     if (!canSeeClient(r.clients, f.client.slug)) continue;
-    const c: ClientDigest = { client: f.client, waiting: [], changes: [], ready: [], fixes: [], newAlerts: [], openAlerts: 0 };
+    const c: ClientDigest = {
+      client: f.client,
+      waiting: [],
+      changes: [],
+      ready: [],
+      planChanges: [],
+      planComments: [],
+      planApproved: [],
+      fixes: [],
+      newAlerts: [],
+      openAlerts: 0,
+    };
     for (const d of drafts) {
       if (d.clientId !== f.client.id) continue;
       const kind = attentionKind(d, rights);
       if (kind) c[kind].push(d);
+    }
+    for (const p of plans) {
+      if (p.clientId !== f.client.id) continue;
+      const kind = planAttentionKind(p);
+      if (kind === "changes") c.planChanges.push(p);
+      if (kind === "approved" && p.decidedVersion !== null && (p.decidedAt ?? "").slice(0, 10) >= approvalsSince) {
+        const key = planApprovalKey(f.client.slug, p.id, p.decidedVersion);
+        keys.push(key);
+        if (!reported.has(key)) c.planApproved.push(p);
+      }
+      if (p.newComments > 0) c.planComments.push(p);
     }
     if (f.anomalies === null) unchecked.push(f.client);
     for (const a of f.anomalies ?? []) {
@@ -166,9 +229,13 @@ export function buildDigest(input: DigestInput): Digest {
     counts.waiting += c.waiting.length;
     counts.changes += c.changes.length;
     counts.ready += c.ready.length;
+    counts.planChanges += c.planChanges.length;
+    counts.planComments += c.planComments.reduce((n, p) => n + p.newComments, 0);
+    counts.planApproved += c.planApproved.length;
     counts.newAlerts += c.newAlerts.length;
     counts.openAlerts += c.openAlerts;
-    if (c.waiting.length || c.changes.length || c.ready.length || c.fixes.length || c.newAlerts.length) clients.push(c);
+    const plansNews = c.planChanges.length + c.planComments.length + c.planApproved.length;
+    if (c.waiting.length || c.changes.length || c.ready.length || plansNews || c.fixes.length || c.newAlerts.length) clients.push(c);
   }
   counts.fixes = fixKeys.size;
 
@@ -209,10 +276,22 @@ export function digestSummary(digest: Digest): string {
           : c.ready
             ? plural(c.ready, "draft ready to post", "drafts ready to post")
             : "",
+    plansSummary(c),
     c.fixes ? plural(c.fixes, "connection to fix", "connections to fix") : "",
     c.newAlerts ? plural(c.newAlerts, "new alert", "new alerts") : "",
   ].filter(Boolean);
   return parts.length ? joinParts(parts) : "Nothing needs you today";
+}
+
+// "2 plans sent back by the client", or "4 client answers on your plans" when
+// they need the person in different ways.
+function plansSummary(c: DigestCounts): string {
+  const kinds = [c.planChanges, c.planApproved, c.planComments].filter((n) => n > 0).length;
+  if (kinds > 1) return plural(c.planChanges + c.planApproved + c.planComments, "client answer on your plans", "client answers on your plans");
+  if (c.planChanges) return plural(c.planChanges, "plan sent back by the client", "plans sent back by the client");
+  if (c.planApproved) return plural(c.planApproved, "plan approved by the client", "plans approved by the client");
+  if (c.planComments) return plural(c.planComments, "client comment to answer", "client comments to answer");
+  return "";
 }
 
 // The subject: the headline, after the client's name when only one has news.
@@ -284,6 +363,33 @@ function blocksFor(c: ClientDigest, you: string, links: DigestLinks): Block[] {
   drafts(c.waiting, "waiting", "Waiting for your approval");
   drafts(c.changes, "changes", "Sent back to you");
   drafts(c.ready, "ready", "Ready to post");
+  const plansPage = clientUrl(links, slug, "/campaign-plans");
+  const plan = (list: DigestPlan[], heading: string, meta: (p: DigestPlan) => string) => {
+    if (!list.length) return;
+    out.push({
+      heading,
+      lines: list.slice(0, DIGEST_LIST_MAX).map((p) => ({
+        title: clip(p.title || "Untitled plan", 120),
+        meta: meta(p),
+        note: null,
+        href: clientUrl(links, slug, `/campaign-plans/${encodeURIComponent(p.id)}?tab=review`),
+      })),
+      more: list.length - DIGEST_LIST_MAX,
+      moreHref: plansPage,
+      moreLabel: "Open Campaign Plans",
+    });
+  };
+  const decided = (p: DigestPlan, what: string) => {
+    const on = day(p.decidedAt);
+    return p.decidedBy ? `${what} by ${p.decidedBy}${on ? ` on ${on}` : ""}` : `${what}${on ? ` on ${on}` : ""}`;
+  };
+  plan(c.planChanges, `Plans sent back by the client (${c.planChanges.length})`, (p) =>
+    p.decision === "changes_requested" ? decided(p, `Changes asked for on version ${p.decidedVersion}`) : "Moved to Changes requested"
+  );
+  plan(c.planComments, `Client comments to answer (${c.planComments.reduce((n, p) => n + p.newComments, 0)})`, (p) =>
+    plural(p.newComments, "comment waits for you", "comments wait for you")
+  );
+  plan(c.planApproved, `Approved by the client (${c.planApproved.length})`, (p) => `${decided(p, `Version ${p.decidedVersion} approved`)}. Set it up, then mark it Live.`);
   if (c.fixes.length) {
     out.push({
       heading: `To fix (${c.fixes.length})`,
@@ -406,6 +512,7 @@ export function digestHtml(digest: Digest, links: DigestLinks, subject = digestS
     if (c.openAlerts) parts.push(`<p style="margin:8px 0 0;font-size:13px;color:${BODY};">${escapeHtml(openLine(c.openAlerts))}</p>`);
     const actions: string[] = [];
     if (c.waiting.length || c.changes.length || c.ready.length) actions.push(button(clientUrl(links, c.client.slug, "/content"), "Open Content"));
+    if (c.planChanges.length || c.planComments.length || c.planApproved.length) actions.push(button(clientUrl(links, c.client.slug, "/campaign-plans"), "Open Campaign Plans"));
     if (c.newAlerts.length || c.openAlerts) actions.push(button(clientUrl(links, c.client.slug, "/measurement/signals?view=anomalies"), "See the alerts"));
     if (actions.length) parts.push(`<div style="margin-top:12px;">${actions.join("")}</div>`);
     return `<tr><td style="padding:20px 24px;border-top:1px solid ${LINE};">${parts.join("")}</td></tr>`;

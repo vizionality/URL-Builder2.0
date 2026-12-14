@@ -18,6 +18,10 @@ const PUBLIC_PATHS = [
   // Read-only client portals (the link's token is checked by the page).
   "/portal",
   "/api/portal",
+  // Campaign plan review links: the client reads, comments and approves
+  // without an account (each route checks the link's token and password).
+  "/review",
+  "/api/review",
   // One-line tracking snippet: the script and its collector are public.
   "/t.js",
   "/api/collect",

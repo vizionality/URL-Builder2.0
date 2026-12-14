@@ -110,8 +110,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   added, changed, moved or removed, or the plan's details) that carries the section as it was read; when someone
   changed that section since, 409 with the plan as it is now, and the editor offers theirs or to save its own over it
   (3 tries on a write race). Or `status` with `expectedStatus`. `DELETE` removes the plan and its steps.
-- Statuses, set by hand (analyst+): Draft, With client, Changes requested, Approved, Live, Ended; moving a plan with
-  errors to With client or Live asks first. The list: search, tabs by status with counts, each plan's dates,
+- Statuses, set by hand (analyst+) or by the client review (below): Draft, With client, Changes requested, Approved,
+  Live, Ended; moving a plan with errors to With client or Live asks first. The list: search, tabs by status with counts, each plan's dates,
   campaigns, budget and platforms; New plan (Draft with Claude, Import a plan, blank or a copy). The plan: Edit
   details, Make a copy, Print, Export (CSV: every keyword and line of ad text with its characters and the limit; a
   keyword's count leaves out its match type's brackets or quotes), Delete; per campaign and group Edit, move,
@@ -152,6 +152,53 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
 - Print: the Plan tab whichever tab is open (`usePrintTitle`: "<client>, <title>"), without the app, the editing
   controls, copy buttons, checks, team notes or history; campaign and group headings stay with what follows; ends
   "Prepared on <date>.".
+- Client review (the team's side in `components/campaign-plans/PlanReview.tsx` and `ReviewParts.tsx`, the client's
+  page in `app/review/[token]` and `components/review/ClientReview.tsx`; pure logic in `lib/campaign-plan-review.ts`,
+  unit-tested: what a comment is about and where it sits in a plan, new wording put into a line, the client's copy of a
+  plan, what changed between versions, the send and decision rules, what needs the team). Send to client (analyst+)
+  saves the plan as it is now as the next numbered version (up to 100) with an optional note to the client: a version
+  to review moves the plan to With client; once the client approved, the final version (the plan as it will run, with
+  the changes they asked for: their approval stands, nothing more to approve) leaves the status as it is. The first
+  send makes the plan's review link, like a client portal link: a random token, an optional password (scrypt), turned
+  off at any time or replaced by a new one, one in use a plan. Nothing is emailed: the team copies the link. A version
+  keeps the plan as the client saw it, without the team notes or the brief (`clientPlan`).
+- The client's page, `/review/<token>` (public, noindex, never framed, no tags; `/review` and `/api/review` are public
+  paths in the proxy, `/review/` is disallowed in robots): no account; the latest version sent with what changed since
+  the one before (a final version: since the one approved). The client comments on the whole plan or any part or line
+  (each has a comment button), on a line suggests new wording (counted against the platform's limit), replies to a
+  thread, and approves the version or asks for changes (with a note, unless they left comments on that version the team
+  hasn't resolved; the note goes to the team as a comment), under the name they type (kept in the browser, localStorage
+  `planReviewName`). Only the latest version sent takes new comments and decisions, and a decision only while the plan
+  is With client (409 `stale` otherwise: the page asks to reload). Comments on parts no longer in the plan list under
+  their own heading; resolved ones fold away. A password unlocks a 30-day httpOnly cookie for that link and password
+  (a new password locks everyone out again). The team's replies show the replier's name, else "The team" (never an
+  email). Times render in the browser (`useInBrowser`); Print prints the plan alone. `GET /api/review?t=` (60 a
+  minute per visitor and link), `POST /api/review/unlock` (10 tries in 10 minutes), `/api/review/comments` (30 a
+  minute) and `/api/review/decision` (10 a minute), JSON only (`lib/plan-review-access.ts`); a link turned off, or a
+  plan deleted or not sent, answers 404 "This link isn't active.".
+- The team's side: a strip above the tabs (where the review stands; edits since the last version sent, with See what
+  changed and Send version N, or Send the final version after an approval; comments waiting; Copy link) and a Review
+  tab: the link (copy, open, who made it, last opened, set, change or remove the password, new link, turn off), the
+  comments, open and resolved (Reply, Resolve or Reopen, Show in plan, and on new wording Accept the wording: a normal
+  edit when the line still says what the client read, which resolves it), and the versions with what changed from one
+  to another or to the plan now. Parts of the plan with open comments show their count. `GET
+  /api/campaign-plans/review` (any team member; the link's address only for analyst+), `POST` (analyst+, JSON only,
+  `action` send / link / unlink) and `POST /api/campaign-plans/comments` (analyst+, JSON only, `action` reply /
+  resolve / reopen / apply). The client's decision sets the status (Approved, with `approved_version`, or Changes
+  requested) and is one of the plan's steps, under their name.
+- Review data (migration `20261022_campaign_plan_review.sql`, RLS-no-policies, only `lib/campaign-plan-store.ts` and
+  `lib/campaign-plan-review-store.ts` query them): `campaign_plans` gains the latest version sent (who, when), the
+  version approved and the client's latest decision (their name, when); `campaign_plan_events` gains sent, final,
+  client and link steps with the version and the client's name; `campaign_plan_links` (token, password hash, who made
+  it, last opened at most hourly, turned off), `campaign_plan_versions` and `campaign_plan_comments` (the client's with
+  their name and the team's replies: what it's about, where it was and what the line said then, new wording, waiting
+  for the team, resolved, applied; up to 1,000 a plan).
+- What needs the sender (analysts and admins hear about the plans they sent): plans the client sent back or approved,
+  and comments the client wrote last. The list shows each sent plan's review line (waiting on the client, approved,
+  changes asked) and its open comments, under a Needs you bar (this client's plans, then other clients'); the sidebar
+  counts them on Campaign Plans and the phone menu shows a dot (`GET /api/campaign-plans/attention`,
+  `lib/use-plan-attention.ts`, one shared copy through `lib/use-attention.ts` like Content's); the daily email lists
+  them (see Notifications).
 
 ### Content (/c/<slug>/content)
 - Drafts on-brand LinkedIn and Facebook posts with Claude, sends them for approval, then they're copied and posted by
@@ -710,7 +757,9 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   `lib/request-guard.ts`; 415 otherwise), the utm_content rule (`UTM_CONTENT_RE` / `cleanUtmContent`, `lib/utm.ts`),
   reading a streamed JSON lines response in the browser (`readJsonLines`, `lib/ndjson.ts`), naming the PDF a page
   prints to (`usePrintTitle`, `lib/use-print-title.ts`), checking a cron route's CRON_SECRET (`cronAuthorized`,
-  `lib/cron-auth.ts`) and sending an email (`sendEmail`, `lib/email.ts`).
+  `lib/cron-auth.ts`), sending an email (`sendEmail`, `lib/email.ts`), showing what depends on the browser's clock or
+  time zone only once hydrated (`useInBrowser`, `lib/use-in-browser.ts`) and the sidebar's shared counts of what needs
+  someone (`attentionStore`, `lib/use-attention.ts`).
 - Rate limits: `rateLimit` (`lib/rate-limit.ts`, in memory per server instance, best effort) drops its own expired
   windows once a minute; routes only call `rateLimit`.
 - JSX text: the compiler (SWC) drops the space at the start of text that follows an element or {expression} on the
@@ -733,7 +782,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   NEXT_PUBLIC_GTM_ID / NEXT_PUBLIC_META_PIXEL_ID are set) run on the public pages only: `TAGGED_PAGES` in `lib/tags.ts`
   (home, blog, landing pages, privacy, terms and the welcome page; unit-tested), and only in a tab whose first page was
   one of them. There every link to another page of the site loads it in full (`fullLoadTarget`), so the tags never
-  reach the app, sign-in, sign-up, client portal links, invites, shared projects or unsubscribe (where addresses and
+  reach the app, sign-in, sign-up, client portal links, campaign plan review links, invites, shared projects or
+  unsubscribe (where addresses and
   buttons carry Google data or tokens), and the referrer they read is only the origin (`Referrer-Policy:
   strict-origin`, see Auth); the Pixel doesn't follow page changes (`disablePushState`). Events
   (`lib/analytics.ts`, dropped off those pages; Pixel calls made before it loads are queued): account_created (from the
@@ -870,7 +920,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   owner. `listClients` / `getClientBySlug` hide clients a member can't access (none if the lookup fails),
   which also guards `/c/<slug>/` and every client-scoped call.
 - Roles (`lib/roles.ts`, unit-tested): write routes call `forbidUnless(me, "analyst" | "admin")`. Analyst:
-  layouts, builder data, portal links, key events, signal acks, saved scans, AI suggestions. Admin:
+  layouts, builder data, portal links, key events, signal acks, saved scans, AI suggestions, campaign plans and
+  their review links (sending to the client, replies). Admin:
   clients, data sources (property, site, BigQuery, disconnect, Google OAuth), team, the activity log.
 - `/team` (admin, Agency plan): invite by email and role with all or chosen clients, change role or clients,
   "Can approve content" (`team_members.can_approve_content`, migration `20261012_content_approval.sql`; admins always
@@ -903,7 +954,9 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   in the portal, Bulk Builder projects shared (the Share request carries `client=`); bot filter rules added and
   removed, the filter turned on or off; monthly goals; report summaries written by Claude, edited and removed; the
   brand voice and the facts about the business; Media Library uploads, edits and deletes; campaign plans created
-  (blank, copied, drafted by Claude or imported), their status changes and deletes.
+  (blank, copied, drafted by Claude or imported), their status changes and deletes, the versions sent to the client
+  (for review or final), their review links (made, replaced, password set or removed, turned off) and the client's
+  decisions (under the name they typed, "(client)").
 - `GET /api/activity` (admins and the owner, not share links): newest first, 50 a page (`before` the last entry's
   id, `limit` up to 200), filtered by `client` (or `account=1` for the account's own changes), `group`, `person`
   (user id) and `q` (searches who, the client, the action and its details); `people=1` adds the people and clients
@@ -920,9 +973,11 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
 - Who: each account's owner (unless they belong to another team) and the team members who joined, for the clients
   they can see (`accountRecipients`). It's on for everyone until they turn it off. What: drafts waiting for their
   approval (approvers) and their own drafts sent back or ready to post (writers), as Content's "Needs you" bar counts
-  them (`attentionKind`); new alerts from the Anomalies tab's checks (`runAnomalyChecks`; not acknowledged, not
-  connection alerts), each listed in one email only: one an email of the last 30 days listed counts as still open (a
-  line, not listed again); and for admins and the owner, the connection alerts (Google logins to reconnect, lost GA4
+  them (`attentionKind`); for analysts and admins, the campaign plans they sent that the client sent back or left
+  comments on (every day until dealt with) or approved (once, within 30 days: `planApprovalKey`); new alerts from the
+  Anomalies tab's checks (`runAnomalyChecks`; not acknowledged, not connection alerts), each listed in one email only:
+  one an email of the last 30 days listed counts as still open (a line, not listed again); and for admins and the
+  owner, the connection alerts (Google logins to reconnect, lost GA4
   access, Ads accounts that can't sync or whose data is old; one login counts once). Up to 5 of each per client, then
   a link to the rest. No email on a day nothing new needs them.
 - Sent by Vercel Cron (`vercel.json`, 12:00 UTC, `DIGEST_HOUR_UTC`): `/api/cron/digest` with `CRON_SECRET`. Each
