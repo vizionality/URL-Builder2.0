@@ -11,7 +11,7 @@ The app asks for these Google permissions (`src/lib/google-oauth.ts`):
 | Scope | Used for | Category |
 | --- | --- | --- |
 | `analytics.readonly` | Listing GA4 properties and every GA4 report | Sensitive (check on Data Access) |
-| `analytics.edit` | Only "Mark as key event" | Sensitive (check on Data Access) |
+| `analytics.edit` | Only "Mark as key event", asked for the first time someone marks one | Sensitive (check on Data Access) |
 | `webmasters.readonly` | Search Console sites and the SEO dashboard | Sensitive (check on Data Access) |
 | `adwords` | Google Ads sync; Pause / Undo negatives | Sensitive or restricted: see below |
 | `openid`, `email` | Which Google login is connected | Not sensitive |
@@ -112,11 +112,13 @@ with a DNS TXT record, signed in as someone who is an Owner or Editor of the Goo
 The demo video must cover every OAuth client in the project. Delete clients you don't use, and keep localhost and
 Vercel preview redirect URIs in a separate development project.
 
-### Optional: ask for `analytics.edit` only when needed
+### Done: `analytics.edit` is asked for only when needed
 
-`analytics.edit` is asked for at every Google connection but used only by "Mark as key event". Asking for it the
-first time someone clicks that button (the way Google Ads is asked for) means most people never grant it, which
-Google prefers. It adds one more consent screen to the video.
+Connecting Google asks only for Analytics and Search Console, read only. `analytics.edit` is asked for on its own
+(incremental authorization, like Google Ads) the first time someone marks a key event: the card offers an admin
+"Allow in Google", which asks for that scope alone for the client's GA4 login, so most logins never grant it, which
+Google prefers. Logins connected before this change already granted it and aren't asked again. It adds one consent
+screen to the video (step 5).
 
 ## What to enter in Google Auth Platform
 
@@ -156,8 +158,11 @@ Paste one per scope. Google asks why a narrower scope wouldn't work.
 **`https://www.googleapis.com/auth/analytics.edit`**
 > Used only by the "Mark as key event" button. When a property has no key events, the Conversions card suggests the
 > property's own events that look like conversions (for example generate_lead), and an analyst can click "Mark as key
-> event" on one. The app then calls the Admin API keyEvents.create for that single event. analytics.readonly can't
-> create key events and no narrower scope can; the app changes nothing else in Google Analytics.
+> event" on one. The app then calls the Admin API keyEvents.create for that single event. The scope isn't asked for
+> when Google is connected: it's requested on its own, with incremental authorization, only the first time someone
+> marks a key event and an admin clicks "Allow in Google", so logins that never mark one never grant it.
+> analytics.readonly can't create key events and no narrower scope can; the app changes nothing else in Google
+> Analytics.
 
 **`https://www.googleapis.com/auth/webmasters.readonly`**
 > Shows the client's Google Search Console results on the app's SEO dashboard and in monthly client reports: clicks,
@@ -176,18 +181,22 @@ Paste one per scope. Google asks why a narrower scope wouldn't work.
 
 Upload to YouTube as unlisted. Record in English with the Google consent screen set to English, and keep the browser's
 address bar visible. Zoom in on the address bar on each consent screen so the `client_id=` in the URL can be read.
-Narrate or caption each step.
+Narrate or caption each step. Before recording, remove the app's access for the Google login you'll use at
+`myaccount.google.com/connections`, so each consent screen asks for its own permissions (logins connected before the
+app stopped asking for `analytics.edit` up front already allowed it, and step 5 wouldn't ask).
 
 1. The homepage, `https://utmbuilder.vizionality.com`, and its Privacy Policy link in the footer.
 2. Sign in to the app.
-3. Integrations, Google Analytics, Connect. Show the consent screen with the address bar and the permissions listed,
-   then Allow.
+3. Integrations, Google Analytics, Connect. Show the consent screen with the address bar and the permissions listed
+   (Analytics and Search Console, read only), then Allow.
 4. `analytics.readonly`: pick a property, then the Dashboard showing GA4 data, Campaign Performance and a monthly
    report.
 5. `analytics.edit`: on a property with no key events, the Conversions card's suggestions; click "Mark as key event";
-   then the same event marked as a key event in GA4 (Admin, Events).
+   the card says Google needs to allow it once; "Allow in Google" opens the second consent screen (address bar
+   visible) asking only to edit Google Analytics; Allow; back on the dashboard, "Mark as key event" again; then the
+   same event marked as a key event in GA4 (Admin, Events).
 6. `webmasters.readonly`: Integrations, Search Console; pick a site; the SEO dashboard.
-7. `adwords`: Integrations, Google Ads, Connect Google Ads (the second consent screen, address bar visible; Google may
+7. `adwords`: Integrations, Google Ads, Connect Google Ads (the third consent screen, address bar visible; Google may
    ask for a passkey or 2-Step Verification, which is fine to show). Load Ads accounts, link one, Sync now. The Google
    Ads tab with data, the Media Library, then the Campaigns page: Pause a term, the confirm dialog listing the
    campaigns, Confirm; the negative keyword in Google Ads; Undo; the keyword gone. Use a test campaign.
@@ -195,7 +204,8 @@ Narrate or caption each step.
 9. Integrations, Disconnect; then `myaccount.google.com/connections` showing the app's access removed.
 10. The privacy policy's "Data from Google APIs" section and its Limited Use statement.
 
-Every OAuth client in the project and every consent flow (Analytics and Search Console, then Google Ads) must appear.
+Every OAuth client in the project and every consent flow (Analytics and Search Console, marking key events, then
+Google Ads) must appear.
 
 ## Limited Use and AI
 

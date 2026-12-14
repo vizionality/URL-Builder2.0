@@ -1,5 +1,6 @@
 // Google OAuth helpers for per-user Google Analytics, Search Console and Google Ads access.
 // Uses the OAuth 2.0 web-server flow with plain fetch (no SDK).
+import { isSlug } from "@/lib/client-slug";
 
 const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -9,10 +10,6 @@ const SCOPES = [
   // Search Console (SEO Dashboard). Accounts connected before this was added
   // reconnect once to grant it.
   "https://www.googleapis.com/auth/webmasters.readonly",
-  // Used only by "Mark as key event" (/api/ga4/key-events POST), which an
-  // analyst clicks for one event. Nothing else changes GA4 settings, and the
-  // privacy policy says so: keep it that way or update /privacy.
-  "https://www.googleapis.com/auth/analytics.edit",
   "openid",
   "email",
 ];
@@ -21,6 +18,14 @@ const SCOPES = [
 // connects Google Ads: include_granted_scopes keeps the login's earlier scopes.
 export const ADS_SCOPE = "https://www.googleapis.com/auth/adwords";
 const ADS_SCOPES = [ADS_SCOPE, "openid", "email"];
+
+// Used only by "Mark as key event" (/api/ga4/key-events POST), which an
+// analyst clicks for one event. Nothing else changes GA4 settings, and the
+// privacy policy says so: keep it that way or update /privacy. Asked for on its
+// own, the first time an admin allows it from that button (like Google Ads), so
+// logins that never mark a key event never grant it.
+export const EDIT_SCOPE = "https://www.googleapis.com/auth/analytics.edit";
+const EDIT_SCOPES = [EDIT_SCOPE, "openid", "email"];
 
 // Google's space-separated `scope` field as a sorted list (empty when absent).
 export function parseScopes(scope: unknown): string[] {
@@ -47,16 +52,24 @@ function clientSecret(): string {
   return v;
 }
 
-// "ads" adds Google Ads to a login (incremental); "all" reconnects a login
-// whose access was revoked with everything, Google Ads included.
-export type ScopeSet = "default" | "ads" | "all";
+// "ads" adds Google Ads to a login and "edit" marking key events (both
+// incremental); "all" reconnects a login whose access was revoked with
+// everything it reads, Google Ads included (marking key events is asked for
+// again when someone next needs it).
+export type ScopeSet = "default" | "ads" | "edit" | "all";
+const SCOPE_SETS: Record<ScopeSet, string[]> = {
+  default: SCOPES,
+  ads: ADS_SCOPES,
+  edit: EDIT_SCOPES,
+  all: [...SCOPES, ADS_SCOPE],
+};
 
 export function buildAuthUrl(
   redirectUri: string,
   state: string,
   { scopes = "default", loginHint }: { scopes?: ScopeSet; loginHint?: string } = {}
 ): string {
-  const requested = scopes === "ads" ? ADS_SCOPES : scopes === "all" ? [...SCOPES, ADS_SCOPE] : SCOPES;
+  const requested = SCOPE_SETS[scopes];
   const params = new URLSearchParams({
     client_id: clientId(),
     redirect_uri: redirectUri,
@@ -70,6 +83,33 @@ export function buildAuthUrl(
   // Preselects the Google login being reconnected in Google's account chooser.
   if (loginHint) params.set("login_hint", loginHint);
   return `${AUTH_URL}?${params.toString()}`;
+}
+
+// "Allow in Google" on a dashboard card comes back to that page. The
+// ga4_oauth_return cookie holds "edit:<path>", and only a dashboard page of the
+// client the consent is for: /c/<slug>/dashboard, /dashboard/ai, /dashboard/p/<id>.
+const EDIT_RETURN = /^\/c\/([^/]+)\/dashboard(?:\/[a-z0-9-]{1,40}){0,2}$/;
+
+// The cookie value for returning to `next`, or null when `next` isn't a
+// dashboard page of `client`.
+export function editReturnCookie(next: string | null, client: string | null): string | null {
+  const m = next?.match(EDIT_RETURN);
+  return m && isSlug(m[1]) && m[1] === client ? `edit:${next}` : null;
+}
+
+// The page and client a consent for marking key events returns to (null for
+// any other cookie value).
+export function readEditReturn(cookie: string | undefined): { path: string; client: string } | null {
+  if (!cookie?.startsWith("edit:")) return null;
+  const path = cookie.slice("edit:".length);
+  const m = path.match(EDIT_RETURN);
+  return m && isSlug(m[1]) ? { path, client: m[1] } : null;
+}
+
+// Google's answer when the access token lacks a scope the API needs, as
+// opposed to the login lacking a role on the property ("sufficient permissions").
+export function isScopeError(status: number, body: string): boolean {
+  return status === 403 && /ACCESS_TOKEN_SCOPE_INSUFFICIENT|insufficient authentication scopes/i.test(body);
 }
 
 export type TokenResponse = {

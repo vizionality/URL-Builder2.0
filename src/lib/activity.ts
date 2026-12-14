@@ -47,6 +47,9 @@ export type ActivityDetails = {
   "team.joined": { role: MemberRole };
   "sources.google_connected": { login: string | null; again: boolean; access: GoogleAccess[] };
   "sources.google_disconnected": { login: string | null };
+  // The login allowed the app to mark key events (analytics.edit), asked for
+  // the first time someone marked one.
+  "sources.key_events_allowed": { login: string | null };
   "sources.ga4_property": { from: RefWithName | null; to: RefWithName };
   "sources.gsc_site": { from: string | null; to: string | null };
   // No longer recorded (the BigQuery link test was removed); kept so older entries still read.
@@ -280,6 +283,8 @@ const SENTENCES: { [A in ActivityAction]: (d: Details, ctx: Ctx) => string } = {
   },
   "sources.google_disconnected": (d) =>
     `Disconnected ${str(d.login) ? `the Google login ${str(d.login)}` : "a Google login"} from every client and Google Ads account that used it`,
+  "sources.key_events_allowed": (d) =>
+    `Allowed marking key events in Google Analytics with ${str(d.login) ? `the Google login ${str(d.login)}` : "a Google login"}`,
   "sources.ga4_property": (d) => {
     const from = refText(d.from);
     return from ? `Changed the GA4 property from ${from} to ${refText(d.to)}` : `Set the GA4 property to ${refText(d.to)}`;

@@ -104,6 +104,12 @@ describe("data source sentences", () => {
     expect(say("sources.google_disconnected", { login: null }, null)).toBe(
       "Disconnected a Google login from every client and Google Ads account that used it"
     );
+    expect(say("sources.key_events_allowed", { login: "g@example.com" }, null)).toBe(
+      "Allowed marking key events in Google Analytics with the Google login g@example.com"
+    );
+    expect(say("sources.key_events_allowed", { login: null }, null)).toBe(
+      "Allowed marking key events in Google Analytics with a Google login"
+    );
   });
 
   it("reads the scopes Google granted", () => {

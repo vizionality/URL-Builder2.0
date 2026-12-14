@@ -83,6 +83,20 @@ describe("Google Ads scopes", () => {
     expect(new URL(def).searchParams.has("login_hint")).toBe(false);
   });
 
+  it("asks for marking key events only on its own, never when connecting or reconnecting", async () => {
+    const { buildAuthUrl, EDIT_SCOPE } = await import("@/lib/google-oauth");
+    const scopesOf = (url: string) => new URL(url).searchParams.get("scope")!.split(" ");
+    expect(scopesOf(buildAuthUrl("https://app/cb", "s"))).not.toContain(EDIT_SCOPE);
+    expect(scopesOf(buildAuthUrl("https://app/cb", "s", { scopes: "all" }))).not.toContain(EDIT_SCOPE);
+    expect(scopesOf(buildAuthUrl("https://app/cb", "s", { scopes: "ads" }))).not.toContain(EDIT_SCOPE);
+
+    const edit = new URL(buildAuthUrl("https://app/cb", "s", { scopes: "edit", loginHint: "a@b.co" }));
+    expect(edit.searchParams.get("scope")!.split(" ").sort()).toEqual([EDIT_SCOPE, "email", "openid"].sort());
+    // Incremental: the login keeps what it allowed before.
+    expect(edit.searchParams.get("include_granted_scopes")).toBe("true");
+    expect(edit.searchParams.get("login_hint")).toBe("a@b.co");
+  });
+
   it("returns the scopes Google lists with the access token, cached with it", async () => {
     let calls = 0;
     vi.stubGlobal("fetch", async () => {
@@ -112,5 +126,66 @@ describe("Google Ads scopes", () => {
     expect(err).toBeInstanceOf(TokenRefreshError);
     expect(err.invalidGrant).toBe(true);
     expect(new TokenRefreshError("503 backend error").invalidGrant).toBe(false);
+  });
+});
+
+describe("returning from Allow in Google", () => {
+  it("only returns to a dashboard page of the client the consent is for", async () => {
+    const { editReturnCookie } = await import("@/lib/google-oauth");
+    expect(editReturnCookie("/c/acme/dashboard", "acme")).toBe("edit:/c/acme/dashboard");
+    expect(editReturnCookie("/c/acme/dashboard/ai", "acme")).toBe("edit:/c/acme/dashboard/ai");
+    expect(editReturnCookie("/c/acme-co-2/dashboard/p/k3j9x2ab", "acme-co-2")).toBe("edit:/c/acme-co-2/dashboard/p/k3j9x2ab");
+    // Another client than the request's, or none.
+    expect(editReturnCookie("/c/acme/dashboard", "other")).toBeNull();
+    expect(editReturnCookie("/c/acme/dashboard", null)).toBeNull();
+    // Anything but a dashboard page: other pages, other sites, tricks.
+    for (const next of [
+      null,
+      "",
+      "/c/acme/integrations",
+      "/c/acme/dashboard/",
+      "/c/acme/dashboard?x=1",
+      "/c/acme/dashboard#x",
+      "/c/acme/dashboard/../../admin",
+      "/c/acme/dashboard/a/b/c",
+      "/c/ACME/dashboard",
+      "//evil.example/c/acme/dashboard",
+      "https://evil.example/c/acme/dashboard",
+      "/c/acme/dashboard/%2e%2e",
+      "/c/acme/dashboard/a b",
+    ]) {
+      expect(editReturnCookie(next, "acme")).toBeNull();
+    }
+  });
+
+  it("reads the page back from the cookie, and nothing else", async () => {
+    const { readEditReturn } = await import("@/lib/google-oauth");
+    expect(readEditReturn("edit:/c/acme/dashboard/p/k3j9x2ab")).toEqual({ path: "/c/acme/dashboard/p/k3j9x2ab", client: "acme" });
+    expect(readEditReturn(undefined)).toBeNull();
+    expect(readEditReturn("google-ads")).toBeNull();
+    expect(readEditReturn("edit:")).toBeNull();
+    expect(readEditReturn("edit://evil.example")).toBeNull();
+    expect(readEditReturn("edit:/c/acme/settings")).toBeNull();
+    expect(readEditReturn("edit:/c/-acme/dashboard")).toBeNull();
+  });
+
+  it("tells a missing permission from a missing role on the property", async () => {
+    const { isScopeError } = await import("@/lib/google-oauth");
+    const scope = JSON.stringify({
+      error: {
+        code: 403,
+        message: "Request had insufficient authentication scopes.",
+        status: "PERMISSION_DENIED",
+        details: [{ "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason: "ACCESS_TOKEN_SCOPE_INSUFFICIENT" }],
+      },
+    });
+    const role = JSON.stringify({
+      error: { code: 403, message: "User does not have sufficient permissions for this property.", status: "PERMISSION_DENIED" },
+    });
+    expect(isScopeError(403, scope)).toBe(true);
+    expect(isScopeError(403, "Request had insufficient authentication scopes.")).toBe(true);
+    expect(isScopeError(403, role)).toBe(false);
+    expect(isScopeError(401, scope)).toBe(false);
+    expect(isScopeError(500, "")).toBe(false);
   });
 });
