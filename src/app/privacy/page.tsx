@@ -177,9 +177,11 @@ export default function PrivacyPage() {
           locations down to the city.
         </li>
         <li>
-          <strong>Google Analytics, edit</strong> (<code>analytics.edit</code>): used for one thing only.
-          When someone on your team clicks &ldquo;Mark as key event&rdquo; next to one of the
-          property&rsquo;s events, we mark that event as a key event. We don&rsquo;t change anything else.
+          <strong>Google Analytics, edit</strong> (<code>analytics.edit</code>), asked for separately and
+          only the first time someone on your team marks a key event, for that client&rsquo;s Google
+          login: used for one thing only. When someone on your team clicks &ldquo;Mark as key event&rdquo;
+          next to one of the property&rsquo;s events, we mark that event as a key event. We don&rsquo;t change
+          anything else.
         </li>
         <li>
           <strong>Google Search Console, read only</strong> (<code>webmasters.readonly</code>): the sites
@@ -364,8 +366,8 @@ export default function PrivacyPage() {
           <code>lastClient</code>, which remembers the last client you opened (1 year).
         </li>
         <li>
-          <code>ga4_oauth_state</code> and <code>ga4_oauth_return</code>, while you connect a Google account
-          (10 minutes).
+          <code>ga4_oauth_state</code> and <code>ga4_oauth_return</code> (the page to come back to), while
+          you connect a Google account or allow it to mark key events (10 minutes).
         </li>
         <li>
           A cookie that remembers you entered the password of a client portal link or a campaign plan review

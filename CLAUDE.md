@@ -363,8 +363,14 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
 
 - Key event suggestions: when Conversions is empty, the card lists the property's own events that look like
   conversions (`lib/key-event-suggestions.ts`, unit-tested rules) with a "Mark as key event" button.
-  `GET /api/ga4/key-events` (events + suggestions), `POST` creates the key event via the Admin API
-  (needs the analytics.edit scope and Editor access).
+  `GET /api/ga4/key-events` (events + suggestions), `POST` creates the key event via the Admin API (needs Editor
+  access on the property and the analytics.edit scope). Connecting Google doesn't ask for analytics.edit: it's asked
+  for alone, incrementally, the first time someone marks a key event. Without it the POST answers 403 `needs_edit`
+  (with the login's address) and the card offers admins Allow in Google (`/api/ga4/oauth/start?edit=1&next=<this
+  dashboard page>`, the client's GA4 login as `login_hint`; others are told an admin can). The callback saves the
+  new token only for that login and only with the scope, then returns to the page with `?ga4=edit_allowed` (or
+  `edit_missing`, `edit_other_login`, `edit_error`), which the card shows once and takes out of the address; the
+  person clicks Mark again (nothing is marked from the address).
 - Ask AI: a sparkle button on each Google Analytics dashboard card (beside the drag handle; bottom right on
   scorecards) opens a chat bubble next to it (`components/dashboard/AskAiChat.tsx`: right of the button, else
   left, below or above; a sheet from the bottom on phones; grows with the messages; Esc, a click outside or the
@@ -442,7 +448,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
 - A tile per platform (icon, name, status) linking to its setup page: /integrations/google-analytics
   (GA4 connect, property, Reconnect), /integrations/search-console,
   /integrations/google-ads and /integrations/attribution (the tracking snippet). OAuth start takes `?return=` to
-  land back on the right page.
+  land back on the right page (or `?edit=1&next=`, a dashboard page of the client in `client=`: see Key event
+  suggestions); a start without one clears any return page an abandoned consent left.
 - Admins only, the reads too: OAuth start and callback (a non-admin lands back with `?ga4=forbidden`), the
   property and Search Console site lists (`/api/ga4/properties`, `/api/gsc/sites`: every property or site of
   the login, other clients' too) and saving a property or site (needs a client the admin
@@ -948,15 +955,15 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
 - Recorded by the routes that make the change (`recordActivity`), only once it went through and only when something
   changed. The row is written after the response (`after()`); a failure is logged and never fails the change. Covered:
   team invites, role, client and approval changes, removals and joins; Google logins connected (with what they can
-  read) and disconnected; a client's GA4 property, Search Console site, linked Google Ads accounts, key
-  events marked, the attribution tracking key and extra conversion events; Pause and Undo on the Campaigns page;
-  clients added, dashboards locked and unlocked; portal links created and turned off, report months shown and hidden
-  in the portal, Bulk Builder projects shared (the Share request carries `client=`); bot filter rules added and
-  removed, the filter turned on or off; monthly goals; report summaries written by Claude, edited and removed; the
-  brand voice and the facts about the business; Media Library uploads, edits and deletes; campaign plans created
-  (blank, copied, drafted by Claude or imported), their status changes and deletes, the versions sent to the client
-  (for review or final), their review links (made, replaced, password set or removed, turned off) and the client's
-  decisions (under the name they typed, "(client)").
+  read), allowed to mark key events and disconnected; a client's GA4 property, Search Console site, linked Google Ads
+  accounts, key events marked, the attribution tracking key and extra conversion events; Pause and Undo on the
+  Campaigns page; clients added, dashboards locked and unlocked; portal links created and turned off, report months
+  shown and hidden in the portal, Bulk Builder projects shared (the Share request carries `client=`); bot filter rules
+  added and removed, the filter turned on or off; monthly goals; report summaries written by Claude, edited and
+  removed; the brand voice and the facts about the business; Media Library uploads, edits and deletes; campaign plans
+  created (blank, copied, drafted by Claude or imported), their status changes and deletes, the versions sent to the
+  client (for review or final), their review links (made, replaced, password set or removed, turned off) and the
+  client's decisions (under the name they typed, "(client)").
 - `GET /api/activity` (admins and the owner, not share links): newest first, 50 a page (`before` the last entry's
   id, `limit` up to 200), filtered by `client` (or `account=1` for the account's own changes), `group`, `person`
   (user id) and `q` (searches who, the client, the action and its details); `people=1` adds the people and clients
