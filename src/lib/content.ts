@@ -187,6 +187,46 @@ export function hasVoice(v: Voice): boolean {
   return Boolean(v.pillars.length || v.tone || v.avoid.length || v.hashtags.length || v.samplePost);
 }
 
+// What each part of the brand voice is called, for messages.
+export const VOICE_FIELD_NAMES: Record<keyof Voice, string> = {
+  pillars: "messaging pillars",
+  tone: "tone",
+  avoid: "words to avoid",
+  hashtags: "hashtags",
+  samplePost: "sample post",
+  authorName: "posting as",
+  authorHeadline: "LinkedIn headline",
+  facts: "facts about the business",
+};
+
+const VOICE_FIELDS = Object.keys(VOICE_FIELD_NAMES) as (keyof Voice)[];
+
+// Someone saved the voice (`theirs`) since the editor read it (`base`): the
+// editor's changes (`mine`) put on theirs, part by part, so what each of them
+// changed stays. `clashes` are the parts both changed, to different values;
+// the voice keeps mine there.
+export function mergeVoice(base: Voice, mine: Voice, theirs: Voice): { voice: Voice; clashes: (keyof Voice)[] } {
+  const b = cleanVoice(base);
+  const m = cleanVoice(mine);
+  const t = cleanVoice(theirs);
+  const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
+  const voice: Record<keyof Voice, unknown> = { ...t };
+  const clashes: (keyof Voice)[] = [];
+  for (const k of VOICE_FIELDS) {
+    if (same(m[k], b[k])) continue;
+    voice[k] = m[k];
+    if (!same(t[k], b[k]) && !same(t[k], m[k])) clashes.push(k);
+  }
+  return { voice: voice as Voice, clashes };
+}
+
+// Parts of the voice in words: "tone", "tone and hashtags", "tone, hashtags
+// and sample post".
+export function voiceFieldsText(fields: (keyof Voice)[]): string {
+  const names = fields.map((f) => VOICE_FIELD_NAMES[f]);
+  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
 // ---------------------------------------------------------------------------
 // Campaigns, utm_content and the tagged link
 

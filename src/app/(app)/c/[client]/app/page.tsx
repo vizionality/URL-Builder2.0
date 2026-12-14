@@ -9,7 +9,8 @@ import { buildUtmUrl } from "@/lib/utm";
 import { utmTemplates, templatePlatformOrder } from "@/lib/utmTemplates";
 import { TemplatePicker } from "@/components/TemplatePicker";
 import { useBulkProjects, useUtmOptions } from "@/lib/storage";
-import { withOptionValues } from "@/lib/bulk-rows";
+import { withOptionValues, withRowsAdded } from "@/lib/bulk-rows";
+import { BULK_FULL, saveRoom } from "@/lib/bulk-import";
 import { SOCIAL_PROJECT_ID, regularProjects, socialProject, withProjectRows } from "@/lib/social-posts";
 import { localToday } from "@/lib/dates";
 import type { BulkRow } from "@/lib/types";
@@ -31,6 +32,7 @@ export default function Home() {
 
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const [addedTo, setAddedTo] = useState<string | null>(null);
+  const [addError, setAddError] = useState<string | null>(null);
   const projectMenuRef = useRef<HTMLDivElement>(null);
 
   const [projectsState, setProjectsState] = useBulkProjects();
@@ -94,9 +96,6 @@ export default function Home() {
 
   function addToProject(projectId: string, projectName: string) {
     if (!result.ok) return;
-    // Ensure the row's values exist in UTM Options so its Bulk Builder
-    // dropdowns prefill instead of rendering blank.
-    ensureOptions(source, medium, campaign);
     const newRow: BulkRow = {
       id: crypto.randomUUID(),
       baseUrl: baseUrl.trim(),
@@ -109,10 +108,20 @@ export default function Home() {
       // Social posts rows say when the post went live: today, to change there.
       ...(projectId === SOCIAL_PROJECT_ID ? { postedAt: localToday() } : {}),
     };
-    setProjectsState((prev) =>
-      withProjectRows(prev, projectId, (rows) => [...rows, newRow])
-    );
+    // Adds the row once, however often the change is applied.
+    const add = (rows: BulkRow[]) => withRowsAdded(rows, [newRow]);
     setProjectMenuOpen(false);
+    // Not when the client's data would be too large to save.
+    if (saveRoom(projectsState, withProjectRows(projectsState, projectId, add), 1) !== null) {
+      setAddedTo(null);
+      setAddError(BULK_FULL);
+      return;
+    }
+    setAddError(null);
+    // Ensure the row's values exist in UTM Options so its Bulk Builder
+    // dropdowns prefill instead of rendering blank.
+    ensureOptions(source, medium, campaign);
+    setProjectsState((prev) => withProjectRows(prev, projectId, add));
     setAddedTo(projectName);
     setTimeout(() => setAddedTo((name) => (name === projectName ? null : name)), 2000);
   }
@@ -313,6 +322,11 @@ export default function Home() {
                   <p className="flex items-center justify-center gap-1.5 text-sm font-medium text-green-600">
                     <Check size={14} />
                     Added to {addedTo}
+                  </p>
+                )}
+                {addError && (
+                  <p role="alert" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-center text-sm text-amber-800">
+                    {addError}
                   </p>
                 )}
               </div>

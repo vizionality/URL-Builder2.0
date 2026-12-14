@@ -3,10 +3,12 @@
 // A client's brand voice: messaging pillars, tone, words to avoid, hashtags, a
 // sample post, who the posts are from and the facts about the business (which
 // Campaign Plans use too). Claude writes to it and the checklist checks
-// against it. Viewers see it without editing.
+// against it. Viewers see it without editing. A save sends the version it
+// read; when someone saved since, their changes and these are put together
+// part by part, and only parts both changed are left to choose.
 import { useState } from "react";
 import { Loader2, X } from "lucide-react";
-import { VOICE_LIMITS, cleanVoice, normalizeHashtag, type Voice } from "@/lib/content";
+import { VOICE_LIMITS, cleanVoice, mergeVoice, normalizeHashtag, voiceFieldsText, type Voice } from "@/lib/content";
 import { Sheet, inputClass, labelClass, primaryButton, secondaryButton, sendJson } from "./ui";
 import { formatWhen } from "@/lib/dates";
 
@@ -120,19 +122,27 @@ export function VoiceSheet({
   canEdit,
   onClose,
   onSaved,
+  onNewer,
 }: {
   voice: StoredVoice;
   clientName: string;
   canEdit: boolean;
   onClose: () => void;
   onSaved: (v: StoredVoice) => void;
+  // Someone saved the voice since it was read: theirs, for the page's copy.
+  onNewer?: (v: StoredVoice) => void;
 }) {
+  // The version the form's changes are made against: the one read, or the
+  // newer one a save found.
+  const [base, setBase] = useState<StoredVoice>(voice);
   const [form, setForm] = useState<Voice>(voice);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The parts someone else also changed, differently, since it was read.
+  const [clashes, setClashes] = useState<(keyof Voice)[] | null>(null);
   const L = VOICE_LIMITS;
   const set = <K extends keyof Voice>(k: K, v: Voice[K]) => setForm((f) => ({ ...f, [k]: v }));
-  const dirty = JSON.stringify(cleanVoice(form)) !== JSON.stringify(cleanVoice(voice));
+  const dirty = JSON.stringify(cleanVoice(form)) !== JSON.stringify(cleanVoice(base));
 
   const close = () => {
     if (saving) return;
@@ -140,13 +150,47 @@ export function VoiceSheet({
     onClose();
   };
 
-  async function save() {
+  // Sends the form against the version it was made from, with the facts only
+  // when they changed. When someone saved since, the form's changes go onto
+  // theirs: saved again at once when nothing clashes, else left to choose.
+  async function save(current: Voice = form, from: StoredVoice = base, again = false) {
     setSaving(true);
     setError(null);
-    const r = await sendJson("PUT", "/api/content/voice", { voice: cleanVoice(form) });
+    setClashes(null);
+    const clean = cleanVoice(current);
+    const sent: Partial<Voice> = { ...clean };
+    if (clean.facts === cleanVoice(from).facts) delete sent.facts;
+    const r = await sendJson("PUT", "/api/content/voice", { voice: sent, expectedUpdatedAt: from.updatedAt });
+    if (r.ok) {
+      setSaving(false);
+      onSaved(r.data.voice as StoredVoice);
+      return;
+    }
+    const theirs = r.status === 409 ? (r.data.voice as StoredVoice | undefined) : undefined;
+    if (!theirs || typeof theirs !== "object") {
+      setSaving(false);
+      setError(r.error);
+      return;
+    }
+    onNewer?.(theirs);
+    const merged = mergeVoice(from, current, theirs);
+    setBase(theirs);
+    setForm(merged.voice);
+    if (!merged.clashes.length && !again) return save(merged.voice, theirs, true);
     setSaving(false);
-    if (!r.ok) return setError(r.error);
-    onSaved(r.data.voice as StoredVoice);
+    if (merged.clashes.length) setClashes(merged.clashes);
+    else setError("Someone else saved the brand voice again while this was saving. Check it and save again.");
+  }
+
+  // Their version of the parts both changed; the other changes here stay.
+  function useTheirs() {
+    if (!clashes) return;
+    setForm((f) => {
+      const next: Record<keyof Voice, unknown> = { ...f };
+      for (const k of clashes) next[k] = base[k];
+      return next as Voice;
+    });
+    setClashes(null);
   }
 
   return (
@@ -156,7 +200,7 @@ export function VoiceSheet({
       subtitle={
         <span>
           {clientName}
-          {voice.updatedAt ? ` · Updated ${formatWhen(voice.updatedAt)}${voice.updatedBy ? ` by ${voice.updatedBy}` : ""}` : ""}
+          {base.updatedAt ? ` · Updated ${formatWhen(base.updatedAt)}${base.updatedBy ? ` by ${base.updatedBy}` : ""}` : ""}
         </span>
       }
       onClose={close}
@@ -164,10 +208,23 @@ export function VoiceSheet({
       footer={
         canEdit ? (
           <div className="flex flex-wrap items-center gap-2">
+            {clashes && (
+              <p role="status" className="w-full rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                {base.updatedBy ?? "Someone else"} saved the brand voice
+                {base.updatedAt ? ` (${formatWhen(base.updatedAt)})` : ""} since you opened it, with a different{" "}
+                {voiceFieldsText(clashes)}. Keep yours, or use theirs for {clashes.length === 1 ? "it" : "those"}. Their other
+                changes are in the form already.
+              </p>
+            )}
             {error && <p className="w-full rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-            <button type="button" onClick={save} disabled={saving || !dirty} className={primaryButton}>
-              {saving && <Loader2 size={14} className="animate-spin" aria-hidden />} Save brand voice
+            <button type="button" onClick={() => save()} disabled={saving || (!dirty && !clashes)} className={primaryButton}>
+              {saving && <Loader2 size={14} className="animate-spin" aria-hidden />} {clashes ? "Keep mine" : "Save brand voice"}
             </button>
+            {clashes && (
+              <button type="button" onClick={useTheirs} disabled={saving} className={secondaryButton}>
+                Use theirs
+              </button>
+            )}
             <button type="button" onClick={close} disabled={saving} className={secondaryButton}>
               Cancel
             </button>

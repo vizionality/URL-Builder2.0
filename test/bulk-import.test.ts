@@ -467,7 +467,10 @@ describe("adding imported rows to a project", () => {
   });
 
   it("says when the client's data would be too large to save, and about how much fits", () => {
-    expect(saveSize({ a: 1 })).toBe(JSON.stringify({ value: { a: 1 }, expectedUpdatedAt: "" }).length + 40);
+    // A save's whole body, with its version and whose changes they are, fits.
+    const body = JSON.stringify({ value: { a: 1 }, expectedUpdatedAt: "2026-12-14T10:00:00.123456+00:00", account: "0123456789abcdef" });
+    expect(saveSize({ a: 1 })).toBeGreaterThanOrEqual(body.length);
+    expect(saveSize({ a: 1 }) - body.length).toBeLessThan(20);
     const before = { rows: ["x".repeat(500_000)] };
     const fits = { rows: [...before.rows, "y".repeat(100_000)] };
     expect(saveRoom(before, fits, 100)).toBeNull();

@@ -64,6 +64,15 @@ export function editRow(row: BulkRow, patch: Partial<BulkRow>, now: string): Bul
   return { ...next, generatedUrl, builtAt: generatedUrl ? builtAt : undefined };
 }
 
+// The rows with `added` at the end, leaving out any already there (by id), so
+// a change applied again (a save tried again after its answer was lost) adds
+// each row once. The same array when nothing is new.
+export function withRowsAdded(rows: BulkRow[], added: BulkRow[]): BulkRow[] {
+  const have = new Set(rows.map((r) => r.id));
+  const fresh = added.filter((r) => !have.has(r.id));
+  return fresh.length ? [...rows, ...fresh] : rows;
+}
+
 // The UTM Options with these values added where they're missing (trimmed,
 // blanks skipped), so a row that uses them shows them in its dropdowns. The
 // same object when nothing is new.

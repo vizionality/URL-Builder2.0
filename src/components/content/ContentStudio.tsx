@@ -405,6 +405,7 @@ export function ContentStudio() {
             setVoice(v);
             setVoiceOpen(false);
           }}
+          onNewer={setVoice}
         />
       )}
       {sheet && ok && voice && (sheet.id === null || openSaved) && (

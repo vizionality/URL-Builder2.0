@@ -17,6 +17,7 @@ import { api } from "@/lib/client-scope";
 import { readJsonLines } from "@/lib/ndjson";
 import { DOCX_MAX_BYTES, DocxError, docxText } from "@/lib/docx-text";
 import { VOICE_LIMITS } from "@/lib/content";
+import { formatWhen } from "@/lib/dates";
 import { typeSpec } from "@/lib/campaign-plan-specs";
 import { TITLE_CHARS, campaignSettings, type CampaignSettings, type PlanGroup, type PlanOp } from "@/lib/campaign-plans";
 import { dateRangeText } from "@/lib/campaign-plan-text";
@@ -146,9 +147,16 @@ type BriefDraft = {
 
 const EMPTY_BRIEF: BriefDraft = { title: "", about: "", offer: "", startDate: "", endDate: "", budget: "", channels: [], areas: "", pages: "", notes: "" };
 
-type Facts = { state: "loading" } | { state: "off" } | { state: "ready"; saved: string };
+// The facts as saved, with the version of the voice they were read from.
+type Facts = { state: "loading" } | { state: "off" } | { state: "ready"; saved: string; updatedAt: string | null };
+
+// Someone else saved other facts since they were read: theirs, to choose from.
+type FactsClash = { theirs: string; updatedAt: string | null; by: string | null };
 
 type Outcome = { ok: true; id: string } | { ok: false; error: string };
+
+const textOr = (v: unknown, fallback: string | null) => (typeof v === "string" ? v : fallback);
+const fieldsOf = (v: unknown): Record<string, unknown> | null => (typeof v === "object" && v !== null ? (v as Record<string, unknown>) : null);
 
 // The brief or the document, the facts about the business, and sending them.
 export function useClaudePlanForm(enabled: boolean, plans: PlanListItem[]) {
@@ -156,6 +164,7 @@ export function useClaudePlanForm(enabled: boolean, plans: PlanListItem[]) {
   const [exampleId, setExampleId] = useState(plans[0]?.id ?? "");
   const [facts, setFacts] = useState<Facts>({ state: "loading" });
   const [factsText, setFactsText] = useState("");
+  const [factsClash, setFactsClash] = useState<FactsClash | null>(null);
   const [doc, setDoc] = useState<{ text: string; fileName: string | null }>({ text: "", fileName: null });
   const [reading, setReading] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -167,11 +176,11 @@ export function useClaudePlanForm(enabled: boolean, plans: PlanListItem[]) {
     let alive = true;
     fetch(api("/api/content/voice"))
       .then(async (r) => {
-        const d = (await r.json().catch(() => ({}))) as { voice?: { facts?: unknown } };
+        const d = (await r.json().catch(() => ({}))) as { voice?: { facts?: unknown; updatedAt?: unknown } };
         if (!alive) return;
         const saved = d.voice?.facts;
         if (!r.ok || typeof saved !== "string") return setFacts({ state: "off" });
-        setFacts({ state: "ready", saved });
+        setFacts({ state: "ready", saved, updatedAt: textOr(d.voice?.updatedAt, null) });
         setFactsText(saved);
       })
       .catch(() => alive && setFacts({ state: "off" }));
@@ -181,6 +190,48 @@ export function useClaudePlanForm(enabled: boolean, plans: PlanListItem[]) {
   }, [enabled]);
 
   const setBriefField = (patch: Partial<BriefDraft>) => setBrief((b) => ({ ...b, ...patch }));
+
+  // Saves the facts when they changed, against the version they were read
+  // from. When someone saved the voice since: nothing to save if their facts
+  // are these, saved again on their version if they left the facts alone,
+  // else both are shown to choose from. The error, or null.
+  async function saveFactsIfChanged(): Promise<string | null> {
+    if (facts.state !== "ready") return null;
+    const mine = factsText.trim();
+    const read = facts.saved.trim();
+    if (mine === read) return null;
+    let version = facts.updatedAt;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const r = await sendJson("PATCH", "/api/content/voice", { facts: factsText, expectedUpdatedAt: version });
+      const voice = fieldsOf(r.data.voice);
+      if (r.ok) {
+        setFacts({ state: "ready", saved: textOr(voice?.facts, null) ?? factsText, updatedAt: textOr(voice?.updatedAt, null) });
+        return null;
+      }
+      const theirs = r.status === 409 ? textOr(voice?.facts, null) : null;
+      if (theirs === null) return r.error;
+      const updatedAt = textOr(voice?.updatedAt, null);
+      if (theirs.trim() === mine) {
+        setFacts({ state: "ready", saved: theirs, updatedAt });
+        return null;
+      }
+      if (theirs.trim() !== read) {
+        setFactsClash({ theirs, updatedAt, by: textOr(voice?.updatedBy, null) });
+        return "Someone else changed the facts about the business since you opened this. Choose which to keep under the facts box, then try again.";
+      }
+      version = updatedAt;
+    }
+    return "Someone else saved the brand voice again while this was saving. Try again.";
+  }
+
+  // The clash settled: their facts in the box, or these kept and saved over
+  // theirs on the next try.
+  function settleFacts(keep: "mine" | "theirs") {
+    if (!factsClash) return;
+    setFacts({ state: "ready", saved: factsClash.theirs, updatedAt: factsClash.updatedAt });
+    if (keep === "theirs") setFactsText(factsClash.theirs);
+    setFactsClash(null);
+  }
 
   async function chooseFile(file: File | undefined) {
     if (!file) return;
@@ -198,11 +249,9 @@ export function useClaudePlanForm(enabled: boolean, plans: PlanListItem[]) {
     if (mode === "claude") {
       if (!brief.about.trim()) return { ok: false, error: "Say what the plan promotes." };
       if (brief.startDate && brief.endDate && brief.endDate < brief.startDate) return { ok: false, error: "The end date is before the start date." };
-      if (facts.state === "ready" && factsText.trim() !== facts.saved.trim()) {
-        const saved = await sendJson("PATCH", "/api/content/voice", { facts: factsText });
-        if (!saved.ok) return { ok: false, error: saved.error };
-        setFacts({ state: "ready", saved: factsText });
-      }
+      if (factsClash) return { ok: false, error: "Choose which facts about the business to keep, under the facts box." };
+      const factsError = await saveFactsIfChanged();
+      if (factsError) return { ok: false, error: factsError };
       body = {
         action: "outline",
         mode: "draft",
@@ -252,6 +301,8 @@ export function useClaudePlanForm(enabled: boolean, plans: PlanListItem[]) {
     facts,
     factsText,
     setFactsText,
+    factsClash,
+    settleFacts,
     doc,
     setDoc,
     reading,
@@ -372,6 +423,25 @@ export function BriefFields({ form, plans }: { form: ClaudePlanForm; plans: Plan
             placeholder="Showrooms, brands carried, warranty, financing, service area, years in business"
             className={textareaClass}
           />
+          {form.factsClash && (
+            <div role="status" className="mt-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+              <p>
+                {form.factsClash.by ?? "Someone else"} saved other facts
+                {form.factsClash.updatedAt ? ` (${formatWhen(form.factsClash.updatedAt)})` : ""} since you opened this:
+              </p>
+              <p className="mt-1.5 max-h-40 overflow-y-auto whitespace-pre-wrap rounded border border-amber-200 bg-white px-2 py-1.5 text-zinc-800">
+                {form.factsClash.theirs || "(none)"}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button type="button" onClick={() => form.settleFacts("theirs")} className={secondaryButton}>
+                  Use theirs
+                </button>
+                <button type="button" onClick={() => form.settleFacts("mine")} className={secondaryButton}>
+                  Keep mine
+                </button>
+              </div>
+            </div>
+          )}
         </Field>
       )}
     </div>

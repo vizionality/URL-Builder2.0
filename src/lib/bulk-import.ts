@@ -567,6 +567,10 @@ export function newOptionsText(before: UtmOptions, after: UtmOptions): string {
   return list([part("sources", "source"), part("mediums", "medium"), part("campaigns", "campaign")].filter(Boolean));
 }
 
+// What an add that wouldn't fit says (a row, a project, a link from the UTM
+// Builder or a shared project).
+export const BULK_FULL = "This client's Bulk Builder is full. Delete rows you no longer need, then add more.";
+
 // Null when the client's Bulk Builder data still saves to the account with
 // the import, else about how many of the `adding` rows would fit.
 export function saveRoom(before: unknown, after: unknown, adding: number): number | null {

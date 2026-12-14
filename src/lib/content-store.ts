@@ -119,12 +119,39 @@ export async function getVoice(ownerId: string, clientId: string): Promise<Store
   return voiceOf(data as unknown as VoiceRow | null);
 }
 
-// Saves the whole voice. Before the facts migration it saves without them,
-// unless there are facts to save.
-export async function saveVoice(ownerId: string, clientId: string, v: Voice, by: string | null): Promise<StoredVoice> {
-  const row = {
-    client_id: clientId,
-    owner_id: ownerId,
+// The version a save read: the voice's updated_at then, null when the client
+// had none yet, or undefined from a page loaded before saves sent it (which
+// saves as it used to).
+export type VoiceVersion = string | null | undefined;
+
+type VoiceWrite = { data: unknown; error: { code?: string; message?: string } | null };
+
+// Writes `fields` only while the voice is still the version read. No data and
+// no error: someone saved since.
+async function writeVoice(ownerId: string, clientId: string, fields: Record<string, unknown>, expected: VoiceVersion, columns: string): Promise<VoiceWrite> {
+  const table = createAdminClient().from("content_voices");
+  const row = { client_id: clientId, owner_id: ownerId, ...fields };
+  if (expected === undefined) return await table.upsert(row, { onConflict: "client_id" }).select(columns).single();
+  if (expected === null) return await table.insert(row).select(columns).single();
+  return await table.update(fields).eq("owner_id", ownerId).eq("client_id", clientId).eq("updated_at", expected).select(columns).maybeSingle();
+}
+
+// A voice was made since the save read none.
+const madeSince = (error: { code?: string } | null) => error?.code === "23505";
+
+// Saves the voice, only while it's still the version read (null when someone
+// saved since). The facts only with `withFacts`: the editor sends them only
+// when they changed, so a save never puts back facts saved meanwhile from
+// Campaign Plans. Before the facts migration it saves without them, unless
+// there are facts to save.
+export async function saveVoice(
+  ownerId: string,
+  clientId: string,
+  v: Voice,
+  by: string | null,
+  opts: { expected: VoiceVersion; withFacts: boolean }
+): Promise<StoredVoice | null> {
+  const fields = {
     pillars: v.pillars,
     tone: v.tone,
     avoid: v.avoid,
@@ -135,31 +162,25 @@ export async function saveVoice(ownerId: string, clientId: string, v: Voice, by:
     updated_by: by,
     updated_at: new Date().toISOString(),
   };
-  const table = () => createAdminClient().from("content_voices");
-  const write = async (withFacts: boolean) => {
-    if (withFacts) return table().upsert({ ...row, facts: v.facts }, { onConflict: "client_id" }).select(VOICE_COLUMNS).single();
-    return table().upsert(row, { onConflict: "client_id" }).select(VOICE_COLUMNS_BEFORE_FACTS).single();
-  };
-  let { data, error } = await write(true);
+  let { data, error } = await writeVoice(ownerId, clientId, opts.withFacts ? { ...fields, facts: v.facts } : fields, opts.expected, VOICE_COLUMNS);
   if (missingFacts(error)) {
-    if (v.facts) throw new ContentSetupError(FACTS_MIGRATION);
-    ({ data, error } = await write(false));
+    if (opts.withFacts && v.facts) throw new ContentSetupError(FACTS_MIGRATION);
+    ({ data, error } = await writeVoice(ownerId, clientId, fields, opts.expected, VOICE_COLUMNS_BEFORE_FACTS));
   }
+  if (madeSince(error)) return null;
   check(error);
-  return voiceOf(data as unknown as VoiceRow) as StoredVoice;
+  return voiceOf(data as VoiceRow | null);
 }
 
-// Saves only the facts (a client without a voice yet gets one with nothing
-// else set).
-export async function saveFacts(ownerId: string, clientId: string, facts: string, by: string | null): Promise<StoredVoice> {
-  const { data, error } = await createAdminClient()
-    .from("content_voices")
-    .upsert({ client_id: clientId, owner_id: ownerId, facts, updated_by: by, updated_at: new Date().toISOString() }, { onConflict: "client_id" })
-    .select(VOICE_COLUMNS)
-    .single();
+// Saves only the facts, only while the voice is still the version read (null
+// when someone saved since). A client without a voice yet gets one with
+// nothing else set.
+export async function saveFacts(ownerId: string, clientId: string, facts: string, by: string | null, expected: VoiceVersion): Promise<StoredVoice | null> {
+  const { data, error } = await writeVoice(ownerId, clientId, { facts, updated_by: by, updated_at: new Date().toISOString() }, expected, VOICE_COLUMNS);
   if (missingFacts(error)) throw new ContentSetupError(FACTS_MIGRATION);
+  if (madeSince(error)) return null;
   check(error);
-  return voiceOf(data as unknown as VoiceRow) as StoredVoice;
+  return voiceOf(data as VoiceRow | null);
 }
 
 // ---------------------------------------------------------------------------

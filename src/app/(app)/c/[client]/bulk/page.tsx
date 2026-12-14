@@ -7,7 +7,6 @@ import {
   Plus,
   Copy,
   Check,
-  Save,
   ChevronDown,
   Pencil,
   X,
@@ -23,8 +22,10 @@ import { StatCard } from "@/components/StatCard";
 import { ViewerNotice } from "@/components/ViewerNotice";
 import { ImportPanel } from "@/components/bulk/ImportPanel";
 import { LinkCell, RowInputCells } from "@/components/bulk/RowCells";
+import { SaveStatusLine } from "@/components/bulk/SaveStatusLine";
 import { SocialPostsTable } from "@/components/bulk/SocialPostsTable";
 import {
+  BULK_FULL,
   importedRow,
   isBlankRow,
   optionsAfterImport,
@@ -32,12 +33,13 @@ import {
   withImportedRows,
   type ImportRow,
 } from "@/lib/bulk-import";
-import { editRow, rowContent, rowLink, withOptionValues } from "@/lib/bulk-rows";
+import { editRow, rowContent, rowLink, withOptionValues, withRowsAdded } from "@/lib/bulk-rows";
 import { api, useClientPath } from "@/lib/client-scope";
 import { draftPostQuery } from "@/lib/content-bulk";
 import { downloadCsv } from "@/lib/csv";
 import { localToday } from "@/lib/dates";
-import { MAX_PROJECTS, useBulkProjects, useUtmOptions } from "@/lib/storage";
+import { MAX_PROJECTS, STORAGE_KEYS, useBulkProjects, useSaveStatus, useUtmOptions } from "@/lib/storage";
+import { waitingHere } from "@/lib/storage-merge";
 import {
   SOCIAL_PROJECT_ID,
   openProject,
@@ -55,7 +57,7 @@ import {
 import { useContentLinks } from "@/lib/use-content-links";
 import { hasRole, useMe } from "@/lib/use-me";
 import type { ContentPost } from "@/lib/content";
-import type { BulkProject, BulkRow } from "@/lib/types";
+import type { BulkProject, BulkProjectsState, BulkRow } from "@/lib/types";
 import { copyText } from "@/lib/clipboard";
 
 const MAX_PROJECT_NAME_LENGTH = 30;
@@ -72,20 +74,18 @@ function emptyRow(): BulkRow {
   };
 }
 
-function nowLabel(): string {
-  return new Date().toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-    second: "2-digit",
-  });
-}
+// What the page saves: the projects, and UTM Options (rows add their values).
+const SAVED_KEYS = [STORAGE_KEYS.bulkProjects, STORAGE_KEYS.utmOptions];
 
 export default function BulkBuilderPage() {
   const [projectsState, setProjectsState] = useBulkProjects();
   const [options, setOptions] = useUtmOptions();
   const [copiedAll, setCopiedAll] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [savedAt, setSavedAt] = useState<string | null>(null);
+  // Whether the changes reached the account (lib/storage.ts).
+  const save = useSaveStatus(SAVED_KEYS);
+  // An add refused because the client's data would be too large to save.
+  const [full, setFull] = useState(false);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -170,8 +170,22 @@ export default function BulkBuilderPage() {
     };
   }, [menuOpen]);
 
-  function markSaved() {
-    setSavedAt(nowLabel());
+  // Whether the client's data still saves to the account with an add (says
+  // so when it doesn't).
+  function hasRoom(after: BulkProjectsState): boolean {
+    const fits = saveRoom(projectsState, after, 1) === null;
+    setFull(!fits);
+    return fits;
+  }
+
+  // The header's Save: tries again what didn't save, else confirms (not while
+  // a save is under way or was refused).
+  function confirmSave(): boolean {
+    if (waitingHere(save.status)) {
+      save.retry();
+      return false;
+    }
+    return save.status?.state !== "saving" && save.status?.state !== "refused";
   }
 
   async function shareProject() {
@@ -218,7 +232,6 @@ export default function BulkBuilderPage() {
   ) {
     const projectId = activeProject.id;
     setProjectsState((prev) => withProjectRows(prev, projectId, updater));
-    markSaved();
   }
 
   function updateRow(id: string, patch: Partial<BulkRow>) {
@@ -233,10 +246,13 @@ export default function BulkBuilderPage() {
   function addRow() {
     // Rows added to Social posts went live today unless changed.
     const row = isSocial ? { ...emptyRow(), postedAt: localToday() } : emptyRow();
-    updateActiveProjectRows((prevRows) => [...prevRows, row]);
+    const add = (prevRows: BulkRow[]) => withRowsAdded(prevRows, [row]);
+    if (!hasRoom(withProjectRows(projectsState, activeProject.id, add))) return;
+    updateActiveProjectRows(add);
   }
 
   function deleteRow(id: string) {
+    setFull(false);
     updateActiveProjectRows((prevRows) =>
       prevRows.filter((row) => row.id !== id)
     );
@@ -253,6 +269,7 @@ export default function BulkBuilderPage() {
     ) {
       return;
     }
+    setFull(false);
     updateActiveProjectRows(() => []);
   }
 
@@ -282,9 +299,10 @@ export default function BulkBuilderPage() {
   // UTM Options so the row's dropdowns show them.
   function copyPostTo(post: ContentPost, project: BulkProject) {
     const row = postRow(post, crypto.randomUUID());
+    const add = (prevRows: BulkRow[]) => withRowsAdded(prevRows, [row]);
+    if (!hasRoom(withProjectRows(projectsState, project.id, add))) return;
     setOptions((prev) => withOptionValues(prev, row));
-    setProjectsState((prev) => withProjectRows(prev, project.id, (prevRows) => [...prevRows, row]));
-    markSaved();
+    setProjectsState((prev) => withProjectRows(prev, project.id, add));
   }
 
   // Adds the rows an import found to the open project, with their values in
@@ -308,7 +326,7 @@ export default function BulkBuilderPage() {
     }
     setOptions((prev) => optionsAfterImport(prev, added));
     setProjectsState((prev) => withProjectRows(prev, projectId, update));
-    markSaved();
+    setFull(false);
     setImportOpen(false);
     setLastImport({
       projectId,
@@ -328,7 +346,6 @@ export default function BulkBuilderPage() {
         prevRows.filter((row) => !ids.has(row.id))
       )
     );
-    markSaved();
     setLastImport(null);
   }
 
@@ -358,15 +375,15 @@ export default function BulkBuilderPage() {
   function createProject() {
     const id = crypto.randomUUID();
     const firstRow = emptyRow();
-    setProjectsState((prev) =>
+    const create = (prev: BulkProjectsState) =>
       withNewProject(
         prev,
         { id, name: `Project ${regularProjects(prev).length + 1}`, rows: [firstRow] },
         MAX_PROJECTS
-      )
-    );
+      );
     setMenuOpen(false);
-    markSaved();
+    if (!hasRoom(create(projectsState))) return;
+    setProjectsState(create);
   }
 
   function startRename(project: BulkProject) {
@@ -383,7 +400,6 @@ export default function BulkBuilderPage() {
           p.id === id ? { ...p, name: trimmed } : p
         ),
       }));
-      markSaved();
     }
     setRenamingId(null);
   }
@@ -398,8 +414,8 @@ export default function BulkBuilderPage() {
       return;
     }
     // Someone else may have deleted the others since: the last one stays.
+    setFull(false);
     setProjectsState((prev) => withoutProject(prev, project.id));
-    markSaved();
   }
 
   return (
@@ -408,7 +424,7 @@ export default function BulkBuilderPage() {
         title="Bulk Builder"
         subtitle="Build multiple UTM URLs at once"
         onExport={handleExport}
-        onSave={markSaved}
+        onSave={confirmSave}
       />
       <main className="flex-1 px-4 py-6 sm:px-6">
         <ViewerNotice />
@@ -440,10 +456,11 @@ export default function BulkBuilderPage() {
                   ? "The tagged links of posts marked as posted in Content, and rows you add for posts made elsewhere"
                   : "Build multiple UTM URLs at once using spreadsheet-style input"}
               </p>
-              {savedAt && (
-                <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-green-600">
-                  <Save size={14} />
-                  Auto-saved at {savedAt}
+              {/* Viewers' saves are refused: ViewerNotice says so instead. */}
+              {canDraft && <SaveStatusLine status={save.status} onRetry={save.retry} />}
+              {full && (
+                <p role="alert" className="mt-2 max-w-xl rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                  {BULK_FULL}
                 </p>
               )}
             </div>

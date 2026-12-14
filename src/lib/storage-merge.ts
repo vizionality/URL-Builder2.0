@@ -36,9 +36,61 @@ export function changes(current: unknown, next: unknown): boolean {
 // data then stays in this browser only.
 export const MAX_SAVE_CHARS = 900_000;
 
-// The characters a save of `value` sends (its version takes at most 40).
+// The characters a save of `value` sends (its version and account take at most
+// 60).
 export function saveSize(value: unknown): number {
-  return JSON.stringify({ value, expectedUpdatedAt: "" }).length + 40;
+  return JSON.stringify({ value, expectedUpdatedAt: "", account: "" }).length + 60;
+}
+
+// The browser storage keys among `keys` that hold builder data: a synced key
+// per client ("<key>@<slug>") or from before clients existed ("<key>").
+export function builderKeys(keys: string[], synced: ReadonlySet<string>): string[] {
+  return keys.filter((k) => {
+    const at = k.lastIndexOf("@");
+    return synced.has(at < 0 ? k : k.slice(0, at));
+  });
+}
+
+// Where saving a key's changes stands, for the page to say so.
+export type SaveStatus =
+  | { state: "saving" }
+  | { state: "saved"; at: number }
+  // The account refused the save (`status`: its HTTP status, `message`: why).
+  // `kept`: the changes wait in this browser for the next try.
+  | { state: "refused"; status: number; message: string; kept: boolean }
+  // Saves kept failing (offline, the app down, others saving all the time):
+  // the changes wait in this browser for the next try.
+  | { state: "gave_up" };
+
+// Whether changes the account refused wait in this browser for the next try:
+// too large (they save once rows are deleted) or signed out (once signed in
+// again). The others never would (no access, an unknown client), so they're
+// dropped and the account's copy shows again.
+export function keepRefused(status: number): boolean {
+  return status === 413 || status === 401;
+}
+
+// Whether changes wait in this browser, not saved to the account.
+export function waitingHere(s: SaveStatus | null | undefined): boolean {
+  return s?.state === "gave_up" || (s?.state === "refused" && s.kept);
+}
+
+const RANK: Record<SaveStatus["state"], number> = { saved: 0, saving: 1, gave_up: 2, refused: 3 };
+
+// The status that needs attention most among several keys' (of saved ones,
+// the latest), or null when none has one. One of those given, unchanged.
+export function worstStatus(list: (SaveStatus | null | undefined)[]): SaveStatus | null {
+  let worst: SaveStatus | null = null;
+  for (const s of list) {
+    if (!s) continue;
+    if (!worst || RANK[s.state] > RANK[worst.state] || (s.state === "saved" && worst.state === "saved" && s.at > worst.at)) worst = s;
+  }
+  return worst;
+}
+
+// The account's copy with the changes waiting here applied, in order.
+export function withChanges(value: unknown, waiting: Change[]): unknown {
+  return waiting.reduce((v, change) => change(v), value);
 }
 
 export type ReadAnswer = { kind: "read"; copy: AccountCopy } | { kind: "refused" } | { kind: "failed" };

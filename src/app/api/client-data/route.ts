@@ -1,4 +1,5 @@
 import { forbidUnless, getAppUser } from "@/lib/team";
+import { accountTag } from "@/lib/builder-account";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { clientParam, getClientBySlug } from "@/lib/clients";
@@ -18,7 +19,14 @@ async function owner(req: NextRequest) {
   if (!KEYS.has(key)) return { error: NextResponse.json({ error: "Unknown key." }, { status: 400 }) };
   const client = await getClientBySlug(user.id, slug).catch(() => null);
   if (!client) return { error: NextResponse.json({ error: "Unknown client." }, { status: 404 }) };
-  return { userId: user.id, role: user.role, slug: client.slug, key, locked: Boolean(client.layout_locked) };
+  return {
+    userId: user.id,
+    account: accountTag(user.sessionUserId),
+    role: user.role,
+    slug: client.slug,
+    key,
+    locked: Boolean(client.layout_locked),
+  };
 }
 
 export async function GET(req: NextRequest) {
@@ -35,7 +43,7 @@ export async function GET(req: NextRequest) {
     console.error("client-data: read failed:", error);
     return NextResponse.json({ error: "Couldn't read saved data.", unavailable: true }, { status: 500 });
   }
-  return NextResponse.json({ value: data?.value ?? null, updatedAt: data?.updated_at ?? null });
+  return NextResponse.json({ value: data?.value ?? null, updatedAt: data?.updated_at ?? null, account: o.account });
 }
 
 type Owner = { userId: string; slug: string; key: string };
@@ -78,13 +86,22 @@ export async function PUT(req: NextRequest) {
   }
   const text = await req.text();
   if (text.length > MAX_SAVE_CHARS) return NextResponse.json({ error: "Too much data to save." }, { status: 413 });
-  let body: { value?: unknown; expectedUpdatedAt?: unknown };
+  let body: { value?: unknown; expectedUpdatedAt?: unknown; account?: unknown };
   try {
     body = JSON.parse(text);
   } catch {
     return NextResponse.json({ error: "Invalid body." }, { status: 400 });
   }
   if (body.value === undefined) return NextResponse.json({ error: "value is required." }, { status: 400 });
+  // The browser sends whose changes these are (the account its copy was read
+  // for). Someone else signed in on that browser since, from another tab: their
+  // account never gets the changes.
+  if (typeof body.account === "string" && body.account !== o.account) {
+    return NextResponse.json(
+      { error: "Someone else signed in on this browser since.", code: "account", account: o.account },
+      { status: 409 }
+    );
+  }
   const expected = body.expectedUpdatedAt;
   if (expected !== undefined && expected !== null && (typeof expected !== "string" || Number.isNaN(Date.parse(expected)))) {
     return NextResponse.json({ error: "expectedUpdatedAt must be a timestamp or null." }, { status: 400 });

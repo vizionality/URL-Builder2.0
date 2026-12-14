@@ -28,9 +28,19 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
 
 ### Bulk Builder (/bulk)
 - Projects: up to `MAX_PROJECTS` (5, `lib/storage.ts`) per client to switch, rename, create and delete, plus Social
-  posts (below), with stat cards (Projects, UTMs in This Project, Total UTMs). Rows save as they change; the header's
-  Save confirms it. `/bulk?project=<id>` opens a project. A campaign plan's tagged links save as a project of its
-  own (Save to Bulk Builder, see Campaign Plans).
+  posts (below), with stat cards (Projects, UTMs in This Project, Total UTMs). `/bulk?project=<id>` opens a project. A
+  campaign plan's tagged links save as a project of its own (Save to Bulk Builder, see Campaign Plans).
+- Saving: rows save as they change, and for analysts and up a line under the table's title says how it went
+  (`components/bulk/SaveStatusLine.tsx`, `useSaveStatus` in `lib/storage.ts`): Saving, Saved at <time>, or Not saved
+  and why. Changes the account refused for now (too large, 413; signed out, 401) or that kept failing stay in this
+  browser, on top of each copy read from the account, until they save: Try again, or the header's Save, which tries
+  them again and says Saved! only when nothing is saving or left unsaved; leaving the page asks first (the browser's
+  own prompt). Changes the account refuses for good (no access) are dropped, and its copy shows again at the next read.
+  An add that would take the client's data past what `/api/client-data` saves (Add Row, a new project, Copy to
+  project, the UTM Builder's add, a shared project's import) adds nothing and says the Bulk Builder is full
+  (`BULK_FULL`, `saveRoom` in `lib/bulk-import.ts`). A save tried again applies its changes again to the account's
+  latest copy, so adds give the same result each time (`withRowsAdded` in `lib/bulk-rows.ts`, `withNewProject` in
+  `lib/social-posts.ts`; unit-tested).
 - "Bulk UTM Builder" spreadsheet-style table. Columns: Website URL (text), UTM Source, UTM Medium and UTM Campaign
   (dropdowns from UTM Options; a value since removed from the options shows as "(removed)"), UTM Content (text,
   optional), Generated URL (auto, read-only), Actions (copy, delete). Rows saved before UTM Content existed read it
@@ -151,6 +161,9 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
     panel's Shorten them with Claude, each saved as a normal edit (a conflict leaves it), or the editors' Fix N lines.
 - What Claude reads: the plan, the brief, the client's name and website, Content's brand voice and the facts about the
   business (`content_voices.facts`, see Content), and the plan followed; never GA4, Search Console or Google Ads data.
+  Draft with Claude shows the facts to edit: changed ones save first, on the version read (`PATCH
+  /api/content/voice`); when someone saved other facts since, theirs show under the box (Use theirs, Keep mine) and
+  nothing is sent until one is picked.
   It writes a [placeholder] for anything it wasn't given, and a link it wasn't given (in the brief, facts, document or
   plan, or the client's website) is dropped, so the checks ask for one. Each call counts against the monthly AI budget
   (`ai_usage` features plan_outline, plan_copy, plan_rewrite and plan_fix); admins see "AI this month" in the panel
@@ -281,6 +294,12 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   posted, when and the live post's link; up to 500 per client) and `content_draft_events` (each step: saved, edited,
   sent, taken back, approved, changes requested, approval taken back by an edit, posted, posted undone; who, when,
   note).
+- Brand voice (`components/content/VoiceSheet.tsx`; analysts and up edit, everyone reads): `PUT /api/content/voice`
+  saves it and `PATCH` the facts alone, each only on the version it read (`expectedUpdatedAt`, null when the client
+  has none yet: an insert, else an update of the row with that version); when someone saved since, 409 with theirs.
+  The editor then puts its changes on theirs part by part (`mergeVoice`, `lib/content.ts`, unit-tested) and saves
+  again at once; a part both changed differently is left to choose (Keep mine, Use theirs), saying who saved and when.
+  The PUT carries the facts only when they changed, so it never puts back facts saved meanwhile from Campaign Plans.
 - Composer: platform, the pillars to lean on, topic, optional key points, link and campaign, 1 to 3 drafts.
   `POST /api/content/generate` (analyst+, 10 a minute per person) is one Claude call (same pattern as Ask AI: the
   route's `MODEL`, server-side fallbacks, effort low) that streams JSON lines: `start` (link, campaign and each draft's
@@ -717,8 +736,9 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   ahead, default this month in the client's time zone: its GA4 property's, else its Google Ads accounts', else UTC):
   the goals in effect, the month they were set in and a line per goal; `edit=1` gives only what the editor needs.
   `PUT` (analyst+, JSON only) saves a month with the version it read (`expectedUpdatedAt`; 409 with the latest when
-  someone saved since). Money goals save in the currency most of the client's Google Ads accounts use, and spend
-  counts only the accounts in the goals' currency.
+  someone saved since). The write checks it too (`saveGoalRow`: an insert for a month without a row, else an update of
+  the row with that version), so of two saves at once only one goes through. Money goals save in the currency most of
+  the client's Google Ads accounts use, and spend counts only the accounts in the goals' currency.
 - Pacing: only complete days count (GA4 through yesterday in the property's time zone, with the client's bot filter;
   Google Ads through the day before each account's last sync). The projection adds the month's remaining days at this
   month's pace against each weekday's level in the 8 weeks before it (a plain run rate with under 4 weeks of history;
@@ -915,7 +935,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   sign-in method (Google or email), account created date, last sign-in.
 - Edit display name via supabase.auth.updateUser({ data: { full_name } }).
 - Change password for email/password users via supabase.auth.updateUser({ password }).
-- Sign out. Optional delete-account (needs a server route with the service_role key).
+- Sign out (it removes the builder data kept in the browser, see Clients). Optional delete-account (needs a server
+  route with the service_role key).
 - Daily email card (`components/notifications/DailyEmailCard.tsx`): the person's own switch for the daily email (see
   Notifications), when the last one went out, Preview today's email (what it would say now, shown in a sandboxed
   frame) and Send it to me now (once email is set up). Notes say when the migration or the email settings are missing.
@@ -977,7 +998,17 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   or 3 failures, and stops at a refusal such as no access). So a tab left open since morning adds its change to
   today's copy, and a read that failed never sends this browser's copy over the account's. Changes are
   functions that work on whatever the account holds (ids they add are made outside them). A read that started
-  before a change here never replaces it.
+  before a change here never replaces it. Changes that didn't save wait in the tab (see Bulk Builder, Saving).
+- Whose builder data a browser keeps: every `/api/client-data` answer names the signed-in person as `account`, a
+  one-way code of their user id (`accountTag`, `lib/builder-account.ts`: 16 hex characters of a SHA-256), which the
+  browser keeps beside the data (localStorage `builderAccount`). Data kept for anyone else (a shared computer), or
+  from before it was marked, is removed at the first answer for this account, before that answer is used, and pages
+  read the account's copy again; so it's never shown to another account or saved to it (what never reached an
+  account goes with it). Each save sends the account its copy was read for, and when someone else signed in on that
+  browser since (from another tab), the PUT answers 409 `code: "account"` and the tab drops its changes. Signing out
+  (`components/auth/SignOutButton.tsx`) waits up to 3 seconds for saves under way, asks first when changes still
+  haven't saved, then removes the builder data and its mark (`clearBuilderData`) and the tab's sessionStorage, and
+  loads the sign-in page in full. Sizes count the account too (`saveSize`, `lib/storage-merge.ts`).
 - Client portal: view-only share links per client (`client_shares`: random token, optional scrypt
   password hash, revocable). Managed at `/c/<slug>/portal` (Share button on the dashboard, link on
   Clients cards; analysts and up, listing included, since anyone with a link sees the client). `/portal/<token>` (public, noindex) shows the GA report (`GaDashboard readOnly`: no

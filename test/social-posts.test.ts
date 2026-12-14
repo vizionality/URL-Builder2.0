@@ -87,6 +87,15 @@ describe("the Social posts project beside the others", () => {
     expect(withNewProject(full, project("p3"), 2)).toBe(full);
   });
 
+  it("adds a project once when the change is applied again", () => {
+    const once = withNewProject(withSocialProject(state(["p1"])), project("p2"), 5);
+    const twice = withNewProject({ ...once, activeProjectId: "p1" }, project("p2"), 5);
+    expect(twice.projects.map((p) => p.id)).toEqual(once.projects.map((p) => p.id));
+    expect(twice.activeProjectId).toBe("p2");
+    // At the limit, the project already there still opens.
+    expect(withNewProject({ ...once, activeProjectId: "p1" }, project("p2"), 2).activeProjectId).toBe("p2");
+  });
+
   it("never deletes Social posts or the last other project, and opens the one before when the open one goes", () => {
     const s = withSocialProject(state(["p1", "p2", "p3"], "p2"));
     expect(withoutProject(s, SOCIAL_PROJECT_ID)).toBe(s);
