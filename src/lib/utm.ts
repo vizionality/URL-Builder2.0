@@ -19,6 +19,17 @@ export function isValidHttpUrl(value: string): boolean {
   }
 }
 
+// A link found in text, without the punctuation that ends the sentence after
+// it ("see https://example.com/a."). A loop, not /[.,)]+$/: that pattern goes
+// back over a long run of such characters again and again, so its time grows
+// with the square of the run (80,000 characters took 4 seconds).
+const LINK_END = new Set([".", ",", ";", ":", "!", "?", ")", "]", "}"]);
+export function trimLinkEnd(link: string): string {
+  let end = link.length;
+  while (end > 0 && LINK_END.has(link[end - 1])) end -= 1;
+  return link.slice(0, end);
+}
+
 export function buildUtmUrl(fields: UtmFields): BuildUtmUrlResult {
   const baseUrl = fields.baseUrl.trim();
   const source = fields.source.trim();

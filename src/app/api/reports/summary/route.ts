@@ -6,7 +6,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { todayUtc } from "@/lib/dates";
 import { aiMonthUsage } from "@/lib/ai-budget";
 import { AiUsageSetupError, recordAiUsage } from "@/lib/ai-usage-store";
-import { usageCost } from "@/lib/explain";
+import { cutUsage, usageCost } from "@/lib/explain";
 import {
   REPORT_SYSTEM_PROMPT,
   cleanSummary,
@@ -179,7 +179,6 @@ export async function POST(req: Request) {
       return;
     }
     const anthropic = new Anthropic({ apiKey, maxRetries: 1, timeout: 45_000 });
-    let streamed = "";
     const s = anthropic.beta.messages.stream({
       model: MODEL,
       max_tokens: MAX_TOKENS,
@@ -191,10 +190,7 @@ export async function POST(req: Request) {
       system: REPORT_SYSTEM_PROMPT,
       messages: [{ role: "user", content: summaryPrompt(data) }],
     });
-    s.on("text", (delta) => {
-      streamed += delta;
-      send({ type: "text", text: delta });
-    });
+    s.on("text", (delta) => send({ type: "text", text: delta }));
     let outOfTime = false;
     const timer = setTimeout(() => {
       outOfTime = true;
@@ -204,13 +200,9 @@ export async function POST(req: Request) {
     try {
       message = await s.finalMessage();
     } catch (err) {
-      // Cut off part way: count what it used so far against the budget.
+      // Cut off part way: count the most it can have used against the budget.
       const partial = s.currentMessage;
-      if (partial) {
-        const used = partial.usage;
-        const output = Math.max(used.output_tokens ?? 0, Math.ceil(streamed.length / 4));
-        await record({ status: "cut", model: partial.model || MODEL, usage: { ...used, output_tokens: output, iterations: null } });
-      }
+      if (partial) await record({ status: "cut", model: partial.model || MODEL, usage: cutUsage(partial, MAX_TOKENS) });
       send({ type: "error", error: outOfTime ? "Claude took too long to write the summary. Try again." : anthropicFailure(err) });
       return;
     } finally {

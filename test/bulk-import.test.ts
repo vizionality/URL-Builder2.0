@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   MAX_IMPORT_CHARS,
   MAX_IMPORT_ROWS,
+  MAX_LINE_CHARS,
   dateOrder,
   importedRow,
   isBlankRow,
@@ -368,6 +369,45 @@ describe("reading an import", () => {
     expect(read("x".repeat(MAX_IMPORT_CHARS + 1)).error).toMatch(/too much/);
     expect(read("PK\u0003\u0004\u0000\u0000").error).toMatch(/isn't a text file/);
     expect(read(" \n\t\n")).toEqual({ rows: [], problems: [], warnings: [], info: [], error: null });
+  });
+
+  it(`lists a line or row over ${MAX_LINE_CHARS.toLocaleString("en-US")} characters instead of reading it`, () => {
+    const long = `${link("long")}&x=${"a".repeat(MAX_LINE_CHARS)}`;
+    const cut = expect.stringMatching(/^https:\/\/example\.com\/page\?utm_source=facebook.{75}…$/);
+    const lines = read([link("one"), long, link("two")].join("\n"));
+    expect(lines.rows.map((x) => [x.line, x.campaign])).toEqual([
+      [1, "one"],
+      [3, "two"],
+    ]);
+    expect(lines.problems).toEqual([{ line: 2, text: cut, reason: "This line is longer than 10,000 characters, so it isn't read." }]);
+    const listed = read(`Link\n${long}\n${link("b")}`);
+    expect(listed.rows.map((x) => x.campaign)).toEqual(["b"]);
+    expect(listed.problems.map((x) => [x.line, x.reason])).toEqual([[2, "This line is longer than 10,000 characters, so it isn't read."]]);
+    const csv = read(`Link,Campaign\n${link("a")},a\n${long},b`);
+    expect(csv.rows.map((x) => x.campaign)).toEqual(["a"]);
+    expect(csv.problems).toEqual([{ line: 3, text: cut, reason: "This row is longer than 10,000 characters, so it isn't read." }]);
+    const tabs = read(`${link("a")}\tx\n${long}\ty`);
+    expect(tabs.rows.map((x) => x.campaign)).toEqual(["a"]);
+    expect(tabs.problems.map((x) => [x.line, x.reason])).toEqual([[2, "This row is longer than 10,000 characters, so it isn't read."]]);
+    // Right at the limit, a line is still read.
+    const longest = `${link("edge")}&x=`;
+    expect(read(longest + "a".repeat(MAX_LINE_CHARS - longest.length)).problems.map((x) => x.reason)).toEqual(["The link is longer than 2,000 characters."]);
+  });
+
+  it("reads crafted text quickly", () => {
+    // 199 lines of a link followed by a long run of closing brackets and a
+    // letter took 10 seconds with the pattern that trimmed them (/[).]+$/ goes
+    // back over the run from each bracket); trimmed in one pass, a few
+    // milliseconds, and a line over the limit isn't read at all.
+    const start = performance.now();
+    const closers = `see http://a${")".repeat(MAX_LINE_CHARS - 20)}x`;
+    expect(read(closers).problems.map((x) => x.reason)).toEqual(["The link is longer than 2,000 characters."]);
+    const many = Array.from({ length: 199 }, () => closers).join("\n");
+    expect(read(many).problems).toHaveLength(199);
+    expect(read(`see http://a${")".repeat(MAX_IMPORT_CHARS - 20)}x`).problems.map((x) => x.reason)).toEqual([
+      "This line is longer than 10,000 characters, so it isn't read.",
+    ]);
+    expect(performance.now() - start).toBeLessThan(1500);
   });
 });
 

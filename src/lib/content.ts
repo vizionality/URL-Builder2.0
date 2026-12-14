@@ -2,7 +2,7 @@
 // helpers shared by the routes and the page (unit-tested): the platforms, the
 // brand voice, UTM tagging, Claude's brief and its drafts, the "see more"
 // fold and the checklist.
-import { buildUtmUrl, isValidHttpUrl } from "@/lib/utm";
+import { buildUtmUrl, isValidHttpUrl, trimLinkEnd } from "@/lib/utm";
 
 export type Platform = "linkedin" | "facebook";
 export const PLATFORM_IDS: Platform[] = ["linkedin", "facebook"];
@@ -491,7 +491,7 @@ const URL_RE = /\bhttps?:\/\/[^\s<>"'`]+/gi;
 
 // Links in the text, without punctuation that ends the sentence.
 export function urlsIn(text: string): string[] {
-  return [...text.matchAll(URL_RE)].map((m) => m[0].replace(/[.,;:!?)\]}]+$/, ""));
+  return [...text.matchAll(URL_RE)].map((m) => trimLinkEnd(m[0]));
 }
 
 export function placeholdersIn(text: string): string[] {
@@ -530,7 +530,7 @@ export function previewSegments(text: string): Segment[] {
     let token = m[0];
     let end = (m.index ?? 0) + token.length;
     if (m[1]) {
-      const trimmed = token.replace(/[.,;:!?)\]}]+$/, "");
+      const trimmed = trimLinkEnd(token);
       end -= token.length - trimmed.length;
       token = trimmed;
     }

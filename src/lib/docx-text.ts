@@ -136,15 +136,30 @@ function attr(attrs: string, name: string): string | null {
   return m ? decode(m[1]) : null;
 }
 
+// An XML part's tags ([, "/" when closing, name, attributes, "/" when empty])
+// and the text between them ([, , , , , text]), in one pass. Attributes start
+// with a space and stop at the next "<" or ">", so a "<" that never closes
+// can't send the search back over the same text again and again (as
+// /<name[^>]*?>/ did: crafted parts of 400,000 characters took up to 36
+// seconds).
+const xmlPieces = (xml: string) => xml.matchAll(/<(\/?)([A-Za-z][\w:.-]*)((?:\s[^<>]*?)?)(\/?)>|([^<]+)/g);
+
 // Style ids to heading levels ("Heading1", or a style named "heading 2").
 function headingStyles(styles: string): Map<string, number> {
   const out = new Map<string, number>();
-  for (const m of styles.matchAll(/<w:style\b([^>]*)>([\s\S]*?)<\/w:style>/g)) {
-    const id = attr(m[1], "w:styleId");
-    const name = /<w:name\b[^>]*w:val="([^"]*)"/.exec(m[2])?.[1] ?? "";
-    if (!id) continue;
-    const level = headingLevel(name) ?? headingLevel(id);
-    if (level) out.set(id, level);
+  let id: string | null = null;
+  let name = "";
+  for (const [, close, tag, attrs, selfClose] of xmlPieces(styles)) {
+    if (tag === "w:name" && !close && id !== null && !name) name = attr(attrs, "w:val") ?? "";
+    if (tag !== "w:style") continue;
+    if (!close) {
+      id = attr(attrs, "w:styleId");
+      name = "";
+      if (!selfClose) continue;
+    }
+    const level = id ? (headingLevel(name) ?? headingLevel(id)) : null;
+    if (id && level) out.set(id, level);
+    id = null;
   }
   return out;
 }
@@ -159,10 +174,11 @@ function headingLevel(name: string): number | null {
 
 function linkTargets(rels: string): Map<string, string> {
   const out = new Map<string, string>();
-  for (const m of rels.matchAll(/<Relationship\b([^>]*)\/?>/g)) {
-    const id = attr(m[1], "Id");
-    const type = attr(m[1], "Type") ?? "";
-    const target = attr(m[1], "Target");
+  for (const [, close, tag, attrs] of xmlPieces(rels)) {
+    if (tag !== "Relationship" || close) continue;
+    const id = attr(attrs, "Id");
+    const type = attr(attrs, "Type") ?? "";
+    const target = attr(attrs, "Target");
     if (id && target && type.endsWith("/hyperlink")) out.set(id, target);
   }
   return out;
@@ -191,9 +207,7 @@ export function documentText(xml: string, parts: { styles?: string; rels?: strin
     else lines.push(line);
   };
 
-  const tag = /<(\/?)([A-Za-z][\w:.-]*)([^>]*?)(\/?)>|([^<]+)/g;
-  for (let m = tag.exec(xml); m; m = tag.exec(xml)) {
-    const [, close, name, attrs, selfClose, text] = m;
+  for (const [, close, name, attrs, selfClose, text] of xmlPieces(xml)) {
     if (text !== undefined) {
       if (inText && !skip && paras.length) paras[paras.length - 1].text += decode(text);
       continue;

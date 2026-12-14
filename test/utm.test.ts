@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { UTM_CONTENT_RE, buildUtmUrl, cleanUtmContent, isValidHttpUrl } from "@/lib/utm";
+import { UTM_CONTENT_RE, buildUtmUrl, cleanUtmContent, isValidHttpUrl, trimLinkEnd } from "@/lib/utm";
 import { utmContentFor } from "@/lib/content";
 
 const fields = { source: "google", medium: "cpc", campaign: "2026_q1_summer_sale" };
@@ -54,6 +54,24 @@ describe("buildUtmUrl", () => {
     expect(isValidHttpUrl("http://localhost:3000/x")).toBe(true);
     expect(isValidHttpUrl("javascript:alert(1)")).toBe(false);
     expect(isValidHttpUrl("not a url")).toBe(false);
+  });
+});
+
+describe("trimLinkEnd", () => {
+  it("takes off the punctuation that ends the sentence after a link", () => {
+    expect(trimLinkEnd("https://example.com/a.")).toBe("https://example.com/a");
+    expect(trimLinkEnd("https://example.com/a?b=1),;:!?]}")).toBe("https://example.com/a?b=1");
+    expect(trimLinkEnd("https://example.com/a_(b")).toBe("https://example.com/a_(b");
+    expect(trimLinkEnd("https://example.com/")).toBe("https://example.com/");
+    expect(trimLinkEnd("...")).toBe("");
+  });
+
+  it("is quick on a long run of such characters", () => {
+    const start = performance.now();
+    const run = ")".repeat(2_000_000);
+    expect(trimLinkEnd(`http://a${run}x`)).toBe(`http://a${run}x`);
+    expect(trimLinkEnd(`http://a${run}`)).toBe("http://a");
+    expect(performance.now() - start).toBeLessThan(500);
   });
 });
 

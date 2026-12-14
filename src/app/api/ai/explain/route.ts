@@ -21,6 +21,7 @@ import {
   answerCacheKey,
   clean,
   cleanAnswer,
+  cutUsage,
   explainMetric,
   firstPrompt,
   formatPeriod,
@@ -283,7 +284,6 @@ export async function POST(request: Request) {
         return;
       }
       const anthropic = new Anthropic({ apiKey, maxRetries: 1, timeout: 45_000 });
-      let streamed = "";
       const s = anthropic.beta.messages.stream({
         model: MODEL,
         max_tokens: MAX_TOKENS,
@@ -295,10 +295,7 @@ export async function POST(request: Request) {
         system: SYSTEM_PROMPT,
         messages: [{ role: "user", content: prompt }],
       });
-      s.on("text", (delta) => {
-        streamed += delta;
-        send({ type: "text", text: delta });
-      });
+      s.on("text", (delta) => send({ type: "text", text: delta }));
       let outOfTime = false;
       const timer = setTimeout(() => {
         outOfTime = true;
@@ -308,13 +305,9 @@ export async function POST(request: Request) {
       try {
         message = await s.finalMessage();
       } catch (err) {
-        // Cut off part way: count what it used so far against the budget.
+        // Cut off part way: count the most it can have used against the budget.
         const partial = s.currentMessage;
-        if (partial) {
-          const used = partial.usage;
-          const output = Math.max(used.output_tokens ?? 0, Math.ceil(streamed.length / 4));
-          await save({ answer: "", status: "cut", model: partial.model || MODEL, usage: { ...used, output_tokens: output, iterations: null } });
-        }
+        if (partial) await save({ answer: "", status: "cut", model: partial.model || MODEL, usage: cutUsage(partial, MAX_TOKENS) });
         send({ type: "error", error: outOfTime ? "Claude took too long to answer. Try again." : anthropicFailure(err) });
         return;
       } finally {

@@ -7,9 +7,11 @@
 //
 // Claude reads only what's typed into the app: no Google Ads, GA4 or Search
 // Console data. It invents no facts or links: anything it wasn't given is a
-// [placeholder], and a link it wasn't given is dropped (`keepKnownLink`).
+// [placeholder], and a link it wasn't given is dropped (`givenLinks`,
+// `keepKnownLink`, `groupWithKnownLinks`).
 
 import { isIsoDate } from "@/lib/dates";
+import { trimLinkEnd } from "@/lib/utm";
 import {
   AD_FORMATS,
   ASSET_LABELS,
@@ -48,6 +50,7 @@ import {
   type PlanAd,
   type PlanAsset,
   type PlanCampaign,
+  type Line,
   type PlanDetails,
   type PlanGroup,
 } from "@/lib/campaign-plans";
@@ -64,6 +67,10 @@ const strings = (v: unknown): string[] => (typeof v === "string" ? [v] : Array.i
 export const IMPORT_CHARS = 60_000;
 export const EXAMPLE_CHARS = 30_000;
 export const INSTRUCTION_CHARS = 2_000;
+// The most a rewrite may send: the section as its editor has it, as JSON. Far
+// more than a group with 20 full ads; each field has its own limit, but not
+// the total, so this keeps one call's cost small.
+export const REWRITE_VALUE_CHARS = 100_000;
 const PLAN_CONTEXT_CHARS = 20_000;
 
 // ---------- The brief ----------
@@ -347,7 +354,7 @@ export function jsonReply(text: string): Record<string, unknown> | null {
 // A link without its scheme, "www.", query, fragment and closing slash, so the
 // same page matches however it's written.
 function linkKey(raw: string): string {
-  const s = raw.trim().replace(/[.,;:!?)\]]+$/, "");
+  const s = trimLinkEnd(raw.trim());
   try {
     const u = new URL(/^https?:\/\//i.test(s) ? s : `https://${s}`);
     return `${u.hostname.replace(/^www\./, "")}${u.pathname.replace(/\/+$/, "")}`.toLowerCase();
@@ -358,7 +365,7 @@ function linkKey(raw: string): string {
 
 const LINK_RE = /https?:\/\/[^\s"'<>()[\]{}|\\^`]+/gi;
 
-// The links in the material Claude was given, plus the client's site.
+// The links in these texts, plus the client's site.
 export function knownLinks(texts: string[], domain: string | null): Set<string> {
   const known = new Set<string>();
   for (const t of texts) for (const m of t.match(LINK_RE) ?? []) known.add(linkKey(m));
@@ -366,14 +373,49 @@ export function knownLinks(texts: string[], domain: string | null): Set<string> 
   return known;
 }
 
+// The links Claude may use: those in what it works from (the brief or the
+// document, the facts about the business, and `more`: the plan, what was
+// asked) and the client's site. Not the format plan's or the sample post's:
+// they show a layout and a voice, never a page to send people to.
+export function givenLinks(o: { source: PlanSource; facts: string; domain: string | null }, more: string[] = []): Set<string> {
+  return knownLinks([o.source.mode === "draft" ? o.source.brief : o.source.document, o.facts, ...more], o.domain);
+}
+
 export function keepKnownLink(url: string, known: Set<string>): string {
   return url && known.has(linkKey(url)) ? url : "";
+}
+
+// Text with the links Claude wasn't given taken out: each becomes [link] for
+// the team to fill in, and text that was only such links is left empty.
+export function textWithKnownLinks(text: string, known: Set<string>): string {
+  let taken = false;
+  const out = text.replace(LINK_RE, (m) => {
+    const link = trimLinkEnd(m);
+    if (known.has(linkKey(link))) return m;
+    taken = true;
+    return `[link]${m.slice(link.length)}`;
+  });
+  return taken && !out.replace(/\[link\]|[\s.,;:!?]/g, "") ? "" : out;
+}
+
+function linesWithKnownLinks(lines: Line[], known: Set<string>): Line[] {
+  return lines.flatMap((l) => {
+    const text = textWithKnownLinks(l.text, known);
+    return text.trim() ? [{ ...l, text }] : [];
+  });
 }
 
 // Links Claude wrote that it wasn't given are dropped (the checks then ask
 // for one).
 export function adsWithKnownLinks(ads: PlanAd[], known: Set<string>): PlanAd[] {
-  return ads.map((ad) => ({ ...ad, finalUrl: keepKnownLink(ad.finalUrl, known) }));
+  return ads.map((ad) => ({ ...ad, finalUrl: keepKnownLink(ad.finalUrl, known), creative: textWithKnownLinks(ad.creative, known) }));
+}
+
+// A group as Claude wrote it, with only the links it was given: in its ads'
+// final URLs and creative notes, and in its image and video lines, which show
+// as links in the plan and the client's review.
+export function groupWithKnownLinks(g: PlanGroup, known: Set<string>): PlanGroup {
+  return { ...g, images: linesWithKnownLinks(g.images, known), videos: linesWithKnownLinks(g.videos, known), ads: adsWithKnownLinks(g.ads, known) };
 }
 
 export function assetsWithKnownLinks(assets: PlanAsset[], known: Set<string>): PlanAsset[] {
@@ -387,9 +429,14 @@ export function planWithKnownLinks(plan: Plan, known: Set<string>): Plan {
       ...c,
       finalUrl: keepKnownLink(c.finalUrl, known),
       assets: assetsWithKnownLinks(c.assets, known),
-      groups: c.groups.map((g) => ({ ...g, ads: adsWithKnownLinks(g.ads, known) })),
+      groups: c.groups.map((g) => groupWithKnownLinks(g, known)),
     })),
   };
+}
+
+// A rewrite too big to send (over REWRITE_VALUE_CHARS as JSON).
+export function rewriteTooBig(value: unknown): boolean {
+  return JSON.stringify(value ?? null).length > REWRITE_VALUE_CHARS;
 }
 
 // ---------- The outline ----------

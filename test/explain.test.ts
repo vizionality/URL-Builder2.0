@@ -14,6 +14,7 @@ import {
   clean,
   cleanAnswer,
   cleanBlock,
+  cutUsage,
   describeFilters,
   firstPrompt,
   focusFor,
@@ -531,6 +532,37 @@ describe("answers", () => {
     expect(fallback).toEqual({ inputTokens: 4000, outputTokens: 410, costUsd: 0.0282 });
     expect(usageCost({ input_tokens: 1000, output_tokens: 1000 }, "claude-unknown").costUsd).toBe(0.06);
     expect(usageCost({ input_tokens: 0, cache_read_input_tokens: 1000, output_tokens: 0 }, "claude-opus-5-5").costUsd).toBe(0.0004);
+  });
+
+  it("counts a call cut off part way at the most it can have cost", () => {
+    // Thinking streams no text and the output count comes only at the end, so
+    // it counts as writing all it was allowed, with the input it was sent.
+    const cut = cutUsage({ model: "claude-opus-5-5", usage: { input_tokens: 2000, cache_read_input_tokens: 1000, output_tokens: 1 }, content: [{ type: "thinking" }] }, 4096);
+    expect(cut).toEqual({
+      iterations: [{ model: "claude-opus-5-5", input_tokens: 2000, cache_creation_input_tokens: 0, cache_read_input_tokens: 1000, output_tokens: 4096 }],
+    });
+    expect(usageCost(cut, "claude-opus-5-5")).toEqual({ inputTokens: 3000, outputTokens: 4096, costUsd: 0.09032 });
+    // Before the model is known, the route's own.
+    expect(usageCost(cutUsage({ model: "", usage: {}, content: null }, 1000), "claude-opus-5-5")).toEqual({ inputTokens: 0, outputTokens: 1000, costUsd: 0.02 });
+    // Handed to a fallback model after a refusal: each attempt at the most it
+    // can cost, the earlier attempt's writing counted as input to the next.
+    const handed = cutUsage(
+      { model: "claude-opus-4-8", usage: { input_tokens: 2000, output_tokens: 1 }, content: [{ type: "fallback", from: { model: "claude-opus-5-5" } }, { type: "text" }] },
+      4096
+    );
+    expect(handed).toEqual({
+      iterations: [
+        { model: "claude-opus-5-5", cache_creation_input_tokens: 6096, output_tokens: 4096 },
+        { model: "claude-opus-4-8", cache_creation_input_tokens: 6096, output_tokens: 4096 },
+      ],
+    });
+    expect(usageCost(handed, "claude-opus-5-5")).toEqual({ inputTokens: 12192, outputTokens: 8192, costUsd: 0.2529 });
+    // Never less than the attempts could have used.
+    const most = usageCost(
+      { iterations: [{ model: "claude-opus-5-5", input_tokens: 2000, output_tokens: 4096 }, { model: "claude-opus-4-8", input_tokens: 6096, output_tokens: 4096 }] },
+      "claude-opus-5-5"
+    );
+    expect(usageCost(handed, "claude-opus-5-5").costUsd).toBeGreaterThanOrEqual(most.costUsd);
   });
 
   it("works out the month and the budget", () => {

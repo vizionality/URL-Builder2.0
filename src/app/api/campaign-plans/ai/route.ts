@@ -6,7 +6,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { todayUtc } from "@/lib/dates";
 import { aiMonthUsage } from "@/lib/ai-budget";
 import { AiUsageSetupError, recordAiUsage, type AiUsageRow } from "@/lib/ai-usage-store";
-import { usageCost, type UsageLike } from "@/lib/explain";
+import { cutUsage, usageCost, type UsageLike } from "@/lib/explain";
 import { recordActivity } from "@/lib/activity-store";
 import { ContentSetupError, getVoice } from "@/lib/content-store";
 import { EMPTY_VOICE, type Voice } from "@/lib/content";
@@ -16,9 +16,9 @@ import {
   EXAMPLE_CHARS,
   IMPORT_CHARS,
   INSTRUCTION_CHARS,
+  REWRITE_VALUE_CHARS,
   SYSTEM,
   adLinesOverLimit,
-  adsWithKnownLinks,
   applyAdFixes,
   applyAssetFixes,
   assetLimitsApply,
@@ -37,19 +37,21 @@ import {
   fillGroup,
   fixTask,
   fixesFromClaude,
+  givenLinks,
   groupForClaude,
   groupFromClaude,
   groupRewriteFromClaude,
   groupTask,
+  groupWithKnownLinks,
   jsonObjects,
   jsonReply,
   keepKnownLink,
-  knownLinks,
   outlineTask,
   outlineToPlan,
   planText,
   planWithKnownLinks,
   rewriteTask,
+  rewriteTooBig,
   voiceText,
   type PlanSource,
 } from "@/lib/campaign-plan-ai";
@@ -213,13 +215,9 @@ async function callClaude(c: {
   try {
     message = await s.finalMessage();
   } catch (err) {
-    // Cut off part way: count what it used so far against the budget.
+    // Cut off part way: count the most it can have used against the budget.
     const partial = s.currentMessage;
-    if (partial) {
-      const used = partial.usage;
-      const output = Math.max(used.output_tokens ?? 0, Math.ceil(streamed.length / 4));
-      await record("cut", partial.model || MODEL, { ...used, output_tokens: output, iterations: null });
-    }
+    if (partial) await record("cut", partial.model || MODEL, cutUsage(partial, c.maxTokens));
     return {
       ok: false,
       error: outOfTime ? "Claude took too long. Try again." : anthropicFailure(err),
@@ -276,6 +274,13 @@ export async function POST(req: Request) {
     return NextResponse.json(
       { error: "Too many requests to Claude in a minute. Wait a moment and try again." },
       { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } }
+    );
+  }
+  // Refused before the budget is read: each field has a limit, the total not.
+  if (action === "rewrite" && rewriteTooBig(body.value)) {
+    return NextResponse.json(
+      { error: `This is too long for Claude to rewrite in one go (over ${REWRITE_VALUE_CHARS.toLocaleString("en-US")} characters). Shorten it or split it, then try again.` },
+      { status: 413 }
     );
   }
   const apiKey = process.env.ANTHROPIC_API_KEY;
@@ -339,7 +344,7 @@ async function outline({ me, client, body }: Ctx, apiKey: string, deadline: numb
   if (exampleId && !example) return NextResponse.json({ error: "The plan to follow was deleted. Pick another." }, { status: 404 });
   const voice = await voiceOf(me, client);
   const context = contextText({ client, voice, source, example: example ? { title: example.rec.title, text: example.text } : null });
-  const known = knownLinks([context], client.domain);
+  const known = givenLinks({ source, facts: voice.facts, domain: client.domain });
   const currency = cleanCurrency(body.currency);
   const fileName = source.mode === "import" ? source.fileName : null;
 
@@ -464,7 +469,7 @@ async function fill({ me, client, body }: Ctx, apiKey: string, deadline: number)
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status });
   const reply = jsonReply(r.text);
   if (!reply) return unreadable();
-  const known = knownLinks([context, planText(rec.plan)], client.domain);
+  const known = givenLinks({ source, facts: voice.facts, domain: client.domain }, [planText(rec.plan)]);
 
   // Saved only into what's still empty, against the plan as it is now: others
   // may have saved (or other copy may have landed) while Claude wrote.
@@ -482,8 +487,7 @@ async function fill({ me, client, body }: Ctx, apiKey: string, deadline: number)
     if (job.kind === "group") {
       const g = c.groups.find((x) => x.id === job.groupId);
       if (!g) return sectionGone("ad group");
-      const written = groupFromClaude(reply, c);
-      const merged = fillGroup(g, { ...written, ads: adsWithKnownLinks(written.ads, known) });
+      const merged = fillGroup(g, groupWithKnownLinks(groupFromClaude(reply, c), known));
       if (stableJson(merged) === stableJson(g)) return NextResponse.json({ plan: current, filled: false, usage: await usageFor(me) }, noStore);
       op = { op: "group.set", campaignId: c.id, id: g.id, value: merged, expected: g };
     } else {
@@ -517,7 +521,8 @@ async function rewrite({ me, client, body }: Ctx, apiKey: string, deadline: numb
   if (!rec) return gone();
   const example = await exampleOf(me, client, rec.plan.examplePlanId);
   const voice = await voiceOf(me, client);
-  const context = contextText({ client, voice, source: { mode: "draft", brief: rec.plan.brief }, example: example ? { title: example.rec.title, text: example.text } : null });
+  const source: PlanSource = { mode: "draft", brief: rec.plan.brief };
+  const context = contextText({ client, voice, source, example: example ? { title: example.rec.title, text: example.text } : null });
   const value = body.value && typeof body.value === "object" ? body.value : {};
 
   if (target === "details") {
@@ -537,7 +542,7 @@ async function rewrite({ me, client, body }: Ctx, apiKey: string, deadline: numb
     return NextResponse.json({ value: detailsFromClaude(reply, current), usage: await usageFor(me) }, noStore);
   }
 
-  const known = knownLinks([context, planText(rec.plan), instruction, JSON.stringify(value)], client.domain);
+  const known = givenLinks({ source, facts: voice.facts, domain: client.domain }, [planText(rec.plan), instruction, JSON.stringify(value)]);
   if (target === "campaign") {
     const current = cleanCampaignSettings(value);
     const r = await callClaude({
@@ -575,7 +580,7 @@ async function rewrite({ me, client, body }: Ctx, apiKey: string, deadline: numb
   const reply = jsonReply(r.text);
   if (!reply) return unreadable();
   const next = groupRewriteFromClaude(reply, current, campaign);
-  return NextResponse.json({ value: { ...next, ads: adsWithKnownLinks(next.ads, known) }, usage: await usageFor(me) }, noStore);
+  return NextResponse.json({ value: groupWithKnownLinks(next, known), usage: await usageFor(me) }, noStore);
 }
 
 // ---------- Lines over the limit ----------
