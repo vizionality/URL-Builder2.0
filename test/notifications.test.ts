@@ -9,6 +9,7 @@ import {
   accountRecipients,
   alertKey,
   buildDigest,
+  clientNameText,
   digestHtml,
   digestSubject,
   digestSummary,
@@ -260,13 +261,33 @@ describe("buildDigest: campaign plans", () => {
     const d = buildDigest({ recipient: writer, findings: findings(), drafts: [], plans: [sentBack, approved, talking], reported: none, today: "2026-12-13" });
     const text = digestText(d, links);
     expect(text).toContain(
-      "Plans sent back by the client (1)\n- Tax Free Week 2026\n  Changes asked for on version 2 by Jo Client on Dec 11\n  https://app.example.com/c/acme/campaign-plans/back?tab=review"
+      "Plans sent back by the client (1)\n- Tax Free Week 2026\n  Changes asked for on version 2 by \"Jo Client\" (client) on Dec 11\n  https://app.example.com/c/acme/campaign-plans/back?tab=review"
     );
     expect(text).toContain("Client comments to answer (3)\n- Tax Free Week 2026\n  3 comments wait for you");
-    expect(text).toContain("Approved by the client (1)\n- Tax Free Week 2026\n  Version 3 approved by Jo Client on Dec 12. Set it up, then mark it Live.");
+    expect(text).toContain("Approved by the client (1)\n- Tax Free Week 2026\n  Version 3 approved by \"Jo Client\" (client) on Dec 12. Set it up, then mark it Live.");
     expect(digestHtml(d, links)).toContain(">Open Campaign Plans</a>");
     expect(digestSubject(buildDigest({ recipient: writer, findings: findings(), drafts: [], plans: [talking], reported: none }))).toBe("Acme: 3 client comments to answer");
     expect(digestSubject(buildDigest({ recipient: writer, findings: findings(), drafts: [], plans: [approved], reported: none }))).toBe("Acme: 1 plan approved by the client");
+  });
+});
+
+describe("clientNameText", () => {
+  it("quotes the name the client typed and marks it as theirs", () => {
+    expect(clientNameText("Jo Client")).toBe('"Jo Client" (client)');
+    expect(clientNameText("  J.R.  Smith ")).toBe('"J.R. Smith" (client)');
+    expect(clientNameText("Zoë Brontë")).toBe('"Zoë Brontë" (client)');
+  });
+
+  it("says the client for no name, or one that reads like a link or an address", () => {
+    expect(clientNameText(null)).toBe("the client");
+    expect(clientNameText("   ")).toBe("the client");
+    for (const name of ["acme.com", "Go to www.example.org now", "billing@acme.com", "https://evil.example", "evil\u3002com", "Visit bit.ly", "x.co"]) {
+      expect(clientNameText(name)).toBe("the client");
+    }
+  });
+
+  it("cuts a long name down", () => {
+    expect(clientNameText("A".repeat(100))).toBe(`"${"A".repeat(57)}..." (client)`);
   });
 });
 

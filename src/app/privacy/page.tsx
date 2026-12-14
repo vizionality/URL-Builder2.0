@@ -80,7 +80,7 @@ export default function PrivacyPage() {
         don&rsquo;t ask for their email address, their IP address is used only to limit abusive traffic and
         isn&rsquo;t stored with what they write, and we don&rsquo;t email them: your team shares the link.
         Their decisions also show in your account&rsquo;s activity log, and all of this is deleted with the
-        plan.
+        plan. Your team can also delete any comment sooner, which removes it from the review link too.
       </p>
 
       <h3>Data from your Google accounts</h3>

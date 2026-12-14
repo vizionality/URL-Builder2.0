@@ -1,21 +1,35 @@
 import { NextResponse } from "next/server";
+import { recordActivity } from "@/lib/activity-store";
 import { contentContext } from "@/lib/content-api";
 import { MAX_PLAN_BYTES, planBytes } from "@/lib/campaign-plans";
-import { MAX_COMMENTS, cleanBody, locateTarget, parseTarget, setLineText } from "@/lib/campaign-plan-review";
+import { cleanBody, commentFits, locateTarget, parseTarget, setLineText, waitingAfterDelete } from "@/lib/campaign-plan-review";
 import { CampaignPlansSetupError, getPlan, savePlanContent } from "@/lib/campaign-plan-store";
-import { countComments, getComment, insertComment, updateComment } from "@/lib/campaign-plan-review-store";
+import {
+  commentStats,
+  deleteComment,
+  getComment,
+  insertComment,
+  listReplies,
+  updateComment,
+  type NewComment,
+} from "@/lib/campaign-plan-review-store";
 
 export const maxDuration = 60;
 
 const noStore = { headers: { "cache-control": "no-store" } };
 
 // The team's side of a plan's comments (analysts and admins, JSON only), on a
-// comment by its id (`commentId`, never a reply). `action`:
+// comment by its id (`commentId`). `action`:
 // - reply: `body`, which the client sees on the review page.
 // - resolve / reopen.
 // - apply: puts the comment's new wording into the plan's line and resolves
 //   it. When the line changed since the client commented, 409 "changed" with
 //   what it says now, unless `confirm`; when it's gone, 409 "gone".
+// - delete: removes the comment from both sides, a thread's first comment with
+//   its replies (`deleted`: the ids gone, none when it already was). A deleted
+//   reply that was the thread's latest message settles whether the thread
+//   still waits for the team (`comment`: the thread's first comment then).
+// Every action but delete takes a thread's first comment, never a reply.
 export async function POST(req: Request) {
   const ctx = await contentContext(req, "write");
   if ("error" in ctx) return ctx.error;
@@ -25,17 +39,35 @@ export async function POST(req: Request) {
   try {
     const rec = await getPlan(me.id, client.id, body.id);
     if (!rec) return NextResponse.json({ error: "This plan was deleted.", code: "deleted" }, { status: 404 });
-    const root = await getComment(me.id, rec.id, body.commentId);
-    if (!root || root.parentId) return NextResponse.json({ error: "This comment isn't there any more." }, { status: 404 });
+    const found = await getComment(me.id, rec.id, body.commentId);
+
+    if (body.action === "delete") {
+      if (!found) return NextResponse.json({ deleted: [] }, noStore);
+      const deleted = await deleteComment(me.id, rec.id, found.id);
+      if (deleted.length === 0) return NextResponse.json({ deleted }, noStore);
+      let comment = null;
+      if (found.parentId) {
+        const root = await getComment(me.id, rec.id, found.parentId);
+        const waiting = root ? waitingAfterDelete(root, await listReplies(me.id, rec.id, root.id), found) : null;
+        comment = root && waiting !== null ? ((await updateComment(me.id, rec.id, root.id, { needs_team: waiting })) ?? root) : root;
+      }
+      recordActivity(
+        me,
+        "plans.comment_deleted",
+        { title: rec.title, author: found.authorName, by: found.authorKind, reply: found.parentId !== null, replies: deleted.length - 1 },
+        client
+      );
+      return NextResponse.json({ deleted, comment }, noStore);
+    }
+
+    const root = found && !found.parentId ? found : null;
+    if (!root) return NextResponse.json({ error: "This comment isn't there any more." }, { status: 404 });
     const now = new Date().toISOString();
 
     if (body.action === "reply") {
       const text = cleanBody(body.body);
       if (!text) return NextResponse.json({ error: "Write a reply first." }, { status: 400 });
-      if ((await countComments(me.id, rec.id)) >= MAX_COMMENTS) {
-        return NextResponse.json({ error: `A plan holds up to ${MAX_COMMENTS.toLocaleString("en-US")} comments.` }, { status: 400 });
-      }
-      const reply = await insertComment(me.id, rec.id, {
+      const reply: NewComment = {
         parentId: root.id,
         version: rec.sentVersion ?? root.version,
         target: root.target,
@@ -47,9 +79,16 @@ export async function POST(req: Request) {
         authorName: me.name || me.email || "The team",
         authorId: me.sessionUserId,
         needsTeam: false,
-      });
+      };
+      if (!commentFits(await commentStats(me.id, rec.id), reply)) {
+        return NextResponse.json(
+          { error: "This plan has as many comments as it can hold. Delete the ones you no longer need, then reply." },
+          { status: 400 }
+        );
+      }
+      const saved = await insertComment(me.id, rec.id, reply);
       const updated = (await updateComment(me.id, rec.id, root.id, { needs_team: false })) ?? root;
-      return NextResponse.json({ comment: updated, reply }, noStore);
+      return NextResponse.json({ comment: updated, reply: saved }, noStore);
     }
 
     if (body.action === "resolve" || body.action === "reopen") {

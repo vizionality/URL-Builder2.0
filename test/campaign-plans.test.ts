@@ -8,6 +8,7 @@ import {
   blankGroup,
   budgetSummary,
   bumpTitleYears,
+  capChars,
   campaignBudget,
   campaignSettings,
   charCount,
@@ -180,6 +181,15 @@ describe("keywords and pasted lines", () => {
   it("counts characters as people do", () => {
     expect(charCount("🔥 Hot")).toBe(5);
     expect(charCount("café")).toBe(4);
+  });
+
+  it("cuts text by characters, never between an emoji's halves", () => {
+    expect(capChars("ab🔥cd", 3)).toBe("ab🔥");
+    expect(capChars("ab🔥cd", 2)).toBe("ab");
+    // A UTF-16 cut would leave half the emoji here, which Postgres refuses.
+    expect("ab🔥cd".slice(0, 3)).not.toBe("ab🔥");
+    expect(capChars("short", 10)).toBe("short");
+    expect(capChars("", 5)).toBe("");
   });
 });
 

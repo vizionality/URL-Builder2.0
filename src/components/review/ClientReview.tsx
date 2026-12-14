@@ -14,6 +14,7 @@ import { CharCounter, Sheet, inputClass, labelClass, primaryButton, secondaryBut
 import { indexIssues } from "@/lib/campaign-plan-checks";
 import {
   COMMENT_CHARS,
+  LINK_PASSWORD_MAX,
   NAME_CHARS,
   NOTE_CHARS,
   SUGGESTION_CHARS,
@@ -789,6 +790,7 @@ export function ReviewPassword({ token, clientName }: { token: string; clientNam
           autoFocus
           autoComplete="current-password"
           value={password}
+          maxLength={LINK_PASSWORD_MAX}
           onChange={(e) => setPassword(e.target.value)}
           className={`${inputClass} mt-4`}
           placeholder="Password"

@@ -9,7 +9,7 @@ import { GOAL_INFO, GOAL_METRICS, monthLabel, type GoalValues } from "@/lib/goal
 import { formatMoney } from "@/lib/google-ads-report";
 import { formatCustomerId } from "@/lib/google-ads-core";
 import { isSlug } from "@/lib/client-slug";
-import { STATUS_LABELS as PLAN_STATUS_LABELS, isPlanStatus, type PlanStatus } from "@/lib/campaign-plans";
+import { STATUS_LABELS as PLAN_STATUS_LABELS, capChars, isPlanStatus, type PlanStatus } from "@/lib/campaign-plans";
 
 // ---------- What gets recorded ----------
 
@@ -99,6 +99,9 @@ export type ActivityDetails = {
   // entry's "who").
   "plans.client_decision": { title: string; version: number; decision: "approved" | "changes_requested"; name: string };
   "plans.review_link": { title: string; change: "created" | "new" | "password_set" | "password_removed" | "revoked" };
+  // A comment the team deleted from the plan's review (both sides): who wrote
+  // it, whether it was a reply, and how many replies went with it.
+  "plans.comment_deleted": { title: string; author: string; by: "client" | "team"; reply: boolean; replies: number };
   // A step on the plan's Launch tab: ticked or unticked, its note changed, or
   // one of the team's own added, changed or removed.
   "plans.launch_step": { title: string; step: string; change: "done" | "undone" | "note" | "added" | "edited" | "removed" };
@@ -142,7 +145,7 @@ const MAX_BYTES = 6000;
 function cleanValue(v: unknown, depth: number): unknown {
   if (v === null || typeof v === "boolean") return v;
   if (typeof v === "number") return Number.isFinite(v) ? v : null;
-  if (typeof v === "string") return v.slice(0, MAX_TEXT);
+  if (typeof v === "string") return capChars(v, MAX_TEXT);
   if (Array.isArray(v)) {
     if (depth >= MAX_DEPTH) return [];
     return v.slice(0, MAX_ITEMS).map((x) => cleanValue(x, depth + 1)).filter((x) => x !== undefined);
@@ -431,6 +434,13 @@ const SENTENCES: { [A in ActivityAction]: (d: Details, ctx: Ctx) => string } = {
       default:
         return `Turned off the review link of ${plan}`;
     }
+  },
+  "plans.comment_deleted": (d) => {
+    const author = str(d.author);
+    const by = author ? ` by ${quote(author)}${d.by === "client" ? " (client)" : ""}` : "";
+    const replies = d.reply === true ? 0 : count(d.replies, 0);
+    const withReplies = replies === 1 ? " and its reply" : replies > 1 ? ` and its ${plural(replies, "reply", "replies")}` : "";
+    return `Deleted ${d.reply === true ? "a reply" : "a comment"}${by}${withReplies} on ${planRef(d.title)}`;
   },
   "plans.launch_step": (d) => {
     const plan = planRef(d.title);

@@ -910,7 +910,7 @@ export function clientIssue(source: ReportSource, issue: SourceIssue): SourceIss
 
 // The report as a portal link gets it: the same numbers, without the agency's
 // setup messages, who on the team set the goals, or the app's own ids
-// (Content's draft ids).
+// (Content's drafts and the Bulk Builder's rows: each post is "post-<n>").
 export function portalReport(r: MonthlyReport): MonthlyReport {
   return {
     ...r,
@@ -918,7 +918,7 @@ export function portalReport(r: MonthlyReport): MonthlyReport {
     goals: r.goals ? { ...r.goals, updatedBy: null } : null,
     gsc: r.gsc.state === "ok" ? r.gsc : clientIssue("gsc", r.gsc),
     ads: r.ads.state === "ok" ? r.ads : clientIssue("ads", r.ads),
-    posts: { ...r.posts, posts: r.posts.posts.map((p) => ({ ...p, draftId: null })) },
+    posts: { ...r.posts, posts: r.posts.posts.map((p, i) => ({ ...p, id: `post-${i + 1}`, draftId: null })) },
   };
 }
 

@@ -1,7 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { rateLimit } from "@/lib/rate-limit";
 import { CampaignPlansSetupError } from "@/lib/campaign-plan-store";
-import { touchLink } from "@/lib/campaign-plan-review-store";
+import { TOKEN_RE, touchLink } from "@/lib/campaign-plan-review-store";
 import { clientIp, reviewAccess, reviewPage } from "@/lib/plan-review-access";
 
 export const maxDuration = 30;
@@ -13,6 +13,8 @@ const noStore = { "cache-control": "no-store" };
 // with `locked` until the link's password is entered in this browser.
 export async function GET(req: Request) {
   const token = new URL(req.url).searchParams.get("t") ?? "";
+  // Only a real token goes into the rate limit's key.
+  if (!TOKEN_RE.test(token)) return NextResponse.json({ error: "This link isn't active." }, { status: 404, headers: noStore });
   if (!rateLimit(`review-read:${clientIp(req)}:${token}`, 60, 60_000).allowed) {
     return NextResponse.json({ error: "Too many requests. Wait a minute and try again." }, { status: 429, headers: noStore });
   }

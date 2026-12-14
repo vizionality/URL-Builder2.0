@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { recordActivity } from "@/lib/activity-store";
-import { MAX_COMMENTS, cleanName, cleanNote, decisionNeedsNote, decisionProblem, type Decision } from "@/lib/campaign-plan-review";
+import { cleanName, cleanNote, commentFits, decisionNeedsNote, decisionProblem, type Decision } from "@/lib/campaign-plan-review";
 import { CampaignPlansSetupError, addPlanEvent, recordClientDecision } from "@/lib/campaign-plan-store";
-import { countComments, getVersion, insertComment, openClientComments } from "@/lib/campaign-plan-review-store";
+import { commentStats, getVersion, insertComment, openClientComments, type NewComment } from "@/lib/campaign-plan-review-store";
 import { reviewPage, reviewRequest } from "@/lib/plan-review-access";
 
 const noStore = { headers: { "cache-control": "no-store" } };
@@ -35,8 +35,10 @@ export async function POST(req: Request) {
     if (!saved) {
       return NextResponse.json({ error: "The team has taken this plan back to work on it. Reload the page to see where it stands.", code: "stale" }, { status: 409 });
     }
-    if (note && (await countComments(owner, plan.id)) < MAX_COMMENTS) {
-      await insertComment(owner, plan.id, {
+    // The decision is saved: the note's comment and the history step after it
+    // never turn it into an error (the note stays in the history either way).
+    if (note) {
+      const comment: NewComment = {
         parentId: null,
         version,
         target: "plan",
@@ -48,7 +50,12 @@ export async function POST(req: Request) {
         authorName: name,
         authorId: null,
         needsTeam: true,
-      });
+      };
+      try {
+        if (commentFits(await commentStats(owner, plan.id), comment)) await insertComment(owner, plan.id, comment);
+      } catch (err) {
+        console.error("Plan review: couldn't save a decision's note as a comment:", err instanceof Error ? err.message.slice(0, 200) : "unknown");
+      }
     }
     await addPlanEvent(owner, plan.id, { kind: "client", fromStatus: plan.status, toStatus: saved.status, note: note || null, version }, { id: null, email: null, name });
     recordActivity({ id: owner, sessionUserId: null, email: null }, "plans.client_decision", { title: saved.title, version, decision, name }, review.client);

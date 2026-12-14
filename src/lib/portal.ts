@@ -42,8 +42,13 @@ export function unlockCookieValue(share: Pick<Share, "token" | "password_hash">)
   return createHash("sha256").update(`${share.token}:${share.password_hash ?? ""}`).digest("hex");
 }
 
+// Whether a value can be a portal link's token (newToken's shape).
+export function isShareToken(token: string | null | undefined): token is string {
+  return typeof token === "string" && /^[A-Za-z0-9_-]{20,64}$/.test(token);
+}
+
 export async function getShareByToken(token: string | null | undefined): Promise<Share | null> {
-  if (!token || !/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
+  if (!isShareToken(token)) return null;
   const { data } = await createAdminClient()
     .from("client_shares")
     .select("*")

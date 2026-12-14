@@ -7,7 +7,7 @@
 // tab (the link, the comments to answer, the versions and what changed
 // between them) and the counts the plan's parts show for their open comments.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, CircleAlert, ExternalLink, Loader2, Send } from "lucide-react";
+import { Check, CircleAlert, ExternalLink, Loader2, Send, Trash2 } from "lucide-react";
 import { CopyButton, Sheet, inputClass, labelClass, primaryButton, secondaryButton, selectClass, sendJson, smallButton, textareaClass } from "@/components/campaign-plans/ui";
 import { Chip, DiffView, NoteMarker, ThreadView } from "@/components/campaign-plans/ReviewParts";
 import type { PlanNotes } from "@/components/campaign-plans/PlanDocument";
@@ -15,6 +15,7 @@ import { api } from "@/lib/client-scope";
 import { formatWhen } from "@/lib/dates";
 import {
   COMMENT_CHARS,
+  LINK_PASSWORD_MAX,
   LINK_PASSWORD_MIN,
   NOTE_CHARS,
   changeCount,
@@ -87,12 +88,22 @@ export function usePlanReview(planId: string, ready: boolean) {
       }),
     []
   );
+  // Comments deleted here: gone from the list, with any replies of theirs.
+  const dropComments = useCallback(
+    (ids: string[]) =>
+      setData((cur) => {
+        if (!cur) return cur;
+        const gone = new Set(ids);
+        return { ...cur, comments: cur.comments.filter((c) => !gone.has(c.id) && !(c.parentId !== null && gone.has(c.parentId))) };
+      }),
+    []
+  );
   const setLink = useCallback((link: ReviewLink | null) => setData((cur) => (cur ? { ...cur, link } : cur)), []);
   const addVersion = useCallback(
     (v: VersionInfo) => setData((cur) => (cur ? { ...cur, versions: [v, ...cur.versions.filter((x) => x.version !== v.version)] } : cur)),
     []
   );
-  return { data, error, reload, putComments, setLink, addVersion };
+  return { data, error, reload, putComments, dropComments, setLink, addVersion };
 }
 
 export type PlanReviewState = ReturnType<typeof usePlanReview>;
@@ -451,10 +462,11 @@ export function SendSheet({
                 type="password"
                 autoComplete="new-password"
                 value={password}
+                maxLength={LINK_PASSWORD_MAX}
                 onChange={(e) => setPassword(e.target.value)}
                 className={inputClass}
               />
-              <p className="mt-1 text-xs text-zinc-500">{`Leave it empty for a link anyone who has it can open. At least ${LINK_PASSWORD_MIN} characters.`}</p>
+              <p className="mt-1 text-xs text-zinc-500">{`Leave it empty for a link anyone who has it can open. ${LINK_PASSWORD_MIN} to ${LINK_PASSWORD_MAX} characters.`}</p>
             </div>
           )}
 
@@ -509,7 +521,16 @@ export function ReviewTab({
   return (
     <div className="space-y-4">
       <LinkCard rec={rec} link={review.data.link} canEdit={canEdit} onLink={review.setLink} onSend={onSend} />
-      <CommentsCard rec={rec} threads={threads} canEdit={canEdit} focus={focus} onComments={review.putComments} onPlan={onPlan} onShow={onShow} />
+      <CommentsCard
+        rec={rec}
+        threads={threads}
+        canEdit={canEdit}
+        focus={focus}
+        onComments={review.putComments}
+        onDropped={review.dropComments}
+        onPlan={onPlan}
+        onShow={onShow}
+      />
       <VersionsCard rec={rec} versions={review.data.versions} versionPlans={versionPlans} />
     </div>
   );
@@ -633,6 +654,7 @@ function LinkCard({
                   type="password"
                   autoComplete="new-password"
                   value={password}
+                  maxLength={LINK_PASSWORD_MAX}
                   onChange={(e) => setPassword(e.target.value)}
                   className={inputClass}
                   autoFocus
@@ -684,6 +706,7 @@ function CommentsCard({
   canEdit,
   focus,
   onComments,
+  onDropped,
   onPlan,
   onShow,
 }: {
@@ -692,6 +715,7 @@ function CommentsCard({
   canEdit: boolean;
   focus: { threadId: string; at: number } | null;
   onComments: (list: ReviewComment[]) => void;
+  onDropped: (ids: string[]) => void;
   onPlan: (rec: PlanRecord) => void;
   onShow: (target: string) => void;
 }) {
@@ -748,8 +772,14 @@ function CommentsCard({
       ) : (
         <div className="mt-3 space-y-3">
           {shown.map((t) => (
-            <ThreadView key={t.root.id} thread={t} viewer="team" currentVersion={rec.sentVersion}>
-              <TeamThreadActions rec={rec} thread={t} canEdit={canEdit} onComments={onComments} onPlan={onPlan} onShow={onShow} />
+            <ThreadView
+              key={t.root.id}
+              thread={t}
+              viewer="team"
+              currentVersion={rec.sentVersion}
+              replyAction={canEdit ? (r) => <DeleteComment rec={rec} comment={r} replies={0} onDropped={onDropped} onComments={onComments} /> : undefined}
+            >
+              <TeamThreadActions rec={rec} thread={t} canEdit={canEdit} onComments={onComments} onDropped={onDropped} onPlan={onPlan} onShow={onShow} />
             </ThreadView>
           ))}
         </div>
@@ -763,6 +793,7 @@ function TeamThreadActions({
   thread,
   canEdit,
   onComments,
+  onDropped,
   onPlan,
   onShow,
 }: {
@@ -770,6 +801,7 @@ function TeamThreadActions({
   thread: Thread;
   canEdit: boolean;
   onComments: (list: ReviewComment[]) => void;
+  onDropped: (ids: string[]) => void;
   onPlan: (rec: PlanRecord) => void;
   onShow: (target: string) => void;
 }) {
@@ -882,6 +914,7 @@ function TeamThreadActions({
             Show in plan
           </button>
         )}
+        {canEdit && <DeleteComment rec={rec} comment={root} replies={thread.replies.length} onDropped={onDropped} onComments={onComments} />}
       </div>
       {error && (
         <p className="text-xs text-rose-700" role="alert">
@@ -889,6 +922,66 @@ function TeamThreadActions({
         </p>
       )}
     </div>
+  );
+}
+
+// Deletes a comment from both sides once the person confirms: a thread's
+// first comment (`replies` of its own go with it) or one reply.
+function DeleteComment({
+  rec,
+  comment,
+  replies,
+  onDropped,
+  onComments,
+}: {
+  rec: PlanRecord;
+  comment: ReviewComment;
+  replies: number;
+  onDropped: (ids: string[]) => void;
+  onComments: (list: ReviewComment[]) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const reply = comment.parentId !== null;
+
+  async function remove() {
+    const what = reply
+      ? "this reply"
+      : replies === 1
+        ? "this comment and its reply"
+        : replies > 1
+          ? `this comment and its ${plural(replies, "reply", "replies")}`
+          : "this comment";
+    if (!window.confirm(`Delete ${what}? ${reply || replies === 0 ? "It goes" : "They go"} from the client's page too, and can't be brought back.`)) return;
+    setBusy(true);
+    setError(null);
+    const r = await sendJson("POST", "/api/campaign-plans/comments", { id: rec.id, commentId: comment.id, action: "delete" });
+    setBusy(false);
+    if (!r.ok) return setError(r.error);
+    const ids = Array.isArray(r.data.deleted) ? r.data.deleted.filter((x): x is string => typeof x === "string") : [];
+    onDropped(ids.length > 0 ? ids : [comment.id]);
+    if (isComment(r.data.comment)) onComments([r.data.comment]);
+    refreshPlanAttention();
+  }
+
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        onClick={remove}
+        disabled={busy}
+        aria-label={reply ? `Delete the reply by ${comment.authorName}` : `Delete the comment by ${comment.authorName}`}
+        className={reply ? "inline-flex items-center gap-1 text-xs text-zinc-500 hover:text-rose-700 disabled:opacity-50" : smallButton}
+      >
+        {busy ? <Loader2 size={13} className="animate-spin" aria-hidden /> : <Trash2 size={13} aria-hidden />}
+        Delete
+      </button>
+      {error && (
+        <span className="text-xs text-rose-700" role="alert">
+          {error}
+        </span>
+      )}
+    </span>
   );
 }
 
