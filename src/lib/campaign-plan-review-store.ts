@@ -5,6 +5,7 @@
 // token first. The plan's own review columns are written by
 // lib/campaign-plan-store.ts.
 import { createAdminClient } from "@/lib/supabase/admin";
+import { allRows, chunked, paged } from "@/lib/db-paging";
 import { CampaignPlansSetupError, REVIEW_MIGRATION } from "@/lib/campaign-plan-store";
 import { capChars, cleanPlan, type Plan } from "@/lib/campaign-plans";
 import {
@@ -457,18 +458,23 @@ export type CommentCounts = { open: number; needsTeam: number };
 // Open comment threads per plan, and those waiting for the team.
 export async function openCommentCounts(ownerId: string, planIds: string[]): Promise<Map<string, CommentCounts>> {
   const counts = new Map<string, CommentCounts>();
-  const ids = planIds.filter(isUuid);
-  for (let i = 0; i < ids.length; i += 200) {
-    const { data, error } = await createAdminClient()
-      .from("campaign_plan_comments")
-      .select("plan_id, needs_team")
-      .eq("owner_id", ownerId)
-      .in("plan_id", ids.slice(i, i + 200))
-      .is("parent_id", null)
-      .is("resolved_at", null)
-      .limit(5000);
-    check(error);
-    for (const r of (data ?? []) as { plan_id: string; needs_team: boolean }[]) {
+  const db = createAdminClient();
+  for (const ids of chunked(planIds.filter(isUuid))) {
+    const rows = await allRows<{ id: string; plan_id: string; needs_team: boolean }>(
+      (after) =>
+        paged(
+          db
+            .from("campaign_plan_comments")
+            .select("id, plan_id, needs_team")
+            .eq("owner_id", ownerId)
+            .in("plan_id", ids)
+            .is("parent_id", null)
+            .is("resolved_at", null),
+          after
+        ),
+      check
+    );
+    for (const r of rows) {
       const c = counts.get(r.plan_id) ?? { open: 0, needsTeam: 0 };
       c.open += 1;
       if (r.needs_team) c.needsTeam += 1;

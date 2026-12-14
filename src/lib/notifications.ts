@@ -59,6 +59,18 @@ export type DigestPlan = {
 // due by the email's day, up to a week late, that nobody ticked.
 export type DigestReminder = DueReminder & { planId: string; clientId: string; plan: string };
 
+// The parts of the day's emails read apart from each client's checks: the
+// drafts waiting on someone, the plans sent to clients, the launch reminders
+// and what the emails of the last 30 days listed (without it, new alerts and
+// client approvals can't be told from ones already listed). One that can't be
+// read is left out of that day's emails, which say so, instead of stopping
+// them.
+export type DigestPart = "drafts" | "plans" | "reminders" | "history";
+export const DIGEST_PARTS: readonly DigestPart[] = ["drafts", "plans", "reminders", "history"];
+
+// What one person's email leaves out because a part couldn't be read.
+export type LeftOut = "drafts" | "plans" | "reminders" | "alerts" | "approvals";
+
 export type DigestInput = {
   recipient: DigestRecipient;
   // The account's clients, in the order the email lists them.
@@ -74,6 +86,8 @@ export type DigestInput = {
   // The day the email is for (YYYY-MM-DD): a client's approval older than the
   // emails' memory isn't news any more.
   today?: string;
+  // The parts that couldn't be read today.
+  missing?: readonly DigestPart[];
 };
 
 export type ClientDigest = {
@@ -119,6 +133,8 @@ export type Digest = {
   counts: DigestCounts;
   // Clients this person sees whose alerts couldn't be checked today.
   unchecked: DigestClient[];
+  // What the email leaves out today that this person would hear about.
+  leftOut: LeftOut[];
   // Every open alert the email covers (new or not), to remember.
   reported: string[];
   // Only days with something new or to do send an email.
@@ -188,6 +204,10 @@ export function buildDigest(input: DigestInput): Digest {
   const plans = rights.canEdit ? (input.plans ?? []).filter((p) => p.sentById === r.userId) : [];
   const reminders = rights.canEdit ? (input.reminders ?? []) : [];
   const approvalsSince = input.today ? addDays(input.today, -DIGEST_MEMORY_DAYS) : "";
+  const missing = new Set(input.missing ?? []);
+  // Without the earlier emails, new alerts and approvals wait for tomorrow's
+  // rather than maybe repeating one already listed.
+  const noHistory = missing.has("history");
   const clients: ClientDigest[] = [];
   const unchecked: DigestClient[] = [];
   const keys: string[] = [];
@@ -229,7 +249,7 @@ export function buildDigest(input: DigestInput): Digest {
       if (p.clientId !== f.client.id) continue;
       const kind = planAttentionKind(p);
       if (kind === "changes") c.planChanges.push(p);
-      if (kind === "approved" && p.decidedVersion !== null && (p.decidedAt ?? "").slice(0, 10) >= approvalsSince) {
+      if (kind === "approved" && !noHistory && p.decidedVersion !== null && (p.decidedAt ?? "").slice(0, 10) >= approvalsSince) {
         const key = planApprovalKey(f.client.slug, p.id, p.decidedVersion);
         keys.push(key);
         if (!reported.has(key)) c.planApproved.push(p);
@@ -245,7 +265,7 @@ export function buildDigest(input: DigestInput): Digest {
         fixKeys.add(fixKey(f.client.slug, a));
         continue;
       }
-      if (a.acknowledgedAt) continue;
+      if (a.acknowledgedAt || noHistory) continue;
       const key = alertKey(f.client.slug, a.id);
       keys.push(key);
       if (reported.has(key)) c.openAlerts += 1;
@@ -265,14 +285,86 @@ export function buildDigest(input: DigestInput): Digest {
   }
   counts.fixes = fixKeys.size;
 
+  const leftOut: LeftOut[] = [];
+  if (missing.has("drafts") && (rights.canEdit || rights.canApprove)) leftOut.push("drafts");
+  if (missing.has("plans") && rights.canEdit) leftOut.push("plans");
+  if (missing.has("reminders") && rights.canEdit) leftOut.push("reminders");
+  if (noHistory) leftOut.push("alerts");
+  if (noHistory && rights.canEdit && !missing.has("plans")) leftOut.push("approvals");
+
   return {
     email: r.email,
     clients,
     counts,
     unchecked,
+    leftOut,
     reported: keys.slice(0, DIGEST_MAX_REPORTED),
     worthSending: clients.length > 0,
   };
+}
+
+// ---------- The daily run ----------
+
+// How far the runs got with an account (notification_runs): the last day all
+// its people's emails were dealt with, and when each client's checks last
+// finished in time (client id to an ISO time).
+export type AccountRun = { reachedOn: string | null; checked: Readonly<Record<string, string>> };
+
+// A share of the checks' time is never under this, so an account with one
+// client still gets it checked.
+export const MIN_CHECK_MS = 8_000;
+
+// The accounts a run takes, in order: those whose emails today aren't all
+// dealt with yet, the one that waited longest first (never reached, then
+// the earliest day reached, then the account with the client whose checks
+// waited longest).
+export function runOrder<A extends { ownerId: string; clients: { id: string }[] }>(
+  accounts: readonly A[],
+  runs: ReadonlyMap<string, AccountRun>,
+  today: string
+): A[] {
+  const key = (a: A) => {
+    const run = runs.get(a.ownerId);
+    // "" sorts before any day or time: never reached, never checked.
+    const oldestCheck = a.clients.reduce((min, c) => {
+      const t = run?.checked[c.id] ?? "";
+      return t < min ? t : min;
+    }, "\uffff");
+    return { reached: run?.reachedOn ?? "", oldestCheck };
+  };
+  return accounts
+    .filter((a) => runs.get(a.ownerId)?.reachedOn !== today)
+    .map((a) => ({ a, k: key(a) }))
+    .sort((x, y) => x.k.reached.localeCompare(y.k.reached) || x.k.oldestCheck.localeCompare(y.k.oldestCheck) || x.a.ownerId.localeCompare(y.a.ownerId))
+    .map((x) => x.a);
+}
+
+// The time an account's checks get: its share of what's left by its number
+// of clients, out of the clients of the accounts still to go (its own
+// included), never under MIN_CHECK_MS nor over what's left.
+export function checkBudget(leftMs: number, clients: number, clientsToGo: number): number {
+  if (leftMs <= 0 || clients <= 0) return 0;
+  const share = (leftMs * clients) / Math.max(clients, clientsToGo);
+  return Math.round(Math.min(leftMs, Math.max(MIN_CHECK_MS, share)));
+}
+
+// The order an account's clients are checked in: never checked first (in the
+// account's order), then the one checked longest ago. Indexes into `ids`.
+export function checkOrder(ids: readonly string[], checked: Readonly<Record<string, string>>): number[] {
+  return ids.map((id, i) => ({ i, t: checked[id] ?? "" })).sort((a, b) => a.t.localeCompare(b.t) || a.i - b.i).map((x) => x.i);
+}
+
+// The run's record of when each client's checks finished, after this run:
+// `done` checked at `at`, the rest as before, clients no longer in the
+// account dropped.
+export function mergeChecked(before: Readonly<Record<string, string>>, clientIds: readonly string[], done: readonly string[], at: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  const now = new Set(done);
+  for (const id of clientIds) {
+    const t = now.has(id) ? at : before[id];
+    if (t) out[id] = t;
+  }
+  return out;
 }
 
 // ---------- Wording ----------
@@ -494,6 +586,23 @@ function uncheckedLine(list: DigestClient[]): string {
   return `Alerts couldn't be checked today for ${named}. The Anomalies tab checks them when it opens.`;
 }
 
+const LEFT_OUT: Record<LeftOut, string> = {
+  drafts: "Content drafts",
+  plans: "campaign plans sent to clients",
+  reminders: "launch reminders",
+  alerts: "new alerts",
+  approvals: "client approvals",
+};
+
+function leftOutLine(list: readonly LeftOut[]): string {
+  return `This email leaves out ${joinParts(list.map((k) => LEFT_OUT[k]))}: they couldn't be loaded today. The app shows them.`;
+}
+
+// The notes after the clients: what couldn't be checked or loaded today.
+function notes(digest: Digest): string[] {
+  return [digest.unchecked.length ? uncheckedLine(digest.unchecked) : "", digest.leftOut.length ? leftOutLine(digest.leftOut) : ""].filter(Boolean);
+}
+
 const FOOTER = "You get this email because the daily email is on for you in UTMBuilder. It only comes on days something needs you.";
 
 export function digestText(digest: Digest, links: DigestLinks): string {
@@ -514,7 +623,7 @@ export function digestText(digest: Digest, links: DigestLinks): string {
     if (c.openAlerts) out.push("", openLine(c.openAlerts));
     if (c.newAlerts.length || c.openAlerts) out.push(`See the alerts: ${clientUrl(links, c.client.slug, "/measurement/signals?view=anomalies")}`);
   }
-  if (digest.unchecked.length) out.push("", uncheckedLine(digest.unchecked));
+  for (const n of notes(digest)) out.push("", n);
   out.push("", "", "--", FOOTER, `Turn it off or preview it on your Account page: ${links.base}/account`);
   if (links.unsubscribe) out.push(`Unsubscribe: ${links.unsubscribe}`);
   return `${out.join("\n")}\n`;
@@ -579,9 +688,9 @@ export function digestHtml(digest: Digest, links: DigestLinks, subject = digestS
     return `<tr><td style="padding:20px 24px;border-top:1px solid ${LINE};">${parts.join("")}</td></tr>`;
   });
 
-  const unchecked = digest.unchecked.length
-    ? `<tr><td style="padding:14px 24px;border-top:1px solid ${LINE};font-size:13px;line-height:19px;color:${BODY};">${escapeHtml(uncheckedLine(digest.unchecked))}</td></tr>`
-    : "";
+  const noteRows = notes(digest).map(
+    (n) => `<tr><td style="padding:14px 24px;border-top:1px solid ${LINE};font-size:13px;line-height:19px;color:${BODY};">${escapeHtml(n)}</td></tr>`
+  );
   const footerLinks = [a(`${links.base}/account`, "Email settings", `color:${MUTED};`), links.unsubscribe ? a(links.unsubscribe, "Unsubscribe", `color:${MUTED};`) : ""]
     .filter(Boolean)
     .join(" &middot; ");
@@ -599,7 +708,7 @@ export function digestHtml(digest: Digest, links: DigestLinks, subject = digestS
     `<div style="margin-top:4px;font-size:19px;line-height:26px;font-weight:600;color:${INK};">${escapeHtml(digestSummary(digest))}</div>`,
     `</td></tr>`,
     ...sections,
-    unchecked,
+    ...noteRows,
     `<tr><td style="padding:16px 24px;border-top:1px solid ${LINE};font-size:12px;line-height:18px;color:${MUTED};">${escapeHtml(FOOTER)}<br>${footerLinks}</td></tr>`,
     "</table></td></tr></table></body></html>",
   ].join("\n");

@@ -400,7 +400,10 @@ export default function PrivacyPage() {
         </li>
         <li>Data from Google APIs: as described above.</li>
         <li>The activity log: 2 years.</li>
-        <li>Records of the daily emails sent: 90 days.</li>
+        <li>
+          Records of the daily emails sent: 90 days. The record of when the daily email last went through
+          your account and checked each client: until your account is deleted.
+        </li>
         <li>Attribution tracking data: 2 years.</li>
         <li>Server logs: a short period set by our hosting provider.</li>
       </ul>

@@ -7,6 +7,7 @@
 // lib/campaign-plan-review-store.ts, the launch steps' ticks in
 // lib/campaign-plan-launch-store.ts.
 import { createAdminClient } from "@/lib/supabase/admin";
+import { allRows, chunked, paged } from "@/lib/db-paging";
 import { isPlatform } from "@/lib/campaign-plan-specs";
 import { capChars, cleanPlan, isPlanStatus, planSummary, type Plan, type PlanChannel, type PlanStatus } from "@/lib/campaign-plans";
 import { LAUNCH_STATUSES, cleanReminders, planReminders, type DueReminder, type ReminderEntry } from "@/lib/campaign-plan-launch";
@@ -437,17 +438,14 @@ export type SentPlanRow = {
   sentById: string;
 };
 
+// Newest change first, as the lists show them (the reads page by id).
+const byNewest = (a: { id: string; updated_at: string }, b: { id: string; updated_at: string }) =>
+  b.updated_at.localeCompare(a.updated_at) || a.id.localeCompare(b.id);
+
 // The account's plans sent to a client (by one person, or by anyone), for
-// what needs each sender: the Needs you counts and the daily email.
+// what needs each sender: the Needs you counts and the daily email. Every
+// one, a page at a time.
 export async function sentPlans(ownerId: string, senderId: string | null = null): Promise<SentPlanRow[]> {
-  let q = createAdminClient()
-    .from("campaign_plans")
-    .select("id, client_id, title, status, decision, decided_version, decided_by, decided_at, sent_version, sent_by_id")
-    .eq("owner_id", ownerId)
-    .not("sent_by_id", "is", null);
-  if (senderId) q = q.eq("sent_by_id", senderId);
-  const { data, error } = await q.order("updated_at", { ascending: false }).limit(2000);
-  check(error);
   type Row = {
     id: string;
     client_id: string;
@@ -459,8 +457,19 @@ export async function sentPlans(ownerId: string, senderId: string | null = null)
     decided_at: string | null;
     sent_version: number | null;
     sent_by_id: string;
+    updated_at: string;
   };
-  return ((data ?? []) as Row[]).map((r) => ({
+  const db = createAdminClient();
+  const rows = await allRows<Row>((after) => {
+    let q = db
+      .from("campaign_plans")
+      .select("id, client_id, title, status, decision, decided_version, decided_by, decided_at, sent_version, sent_by_id, updated_at")
+      .eq("owner_id", ownerId)
+      .not("sent_by_id", "is", null);
+    if (senderId) q = q.eq("sent_by_id", senderId);
+    return paged(q, after);
+  }, check);
+  return rows.sort(byNewest).map((r) => ({
     id: r.id,
     clientId: r.client_id,
     title: r.title,
@@ -481,22 +490,27 @@ export type LaunchPlan = { id: string; clientId: string; title: string; status: 
 const FILL_AT_ONCE = 100;
 
 // The account's approved and live plans (of some clients) with their dated
-// reminders, for the sidebar's count, the plans list and the daily email. A
-// plan saved before the launch migration gets its reminders worked out here
-// and saved, while it's as read (best effort).
+// reminders, for the sidebar's count, the plans list and the daily email:
+// every one, 100 clients a request and a page at a time. A plan saved before
+// the launch migration gets its reminders worked out here and saved, while
+// it's as read (best effort).
 export async function launchPlans(ownerId: string, clientIds: string[] | null = null): Promise<LaunchPlan[]> {
   if (clientIds && clientIds.length === 0) return [];
   const db = createAdminClient();
-  let q = db
-    .from("campaign_plans")
-    .select("id, client_id, title, status, launch_reminders, updated_at")
-    .eq("owner_id", ownerId)
-    .in("status", [...LAUNCH_STATUSES]);
-  if (clientIds) q = q.in("client_id", clientIds);
-  const { data, error } = await q.order("updated_at", { ascending: false }).limit(1000);
-  check(error);
   type Row = { id: string; client_id: string; title: string; status: string; launch_reminders: unknown; updated_at: string };
-  const rows = (data ?? []) as Row[];
+  const read = (clients: string[] | null) =>
+    allRows<Row>((after) => {
+      let q = db
+        .from("campaign_plans")
+        .select("id, client_id, title, status, launch_reminders, updated_at")
+        .eq("owner_id", ownerId)
+        .in("status", [...LAUNCH_STATUSES]);
+      if (clients) q = q.in("client_id", clients);
+      return paged(q, after);
+    }, check);
+  const rows: Row[] = [];
+  for (const part of clientIds ? chunked(clientIds) : [null]) for (const r of await read(part)) rows.push(r);
+  rows.sort(byNewest);
   const missing = rows.filter((r) => cleanReminders(r.launch_reminders) === null).slice(0, FILL_AT_ONCE);
   const filled = new Map<string, ReminderEntry[]>();
   if (missing.length) {

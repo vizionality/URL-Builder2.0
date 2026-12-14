@@ -4,6 +4,7 @@
 // and the approved and live plans' launch reminders, and one person's digest
 // as of now (the Account page's preview and test email). Server-only.
 import { createAdminClient } from "@/lib/supabase/admin";
+import { allRows, paged } from "@/lib/db-paging";
 import { listClients, type ClientRecord } from "@/lib/clients";
 import { runAnomalyChecks } from "@/lib/anomaly-checks";
 import { listGoogleAccounts } from "@/lib/google-accounts";
@@ -17,14 +18,17 @@ import { SITE_URL } from "@/lib/site";
 import type { AppUser } from "@/lib/team";
 import {
   DIGEST_MEMORY_DAYS,
+  DIGEST_PARTS,
   accountRecipients,
   buildDigest,
+  checkOrder,
   digestHtml,
   digestSubject,
   digestText,
   unsubscribeLinks,
   type ClientFindings,
   type Digest,
+  type DigestPart,
   type DigestPlan,
   type DigestRecipient,
   type DigestReminder,
@@ -42,19 +46,29 @@ async function inBatches<T>(items: T[], size: number, run: (item: T) => Promise<
 
 // Every account with clients (oldest client first) and who in it gets an
 // email: the owner and the team members who joined, with the sign-in email
-// of each.
+// of each. Every client and member, a page at a time.
 export async function digestAccounts(): Promise<DigestAccount[]> {
   const admin = createAdminClient();
-  const { data: clientRows, error } = await admin.from("clients").select("*").order("created_at", { ascending: true }).limit(10000);
-  if (error) throw error;
+  type ClientRow = ClientRecord & { user_id: string; created_at: string };
+  const clientRows = await allRows<ClientRow>(
+    (after) => paged(admin.from("clients").select("*"), after),
+    (e) => {
+      if (e) throw e;
+    }
+  );
+  clientRows.sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
   const byOwner = new Map<string, ClientRecord[]>();
-  for (const c of (clientRows ?? []) as (ClientRecord & { user_id: string })[]) byOwner.set(c.user_id, [...(byOwner.get(c.user_id) ?? []), c]);
+  for (const c of clientRows) byOwner.set(c.user_id, [...(byOwner.get(c.user_id) ?? []), c]);
   if (!byOwner.size) return [];
 
-  // "*": can_approve_content arrives with a later migration.
-  const { data: memberRows, error: teamError } = await admin.from("team_members").select("*").not("member_user_id", "is", null);
-  if (teamError && !missingTable(teamError.code)) throw teamError;
-  const members = (memberRows ?? []) as Record<string, unknown>[];
+  // "*": can_approve_content arrives with a later migration. None before the
+  // team migration.
+  const members = await allRows<Record<string, unknown> & { id: string }>(
+    (after) => paged(admin.from("team_members").select("*").not("member_user_id", "is", null), after),
+    (e) => {
+      if (e && !missingTable(e.code)) throw e;
+    }
+  );
   const onATeam = new Set(members.map((m) => String(m.member_user_id)));
 
   const emails = new Map<string, string>();
@@ -80,15 +94,27 @@ export async function digestAccounts(): Promise<DigestAccount[]> {
 }
 
 // Each client's alerts, 3 clients at a time, with the account's Google logins
-// read once. A client whose checks haven't finished by `deadline` (a
-// Date.now() time) stays unchecked (null).
-export async function clientFindings(ownerId: string, clients: ClientRecord[], deadline: number): Promise<ClientFindings[]> {
+// read once: those never checked first, then the one checked longest ago
+// (`checked`: when each client's checks last finished, from the daily run),
+// listed in the account's order. A client whose checks haven't finished by
+// `deadline` (a Date.now() time) stays unchecked (null).
+export async function clientFindings(
+  ownerId: string,
+  clients: ClientRecord[],
+  deadline: number,
+  checked: Readonly<Record<string, string>> = {}
+): Promise<ClientFindings[]> {
   const logins = listGoogleAccounts(ownerId);
   logins.catch(() => {}); // each check handles a failed read itself
   const out: ClientFindings[] = clients.map((c) => ({ client: { id: c.id, slug: c.slug, name: c.name }, anomalies: null }));
+  const order = checkOrder(
+    clients.map((c) => c.id),
+    checked
+  );
   let next = 0;
   const worker = async () => {
-    for (let i = next++; i < clients.length; i = next++) {
+    for (let n = next++; n < order.length; n = next++) {
+      const i = order[n];
       const left = deadline - Date.now();
       if (left <= 0) return;
       let timer: ReturnType<typeof setTimeout> | undefined;
@@ -167,29 +193,66 @@ export function digestEmail(digest: Digest, unsubscribeToken: string | null, tod
   };
 }
 
+export type DigestParts = {
+  findings: ClientFindings[];
+  drafts: AttentionDraft[];
+  plans: DigestPlan[];
+  reminders: DigestReminder[];
+  // What each person's emails of the last 30 days listed.
+  history: Map<string, Set<string>>;
+  // The parts that couldn't be read (each logged).
+  missing: DigestPart[];
+};
+
+// Everything an account's emails for `today` are made of, read at once: the
+// clients' alerts (checked until `deadline`, longest waiting first), the
+// drafts, the plans sent to clients, the launch reminders and what the emails
+// of these people listed. A part that fails is left out instead of failing
+// every email in the account; a part whose feature isn't set up is empty.
+export async function digestParts(
+  ownerId: string,
+  clients: ClientRecord[],
+  userIds: string[],
+  today: string,
+  deadline: number,
+  checked: Readonly<Record<string, string>> = {}
+): Promise<DigestParts> {
+  const missing = new Set<DigestPart>();
+  const part = <T>(name: DigestPart, read: Promise<T>, empty: T): Promise<T> =>
+    read.catch((e: unknown) => {
+      console.error(`digest: the ${name} couldn't be read:`, e instanceof Error ? e.message : e);
+      missing.add(name);
+      return empty;
+    });
+  const history = digestHistory(userIds, addDays(today, -DIGEST_MEMORY_DAYS)).catch((e: unknown) => {
+    if (e instanceof NotificationsSetupError) return new Map<string, Set<string>>();
+    throw e;
+  });
+  const [findings, drafts, plans, reminders, reported] = await Promise.all([
+    clientFindings(ownerId, clients, deadline, checked),
+    part("drafts", accountDrafts(ownerId, clients), []),
+    part("plans", accountPlans(ownerId, clients), []),
+    part("reminders", accountReminders(ownerId, clients, today), []),
+    part("history", history, new Map<string, Set<string>>()),
+  ]);
+  return { findings, drafts, plans, reminders, history: reported, missing: DIGEST_PARTS.filter((p) => missing.has(p)) };
+}
+
 // The signed-in person's digest as of now: the alerts of the clients they see
 // (checked until `deadline`), the drafts and plans waiting on them and what
 // their emails of the last 30 days listed.
 export async function personalDigest(me: AppUser, deadline: number): Promise<Digest> {
   const clients = await listClients(me.id);
   const today = todayUtc();
-  const [findings, drafts, plans, reminders, history] = await Promise.all([
-    clientFindings(me.id, clients, deadline),
-    accountDrafts(me.id, clients),
-    accountPlans(me.id, clients),
-    accountReminders(me.id, clients, today),
-    digestHistory([me.sessionUserId], addDays(todayUtc(), -DIGEST_MEMORY_DAYS)).catch((e: unknown) => {
-      if (e instanceof NotificationsSetupError) return new Map<string, Set<string>>();
-      throw e;
-    }),
-  ]);
+  const parts = await digestParts(me.id, clients, [me.sessionUserId], today, deadline);
   return buildDigest({
     recipient: { userId: me.sessionUserId, email: me.email, role: me.role, clients: me.clients, canApprove: me.canApproveContent },
-    findings,
-    drafts,
-    plans,
-    reminders,
-    reported: history.get(me.sessionUserId) ?? new Set(),
+    findings: parts.findings,
+    drafts: parts.drafts,
+    plans: parts.plans,
+    reminders: parts.reminders,
+    reported: parts.history.get(me.sessionUserId) ?? new Set(),
     today,
+    missing: parts.missing,
   });
 }
