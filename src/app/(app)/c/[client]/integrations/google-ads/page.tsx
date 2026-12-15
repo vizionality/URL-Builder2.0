@@ -22,6 +22,8 @@ type LinkedAccount = {
   lastSyncedAt: string | null;
   loginEmail: string | null;
   detail: string | null;
+  // Marked as a Google Ad Grants account; null before the 20261216 migration.
+  adGrants: boolean | null;
 };
 
 type Status = { accounts: LinkedAccount[]; usage: Usage | null; setupNeeded?: boolean };
@@ -177,6 +179,28 @@ function LinkedAccounts({
 }) {
   const [syncing, setSyncing] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [grantSaving, setGrantSaving] = useState<string | null>(null);
+  const [grantError, setGrantError] = useState<string | null>(null);
+
+  // Marks an account as a Google Ad Grants account (only the app's own record:
+  // nothing is sent to Google Ads), which shows the dashboard's Ad Grants tab.
+  async function setAdGrants(customerId: string, adGrants: boolean) {
+    setGrantSaving(customerId);
+    setGrantError(null);
+    try {
+      const d = await fetch(api("/api/google-ads/accounts"), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ customerId, adGrants }),
+      }).then(readJson);
+      const accounts: LinkedAccount[] = d.accounts ?? [];
+      onChange({ accounts, usage: status.usage });
+    } catch (e) {
+      setGrantError(e instanceof Error ? e.message : "Couldn't save.");
+    } finally {
+      setGrantSaving(null);
+    }
+  }
 
   async function syncNow() {
     setSyncing(true);
@@ -240,6 +264,25 @@ function LinkedAccounts({
                 <p className="mt-0.5 text-xs text-zinc-400">
                   {[a.currencyCode, a.timeZone, a.loginEmail && `Read with ${a.loginEmail}`].filter(Boolean).join(" · ")}
                 </p>
+                {isAdmin && a.adGrants !== null ? (
+                  <label className="mt-2 inline-flex items-center gap-2 text-sm text-zinc-700">
+                    <input
+                      type="checkbox"
+                      checked={a.adGrants}
+                      disabled={grantSaving !== null}
+                      onChange={(e) => setAdGrants(a.customerId, e.target.checked)}
+                      className="h-4 w-4 rounded border-zinc-300 text-green-600 focus:ring-green-500"
+                    />
+                    Google Ad Grants account
+                    {grantSaving === a.customerId && <Loader2 size={14} className="animate-spin text-zinc-400" />}
+                  </label>
+                ) : (
+                  a.adGrants && (
+                    <p className="mt-1">
+                      <Badge tone="green">Google Ad Grants account</Badge>
+                    </p>
+                  )
+                )}
                 {isAdmin && !ok && a.detail && (
                   <p className="mt-1 break-words rounded bg-zinc-50 px-2 py-1 font-mono text-xs text-zinc-500">{a.detail}</p>
                 )}
@@ -248,6 +291,14 @@ function LinkedAccounts({
           })}
         </ul>
       )}
+      {isAdmin && status.accounts.length > 0 && (
+        <p className="mt-3 text-xs text-zinc-500">
+          {status.accounts.some((a) => a.adGrants === null)
+            ? "To mark Google Ad Grants accounts, run supabase/migrations/20261216_ad_grants.sql in Supabase, then refresh."
+            : "Mark a nonprofit's Google Ad Grants accounts to check them against the program's rules on the Ad Grants Health page."}
+        </p>
+      )}
+      {grantError && <p className="mt-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{grantError}</p>}
       {isAdmin && (
         <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-zinc-100 pt-4">
           {status.accounts.length > 0 && (

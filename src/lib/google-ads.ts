@@ -574,6 +574,8 @@ export type LinkedAccountStatus = {
   loginEmail: string | null;
   // Google's error text, for admins only.
   detail: string | null;
+  // Marked as a Google Ad Grants account; null before the 20261216 migration.
+  adGrants: boolean | null;
 };
 
 // A client's linked Ads accounts and how their sync is going (no tokens).
@@ -590,6 +592,7 @@ export async function clientAdsStatus(ownerId: string, clientId: string, withDet
     lastSyncedAt: a.last_synced_at,
     loginEmail: a.google_account_id ? emails.get(a.google_account_id) ?? null : null,
     detail: withDetail ? a.last_error : null,
+    adGrants: "ad_grants" in a ? Boolean(a.ad_grants) : null,
   }));
 }
 

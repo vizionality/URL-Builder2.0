@@ -44,6 +44,8 @@ export type AdsAccountRow = {
   images_deep_synced_at?: string | null;
   images_synced_at?: string | null;
   images_error?: string | null;
+  // A Google Ad Grants account (20261216 migration; absent before it runs).
+  ad_grants?: boolean;
 };
 
 // Rows are read with select *, so the search-term columns are present exactly
@@ -63,6 +65,7 @@ export type LinkInput = {
 
 export const ADS_MIGRATION = "20261005_google_ads.sql";
 export const TERMS_MIGRATION = "20261009_google_ads_search_terms.sql";
+export const GRANTS_MIGRATION = "20261216_ad_grants.sql";
 
 // The Google Ads tables don't exist yet: the migration hasn't been run.
 export class AdsSetupError extends Error {
@@ -211,6 +214,17 @@ export async function updateAccount(ownerId: string, customerId: string, fields:
     .eq("owner_id", ownerId)
     .eq("customer_id", customerId);
   check(error);
+}
+
+// Marks an account as a Google Ad Grants account, or not. Only the app's own
+// row changes: nothing is sent to Google Ads.
+export async function setAdGrants(ownerId: string, customerId: string, on: boolean): Promise<void> {
+  const { error } = await createAdminClient()
+    .from("google_ads_accounts")
+    .update({ ad_grants: on, updated_at: new Date().toISOString() })
+    .eq("owner_id", ownerId)
+    .eq("customer_id", customerId);
+  check(error, GRANTS_MIGRATION);
 }
 
 // Replaces an account's days in [start, end] with freshly pulled rows, so

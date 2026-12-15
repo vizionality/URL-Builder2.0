@@ -32,7 +32,10 @@ The first niche is nonprofits. Most have both a Google Ad Grants account and pai
 the app serves both. Build in this order, and bring a plan before writing code for each (what changes, what's
 stored, how it splits into PRs):
 
-1. The Google Ad Grants page.
+1. The Google Ad Grants page. Part 1 built (December 2026): the Ad Grants switch on the Google Ads setup page and the
+   Ad Grants Health page (sidebar) (CTR, conversions and grant use by month from the synced data, plus the rules to check by
+   hand). Still to do: the structure checks below that need new Google Ads reads, daily email warnings, and the
+   checklist's reminders.
 2. The Onboarding page, nonprofit path first.
 3. Donations from nonprofit CRMs and donation platforms.
 4. Meta paid spend, read-only like Google Ads (LinkedIn later), so paid social shows beside the results.
@@ -65,6 +68,11 @@ stored, how it splits into PRs):
     $2 maximum cost per click unless the campaign uses Smart Bidding.
   - A checklist the team confirms, with reminders: the yearly program survey, logging in monthly and making a change
     at least every 90 days, the website rules, and conversions that mean something (not page views).
+  - Checked December 2026: Google's current pages state the 5% CTR, the two months rule (deactivation until fixed;
+    not reviewed until an account is 90 days old), 1 conversion a month and conversion-based bidding, the $329 a day
+    budget, the survey, single-word keywords, Quality Score 1 or 2, 2 ad groups and 2 sitelinks. Not found on the
+    current policy pages: the $2 bid cap (only in older program details) and the monthly login / 90-day change rule
+    (kept in the hand checklist as advice). Recheck both before building the structure checks.
   - Before building: check Google's current Ad Grants policy (it changes), and update the privacy policy and
     `docs/google-verification.md` for the new reads. Nothing is ever changed in the Ads account.
 

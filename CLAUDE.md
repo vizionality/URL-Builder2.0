@@ -25,7 +25,8 @@ Standing rules from the owner, for every session:
 
 ## Shared layout (match the mockups)
 - Left sidebar: green logo block "UTMBuilder", subtitle "Campaign Tracker".
-  Nav items with lucide-react icons (`lib/nav.ts`), in order: Dashboard, UTM Builder, Campaigns, Media Library,
+  Nav items with lucide-react icons (`lib/nav.ts`), in order: Dashboard, UTM Builder, Campaigns, Ad Grants Health,
+  Media Library,
   Impact Test, Campaign Plans, Content, Campaign Performance, Reports, Clients, Signals, Screener, Integrations, Team,
   Activity (items below a person's role are hidden). Active item highlighted light green, also on the pages an item
   stands for (`activeOn`, `isNavActive`; unit-tested): the UTM Builder on each of its tabs.
@@ -667,6 +668,22 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   before the first sync's 90-day window are left out and a previous period that reaches before it isn't compared.
   Sums, derived metrics (ratios from sums, cost in micros until then), buckets, sorting and formats live in
   `lib/google-ads-report.ts` (unit-tested).
+- Ad Grants Health (`/c/<slug>/ad-grants`, sidebar after Campaigns, every role; `/ad-grants` redirects to the client;
+  `lib/ad-grants.ts`, pure, unit-tested; `components/ad-grants/AdGrantsReport.tsx`): admins mark a
+  linked account as an Ad Grants account on the setup page (`google_ads_accounts.ad_grants`, migration
+  `20261216_ad_grants.sql`; `PATCH /api/google-ads/accounts` with `customerId` and `adGrants`, JSON only; activity
+  `sources.ad_grants`; only the app's own row changes). Until the migration runs, the setup page and the page say to
+  run it. Without a marked account the page links to the setup page; `?account=` picks one when there are several.
+  It reads `GET /api/google-ads/grants` (any team member, not share
+  links; synced rows only, never a Google Ads request): the current month and the 12 before, calendar months in the
+  account's time zone, counting only complete days (through the day before the last sync) and leaving months before
+  the synced data unknown, not zero (`grantCheck`). Google's rules (checked December 2026, links in `GRANT_LINKS`):
+  account CTR of 5% each month, Smart campaigns left out (On target, At risk this month, Under 5% last month, Under
+  5% two months in a row: Google can deactivate it until fixed); at least 1 conversion a month (None last month,
+  None yet this month); up to $329 a day in US dollars, so spend against $329 x the month's days, the month's pace
+  and what goes unused (only for accounts in USD). Then the rules the data can't check (`MANUAL_RULES`: the yearly
+  survey, keeping the account active, the website rules, conversions that mean something), each linked to Google's
+  policy. Not yet: structure checks needing new Google Ads reads, daily email warnings.
 - Campaigns page (`/c/<slug>/search-terms`, sidebar after UTM Builder; `components/search-terms/SearchTermsReport.tsx`):
   `GET /api/google-ads/search-terms` reads the synced terms only (never Google Ads; same account / currency scope as the
   Google Ads tab) and applies `lib/search-term-waste.ts` (pure, unit-tested). A term is flagged with 3+ clicks and
@@ -1147,7 +1164,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   changed. The row is written after the response (`after()`); a failure is logged and never fails the change. Covered:
   team invites, role, client and approval changes, removals and joins; Google logins connected (with what they can
   read), allowed to mark key events and disconnected; a client's GA4 property, Search Console site, linked Google Ads
-  accounts, key events marked, the attribution tracking key and extra conversion events; Pause and Undo on the
+  accounts and which are Ad Grants accounts, key events marked, the attribution tracking key and extra conversion
+  events; Pause and Undo on the
   Campaigns page; clients added, dashboards locked and unlocked, Claude let see a client's Google Ads images or
   stopped; portal links created and turned off, report months
   shown and hidden in the portal, Bulk Builder projects shared (the Share request carries `client=`); bot filter rules

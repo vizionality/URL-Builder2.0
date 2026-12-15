@@ -150,6 +150,8 @@ describe("data source sentences", () => {
       "Linked the Google Ads account Acme Search (123-456-7890); unlinked the Google Ads account 111-222-3333"
     );
     expect(say("sources.ads_accounts", { login: "g@example.com", added: [], removed: [b] })).toBe("Unlinked the Google Ads account 111-222-3333");
+    expect(say("sources.ad_grants", { account: a, on: true })).toBe("Marked the Google Ads account Acme Search (123-456-7890) as a Google Ad Grants account");
+    expect(say("sources.ad_grants", { account: b, on: false })).toBe("Unmarked the Google Ads account 111-222-3333 as a Google Ad Grants account");
   });
 
   it("covers key events and attribution", () => {

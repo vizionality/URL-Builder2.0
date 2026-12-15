@@ -15,6 +15,7 @@ import {
   FileText,
   History,
   ClipboardList,
+  HeartPulse,
 } from "lucide-react";
 
 export type NavItem = {
@@ -49,6 +50,7 @@ export const NAV_ITEMS: NavItem[] = [
     activeOn: UTM_TABS.map((t) => t.href),
   },
   { href: "/search-terms", scoped: true, label: "Campaigns", icon: Megaphone },
+  { href: "/ad-grants", scoped: true, label: "Ad Grants Health", icon: HeartPulse },
   { href: "/media", scoped: true, label: "Media Library", icon: Images },
   { href: "/impact-test", scoped: true, label: "Impact Test", icon: FlaskConical },
   { href: "/campaign-plans", scoped: true, label: "Campaign Plans", icon: ClipboardList },

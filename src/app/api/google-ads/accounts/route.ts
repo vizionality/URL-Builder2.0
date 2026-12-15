@@ -13,7 +13,8 @@ import {
   ga4LinkedAdsIds,
   syncAccounts,
 } from "@/lib/google-ads";
-import { AdsSetupError, linkedAccounts, saveClientAccounts, type LinkInput } from "@/lib/google-ads-store";
+import { AdsSetupError, GRANTS_MIGRATION, linkedAccounts, saveClientAccounts, setAdGrants, type LinkInput } from "@/lib/google-ads-store";
+import { isJsonRequest } from "@/lib/request-guard";
 import { recordActivity } from "@/lib/activity-store";
 import { MAX_LINKED_ACCOUNTS, adsStatusMessage, formatCustomerId, isTimeZone, normalizeCustomerId, statusForKind } from "@/lib/google-ads-core";
 
@@ -174,5 +175,32 @@ export async function PUT(req: NextRequest) {
     });
   } catch (e) {
     return setupError(e);
+  }
+}
+
+// Marks a linked account as a Google Ad Grants account, or not (admins, JSON
+// only). Only the app's own row changes: nothing is sent to Google Ads.
+export async function PATCH(req: NextRequest) {
+  if (!isJsonRequest(req)) return NextResponse.json({ error: "Send JSON." }, { status: 415 });
+  const ctx = await adminAndClient(req);
+  if ("error" in ctx) return ctx.error;
+  const { me, client } = ctx;
+  const body = await req.json().catch(() => ({}));
+  const customerId = normalizeCustomerId(body?.customerId);
+  if (!customerId || typeof body?.adGrants !== "boolean") {
+    return NextResponse.json({ error: "Send customerId and adGrants." }, { status: 400 });
+  }
+  try {
+    const account = (await linkedAccounts(me.id, client.id)).find((a) => a.customer_id === customerId);
+    if (!account) return NextResponse.json({ error: "That account isn't linked to this client." }, { status: 404 });
+    if (!("ad_grants" in account)) throw new AdsSetupError(GRANTS_MIGRATION);
+    if (account.ad_grants !== body.adGrants) {
+      await setAdGrants(me.id, customerId, body.adGrants);
+      recordActivity(me, "sources.ad_grants", { account: { id: customerId, name: account.name }, on: body.adGrants }, client);
+    }
+    return NextResponse.json({ ok: true, accounts: await clientAdsStatus(me.id, client.id, true) });
+  } catch (e) {
+    if (e instanceof AdsSetupError) return NextResponse.json({ error: e.message, code: "setup" }, { status: 503 });
+    throw e;
   }
 }

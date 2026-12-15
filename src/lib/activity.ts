@@ -55,6 +55,8 @@ export type ActivityDetails = {
   // No longer recorded (the BigQuery link test was removed); kept so older entries still read.
   "sources.bigquery_link": { property: string };
   "sources.ads_accounts": { login: string; added: RefWithName[]; removed: RefWithName[] };
+  // An admin marked a linked Google Ads account as a Google Ad Grants account, or unmarked it.
+  "sources.ad_grants": { account: RefWithName; on: boolean };
   "sources.key_event": { event: string };
   "sources.tracking_key": { replaced: boolean };
   "sources.conversion_events": { from: string[]; to: string[] };
@@ -316,6 +318,10 @@ const SENTENCES: { [A in ActivityAction]: (d: Details, ctx: Ctx) => string } = {
     if (removed.length) return `Unlinked ${adsAccounts(removed)}`;
     return "Changed the linked Google Ads accounts";
   },
+  "sources.ad_grants": (d) =>
+    d.on === true
+      ? `Marked ${adsAccounts([obj(d.account) ?? {}])} as a Google Ad Grants account`
+      : `Unmarked ${adsAccounts([obj(d.account) ?? {}])} as a Google Ad Grants account`,
   "sources.key_event": (d) => `Marked ${str(d.event)} as a key event in GA4`,
   "sources.tracking_key": (d) =>
     d.replaced === true ? "Replaced the attribution tracking key (the old snippet stopped sending)" : "Created the attribution tracking key",

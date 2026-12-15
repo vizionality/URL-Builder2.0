@@ -10,6 +10,7 @@ describe("sidebar items", () => {
       "Dashboard",
       "UTM Builder",
       "Campaigns",
+      "Ad Grants Health",
       "Media Library",
       "Impact Test",
       "Campaign Plans",
