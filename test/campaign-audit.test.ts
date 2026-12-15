@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { STRUCTURE_QUERIES } from "@/lib/ad-grants-structure";
 import {
+  AUDIT_FALLBACKS,
   AUDIT_QUERIES,
+  gaql,
+  selectingFilters,
   DEFAULT_TRACKING_TEMPLATE,
   accountChecks,
   accountCsv,
@@ -98,8 +102,30 @@ const parts: Record<AuditPart, Record<string, unknown>[]> = {
 };
 
 describe("queries", () => {
+  const all = [...Object.values(AUDIT_QUERIES), ...Object.values(AUDIT_FALLBACKS), ...Object.values(STRUCTURE_QUERIES)];
+
   it("only ever reads", () => {
-    for (const q of Object.values(AUDIT_QUERIES)) expect(q.startsWith("SELECT ")).toBe(true);
+    for (const q of all) expect(q.startsWith("SELECT ")).toBe(true);
+  });
+
+  it("selects every field it filters on, as Google requires", () => {
+    for (const q of all) {
+      const [select, rest] = q.slice("SELECT ".length).split(" FROM ");
+      const fields = select.split(", ");
+      const where = rest.split(" WHERE ")[1];
+      if (!where) continue;
+      for (const cond of where.split(" AND ")) expect(fields).toContain(cond.trim().split(/\s+/)[0]);
+    }
+  });
+
+  it("adds filter fields to the select once", () => {
+    expect(gaql(["a.id", "a.status"], "a", ["a.status = 'ENABLED'", "b.status != 'REMOVED'"])).toBe(
+      "SELECT a.id, a.status, b.status FROM a WHERE a.status = 'ENABLED' AND b.status != 'REMOVED'"
+    );
+    expect(gaql(["customer.id"], "customer")).toBe("SELECT customer.id FROM customer");
+    expect(selectingFilters("SELECT asset.id FROM customer_asset WHERE customer_asset.status = 'ENABLED'")).toBe(
+      "SELECT asset.id, customer_asset.status FROM customer_asset WHERE customer_asset.status = 'ENABLED'"
+    );
   });
 });
 

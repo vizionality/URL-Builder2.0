@@ -33,6 +33,24 @@ export const NAMING = {
   brand: /brand/i,
 };
 
+// A GAQL query whose filter fields are also selected: Google refuses a WHERE
+// on a field the SELECT leaves out (EXPECTED_REFERENCED_FIELD_IN_SELECT_CLAUSE).
+export function gaql(fields: string[], from: string, where: string[] = []): string {
+  const all = [...fields];
+  for (const w of where) {
+    const f = w.trim().split(/\s+/)[0];
+    if (!all.includes(f)) all.push(f);
+  }
+  return `SELECT ${all.join(", ")} FROM ${from}${where.length ? ` WHERE ${where.join(" AND ")}` : ""}`;
+}
+
+// The same for a query written as one string (the Ad Grants structure reads).
+export function selectingFilters(query: string): string {
+  const m = /^SELECT (.+?) FROM (\S+)(?: WHERE (.+))?$/.exec(query.trim());
+  if (!m) return query;
+  return gaql(m[1].split(",").map((f) => f.trim()), m[2], m[3] ? m[3].split(" AND ").map((w) => w.trim()) : []);
+}
+
 const LIVE_CAMPAIGN = "campaign.status = 'ENABLED'";
 const notRemoved = (field: string) => `${field} != 'REMOVED'`;
 
@@ -48,44 +66,115 @@ export type AuditPart =
   | "account_assets"
   | "conversions";
 
+// What each read is called in an error the page shows.
+export const AUDIT_PART_LABEL: Record<AuditPart, string> = {
+  customer: "Account settings",
+  campaigns: "Campaigns",
+  dates: "Campaign dates",
+  criteria: "Campaign targeting",
+  ad_groups: "Ad groups",
+  ad_group_criteria: "Keywords and audiences",
+  ads: "Ads",
+  campaign_assets: "Campaign assets",
+  account_assets: "Account assets",
+  conversions: "Conversion actions",
+};
+
 // One read each. `dates` has a plainer form for API versions that still name
 // the fields start_date and end_date.
 export const AUDIT_QUERIES: Record<AuditPart, string> = {
-  customer:
-    "SELECT customer.id, customer.descriptive_name, customer.auto_tagging_enabled, customer.tracking_url_template, " +
-    "customer.optimization_score, customer.call_reporting_setting.call_reporting_enabled FROM customer",
-  campaigns:
-    "SELECT campaign.id, campaign.name, campaign.advertising_channel_type, campaign.bidding_strategy_type, " +
-    "campaign.ad_serving_optimization_status, campaign.network_settings.target_google_search, " +
-    "campaign.network_settings.target_search_network, campaign.network_settings.target_content_network, " +
-    "campaign.geo_target_type_setting.positive_geo_target_type, campaign.geo_target_type_setting.negative_geo_target_type, " +
-    `campaign.tracking_url_template, campaign.optimization_score FROM campaign WHERE ${LIVE_CAMPAIGN}`,
-  dates: `SELECT campaign.id, campaign.start_date_time, campaign.end_date_time FROM campaign WHERE ${LIVE_CAMPAIGN}`,
-  criteria:
-    "SELECT campaign.id, campaign_criterion.type, campaign_criterion.negative, " +
-    "campaign_criterion.language.language_constant, campaign_criterion.location.geo_target_constant " +
-    `FROM campaign_criterion WHERE ${LIVE_CAMPAIGN} AND ${notRemoved("campaign_criterion.status")} ` +
-    "AND campaign_criterion.type IN ('LANGUAGE', 'LOCATION', 'AD_SCHEDULE')",
-  ad_groups:
-    "SELECT campaign.id, ad_group.id, ad_group.name, ad_group.type, ad_group.targeting_setting.target_restrictions " +
-    `FROM ad_group WHERE ${LIVE_CAMPAIGN} AND ${notRemoved("ad_group.status")}`,
-  ad_group_criteria:
-    "SELECT ad_group.id, ad_group_criterion.type, ad_group_criterion.negative, ad_group_criterion.keyword.match_type, " +
-    "ad_group_criterion.quality_info.quality_score FROM ad_group_criterion " +
-    `WHERE ${LIVE_CAMPAIGN} AND ${notRemoved("ad_group_criterion.status")}`,
-  ads:
-    "SELECT campaign.id, ad_group.id, ad_group_ad.ad.id, ad_group_ad.status, ad_group_ad.ad.type, ad_group_ad.ad_strength, " +
-    "ad_group_ad.policy_summary.approval_status, ad_group_ad.ad.responsive_search_ad.headlines, " +
-    `ad_group_ad.ad.responsive_search_ad.descriptions FROM ad_group_ad WHERE ${LIVE_CAMPAIGN} AND ${notRemoved("ad_group_ad.status")}`,
-  campaign_assets: `SELECT campaign.id, campaign_asset.field_type FROM campaign_asset WHERE ${LIVE_CAMPAIGN} AND ${notRemoved("campaign_asset.status")}`,
-  account_assets: `SELECT customer_asset.field_type FROM customer_asset WHERE ${notRemoved("customer_asset.status")}`,
-  conversions:
-    "SELECT conversion_action.id, conversion_action.name, conversion_action.status, conversion_action.type, " +
-    "conversion_action.primary_for_goal, conversion_action.counting_type, conversion_action.click_through_lookback_window_days, " +
-    `conversion_action.view_through_lookback_window_days, conversion_action.category FROM conversion_action WHERE ${notRemoved("conversion_action.status")}`,
+  customer: gaql(
+    [
+      "customer.id",
+      "customer.descriptive_name",
+      "customer.auto_tagging_enabled",
+      "customer.tracking_url_template",
+      "customer.optimization_score",
+      "customer.call_reporting_setting.call_reporting_enabled",
+    ],
+    "customer"
+  ),
+  campaigns: gaql(
+    [
+      "campaign.id",
+      "campaign.name",
+      "campaign.advertising_channel_type",
+      "campaign.bidding_strategy_type",
+      "campaign.ad_serving_optimization_status",
+      "campaign.network_settings.target_google_search",
+      "campaign.network_settings.target_search_network",
+      "campaign.network_settings.target_content_network",
+      "campaign.geo_target_type_setting.positive_geo_target_type",
+      "campaign.geo_target_type_setting.negative_geo_target_type",
+      "campaign.tracking_url_template",
+      "campaign.optimization_score",
+    ],
+    "campaign",
+    [LIVE_CAMPAIGN]
+  ),
+  dates: gaql(["campaign.id", "campaign.start_date_time", "campaign.end_date_time"], "campaign", [LIVE_CAMPAIGN]),
+  criteria: gaql(
+    [
+      "campaign.id",
+      "campaign_criterion.type",
+      "campaign_criterion.negative",
+      "campaign_criterion.language.language_constant",
+      "campaign_criterion.location.geo_target_constant",
+    ],
+    "campaign_criterion",
+    [LIVE_CAMPAIGN, notRemoved("campaign_criterion.status"), "campaign_criterion.type IN ('LANGUAGE', 'LOCATION', 'AD_SCHEDULE')"]
+  ),
+  ad_groups: gaql(
+    ["campaign.id", "ad_group.id", "ad_group.name", "ad_group.type", "ad_group.targeting_setting.target_restrictions"],
+    "ad_group",
+    [LIVE_CAMPAIGN, notRemoved("ad_group.status")]
+  ),
+  ad_group_criteria: gaql(
+    [
+      "ad_group.id",
+      "ad_group_criterion.type",
+      "ad_group_criterion.negative",
+      "ad_group_criterion.keyword.match_type",
+      "ad_group_criterion.quality_info.quality_score",
+    ],
+    "ad_group_criterion",
+    [LIVE_CAMPAIGN, notRemoved("ad_group_criterion.status")]
+  ),
+  ads: gaql(
+    [
+      "campaign.id",
+      "ad_group.id",
+      "ad_group_ad.ad.id",
+      "ad_group_ad.status",
+      "ad_group_ad.ad.type",
+      "ad_group_ad.ad_strength",
+      "ad_group_ad.policy_summary.approval_status",
+      "ad_group_ad.ad.responsive_search_ad.headlines",
+      "ad_group_ad.ad.responsive_search_ad.descriptions",
+    ],
+    "ad_group_ad",
+    [LIVE_CAMPAIGN, notRemoved("ad_group_ad.status")]
+  ),
+  campaign_assets: gaql(["campaign.id", "campaign_asset.field_type"], "campaign_asset", [LIVE_CAMPAIGN, notRemoved("campaign_asset.status")]),
+  account_assets: gaql(["customer_asset.field_type"], "customer_asset", [notRemoved("customer_asset.status")]),
+  conversions: gaql(
+    [
+      "conversion_action.id",
+      "conversion_action.name",
+      "conversion_action.status",
+      "conversion_action.type",
+      "conversion_action.primary_for_goal",
+      "conversion_action.counting_type",
+      "conversion_action.click_through_lookback_window_days",
+      "conversion_action.view_through_lookback_window_days",
+      "conversion_action.category",
+    ],
+    "conversion_action",
+    [notRemoved("conversion_action.status")]
+  ),
 };
 export const AUDIT_FALLBACKS: Partial<Record<AuditPart, string>> = {
-  dates: `SELECT campaign.id, campaign.start_date, campaign.end_date FROM campaign WHERE ${LIVE_CAMPAIGN}`,
+  dates: gaql(["campaign.id", "campaign.start_date", "campaign.end_date"], "campaign", [LIVE_CAMPAIGN]),
 };
 
 export type AuditSnapshot = {
