@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkPlan, indexIssues, isHttpUrl, issueCounts, negativeBlocks, type PlanIssue } from "@/lib/campaign-plan-checks";
+import { checkPlan, indexIssues, isHttpUrl, issueCounts, negativeBlocks, sectorIssues, type PlanIssue } from "@/lib/campaign-plan-checks";
 import { cleanPlan, parseKeyword, type Plan } from "@/lib/campaign-plans";
 
 const kw = (s: string) => ({ id: "k", ...parseKeyword(s) });
@@ -257,5 +257,26 @@ describe("where issues show", () => {
     expect(index.ad.get("a1")).toHaveLength(1);
     expect(index.allCampaign.get("c1")).toHaveLength(6);
     expect(index.allGroup.get("g1")).toHaveLength(4);
+  });
+});
+
+describe("sector warnings", () => {
+  const plan = (platforms: string[]) =>
+    cleanPlan({ title: "x", campaigns: platforms.map((p, i) => ({ id: `c${i}`, platform: p, type: p === "google" ? "search" : "leads", name: `C${i}` })) });
+  const labels = (issues: PlanIssue[]) => issues.map((i) => i.label);
+
+  it("warns once per platform the plan uses, for the client's sector", () => {
+    const issues = sectorIssues(plan(["google", "google", "meta"]), { sector: "finance", nonprofit: false });
+    expect(labels(issues)).toEqual(["Finance: Google Ads policy", "Finance: Meta special ad category"]);
+    expect(issues.every((i) => i.level === "warning" && !i.where.campaignId)).toBe(true);
+    expect(labels(sectorIssues(plan(["linkedin"]), { sector: "health", nonprofit: false }))).toEqual([]);
+  });
+
+  it("flags causes for nonprofits on Meta, and nothing without a profile", () => {
+    expect(labels(sectorIssues(plan(["meta"]), { sector: null, nonprofit: true }))).toEqual(["Causes: Meta special ad category"]);
+    expect(labels(sectorIssues(plan(["google"]), { sector: null, nonprofit: true }))).toEqual([]);
+    const p = plan(["meta"]);
+    expect(checkPlan(p).length).toBe(checkPlan(p, null).length);
+    expect(checkPlan(p, { sector: "real_estate", nonprofit: false }).map((i) => i.label)).toContain("Real estate: Meta special ad category");
   });
 });

@@ -86,7 +86,7 @@ export function negativeBlocks(negative: Keyword, keyword: Keyword): boolean {
   return false;
 }
 
-export function checkPlan(plan: Plan): PlanIssue[] {
+export function checkPlan(plan: Plan, org?: PlanOrg | null): PlanIssue[] {
   const issues: PlanIssue[] = [];
   if (plan.startDate && plan.endDate && plan.endDate < plan.startDate) {
     issues.push({ level: "error", where: {}, label: "Plan dates", text: "The end date is before the start date." });
@@ -105,7 +105,86 @@ export function checkPlan(plan: Plan): PlanIssue[] {
     names.add(key);
     checkCampaign(plan, c, issues);
   }
+  if (org) issues.push(...sectorIssues(plan, org));
   return issues;
+}
+
+// ---------- Sector warnings ----------
+
+// What the client's Onboarding page says about it (lib/onboarding.ts).
+export type PlanOrg = { sector: string | null; nonprofit: boolean };
+
+// Ad policies that apply to the client's sector, for the platforms the plan
+// uses: warnings to check before launch, once per platform (checked Dec 2026
+// against Google's and Meta's policy pages; they change).
+const SECTOR_RULES: { sectors: string[]; platform: "google" | "meta"; label: string; text: string }[] = [
+  {
+    sectors: ["health"],
+    platform: "google",
+    label: "Health: Google Ads policy",
+    text:
+      "Google's Healthcare and medicines policy: some health ads need Google certification and run only in approved countries " +
+      "(prescription drugs, online pharmacies, addiction services, and some treatments), and health conditions can't be used for personalized targeting.",
+  },
+  {
+    sectors: ["health"],
+    platform: "meta",
+    label: "Health: Meta ad policy",
+    text:
+      "Meta doesn't allow ads that imply someone's health condition (\"Struggling with anxiety?\"), and prescription drugs, " +
+      "addiction treatment and some other health products need Meta's approval first.",
+  },
+  {
+    sectors: ["finance"],
+    platform: "google",
+    label: "Finance: Google Ads policy",
+    text:
+      "Google may need the advertiser verified for financial services in each country targeted before the ads run. " +
+      "In the US and Canada, credit ads can't target by age, gender, parental or marital status, or ZIP code.",
+  },
+  {
+    sectors: ["finance"],
+    platform: "meta",
+    label: "Finance: Meta special ad category",
+    text:
+      "Meta needs the Financial products and services special ad category on these campaigns (loans, credit cards, insurance, investing and more): " +
+      "age, gender and postcode targeting are limited, and some audience options aren't available.",
+  },
+  {
+    sectors: ["real_estate"],
+    platform: "google",
+    label: "Real estate: Google Ads policy",
+    text: "In the US and Canada, housing ads can't target by age, gender, parental or marital status, or ZIP code.",
+  },
+  {
+    sectors: ["real_estate"],
+    platform: "meta",
+    label: "Real estate: Meta special ad category",
+    text:
+      "Meta needs the Housing special ad category on ads for homes to buy or rent, mortgages and home insurance: " +
+      "age, gender and postcode targeting are limited, and some audience options aren't available.",
+  },
+  {
+    sectors: ["nonprofit", "social_services", "environment", "faith"],
+    platform: "meta",
+    label: "Causes: Meta special ad category",
+    text:
+      "Ads about a social issue (the environment, health, civil rights, immigration and more) or that advocate for a cause need Meta's " +
+      "Social issues, elections or politics category: the ad account must be authorized and the ads carry a \"Paid for by\" disclaimer.",
+  },
+];
+
+export function sectorIssues(plan: Plan, org: PlanOrg): PlanIssue[] {
+  const tags = new Set([org.sector ?? "", org.nonprofit ? "nonprofit" : ""].filter(Boolean));
+  const platforms = new Set(plan.campaigns.map((c) => c.platform));
+  const seen = new Set<string>();
+  const out: PlanIssue[] = [];
+  for (const r of SECTOR_RULES) {
+    if (!platforms.has(r.platform) || !r.sectors.some((x) => tags.has(x)) || seen.has(r.label)) continue;
+    seen.add(r.label);
+    out.push({ level: "warning", where: {}, label: r.label, text: r.text });
+  }
+  return out;
 }
 
 function checkCampaign(plan: Plan, c: PlanCampaign, issues: PlanIssue[]): void {
