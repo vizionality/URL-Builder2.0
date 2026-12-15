@@ -65,7 +65,9 @@ paths:
   counting 30.4 days a month; copy buttons for each list in Google Ads' paste format; the History), Flow (the plan as
   a tree of campaigns, groups and ads with budgets, counts and checks), Checks (`checkPlan`: text over the limits,
   too few or too many lines, repeats, negatives that block the plan's own keywords, missing names, links and dates
-  that don't add up; errors first, each with Show), then Review, Launch and Results (below; `?tab=review`, `launch` or
+  that don't add up, and sector warnings (`sectorIssues`: the client's sector and type from the Onboarding page, sent
+  as `client.org` with the plan; health, finance, real estate and causes, for Google Ads and Meta, once per platform
+  the plan uses; checked Dec 2026 against Google's and Meta's policy pages); errors first, each with Show), then Review, Launch and Results (below; `?tab=review`, `launch` or
   `results` opens on one). The editors are side sheets that check as people type. Viewers read, print and export.
 - Claude (`components/campaign-plans/PlanAi.tsx`; prompts, reading Claude's replies and the link rule in
   `lib/campaign-plan-ai.ts`, unit-tested): `POST /api/campaign-plans/ai` (analyst+, JSON only, 30 calls a minute per

@@ -1,3 +1,6 @@
+import { isNonprofit, profileOf } from "@/lib/onboarding";
+import type { ClientRecord } from "@/lib/clients";
+import type { PlanOrg } from "@/lib/campaign-plan-checks";
 import { NextResponse } from "next/server";
 import { contentContext } from "@/lib/content-api";
 import { recordActivity } from "@/lib/activity-store";
@@ -50,7 +53,7 @@ export async function GET(req: Request) {
     if (id) {
       const rec = await getPlan(me.id, client.id, id, me.sessionUserId);
       if (!rec) return NextResponse.json({ error: "This plan was deleted, or it isn't this client's." }, { status: 404 });
-      return NextResponse.json({ plan: rec, events: await planEvents(me.id, rec.id), client: { name: client.name, slug: client.slug } }, noStore);
+      return NextResponse.json({ plan: rec, events: await planEvents(me.id, rec.id), client: { name: client.name, slug: client.slug, org: planOrg(client) } }, noStore);
     }
     const plans = await listPlans(me.id, client.id, MAX_PLANS_PER_CLIENT, me.sessionUserId);
     // Open comment threads, and those the client wrote last, per plan sent;
@@ -194,4 +197,10 @@ function failure(err: unknown, what: string): NextResponse {
   if (err instanceof CampaignPlansSetupError) return NextResponse.json({ error: err.message, code: "setup" }, { status: 503 });
   console.error(`Campaign plans: couldn't ${what}:`, err instanceof Error ? err.message.slice(0, 200) : "unknown");
   return NextResponse.json({ error: `Couldn't ${what}. Try again.` }, { status: 500 });
+}
+
+// What the plan's sector warnings read about the client (Onboarding page).
+function planOrg(client: ClientRecord): PlanOrg {
+  const p = profileOf(client);
+  return { sector: p.sector, nonprofit: isNonprofit(p) };
 }

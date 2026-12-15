@@ -32,7 +32,7 @@ import { formatWhen, localToday } from "@/lib/dates";
 import { hasRole, useMe } from "@/lib/use-me";
 import { usePrintTitle } from "@/lib/use-print-title";
 import { PLAN_STATUSES, STATUS_LABELS, duplicateCampaign, duplicateGroup, isPlanStatus, type PlanOp, type PlanStatus } from "@/lib/campaign-plans";
-import { checkPlan, indexIssues, issueCounts, type IssueWhere } from "@/lib/campaign-plan-checks";
+import { checkPlan, indexIssues, issueCounts, type IssueWhere, type PlanOrg } from "@/lib/campaign-plan-checks";
 import { typeSpec } from "@/lib/campaign-plan-specs";
 import { planCsvRows, planFileName, planPrintTitle, savedNote } from "@/lib/campaign-plan-text";
 import { anchorOf, changeCount, clientPlan, diffPlans, isOpen, needsTeam, threadsOf } from "@/lib/campaign-plan-review";
@@ -91,6 +91,7 @@ export function PlanPage({ id, initialTab = "plan" }: { id: string; initialTab?:
   const [rec, setRec] = useState<PlanRecord | null>(null);
   const [events, setEvents] = useState<PlanEvent[]>([]);
   const [clientName, setClientName] = useState("");
+  const [org, setOrg] = useState<PlanOrg | null>(null);
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [reloads, setReloads] = useState(0);
   const [tab, setTab] = useState<Tab>(initialTab);
@@ -119,6 +120,9 @@ export function PlanPage({ id, initialTab = "plan" }: { id: string; initialTab?:
         takePlan(d.plan);
         setEvents(Array.isArray(d.events) ? (d.events as PlanEvent[]) : []);
         setClientName(typeof (d.client as { name?: unknown } | undefined)?.name === "string" ? (d.client as { name: string }).name : "");
+        // The client's sector (Onboarding page), for the sector warnings.
+        const o = (d.client as { org?: { sector?: unknown; nonprofit?: unknown } } | undefined)?.org;
+        setOrg(o ? { sector: typeof o.sector === "string" ? o.sector : null, nonprofit: o.nonprofit === true } : null);
         setLoad({ status: "ready" });
       })
       .catch(() => alive && setLoad({ status: "error", error: "Couldn't reach the app. Try again.", setup: false }));
@@ -127,7 +131,7 @@ export function PlanPage({ id, initialTab = "plan" }: { id: string; initialTab?:
     };
   }, [id, reloads, takePlan]);
 
-  const all = useMemo(() => (rec ? checkPlan(rec.plan) : []), [rec]);
+  const all = useMemo(() => (rec ? checkPlan(rec.plan, org) : []), [rec, org]);
   // Where the images Claude picked show from (read again as the picks change).
   const refs = useMemo(() => (rec ? pickRefs(rec.plan) : []), [rec]);
   const pickViews = usePlanPickViews(id, refs);
