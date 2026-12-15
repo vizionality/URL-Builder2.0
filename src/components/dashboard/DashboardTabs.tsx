@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useStoredState } from "@/lib/storage";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { PageTabs, tabClass } from "@/components/PageTabs";
 import { api, useClientPath } from "@/lib/client-scope";
 import { splitClientPath } from "@/lib/client-slug";
 import { atLeast } from "@/lib/roles";
@@ -32,13 +33,13 @@ export function useDashboardPages() {
 }
 
 const BUILT_IN = [
-  { href: "/dashboard", name: "Google Analytics" },
-  { href: "/dashboard/ai", name: "AI Overview" },
-  { href: "/dashboard/bots", name: "Bot Detection" },
-  { href: "/dashboard/attribution", name: "Attribution" },
-  { href: "/dashboard/ads", name: "Google Ads" },
-  { href: "/dashboard/seo", name: "SEO Dashboard" },
-  { href: "/dashboard/social", name: "Social Media" },
+  { href: "/dashboard", label: "Google Analytics" },
+  { href: "/dashboard/ai", label: "AI Overview" },
+  { href: "/dashboard/bots", label: "Bot Detection" },
+  { href: "/dashboard/attribution", label: "Attribution" },
+  { href: "/dashboard/ads", label: "Google Ads" },
+  { href: "/dashboard/seo", label: "SEO Dashboard" },
+  { href: "/dashboard/social", label: "Social Media" },
 ];
 
 // Tabs for the dashboard's pages, with a "More" menu for custom pages.
@@ -145,31 +146,23 @@ export function DashboardTabs({ locked }: { locked?: boolean } = {}) {
     }
   }
 
-  const tab = (active: boolean) =>
-    `-mb-px whitespace-nowrap border-b-2 px-3 pb-2.5 pt-1 text-sm font-medium ${
-      active ? "border-green-600 text-green-700" : "border-transparent text-zinc-500 hover:text-zinc-800"
-    }`;
   const iconButton = "shrink-0 rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700";
 
   return (
-    <div className="flex items-end gap-1 border-b border-zinc-200 bg-white px-4 pt-2 sm:px-6">
-      <nav aria-label="Dashboard pages" className="flex items-end gap-1 overflow-x-auto">
-        {BUILT_IN.map((t) => (
-          <Link key={t.href} href={to(t.href)} className={tab(pathname === t.href)} aria-current={pathname === t.href ? "page" : undefined}>
-            {t.name}
-          </Link>
-        ))}
-        {customActive && (
-          <span className={tab(true)} aria-current="page">{customActive.name}</span>
-        )}
-      </nav>
+    <PageTabs
+      label="Dashboard pages"
+      tabs={BUILT_IN}
+      extra={customActive && (
+        <span className={tabClass(true)} aria-current="page">{customActive.name}</span>
+      )}
+    >
       <div ref={menuRef} className="relative">
         <button
           type="button"
           onClick={() => (open ? close() : setOpen(true))}
           aria-expanded={open}
           aria-haspopup="menu"
-          className={`${tab(false)} inline-flex items-center gap-1`}
+          className={`${tabClass(false)} inline-flex items-center gap-1`}
         >
           More <ChevronDown className={`h-4 w-4 transition-transform ${open ? "rotate-180" : ""}`} />
         </button>
@@ -304,6 +297,6 @@ export function DashboardTabs({ locked }: { locked?: boolean } = {}) {
           </div>
         )}
       </div>
-    </div>
+    </PageTabs>
   );
 }

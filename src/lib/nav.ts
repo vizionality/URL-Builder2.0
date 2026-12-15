@@ -1,11 +1,8 @@
 import type { Role } from "@/lib/roles";
 import {
   Link2,
-  Table2,
-  Sparkles,
   LayoutDashboard,
   Plug,
-  SlidersHorizontal,
   Activity,
   LineChart,
   Radar,
@@ -28,21 +25,36 @@ export type NavItem = {
   scoped?: boolean;
   // Hidden below this team role (the server enforces it too).
   minRole?: Role;
+  // Other pages the item stands for, which highlight it too (the UTM Builder's tabs).
+  activeOn?: string[];
 };
+
+// The UTM Builder's tabs, under its header like the dashboard's pages
+// (components/UtmTabs.tsx). One sidebar item stands for all four.
+export const UTM_TABS = [
+  { href: "/app", label: "Single URL" },
+  { href: "/bulk", label: "Bulk Builder" },
+  { href: "/campaigns", label: "Campaign Creator" },
+  { href: "/options", label: "UTM Options" },
+];
 
 export const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", scoped: true, label: "Dashboard", icon: LayoutDashboard },
-  { href: "/app", scoped: true, minRole: "analyst", label: "UTM Builder", icon: Link2 },
+  {
+    href: "/app",
+    scoped: true,
+    minRole: "analyst",
+    label: "UTM Builder",
+    icon: Link2,
+    activeOn: UTM_TABS.map((t) => t.href),
+  },
   { href: "/search-terms", scoped: true, label: "Campaigns", icon: Megaphone },
   { href: "/media", scoped: true, label: "Media Library", icon: Images },
   { href: "/impact-test", scoped: true, label: "Impact Test", icon: FlaskConical },
-  { href: "/bulk", scoped: true, minRole: "analyst", label: "Bulk Builder", icon: Table2 },
-  { href: "/campaigns", scoped: true, minRole: "analyst", label: "Campaign Creator", icon: Sparkles },
   { href: "/campaign-plans", scoped: true, label: "Campaign Plans", icon: ClipboardList },
   { href: "/content", scoped: true, label: "Content", icon: SquarePen },
   { href: "/campaign-performance", scoped: true, label: "Campaign Performance", icon: Activity },
   { href: "/reports", scoped: true, label: "Reports", icon: FileText },
-  { href: "/options", scoped: true, minRole: "analyst", label: "UTM Options", icon: SlidersHorizontal },
   { href: "/clients", label: "Clients", icon: Users },
   { href: "/measurement/signals", scoped: true, label: "Signals", icon: LineChart },
   { href: "/screener", scoped: true, label: "Screener", icon: Radar },
@@ -50,3 +62,12 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/team", minRole: "admin", label: "Team", icon: UsersRound },
   { href: "/activity", minRole: "admin", label: "Activity", icon: History },
 ];
+
+// Whether an item is the page at `path` (client-relative for scoped items):
+// its own page or one it stands for, or a page below one of them. "/campaigns"
+// doesn't take in "/campaign-plans": only paths that go on with a "/".
+export function isNavActive(item: Pick<NavItem, "href" | "activeOn">, path: string): boolean {
+  return [item.href, ...(item.activeOn ?? [])].some(
+    (href) => path === href || (href !== "/" && path.startsWith(`${href}/`))
+  );
+}

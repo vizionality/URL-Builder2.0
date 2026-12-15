@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
+import { UtmTabs } from "@/components/UtmTabs";
 import { ViewerNotice } from "@/components/ViewerNotice";
 import { MAX_DESCRIPTION } from "@/lib/initiatives";
 import { hasRole, useMe } from "@/lib/use-me";
@@ -93,9 +94,10 @@ export default function CampaignCreatorPage() {
   return (
     <>
       <Header
-        title="Campaign Creator"
+        title="UTM Builder"
         subtitle="Generate standardized campaign names"
       />
+      <UtmTabs />
       <main className="flex-1 px-4 py-6 sm:px-6">
         <ViewerNotice />
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">

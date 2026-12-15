@@ -25,16 +25,23 @@ type Step = {
 };
 
 // The guided walkthrough shown to a user the first time they sign in. It
-// starts on the UTM Builder, spotlighting its features, then navigates
-// through the app's other pages to introduce each one. Completing or skipping
+// starts on the UTM Builder, spotlighting its features, goes through its tabs
+// in order, then ends on Campaign Performance. Completing or skipping
 // records the flag (localStorage + Supabase) so it never auto-runs again.
 const STEPS: Step[] = [
   {
     path: "/app",
     selector: '[data-tour="nav"]',
     title: "Your toolkit",
-    body: "Switch between the UTM Builder, Bulk Builder, Campaign Creator and more from this sidebar.",
+    body: "Switch between the Dashboard, the UTM Builder, Campaign Plans, Reports and more from this sidebar.",
     placement: "right",
+  },
+  {
+    path: "/app",
+    selector: '[data-tour="utm-tabs"]',
+    title: "Your UTM tools",
+    body: "Build one link on this tab, or switch tabs to build many at once (Bulk Builder), name campaigns (Campaign Creator) or manage your sources, mediums and campaigns (UTM Options).",
+    placement: "bottom",
   },
   {
     path: "/app",
@@ -57,7 +64,7 @@ const STEPS: Step[] = [
     body: "As you fill in the form, your finished UTM URL appears here, ready to copy in one click or add straight to a Bulk Builder project.",
     placement: "left",
   },
-  // Bulk Builder
+  // Bulk Builder tab
   {
     path: "/bulk",
     selector: '[data-tour="bulk-toolbar"]',
@@ -72,7 +79,7 @@ const STEPS: Step[] = [
     body: "Enter URLs spreadsheet-style. UTM Source and Medium are dropdowns from your UTM Options, and the Generated URL for each row updates live as you type.",
     placement: "top",
   },
-  // Campaign Creator
+  // Campaign Creator tab
   {
     path: "/campaigns",
     selector: '[data-tour="campaign-form"]',
@@ -94,20 +101,20 @@ const STEPS: Step[] = [
     body: "Your standardized campaign name appears here, ready to copy and reuse.",
     placement: "left",
   },
+  // UTM Options tab
+  {
+    path: "/options",
+    selector: '[data-tour="options-lists"]',
+    title: "Manage your values",
+    body: "Add or remove Sources, Mediums and Campaigns. These populate the dropdowns in the Bulk Builder, keeping your tracking consistent.",
+    placement: "top",
+  },
   // Campaign Performance
   {
     path: "/campaign-performance",
     selector: '[data-tour="campaigns-table"]',
     title: "See how campaigns perform",
-    body: "Connect Google Analytics on the Integrations page, and each campaign you've built shows its GA4 sessions, engagement and key events here, with Google Ads spend once an account is linked. Click a campaign to compare its links.",
-    placement: "top",
-  },
-  // UTM Options
-  {
-    path: "/options",
-    selector: '[data-tour="options-lists"]',
-    title: "Manage your values",
-    body: "Add or remove Sources, Mediums and Campaigns. These populate the dropdowns in the Bulk Builder, keeping your tracking consistent. That's the tour. Happy tracking!",
+    body: "Connect Google Analytics on the Integrations page, and each campaign you've built shows its GA4 sessions, engagement and key events here, with Google Ads spend once an account is linked. Click a campaign to compare its links. That's the tour. Happy tracking!",
     placement: "top",
   },
 ];

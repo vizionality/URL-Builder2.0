@@ -8,17 +8,21 @@ Console and Google Ads, AI help (Ask AI, Content drafts, campaign name suggestio
 ## Shared layout (match the mockups)
 - Left sidebar: green logo block "UTMBuilder", subtitle "Campaign Tracker".
   Nav items with lucide-react icons (`lib/nav.ts`), in order: Dashboard, UTM Builder, Campaigns, Media Library,
-  Impact Test, Bulk Builder, Campaign Creator, Campaign Plans, Content, Campaign Performance, Reports, UTM Options,
-  Clients, Signals, Screener, Integrations, Team, Activity
-  (items below a person's role are hidden). Active item highlighted light green.
+  Impact Test, Campaign Plans, Content, Campaign Performance, Reports, Clients, Signals, Screener, Integrations, Team,
+  Activity (items below a person's role are hidden). Active item highlighted light green, also on the pages an item
+  stands for (`activeOn`, `isNavActive`; unit-tested): the UTM Builder on each of its tabs.
 - Top header per page: title + subtitle left; Export and Save buttons right where the page has them (Save = green
-  primary).
+  primary). A page with several views has a row of tabs under the header (`components/PageTabs.tsx`): the
+  dashboard's pages and the UTM Builder's tabs.
 - Light theme, rounded cards, soft borders, subtle shadows, green accent. Mobile-friendly.
 
 ## Pages
 Builder and report pages are per client, under `/c/<slug>/` (see Clients); the paths below are relative to it.
 
 ### UTM Builder (/app)
+- One sidebar item for four tabs under the header, like the dashboard's pages (`UTM_TABS` in `lib/nav.ts`,
+  `components/UtmTabs.tsx`): Single URL (this page), Bulk Builder, Campaign Creator and UTM Options. Each keeps its
+  own address; their headers all say UTM Builder, with the tab's own subtitle.
 - Two columns: "Build Your UTM URL" form (Quick Template, Website URL*, UTM Source*, UTM Medium*, UTM Campaign*,
   UTM Content, helper text, Clear Form) and "Generated UTM URL" card (live assembled URL, copy, and add it to a Bulk
   Builder project, or to Social posts dated today, with its UTM Content, which records the row's `builtAt`; empty
@@ -26,7 +30,7 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
 - Quick Template (`components/TemplatePicker.tsx`, templates in `lib/utmTemplates.ts`) fills source, medium and
   content for a platform and placement (Instagram, Google Ads, email, ...).
 
-### Bulk Builder (/bulk)
+### Bulk Builder (/bulk, a UTM Builder tab)
 - Projects: up to `MAX_PROJECTS` (5, `lib/storage.ts`) per client to switch, rename, create and delete, plus Social
   posts (below), with stat cards (Projects, UTMs in This Project, Total UTMs). `/bulk?project=<id>` opens a project. A
   campaign plan's tagged links save as a project of its own (Save to Bulk Builder, see Campaign Plans).
@@ -78,7 +82,7 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   link `/shared/<id>`. Signed-in visitors see it read-only (`components/SharedProjectView.tsx`): copy all URLs, or
   import a copy as one of their own projects.
 
-### Campaign Creator (/campaigns)
+### Campaign Creator (/campaigns, a UTM Builder tab)
 - Two columns: "Create Campaign Name" form (Year dropdown, Quarter dropdown Q1-Q4,
   Initiative text lowercased+underscored, "AI Initiative Suggestions" textarea +
   "Generate AI Suggestions" button, Clear Form) and "Generated Campaign Name" card
@@ -93,7 +97,7 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
 
 ### Campaign Plans (/c/<slug>/campaign-plans)
 - The campaigns a client will run, planned here before they go live: to send the client for approval, then to set
-  them up from. Sidebar after Campaign Creator; `/campaign-plans` redirects to the client. Pages in
+  them up from. Sidebar after Impact Test; `/campaign-plans` redirects to the client. Pages in
   `components/campaign-plans/`; pure logic, all unit-tested: `lib/campaign-plans.ts` (what a plan holds, cleaning what
   the browser sends, the edit ops, budgets, the list summary, next year's copy), `lib/campaign-plan-specs.ts` (each
   platform's campaign types, their level names and fields, and each ad format's text fields with the platforms'
@@ -708,7 +712,7 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   (`lib/storage.ts`, see Clients): each save or delete is applied to the account's latest copy, so one person's save
   doesn't drop a test someone else saved since.
 
-### UTM Options (/options)
+### UTM Options (/options, a UTM Builder tab)
 - Three cards (Sources, Mediums, Campaigns): "Add new" input + add button, value chips
   with x to remove, Reset to Defaults. "About UTM Parameters" explainer section.
 - Import from GA4 (with a property connected): the last 90 days' session sources, mediums and campaigns
@@ -923,9 +927,9 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   and ui_click (each click on a tagged page, for GTM triggers). The privacy policy names those pages and events: change
   them together.
 - Testimonials (`lib/marketing/testimonials.ts`) show only once real ones are added. Never invent quotes.
-- Onboarding: `components/OnboardingTour.tsx` walks a new person through UTM Builder, Bulk Builder, Campaign Creator,
-  Campaign Performance and UTM Options the first time they sign in; finishing or skipping saves `tour_completed_v1` in
-  their user metadata (and a flag in the browser).
+- Onboarding: `components/OnboardingTour.tsx` walks a new person through the UTM Builder and its tabs (Bulk Builder,
+  Campaign Creator, UTM Options), then Campaign Performance, the first time they sign in; finishing or skipping saves
+  `tour_completed_v1` in their user metadata (and a flag in the browser).
 
 ## Auth (accounts)
 - Supabase Auth, two methods: email + password, and Continue with Google.

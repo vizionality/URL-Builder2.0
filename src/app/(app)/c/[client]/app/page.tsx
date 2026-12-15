@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { FolderPlus, ChevronDown, Check } from "lucide-react";
 import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
+import { UtmTabs } from "@/components/UtmTabs";
 import { ViewerNotice } from "@/components/ViewerNotice";
 import { buildUtmUrl } from "@/lib/utm";
 import { utmTemplates, templatePlatformOrder } from "@/lib/utmTemplates";
@@ -153,6 +154,7 @@ export default function Home() {
         title="UTM Builder"
         subtitle="Build and customize your campaign tracking URLs"
       />
+      <UtmTabs />
       <main className="flex-1 px-4 py-6 sm:px-6">
         <ViewerNotice />
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
