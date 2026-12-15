@@ -630,6 +630,18 @@ export function scoreNote(item: MediaItem): string {
   }
 }
 
+// Google Ads' image host, the only one the app's image optimizer takes (see
+// next.config.ts) and the only one the server fetches Google images from.
+export function isGoogleImageUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    if (u.protocol !== "https:" || u.search || u.port || u.username || u.password) return false;
+    return u.hostname === "tpc.googlesyndication.com" && u.pathname.startsWith("/simgad/");
+  } catch {
+    return false;
+  }
+}
+
 // "1.91:1", "1:1", "4:5", ... or the ratio itself.
 export function aspectLabel(width: number | null, height: number | null): string | null {
   if (!width || !height) return null;

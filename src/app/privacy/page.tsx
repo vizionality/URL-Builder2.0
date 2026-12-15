@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { LegalPage } from "@/components/marketing/LegalPage";
 import { absoluteUrl } from "@/lib/site";
 
-const UPDATED = "December 14, 2026";
+const UPDATED = "December 15, 2026";
 const USER_DATA_POLICY = "https://developers.google.com/terms/api-services-user-data-policy";
 
 export const metadata: Metadata = {
@@ -62,8 +62,8 @@ export default function PrivacyPage() {
       <h3>What you create</h3>
       <p>
         Clients (names and websites), UTM links and Bulk Builder projects, UTM options, campaign names,
-        campaign plans (their campaigns, budgets, keywords and ad text, team notes, the brief Claude writes
-        from, who changed their status and when, and their launch steps: who ticked each one and when, notes
+        campaign plans (their campaigns, budgets, keywords and ad text, the images picked for them from the
+        Media Library, team notes, the brief Claude writes from, who changed their status and when, and their launch steps: who ticked each one and when, notes
         and the steps your team adds), dashboard layouts and pages, monthly goals, bot filter
         rules, saved tests and scans, content drafts with their approval notes, brand voice settings and facts
         about each client&rsquo;s business, and images you upload to the Media Library. We store these in our database so your team sees the same thing, and your browser keeps a
@@ -211,9 +211,9 @@ export default function PrivacyPage() {
       <p>
         Only to provide the features you see in the Service: the dashboards and reports, Campaign
         Performance, a campaign plan&rsquo;s results against its budget, the SEO dashboard, Signals, alerts
-        and bot detection, the Campaigns and Media Library pages, monthly goals, the client portal pages you
-        share, the AI answers and report summaries your
-        team asks for (see <a href="#ai">AI features</a>), and the daily email. We don&rsquo;t use it for
+        and bot detection, the Campaigns and Media Library pages, monthly goals, the client portal pages and
+        campaign plan review links you share, the AI answers, report summaries and campaign plan image picks
+        your team asks for (see <a href="#ai">AI features</a>), and the daily email. We don&rsquo;t use it for
         advertising, we don&rsquo;t sell it, and we don&rsquo;t use it to train AI or machine learning
         models, ours or anyone else&rsquo;s.
       </p>
@@ -233,7 +233,9 @@ export default function PrivacyPage() {
         <li>Google Ads data is copied into our database every night so reports load quickly.</li>
         <li>
           Images from your Google Ads accounts are resized and cached by our hosting provider for up to 31
-          days.
+          days. When Claude picks a campaign plan&rsquo;s images from them, our server makes small copies to
+          send, keeps those only in memory for a short while, and saves with the plan just which images were
+          picked, their names and Claude&rsquo;s reasons, until the plan is deleted.
         </li>
         <li>
           Our database is encrypted at rest, the tables that hold Google data can be read only by our
@@ -253,8 +255,10 @@ export default function PrivacyPage() {
         <li>
           To provide the features above: to the service providers that run the Service for us (see{" "}
           <a href="#sharing">How we share information</a>), to Anthropic when someone on your team asks an
-          AI question or asks for a report summary, to Resend to send the daily email, and to the people you
-          share a client portal link with.
+          AI question, asks for a report summary or asks Claude to pick a campaign plan&rsquo;s images from
+          a client&rsquo;s Google Ads images (only once an admin has allowed that for the client), to Resend
+          to send the daily email, and to the people you share a client portal link or a campaign plan review
+          link with.
         </li>
         <li>For security, such as investigating abuse.</li>
         <li>To comply with the law.</li>
@@ -298,8 +302,13 @@ export default function PrivacyPage() {
           <strong>Campaign plans</strong>: the plan, the brief your team writes for it, the client&rsquo;s
           name, website, brand voice settings and facts about its business, and the past plan you pick for
           Claude to follow. To import a Word document, your browser reads the file and sends only its text:
-          we save the plan made from it, not the document. Campaign plans send nothing from Google Analytics,
-          Search Console or Google Ads.
+          we save the plan made from it, not the document. When someone asks Claude to pick the plan&rsquo;s
+          images, it also gets small copies of the images uploaded to the client&rsquo;s Media Library, with
+          their names, sizes, channels, campaigns and statuses, and, only if an admin has allowed it for that
+          client, small copies of the images in the client&rsquo;s linked Google Ads accounts, with their
+          names and sizes, the campaign and ad group each one runs in now or whether it ran in the last 90
+          days, and whether Google made it. Never their results (impressions, clicks, spend or conversions),
+          and nothing else from Google Analytics, Search Console or Google Ads.
         </li>
         <li>
           <strong>Ask AI</strong> on a dashboard card: your question and a summary the Service makes of the
@@ -329,7 +338,8 @@ export default function PrivacyPage() {
           <strong>People you share with</strong>: a client portal link shows that client&rsquo;s
           dashboards, SEO data and the monthly reports you choose to anyone who has the link (and its
           password, if it has one) until you turn it off. A campaign plan&rsquo;s review link shows the
-          latest version your team sent of that plan, and the comments on it, to anyone who has the link (and
+          latest version your team sent of that plan, with the images picked for it from the Media Library
+          (including any from the client&rsquo;s Google Ads accounts), and the comments on it, to anyone who has the link (and
           its password, if it has one) until you turn it off or replace it; your team&rsquo;s replies there
           show the replier&rsquo;s name, if they set one, never an email address. A shared Bulk Builder
           project can be opened by anyone signed in to the Service who has its link.

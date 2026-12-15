@@ -7,7 +7,8 @@
 // about (on screen only); team notes and the history never print. The client's
 // review page shows the same document (audience "client": no checks, team
 // notes or editing), and both put the review's comments beside and under each
-// part and line (`notes`), never in print.
+// part and line (`notes`), never in print. The images Claude picked from the
+// Media Library show in their ad groups (their views from `PickViewsProvider`).
 import { createContext, useContext } from "react";
 import { ArrowDown, ArrowUp, CopyPlus, Pencil, Plus, Trash2 } from "lucide-react";
 import {
@@ -32,6 +33,7 @@ import {
   campaignDates,
   formatKeyword,
   planDates,
+  type ImagePick,
   type Keyword,
   type Line,
   type Plan,
@@ -46,6 +48,7 @@ import { budgetText, budgetWorkedOut, dateRangeText, dayText, displayUrlText, ke
 import { formatMoney } from "@/lib/google-ads-report";
 import { formatWhen } from "@/lib/dates";
 import { targetOf } from "@/lib/campaign-plan-review";
+import { PickThumb, pickGone, usePickViews } from "@/components/campaign-plans/PickImages";
 import type { PlanEvent, PlanRecord } from "@/lib/campaign-plan-store";
 
 export type PlanActions = {
@@ -749,6 +752,7 @@ function GroupSection({
         {g.negatives.length > 0 && <KeywordList title="Negative keywords" keywords={g.negatives} issues={issues} copyLabel={`Copy the negative keywords of ${label}`} />}
         {g.searchThemes.length > 0 && <PlainList title="Search themes" one="search theme" lines={g.searchThemes} copyLabel={`Copy the search themes of ${label}`} />}
         {g.images.length > 0 && <PlainList title="Images" one="image" lines={g.images} />}
+        {g.picks && <PickedImages picks={g.picks} />}
         {g.videos.length > 0 && <PlainList title="Videos" one="video" lines={g.videos} />}
         {g.ads.map((ad, i) => (
           <AdView key={ad.id} ad={ad} index={i} format={format} campaign={c} search={isSearch} issues={issues} />
@@ -759,6 +763,43 @@ function GroupSection({
           </button>
         )}
       </div>
+    </div>
+  );
+}
+
+// The images Claude picked for the group from the Media Library, with why
+// each fits; each takes comments.
+function PickedImages({ picks }: { picks: ImagePick[] }) {
+  const client = useContext(ClientContext);
+  const shown = usePickViews();
+  if (!picks.length) return null;
+  return (
+    <div>
+      <p className={subhead}>{`From the Media Library (${picks.length})`}</p>
+      <ul className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4 print:grid-cols-4">
+        {picks.map((p, i) => (
+          <NotedLine
+            key={p.id}
+            id={p.id}
+            label={`picked image ${i + 1}, ${p.name}`}
+            className="break-inside-avoid"
+            wide="col-span-2 sm:col-span-4 print:col-span-1"
+            head={
+              <figure className="min-w-0 flex-1">
+                <div className="max-w-56">
+                  <PickThumb pick={p} sizes="(min-width: 640px) 224px, 45vw" eager />
+                </div>
+                <figcaption className="mt-1.5 text-xs">
+                  <span className="block font-medium text-zinc-800 wrap-anywhere">{p.name}</span>
+                  {p.why && <span className="block text-zinc-600 wrap-anywhere">{p.why}</span>}
+                  {!client && p.ref.startsWith("g:") && <span className="block text-zinc-400 print:hidden">From Google Ads</span>}
+                  {!client && pickGone(shown, p) && <span className="block text-amber-700 print:hidden">No longer in the Media Library</span>}
+                </figcaption>
+              </figure>
+            }
+          />
+        ))}
+      </ul>
     </div>
   );
 }

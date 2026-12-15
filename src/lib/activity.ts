@@ -63,6 +63,10 @@ export type ActivityDetails = {
   "clients.created": Nothing;
   "clients.locked": Nothing;
   "clients.unlocked": Nothing;
+  // An admin let Claude see the client's Google Ads images when it picks
+  // images for campaign plans, or stopped it.
+  "clients.ads_images_on": Nothing;
+  "clients.ads_images_off": Nothing;
   "sharing.portal_link_created": { protected: boolean };
   "sharing.portal_link_revoked": { createdAt: string | null };
   "sharing.report_shown": { month: string };
@@ -341,6 +345,8 @@ const SENTENCES: { [A in ActivityAction]: (d: Details, ctx: Ctx) => string } = {
   "clients.created": (_d, c) => (c.client ? `Added the client ${c.client}` : "Added a client"),
   "clients.locked": () => "Locked the dashboards, so only admins can change their layout",
   "clients.unlocked": () => "Unlocked the dashboards",
+  "clients.ads_images_on": () => "Let Claude see the Google Ads images when it picks images for campaign plans",
+  "clients.ads_images_off": () => "Stopped Claude seeing the Google Ads images when it picks images for campaign plans",
   "sharing.portal_link_created": (d) => `Created a client portal link${d.protected === true ? " with a password" : ""}`,
   "sharing.portal_link_revoked": (d) => {
     const made = dayText(str(d.createdAt));

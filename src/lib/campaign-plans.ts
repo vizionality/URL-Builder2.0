@@ -57,6 +57,11 @@ export type PlanAd = {
   notes: string;
 };
 
+// An image from the client's Media Library that Claude picked for a group:
+// `ref` is "u:<upload id>" or "g:<customer id>:<asset id>"; the image's name
+// when it was picked, and why it fits.
+export type ImagePick = { id: string; ref: string; name: string; why: string };
+
 export type PlanGroup = {
   id: string;
   name: string;
@@ -67,6 +72,8 @@ export type PlanGroup = {
   negatives: Keyword[];
   searchThemes: Line[];
   images: Line[];
+  // Images Claude picked from the Media Library; null until it looked.
+  picks: ImagePick[] | null;
   videos: Line[];
   notes: string;
   ads: PlanAd[];
@@ -132,6 +139,8 @@ export const MAX_GROUPS = 100;
 export const MAX_ADS = 20;
 export const MAX_LIST = 500;
 export const MAX_ASSETS = 100;
+export const MAX_PICKS = 4;
+export const PICK_WHY_CHARS = 200;
 export const TITLE_CHARS = 200;
 
 const SUBTITLE_CHARS = 300;
@@ -307,6 +316,25 @@ export function keywordsFromText(text: string, existing: Keyword[] = []): Keywor
   return out;
 }
 
+// An upload's id, or a Google Ads customer and asset id.
+export const PICK_REF_RE = /^(?:u:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|g:\d{1,20}:\d{1,20})$/;
+
+// Not an array: Claude hasn't looked for this group yet.
+export function cleanPicks(v: unknown, seen: Set<string> = new Set()): ImagePick[] | null {
+  if (!Array.isArray(v)) return null;
+  const out: ImagePick[] = [];
+  const refs = new Set<string>();
+  for (const item of v) {
+    if (out.length >= MAX_PICKS) break;
+    if (!isObj(item) || typeof item.ref !== "string") continue;
+    const ref = item.ref.toLowerCase();
+    if (!PICK_REF_RE.test(ref) || refs.has(ref)) continue;
+    refs.add(ref);
+    out.push({ id: takeId(item.id, seen), ref, name: cleanLine(item.name, NAME) || "Image", why: cleanLine(item.why, PICK_WHY_CHARS) });
+  }
+  return out;
+}
+
 function cleanAd(v: unknown, seen: Set<string>): PlanAd {
   const o = isObj(v) ? v : {};
   const fieldsIn = isObj(o.fields) ? o.fields : {};
@@ -341,6 +369,7 @@ export function cleanGroup(v: unknown, seen: Set<string> = new Set()): PlanGroup
     negatives: cleanKeywords(o.negatives, seen),
     searchThemes: cleanLines(o.searchThemes, SHORT, MAX_LIST, seen),
     images: cleanLines(o.images, LINE, MAX_LIST, seen),
+    picks: cleanPicks(o.picks, seen),
     videos: cleanLines(o.videos, LINE, MAX_LIST, seen),
     notes: cleanText(o.notes, TEXT),
     ads: ads.map((a) => cleanAd(a, seen)),
@@ -468,6 +497,7 @@ export function blankGroup(name = ""): PlanGroup {
     negatives: [],
     searchThemes: [],
     images: [],
+    picks: null,
     videos: [],
     notes: "",
     ads: [],

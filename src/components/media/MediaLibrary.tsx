@@ -1,15 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, Clock, Copy, ExternalLink, FlaskConical, ImageOff, Images, LayoutGrid, List, Loader2, Search, Trash2, Upload, X } from "lucide-react";
+import { Check, Clock, Copy, ExternalLink, FlaskConical, Images, LayoutGrid, List, Loader2, Search, Trash2, Upload, X } from "lucide-react";
 import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
 import { Notice, accountName } from "@/components/dashboard/GoogleAdsReport";
 import { DateRangePicker, formatDay, resolveRange, type DateValue } from "@/components/dashboard/DateRangePicker";
 import { GoogleAdsIcon } from "@/components/integrations/IntegrationIcons";
+import { Picture } from "@/components/media/Picture";
 import { api, useClientPath } from "@/lib/client-scope";
 import { createClient } from "@/lib/supabase/client";
 import { downloadCsv } from "@/lib/csv";
@@ -104,41 +104,8 @@ const inputClass =
   "w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-green-500 focus:outline-none";
 const labelClass = "mb-1 block text-xs font-medium text-zinc-600";
 
-// Only Google Ads' image host goes through the app's image optimizer (see
-// next.config.ts); anything else is shown as it is.
-function canOptimize(url: string): boolean {
-  try {
-    const u = new URL(url);
-    if (u.protocol !== "https:" || u.search || u.port) return false;
-    return u.hostname === "tpc.googlesyndication.com" && u.pathname.startsWith("/simgad/");
-  } catch {
-    return false;
-  }
-}
-
 const thumbOf = (item: MediaItem) => (item.kind === "google" ? item.url : item.thumbUrl);
 const fullOf = (item: MediaItem) => (item.kind === "google" ? item.url : item.fullUrl);
-
-// An image that fills its (relative) box: Google's resized through the app,
-// then Google's own URL if that fails, then a placeholder.
-export function Picture({ src, alt, sizes, google, small = false }: { src: string | null; alt: string; sizes: string; google: boolean; small?: boolean }) {
-  const [step, setStep] = useState(0);
-  if (!src || step >= 2) {
-    return (
-      <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-zinc-300" title={small ? (src ? "Image unavailable" : "No preview") : undefined}>
-        <ImageOff size={small ? 16 : 28} aria-hidden />
-        {!small && <span className="text-[11px] text-zinc-400">{src ? "Image unavailable" : "No preview"}</span>}
-      </div>
-    );
-  }
-  if (google && step === 0 && canOptimize(src)) {
-    return <Image src={src} alt={alt} fill sizes={sizes} className="object-contain" onError={() => setStep(1)} />;
-  }
-  return (
-    // eslint-disable-next-line @next/next/no-img-element -- signed storage URLs change every load, so the optimizer can't cache them
-    <img src={src} alt={alt} loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-contain" onError={() => setStep(2)} />
-  );
-}
 
 function ScoreBadge({ item, size = "sm" }: { item: MediaItem; size?: "sm" | "lg" }) {
   const s = item.score;

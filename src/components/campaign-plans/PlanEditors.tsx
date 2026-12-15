@@ -58,6 +58,7 @@ import {
   planDetails,
   splitLines,
   type CampaignSettings,
+  type ImagePick,
   type Line,
   type Plan,
   type PlanAd,
@@ -71,6 +72,7 @@ import { checkPlan, indexIssues, type IssueIndex, type PlanIssue } from "@/lib/c
 import { budgetWorkedOut, dayText, displayUrlText, keywordsText, linesText } from "@/lib/campaign-plan-text";
 import { adLinesOverLimit, assetLimitsApply, assetLinesOverLimit } from "@/lib/campaign-plan-ai";
 import { ClaudeTools } from "@/components/campaign-plans/PlanAi";
+import { PickThumb } from "@/components/campaign-plans/PickImages";
 
 export type SaveOutcome = { ok: true } | { ok: false; error: string; code?: string; latest?: Plan };
 export type SaveFn = (op: PlanOp) => Promise<SaveOutcome>;
@@ -793,6 +795,49 @@ function AssetsEditor({
 
 // ---------- A group and its ads ----------
 
+// The images Claude picked from the Media Library: remove one, or clear them
+// so Claude picks again (Write with Claude, once the group is saved).
+function PicksEditor({ picks, canAsk, onChange }: { picks: ImagePick[] | null; canAsk: boolean; onChange: (picks: ImagePick[] | null) => void }) {
+  return (
+    <div>
+      <p className={labelClass}>{`From the Media Library${picks?.length ? ` (${picks.length})` : ""}`}</p>
+      {picks === null ? (
+        <p className="text-xs text-zinc-500">Write with Claude, above the plan, picks images for it from the Media Library.</p>
+      ) : picks.length === 0 ? (
+        <p className="text-xs text-zinc-500">No images picked.</p>
+      ) : (
+        <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4">
+          {picks.map((p) => (
+            <li key={p.id} className="min-w-0">
+              <div className="relative">
+                <PickThumb pick={p} sizes="128px" small />
+                <button
+                  type="button"
+                  onClick={() => onChange(picks.filter((x) => x.id !== p.id))}
+                  className="absolute right-1 top-1 rounded-full bg-white/90 p-0.5 text-zinc-600 shadow-sm hover:text-rose-600"
+                  aria-label={`Remove ${p.name}`}
+                  title="Remove"
+                >
+                  <X size={14} aria-hidden />
+                </button>
+              </div>
+              <p className="mt-1 truncate text-xs font-medium text-zinc-800" title={p.name}>
+                {p.name}
+              </p>
+              {p.why && <p className="line-clamp-2 text-xs text-zinc-500">{p.why}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {picks !== null && canAsk && (
+        <button type="button" onClick={() => onChange(null)} className="mt-2 text-xs font-medium text-green-700 hover:underline">
+          Ask Claude to pick again
+        </button>
+      )}
+    </div>
+  );
+}
+
 type GroupDraft = Omit<PlanGroup, "keywords" | "negatives" | "searchThemes" | "images" | "videos"> & {
   keywords: string;
   negatives: string;
@@ -1015,6 +1060,7 @@ export function GroupSheet({
           hint="One a line: a file name or a link."
         />
       )}
+      {shows("images") && (draft.picks !== null || claude) && <PicksEditor picks={draft.picks} canAsk={Boolean(claude)} onChange={(picks) => set({ picks })} />}
       {shows("videos") && (
         <TextList
           id="g-videos"
