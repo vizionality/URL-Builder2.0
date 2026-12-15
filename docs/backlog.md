@@ -26,9 +26,18 @@ done or newly parked. Last updated Dec 15, 2026.
   a cheaper model for the app's lighter AI features (campaign name suggestions, report summaries), since all five AI
   features use the most capable model today. Check the `ai_usage` table by feature first, with the owner's OK.
 
-### 2. Onboarding page and Google Ad Grants page (planned from Dec 16)
+### 2. Nonprofits first: Google Ad Grants and paid accounts (from Dec 16)
 
-Bring a plan before writing code: what each choice changes, what's stored, and how it splits into PRs.
+The first niche is nonprofits. Most have both a Google Ad Grants account and paid accounts (Google Ads, Meta), so
+the app serves both. Build in this order, and bring a plan before writing code for each (what changes, what's
+stored, how it splits into PRs):
+
+1. The Google Ad Grants page.
+2. The Onboarding page, nonprofit path first.
+3. Donations from nonprofit CRMs and donation platforms.
+4. Meta paid spend, read-only like Google Ads (LinkedIn later), so paid social shows beside the results.
+
+#### Onboarding and Google Ad Grants
 
 - Walk a new account through the integrations and set the app up for the organization:
   - Type: E-commerce, B2C, B2B, B2B with a sales team, Nonprofit. Some fit several (a shop that also sells
@@ -58,6 +67,24 @@ Bring a plan before writing code: what each choice changes, what's stored, and h
     at least every 90 days, the website rules, and conversions that mean something (not page views).
   - Before building: check Google's current Ad Grants policy (it changes), and update the privacy policy and
     `docs/google-verification.md` for the new reads. Nothing is ever changed in the Ads account.
+
+#### Donations from nonprofit CRMs and donation platforms
+
+- Why: nonprofits judge results by donations and donors, not sessions. Show donations, revenue, and first-time and
+  recurring donors by campaign beside Ad Grants and paid spend: cost per donor, return on ad spend, and what the
+  grant brought in. They feed Monthly goals, Reports and Campaign Performance too.
+- Candidates (ask the first clients which they use, and build those first):
+  - CRMs: Salesforce Nonprofit Cloud, Blackbaud Raiser's Edge NXT, Bloomerang, Neon CRM, Virtuous, DonorPerfect,
+    Little Green Light, Bonterra (formerly EveryAction).
+  - Donation platforms: GoFundMe Pro (formerly Classy), Givebutter, Donorbox, Fundraise Up, Give Lively.
+- How: start with what works for every platform, a CSV import of donations and an incoming webhook (for Zapier or a
+  platform's own webhooks), then read-only connections to the platforms the first clients use. Match donations to
+  campaigns by the UTM fields the donation forms save (check each platform keeps them), which is where the UTM
+  Builder's naming pays off.
+- Read only, with as little donor data as the features need: amount, date, campaign fields, first-time or recurring.
+  No names, emails or addresses unless a feature needs them. Update the privacy policy in the same PR.
+- Sending donations back to Google Ads as conversions would help its bidding, but it's a write to the client's
+  account, which How we work rules out today: the owner's call later.
 
 ## Parked
 
