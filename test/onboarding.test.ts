@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_PROFILE, cleanProfile, profileOf, profileText, setupProgress, setupSteps, type SetupState } from "@/lib/onboarding";
+import { EMPTY_PROFILE, UTM_STARTING_VALUES, cleanProfile, profileOf, profileText, setupProgress, setupSteps, utmStartingValues, type SetupState } from "@/lib/onboarding";
 
 const state = (o: Partial<SetupState> = {}): SetupState => ({
   profile: EMPTY_PROFILE,
@@ -61,5 +61,18 @@ describe("profileText", () => {
     expect(t).toContain("Organization type: Nonprofit (main), E-commerce; sector: Environment and conservation.");
     expect(t).toContain("Google Ad Grants");
     expect(t).toContain("Shopping");
+  });
+});
+
+describe("utmStartingValues", () => {
+  it("gives each type its own lists, and none without a type", () => {
+    expect(utmStartingValues("ecommerce")?.mediums).toContain("shopping");
+    expect(utmStartingValues("b2b")?.sources).toContain("linkedin");
+    expect(utmStartingValues(null)).toBeNull();
+    expect(utmStartingValues("nope")).toBeNull();
+    // Lowercase words joined by underscores, like the builder's own values.
+    for (const v of Object.values(UTM_STARTING_VALUES)) {
+      for (const x of [...v.sources, ...v.mediums, ...v.campaigns]) expect(x).toMatch(/^[a-z][a-z0-9_]*$/);
+    }
   });
 });

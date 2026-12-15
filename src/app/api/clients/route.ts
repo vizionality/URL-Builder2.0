@@ -26,6 +26,8 @@ export async function GET() {
         propertyId: c.property_id,
         propertyName: c.property_name,
         gscSiteUrl: c.gsc_site_url,
+        // The main organization type (Onboarding page): UTM Options' starting values.
+        mainType: c.main_org_type ?? null,
       })),
     });
   } catch (err) {

@@ -13,7 +13,7 @@ import {
   ga4FailureMessage,
   Ga4Error,
   rowMetricValues,
-  runReport,
+  runReportWithMeta,
   type RawRow,
 } from "@/lib/ga4-api";
 import { getClientBySlug } from "@/lib/clients";
@@ -170,20 +170,21 @@ export async function GET(request: Request) {
       plan.push(["page", optionList("pagePath", 200)]);
     }
 
-    // The Main result card: what counts as the client's main result (its main
-    // organization type). Run on its own, so a donation event that isn't a
-    // key event any more can't fail the rest of the page.
+    // The Main result and Revenue cards: what counts as the client's main
+    // result (its main organization type) and GA4 total revenue. Run on its
+    // own, so a donation event that isn't a key event any more can't fail the
+    // rest of the page.
     const mainRead = async () => {
       if (!parts.has("summary")) return null;
       const client = await getClientBySlug(user.id, clientSlug).catch(() => null);
       const result = client ? mainResultOf(profileOf(client), client.donation_event) : LEADS;
-      const rows = await runReport(
+      const read = await runReportWithMeta(
         propertyId,
         token,
-        { dateRanges: withPrev, metrics: [{ name: resultMetric(result, keyMetric) }], ...filt },
+        { dateRanges: withPrev, metrics: [{ name: resultMetric(result, keyMetric) }, { name: "totalRevenue" }], ...filt },
         request.signal
       ).catch(() => null);
-      return { result, rows };
+      return { result, rows: read?.rows ?? null, currency: read?.currencyCode ?? null };
     };
     // Batch calls of five, two at a time.
     const [results, main] = await Promise.all([
@@ -217,6 +218,13 @@ export async function GET(request: Request) {
             label: main.result.label,
             value: num(byRange(main.rows, "date_range_0"), 0),
             prev: num(byRange(main.rows, "date_range_1"), 0),
+          }
+        : null,
+      revenue: main?.rows
+        ? {
+            value: num(byRange(main.rows, "date_range_0"), 1),
+            prev: num(byRange(main.rows, "date_range_1"), 1),
+            currency: main.currency,
           }
         : null,
     };

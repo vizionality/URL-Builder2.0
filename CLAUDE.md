@@ -89,7 +89,8 @@ true to the code in the same change, as this file was:
 - `useStoredState` keys (`lib/storage.ts`), stored as "<key>@<slug>" and synced to `client_data` (see Clients):
   - utmOptions { sources[], mediums[], campaigns[] }. Defaults:
     sources [google, facebook, newsletter, twitter]; mediums [cpc, banner, email, social];
-    campaigns [spring_sale, product_launch, black_friday].
+    campaigns [spring_sale, product_launch, black_friday]. Each main organization type has its own starting values
+    (`builder.md`).
   - bulkProjects { projects: [{ id, name, rows: [{ id, baseUrl, source, medium, campaign, content?, generatedUrl,
     builtAt?, postedAt?, postUrl? }] }], activeProjectId }. `content` is the row's UTM Content and `builtAt` when its
     current link was made (older rows have neither; `rowContent` reads their UTM Content from the link). Social posts

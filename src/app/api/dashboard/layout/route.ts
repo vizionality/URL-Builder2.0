@@ -1,3 +1,5 @@
+import { mainResultOf } from "@/lib/main-result";
+import { profileOf } from "@/lib/onboarding";
 import { forbidUnless, getAppUser } from "@/lib/team";
 import { requestUser } from "@/lib/portal";
 import { NextRequest, NextResponse } from "next/server";
@@ -40,7 +42,8 @@ async function owner(req: NextRequest) {
     page,
     propertyId,
     legacyKey: legacyLayoutKey(client.property_id, page) ?? propertyId,
-    defaultLayout: defaultLayoutFor(page),
+    // The client's main result (Onboarding page) picks the default.
+    defaultLayout: defaultLayoutFor(page, mainResultOf(profileOf(client), client.donation_event).kind),
     locked: Boolean(client.layout_locked),
   };
 }
@@ -79,13 +82,25 @@ export async function GET(req: NextRequest) {
       (await getLayout(o.userId, o.propertyId)) ??
       (o.legacyKey !== o.propertyId ? await getLayout(o.userId, o.legacyKey) : null);
     const widgets = saved ? sanitizeLayout(saved) : o.defaultLayout;
-    return NextResponse.json({ widgets, customized: saved != null, locked: o.locked, ...(page !== undefined && { page }) });
+    return NextResponse.json({
+      widgets,
+      customized: saved != null,
+      locked: o.locked,
+      defaultLayout: o.defaultLayout,
+      ...(page !== undefined && { page }),
+    });
   } catch (err) {
     // No table yet (migration not run): nothing is saved, so the default is
     // the layout. Any other failure is an error, so the page doesn't take the
     // default for the saved layout and save over it.
     if (isMissingTable(err)) {
-      return NextResponse.json({ widgets: o.defaultLayout, customized: false, saveUnavailable: true, ...(page !== undefined && { page }) });
+      return NextResponse.json({
+        widgets: o.defaultLayout,
+        customized: false,
+        saveUnavailable: true,
+        defaultLayout: o.defaultLayout,
+        ...(page !== undefined && { page }),
+      });
     }
     console.error("dashboard layout: load failed:", err);
     return NextResponse.json({ error: "Couldn't load the saved layout." }, { status: 503 });

@@ -50,9 +50,9 @@ stored, how it splits into PRs):
 2. The Onboarding page, nonprofit path first. Part 1 built (December 2026): the organization type and sector per
    client, the setup checklist, nonprofit steps, and Claude in Campaign Plans told the type. Part 2, PR 1: the main
    result (purchases, donations from a picked key event, or leads) on the dashboard's Main result card and in Monthly
-   goals. PR 2: the main result in Reports and Campaign Performance. Still to do: PR 3 default layouts per type (with
-   the Main result card and a revenue card for e-commerce) and UTM Options' starting values; PR 4 sector warnings in
-   the plan checks (see below).
+   goals. PR 2: the main result in Reports and Campaign Performance. PR 3: default dashboard layouts per main result
+   (with a Revenue card for e-commerce) and UTM Options' starting values per type. Still to do: PR 4 sector warnings
+   in the plan checks (see below).
 3. Donations from nonprofit CRMs and donation platforms.
 4. Meta paid spend, read-only like Google Ads (LinkedIn later), so paid social shows beside the results.
 

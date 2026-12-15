@@ -26,13 +26,14 @@ paths:
   organization (`profileText`: Ad Grants campaigns for a nonprofit, Shopping and Performance Max for e-commerce,
   LinkedIn for B2B). The main type sets the main result (`lib/main-result.ts`, unit-tested; only the main type
   counts): purchases for e-commerce, donations for a nonprofit once its donation event is picked, else leads (key
-  events). It drives the dashboard's Main result card, Monthly goals, Reports and Campaign Performance (see
-  `dashboard.md`, `goals.md`, `reports.md`, `campaign-performance.md`).
+  events). It drives the dashboard's Main result card and default layout, Monthly goals, Reports and Campaign
+  Performance (see `dashboard.md`, `goals.md`, `reports.md`, `campaign-performance.md`). The main type also picks UTM
+  Options' starting values (`builder.md`).
 - Donations card (main type Nonprofit only): the GA4 key event that counts as a donation, typed or picked from the
   property's key events, in `clients.donation_event` (migration `20261221_client_donation_event.sql`; until it runs
   the card says to run it). Saved by admins with `PATCH /api/clients` `{ slug, donationEvent }` (a GA4 event name or
   null; activity `clients.donation_event`). Counted with GA4's per-event key event metric (`keyEvents:<event>`).
-- Not yet (backlog): default layouts and UTM Options, sector warnings in the plan checks.
+- Not yet (backlog): sector warnings in the plan checks.
 
 ### Integrations (/integrations)
 - A tile per platform (icon, name, status) linking to its setup page: /integrations/google-analytics

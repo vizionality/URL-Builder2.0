@@ -1,4 +1,5 @@
-import { DEFAULT_LAYOUT } from "@/lib/dashboard-widgets";
+import { defaultLayoutForResult } from "@/lib/dashboard-widgets";
+import type { MainResultKind } from "@/lib/main-result";
 
 // The Dashboard's pages that keep a widget layout: the Google Analytics page,
 // AI Overview and the custom pages made from the More menu. Pure, shared by
@@ -49,12 +50,20 @@ export function legacyLayoutKey(propertyId: string, page: LayoutPage): string | 
 
 const EMPTY: string[] = [];
 
-// AI Overview leaves out Monthly goals: they count all traffic, not just AI assistants'.
-const AI_DEFAULT = DEFAULT_LAYOUT.filter((id) => id !== "goals");
+// What a page shows until someone customizes it: a custom page starts empty,
+// and the Google Analytics page suits the client's main result. AI Overview
+// leaves out Monthly goals: they count all traffic, not just AI assistants'.
+// Built once, so a page gets the same array each render.
+const DEFAULTS = Object.fromEntries(
+  (["leads", "purchases", "donations"] as const).map((k) => {
+    const main = defaultLayoutForResult(k);
+    return [k, { main, ai: main.filter((id) => id !== "goals") }];
+  })
+) as Record<MainResultKind, { main: string[]; ai: string[] }>;
 
-// What a page shows until someone customizes it: a custom page starts empty.
-export function defaultLayoutFor(page: LayoutPage): string[] {
-  return page.kind === "custom" ? EMPTY : page.kind === "ai" ? AI_DEFAULT : DEFAULT_LAYOUT;
+export function defaultLayoutFor(page: LayoutPage, kind: MainResultKind = "leads"): string[] {
+  if (page.kind === "custom") return EMPTY;
+  return DEFAULTS[kind][page.kind === "ai" ? "ai" : "main"];
 }
 
 // The saved page list, read defensively (the browser saves it): valid ids,

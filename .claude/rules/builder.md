@@ -105,3 +105,6 @@ paths:
   (`/api/ga4/report` utm-breakdown; GA4's placeholders such as "(not set)" and "(direct)" left out) are added to the
   lists.
 - These values populate the Bulk Builder dropdowns.
+- Starting values per main organization type (`UTM_STARTING_VALUES`, `utmStartingValues` in `lib/onboarding.ts`;
+  the type from `GET /api/clients`' `mainType`): Reset to Defaults uses them, and while the lists are still the
+  general defaults a card offers "Use them". Saved lists never change by themselves.
