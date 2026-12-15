@@ -1,5 +1,6 @@
 import { forbidUnless, getAppUser, type AppUser } from "@/lib/team";
 import { NextRequest, NextResponse } from "next/server";
+import { PROFILE_MIGRATION, cleanProfile, orgLabel, profileOf, sectorLabel } from "@/lib/onboarding";
 import { CLAUDE_ADS_IMAGES_MIGRATION, createClientRecord, getClientBySlug, listClients, updateClient, type ClientRecord } from "@/lib/clients";
 import { getGoogleAccount, getPlan } from "@/lib/google-accounts";
 import { canAddClient, PLAN_LIMITS } from "@/lib/plans";
@@ -71,7 +72,8 @@ export async function POST(req: NextRequest) {
   }
 }
 
-// Lock or unlock a client's dashboard layout, or let Claude see the client's
+// Lock or unlock a client's dashboard layout, set what kind of organization it
+// is (Onboarding page, `profile`), or let Claude see the client's
 // Google Ads images when it picks images for campaign plans (or stop it).
 // Admins and the owner, JSON only.
 export async function PATCH(req: NextRequest) {
@@ -84,6 +86,7 @@ export async function PATCH(req: NextRequest) {
   const client = await getClientBySlug(me.id, typeof body.slug === "string" ? body.slug : null);
   if (!client) return NextResponse.json({ error: "Unknown client." }, { status: 404 });
   if (typeof body.claudeAdsImages === "boolean") return adsImages(me, client, body.claudeAdsImages);
+  if (body.profile !== undefined) return saveProfile(me, client, body.profile);
   if (typeof body.layoutLocked !== "boolean") return NextResponse.json({ error: "layoutLocked is required." }, { status: 400 });
   try {
     await updateClient(me.id, client.slug, { layout_locked: body.layoutLocked });
@@ -110,4 +113,24 @@ async function adsImages(me: AppUser, client: ClientRecord, on: boolean): Promis
   }
   if (on !== client.claude_ads_images) recordActivity(me, on ? "clients.ads_images_on" : "clients.ads_images_off", {}, client);
   return NextResponse.json({ ok: true, claudeAdsImages: on });
+}
+
+async function saveProfile(me: AppUser, client: ClientRecord, v: unknown): Promise<NextResponse> {
+  const profile = cleanProfile(v);
+  if (!profile) return NextResponse.json({ error: "Pick the organization's type." }, { status: 400 });
+  // The columns are missing until the migration runs.
+  if (!Array.isArray(client.org_types)) {
+    return NextResponse.json({ error: `Run supabase/migrations/${PROFILE_MIGRATION} in Supabase first.`, code: "setup" }, { status: 503 });
+  }
+  try {
+    await updateClient(me.id, client.slug, { org_types: profile.types, main_org_type: profile.main, sector: profile.sector });
+  } catch (err) {
+    console.error("clients: profile save failed:", err instanceof Error ? err.message.slice(0, 200) : "unknown");
+    return NextResponse.json({ error: "Couldn't save it. Try again." }, { status: 500 });
+  }
+  const before = profileOf(client);
+  if (JSON.stringify(before) !== JSON.stringify(profile)) {
+    recordActivity(me, "clients.profile", { types: profile.types.map(orgLabel), sector: profile.sector ? sectorLabel(profile.sector) : null }, client);
+  }
+  return NextResponse.json({ ok: true, profile });
 }

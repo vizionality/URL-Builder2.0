@@ -27,8 +27,8 @@ Standing rules from the owner, for every session:
 - Left sidebar: green logo block "UTMBuilder", subtitle "Campaign Tracker".
   Nav items with lucide-react icons (`lib/nav.ts`), in order: Dashboard, UTM Builder, Campaigns, Ad Grants Health,
   Media Library,
-  Impact Test, Campaign Plans, Content, Campaign Performance, Reports, Clients, Signals, Screener, Integrations, Team,
-  Activity (items below a person's role are hidden). Active item highlighted light green, also on the pages an item
+  Impact Test, Campaign Plans, Content, Campaign Performance, Reports, Clients, Signals, Screener, Onboarding,
+  Integrations, Team, Activity (items below a person's role are hidden). Active item highlighted light green, also on the pages an item
   stands for (`activeOn`, `isNavActive`; unit-tested): the UTM Builder on each of its tabs.
 - Top header per page: title + subtitle left; Export and Save buttons right where the page has them (Save = green
   primary). A page with several views has a row of tabs under the header (`components/PageTabs.tsx`): the
@@ -215,7 +215,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   `PATCH /api/clients` with `claudeAdsImages`, admin only, JSON only; activity `clients.ads_images_on` and
   `clients.ads_images_off`). Until the migration runs, the switch says to run it (503 `setup`) and Claude picks from
   uploads only. Analysts are told an admin can allow it.
-- What Claude reads: the plan, the brief, the client's name and website, Content's brand voice and the facts about the
+- What Claude reads: the plan, the brief, the client's name and website, its organization type and sector (see
+  Onboarding page; `profileText`), Content's brand voice and the facts about the
   business (`content_voices.facts`, see Content), the plan followed and, for `pick`, the images above; never GA4,
   Search Console or Google Ads numbers.
   Draft with Claude shows the facts to edit: changed ones save first, on the version read (`PATCH
@@ -601,6 +602,22 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   credited under six models (`lib/attribution.ts`, unit-tested), and first-touch acquisition (visitors whose
   first touch is in range, by channel, converted, days to convert). Setup at
   `/c/<slug>/integrations/attribution` (`/api/attribution/settings`: key, extra events, last-received status).
+
+### Onboarding page (/c/<slug>/onboarding)
+- Sets a client up, nonprofit path first (sidebar before Integrations, admins; `/onboarding` redirects to the client;
+  the Add client wizard ends here). `components/onboarding/Onboarding.tsx`; pure logic in `lib/onboarding.ts`
+  (unit-tested). Per client, as an agency's clients differ: the organization's types (Nonprofit, E-commerce, B2C,
+  B2B, B2B with a sales team; one or more, with a main one) and sector, in `clients.org_types`, `main_org_type` and
+  `sector` (migration `20261219_client_profile.sql`; until it runs the page says to run it). Saved by admins with
+  `PATCH /api/clients` `{ slug, profile }` (JSON only; `cleanProfile`; activity `clients.profile`).
+- The setup checklist (`setupSteps`, `GET /api/onboarding`, any team member; read each time from where each step is
+  saved, nothing stored): the profile, GA4, Search Console, Google Ads, for a nonprofit marking the Ad Grants account
+  (and Google Ads becomes required), then optional ones: the attribution snippet, inviting the team, monthly goals.
+  Each says done or links to where it's done; "N of M required steps done".
+- What the answers change so far: the nonprofit steps, and Claude in Campaign Plans gets a line about the
+  organization (`profileText`: Ad Grants campaigns for a nonprofit, Shopping and Performance Max for e-commerce,
+  LinkedIn for B2B). Not yet (backlog): the main result on dashboards, goals and reports, default layouts and UTM
+  Options, sector warnings in the plan checks.
 
 ### Integrations (/integrations)
 - A tile per platform (icon, name, status) linking to its setup page: /integrations/google-analytics
@@ -1184,7 +1201,7 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   read), allowed to mark key events and disconnected; a client's GA4 property, Search Console site, linked Google Ads
   accounts and which are Ad Grants accounts, Ad Grants checklist ticks, key events marked, the attribution tracking key and extra conversion
   events; Pause and Undo on the
-  Campaigns page; clients added, dashboards locked and unlocked, Claude let see a client's Google Ads images or
+  Campaigns page; clients added, their organization type and sector, dashboards locked and unlocked, Claude let see a client's Google Ads images or
   stopped; portal links created and turned off, report months
   shown and hidden in the portal, Bulk Builder projects shared (the Share request carries `client=`); bot filter rules
   added and removed, the filter turned on or off; monthly goals; report summaries written by Claude, edited and

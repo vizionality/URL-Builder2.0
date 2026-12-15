@@ -20,6 +20,7 @@ describe("sidebar items", () => {
       "Clients",
       "Signals",
       "Screener",
+      "Onboarding",
       "Integrations",
       "Team",
       "Activity",

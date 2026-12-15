@@ -130,7 +130,7 @@ export default function AddClientPage() {
     try {
       sessionStorage.removeItem(DRAFT_KEY);
     } catch {}
-    router.push(`/c/${d.client.slug}/dashboard`);
+    router.push(`/c/${d.client.slug}/onboarding`);
   }
 
   const connectHref = "/api/ga4/oauth/start?return=clients-new";

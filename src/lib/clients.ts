@@ -37,6 +37,11 @@ export type ClientRecord = {
   // images for campaign plans (migration 20261215_claude_ads_images.sql; the
   // column is missing until it runs).
   claude_ads_images?: boolean;
+  // What kind of organization it is (migration 20261219_client_profile.sql;
+  // missing until it runs): lib/onboarding.ts reads them with profileOf.
+  org_types?: string[];
+  main_org_type?: string | null;
+  sector?: string | null;
 };
 
 export const CLAUDE_ADS_IMAGES_MIGRATION = "20261215_claude_ads_images.sql";
@@ -55,6 +60,9 @@ type ClientFields = Partial<
     | "layout_locked"
     | "bot_filter_enabled"
     | "claude_ads_images"
+    | "org_types"
+    | "main_org_type"
+    | "sector"
   >
 >;
 

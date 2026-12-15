@@ -37,8 +37,11 @@ stored, how it splits into PRs):
    hand). Part 2 built: the account structure checks (Quality Score 1 or 2, single-word keywords, ad groups, sitelinks,
    location targeting, the $2 cap, ads per ad group as advice), read at each sync. Part 3 built: the hand checklist's
    ticks with how often each is due, and Ad Grants alerts (CTR, conversions, structure, checklist due) on the Anomalies
-   tab and in the daily email. Next: the Onboarding page (PR 3).
-2. The Onboarding page, nonprofit path first.
+   tab and in the daily email.
+2. The Onboarding page, nonprofit path first. Part 1 built (December 2026): the organization type and sector per
+   client, the setup checklist, nonprofit steps, and Claude in Campaign Plans told the type. Still to do: what the
+   answers change on dashboards, goals, reports, default layouts and UTM Options, and sector warnings in the plan
+   checks (see below).
 3. Donations from nonprofit CRMs and donation platforms.
 4. Meta paid spend, read-only like Google Ads (LinkedIn later), so paid social shows beside the results.
 
