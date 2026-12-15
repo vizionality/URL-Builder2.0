@@ -222,4 +222,6 @@ export type AdsAudiencesState =
       audiences: AdsAudienceRow[];
       age: AdsAudienceRow[];
       gender: AdsAudienceRow[];
+      // The accounts' audience lists, used or not.
+      lists: { name: string; type: string | null; size: number | null }[];
     };

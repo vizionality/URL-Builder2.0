@@ -18,6 +18,7 @@ import {
   hasAudienceColumns,
   linkedAccounts,
   reportRows,
+  userLists,
 } from "@/lib/google-ads-store";
 import { adsAudienceRows, type AdsAudiencesState } from "@/lib/ads-audiences";
 import { buildAdsReport, pickScope, scopeCoverage, type AdsStoredRow } from "@/lib/google-ads-report";
@@ -133,7 +134,8 @@ export async function readAdsAudiences(ownerId: string, clientId: string, range:
     );
     const from = dataStart && dataStart > range.startDate ? dataStart : range.startDate;
     const to = dataEnd && dataEnd < range.endDate ? dataEnd : range.endDate;
-    const rows = from <= to ? await audienceRows(ownerId, synced.map((a) => a.customer_id), from, to) : [];
+    const ids = synced.map((a) => a.customer_id);
+    const [rows, lists] = await Promise.all([from <= to ? audienceRows(ownerId, ids, from, to) : [], userLists(ownerId, ids)]);
     return {
       state: "ok",
       currency: scope.currency || null,
@@ -145,6 +147,7 @@ export async function readAdsAudiences(ownerId: string, clientId: string, range:
       audiences: adsAudienceRows(rows, ["ad_group", "campaign"]),
       age: adsAudienceRows(rows, ["age"]),
       gender: adsAudienceRows(rows, ["gender"]),
+      lists: lists.map((l) => ({ name: l.name, type: l.list_type, size: l.size_search ?? l.size_display })),
     };
   } catch (e) {
     if (e instanceof AdsSetupError) return { state: "setup" };

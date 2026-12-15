@@ -1011,3 +1011,18 @@ export async function pruneAudienceDaily(now = new Date()): Promise<number> {
   check(error, AUDIENCES_MIGRATION);
   return count ?? 0;
 }
+
+// The audience lists of some accounts (names, types and sizes), as the last sync read them.
+export async function userLists(ownerId: string, customerIds: string[]): Promise<(UserListRow & { customer_id: string })[]> {
+  if (!customerIds.length) return [];
+  const { data, error } = await createAdminClient()
+    .from("google_ads_user_lists")
+    .select("customer_id, list_id, name, list_type, status, size_search, size_display")
+    .eq("owner_id", ownerId)
+    .in("customer_id", customerIds)
+    .order("customer_id")
+    .order("list_id")
+    .limit(5000);
+  check(error, AUDIENCES_MIGRATION);
+  return (data ?? []) as (UserListRow & { customer_id: string })[];
+}

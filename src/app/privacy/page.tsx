@@ -306,7 +306,8 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Campaign plans</strong>: the plan, the brief your team writes for it, the client&rsquo;s
-          name, website, organization type and sector, brand voice settings and facts about its business, and the past plan you pick for
+          name, website, organization type and sector, the names of its GA4 audiences and Google Ads
+          audience lists (names only, never their numbers), brand voice settings and facts about its business, and the past plan you pick for
           Claude to follow. To import a Word document, your browser reads the file and sends only its text:
           we save the plan made from it, not the document. When someone asks Claude to pick the plan&rsquo;s
           images, it also gets small copies of the images uploaded to the client&rsquo;s Media Library, with

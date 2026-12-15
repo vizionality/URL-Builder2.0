@@ -216,7 +216,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   `clients.ads_images_off`). Until the migration runs, the switch says to run it (503 `setup`) and Claude picks from
   uploads only. Analysts are told an admin can allow it.
 - What Claude reads: the plan, the brief, the client's name and website, its organization type and sector (see
-  Onboarding page; `profileText`), Content's brand voice and the facts about the
+  Onboarding page; `profileText`), the names of its GA4 audiences and Google Ads lists, never their numbers
+  (`audienceNames`, `lib/audience-names.ts`, kept an hour per client; `audienceNamesText`), Content's brand voice and the facts about the
   business (`content_voices.facts`, see Content), the plan followed and, for `pick`, the images above; never GA4,
   Search Console or Google Ads numbers.
   Draft with Claude shows the facts to edit: changed ones save first, on the version read (`PATCH
@@ -872,8 +873,16 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   (`readAdsAudiences`, `lib/campaign-data.ts`; synced rows only, the accounts in the currency most use, the days every
   one has results for): each audience summed across campaigns by type and name (`adsAudienceRows`) with spend, clicks,
   CTR, conversions, cost per conversion and ROAS (when there's conversion value), and age and gender; notes for Ad Grants
-  spend being the grant and for Performance Max and Smart campaigns giving no results per audience. Next (backlog):
-  the two together, suggestions and Campaign Plans.
+  spend being the grant and for Performance Max and Smart campaigns giving no results per audience.
+- Both together (`lib/audience-suggestions.ts`, pure, unit-tested): each GA4 audience says whether the ads use it
+  (`adsUse`, by name: Used in ads, In Google Ads not used yet (one of the accounts' lists), Not in Google Ads), with
+  its name to copy into a plan's audience field. Suggestions on top, by rules from the client's numbers (`RULES`), each
+  with the numbers behind it: Grow (a GA4 audience with 100+ sessions and 5+ key events whose key event rate's 95%
+  Wilson lower bound is 1.2x the site's, or revenue per session 1.5x, that the ads don't use; what to do depends on
+  whether it's a list already), Bid up and Cut back (Google Ads audiences against the account, whose baseline is the
+  age rows: ROAS when there are conversion values, else cost per conversion, Ad Grants by conversions per click; 5+
+  conversions to call one better, spend of 2 conversions at the account's cost to call one worse), Find more like the
+  best one, or "No suggestions yet". Nothing is ever changed in an Ads account.
 
 ### Monthly goals (Clients page and dashboard)
 - Monthly targets per client, each optional: leads (GA4 key events, `detectKeyMetric`), sessions (GA4), Google Ads

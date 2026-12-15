@@ -21,15 +21,9 @@ done or newly parked. Last updated Dec 15, 2026.
 (`/c/<slug>/audiences`). Still to do, each with a plan first:
 - Part 2 built: Google Ads audience results (audiences on ad groups and campaigns, age, gender) and the account's
   audience lists, read at each sync, kept 120 days, on the page's Google Ads card.
-- Part 3: both together (which audiences convert best and which the ads don't use yet, matched by name), "Use in a
-  plan" into a Campaign Plans ad group's audience field, and Claude told the audience names only (no numbers; the
-  owner agreed Dec 15, 2026; the privacy policy says so). Plus suggestions, worked out by rules from the client's own
-  numbers (no AI figures), each with why and "Not enough data yet" when that's the truth: Grow (an audience that
-  converts or earns clearly above the site average, by a margin that isn't chance, and the ads don't use yet), Bid up
-  (used, with ROAS or cost per conversion clearly better than the account's), Cut back (used, spending without return
-  over enough clicks), Find more like them (Google's tools that build on the best one, and Use in a plan). ROAS needs
-  conversion values (Google Ads values or GA4 revenue); without them rank by cost per conversion and say so; Ad Grants
-  accounts by conversions per click. Suggestions only: nothing is ever changed in an Ads account.
+- Part 3 built: GA4 audiences show whether the ads use them, suggestions (Grow, Bid up, Cut back, Find more like
+  them) by rules with the numbers behind each, and Claude in Campaign Plans gets the audience names (no numbers).
+  Not built: picking a plan and ad group to put an audience into (the page copies the name instead).
 
 ### 1. Use less Claude (first job in the next session)
 

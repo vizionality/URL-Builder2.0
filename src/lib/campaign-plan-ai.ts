@@ -11,6 +11,7 @@
 // `keepKnownLink`, `groupWithKnownLinks`).
 
 import { profileOf, profileText } from "@/lib/onboarding";
+import { audienceNamesText, type AudienceNames } from "@/lib/audiences";
 import { isIsoDate } from "@/lib/dates";
 import { trimLinkEnd } from "@/lib/utm";
 import {
@@ -158,12 +159,15 @@ Rules:
 
 export function voiceText(
   client: { name: string; domain: string | null; org_types?: unknown; main_org_type?: unknown; sector?: unknown },
-  voice: Voice
+  voice: Voice & { audiences?: AudienceNames }
 ): string {
   const lines = [`Client: ${client.name}${client.domain ? ` (${client.domain})` : ""}`];
   // What kind of organization it is, from the Onboarding page.
   const org = profileText(profileOf(client));
   if (org) lines.push(org);
+  // Its audiences' names (GA4 and Google Ads), never their numbers.
+  const audiences = voice.audiences ? audienceNamesText(voice.audiences) : null;
+  if (audiences) lines.push("", audiences);
   const brand: string[] = [];
   if (voice.tone) brand.push(`Tone: ${voice.tone}`);
   if (voice.pillars.length) brand.push(`Messaging pillars: ${voice.pillars.join(" | ")}`);

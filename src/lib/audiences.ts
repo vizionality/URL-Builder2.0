@@ -178,3 +178,17 @@ export function audiencesCsv(d: AudiencesResponse): Record<string, string>[] {
   }
   return out;
 }
+
+// The names of a client's audiences Claude reads in Campaign Plans (lib/audience-names.ts).
+export type AudienceNames = { ga4: string[]; ads: string[] };
+
+// The line Claude reads, or null when there are none.
+export function audienceNamesText(n: AudienceNames): string | null {
+  const parts = [
+    n.ga4.length ? `GA4 audiences: ${n.ga4.join(" | ")}` : null,
+    n.ads.length ? `Google Ads audience lists: ${n.ads.join(" | ")}` : null,
+  ].filter(Boolean);
+  return parts.length
+    ? `The client's audiences (names only; suggest them in groups' audience fields where they fit, and don't invent others as if they existed):\n${parts.join("\n")}`
+    : null;
+}

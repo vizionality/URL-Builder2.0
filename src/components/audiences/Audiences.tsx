@@ -23,6 +23,8 @@ import {
   type AudiencesResponse,
 } from "@/lib/audiences";
 import { costPerConversion, criterionLabel, ctr, roas, type AdsAudienceRow } from "@/lib/ads-audiences";
+import { ADS_USE_TEXT, adsUse, audienceSuggestions, type Suggestion } from "@/lib/audience-suggestions";
+import { CopyButton } from "@/components/content/ui";
 
 const count = (v: number) => Math.round(v).toLocaleString("en-US");
 const pct = (v: number | null) => (v === null ? "n/a" : `${(v * 100).toFixed(1)}%`);
@@ -51,6 +53,7 @@ export function Audiences() {
     body = (
       <div className="space-y-6">
         <Ga4Missing state={d.ga4} />
+        <Suggestions data={d} />
         <AdsCard data={d} />
       </div>
     );
@@ -58,12 +61,13 @@ export function Audiences() {
     const demo = hasDemographics([...d.age, ...d.gender, ...d.interests]);
     body = (
       <div className={`space-y-6 transition-opacity ${report.loading ? "opacity-60" : ""}`}>
+        <Suggestions data={d} />
         <Card
           title="Your GA4 audiences"
           description="The audiences set up in the client's GA4 property (past donors, newsletter sign-ups), with the client's bot filter. A visitor can be in several, so they don't add up to the site's total."
         >
           {d.audiences.length ? (
-            <AudienceTable rows={d.audiences} label="Audience" data={d} />
+            <AudienceTable rows={d.audiences} label="Audience" data={d} withAds />
           ) : (
             <p className="text-sm text-zinc-600">
               No audience had sessions in these dates. Audiences made in GA4 (Admin, Audiences) count visitors from the day they&apos;re
@@ -142,7 +146,19 @@ function Change({ cur, prev }: { cur: number; prev: number }) {
   return <span className={`ml-1 text-xs ${c >= 0 ? "text-green-700" : "text-rose-700"}`}>{`${c >= 0 ? "+" : ""}${Math.round(c * 100)}%`}</span>;
 }
 
-function AudienceTable({ rows, label, data, compact }: { rows: AudienceRow[]; label: string; data: AudiencesResponse; compact?: boolean }) {
+function AudienceTable({
+  rows,
+  label,
+  data,
+  compact,
+  withAds,
+}: {
+  rows: AudienceRow[];
+  label: string;
+  data: AudiencesResponse;
+  compact?: boolean;
+  withAds?: boolean;
+}) {
   const revenue = rows.some((r) => r.cur.revenue > 0);
   const share = (m: AudienceMetrics) => (data.total?.cur.sessions ? m.sessions / data.total.cur.sessions : null);
   if (!rows.length) return <p className="text-sm text-zinc-600">Nothing in these dates.</p>;
@@ -166,6 +182,7 @@ function AudienceTable({ rows, label, data, compact }: { rows: AudienceRow[]; la
               <td className="break-words py-2 pr-3">
                 <span className={r.placeholder ? "" : "font-medium text-zinc-900"}>{r.name || "(empty)"}</span>
                 {!compact && share(r.cur) !== null && <span className="block text-xs text-zinc-500">{pct(share(r.cur))} of sessions</span>}
+                {withAds && !r.placeholder && <AdsUseLine name={r.name} data={data} />}
               </td>
               {!compact && <td className="py-2 pr-3 text-right tabular-nums">{count(r.cur.users)}</td>}
               <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">
@@ -300,5 +317,59 @@ function AdsTable({ rows, currency, withType }: { rows: AdsAudienceRow[]; curren
         </tbody>
       </table>
     </div>
+  );
+}
+
+// Whether the ads use a GA4 audience, with its name to copy into a plan.
+function AdsUseLine({ name, data }: { name: string; data: AudiencesResponse }) {
+  const use = adsUse(name, data.ads);
+  const tone = use === "used" ? "text-green-700" : use === "no_ads" ? "text-zinc-500" : "text-amber-700";
+  return (
+    <span className="mt-0.5 flex flex-wrap items-center gap-2 text-xs">
+      {ADS_USE_TEXT[use] && <span className={tone}>{ADS_USE_TEXT[use]}</span>}
+      <CopyButton text={name} label="Copy the name for a Campaign Plan's audience field" />
+    </span>
+  );
+}
+
+const KIND_STYLE: Record<Suggestion["kind"], string> = {
+  grow: "border-green-200 bg-green-50",
+  bid_up: "border-green-200 bg-green-50",
+  find_more: "border-sky-200 bg-sky-50",
+  cut_back: "border-amber-200 bg-amber-50",
+  basis: "border-zinc-200 bg-zinc-50",
+  not_enough: "border-zinc-200 bg-zinc-50",
+};
+
+// What to do next, worked out from the client's own numbers.
+function Suggestions({ data }: { data: AudiencesResponse }) {
+  const to = useClientPath();
+  if (data.ga4.state !== "ok" && data.ads.state !== "ok") return null;
+  const list = audienceSuggestions({
+    ga4: data.ga4.state === "ok" ? data.audiences : null,
+    site: data.ga4.state === "ok" ? (data.total?.cur ?? null) : null,
+    ads: data.ads,
+    money: (v) => formatMoney(v, data.ads.state === "ok" ? data.ads.currency : data.currency, "text"),
+  });
+  return (
+    <Card
+      title="Suggestions"
+      description="Worked out from this client's numbers for these dates, with the reason for each. Suggestions only: nothing changes in Google Ads."
+    >
+      <ul className="space-y-3">
+        {list.map((s, i) => (
+          <li key={`${s.kind}-${s.audience ?? i}`} className={`rounded-md border px-3 py-2 ${KIND_STYLE[s.kind]}`}>
+            <p className="font-medium text-zinc-900">{s.title}</p>
+            <p className="mt-0.5 text-sm text-zinc-700">{s.why}</p>
+            {s.action && <p className="mt-1 text-sm text-zinc-700">{s.action}</p>}
+            {s.kind === "find_more" && (
+              <Link href={to("/campaign-plans")} className="mt-1 inline-flex text-sm font-medium text-green-700 underline">
+                Open Campaign Plans
+              </Link>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }

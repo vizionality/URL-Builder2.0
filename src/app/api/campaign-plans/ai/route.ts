@@ -1,4 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { audienceNames } from "@/lib/audience-names";
+import type { AudienceNames } from "@/lib/audiences";
 import { after, NextResponse } from "next/server";
 import { contentContext } from "@/lib/content-api";
 import { atLeast } from "@/lib/roles";
@@ -123,12 +125,17 @@ const gone = () => NextResponse.json({ error: "This plan was deleted.", code: "d
 const sectionGone = (what: string) => NextResponse.json({ error: `Someone removed this ${what}.`, code: "gone" }, { status: 404 });
 const unreadable = () => NextResponse.json({ error: "Claude's reply couldn't be read. Try again." }, { status: 502 });
 
-async function voiceOf(me: AppUser, client: ClientRecord): Promise<Voice> {
-  const v = await getVoice(me.id, client.id).catch((err) => {
-    if (err instanceof ContentSetupError) return null;
-    throw err;
-  });
-  return v ?? EMPTY_VOICE;
+// The brand voice, with the names of the client's audiences (GA4 and Google
+// Ads; names only, never numbers).
+async function voiceOf(me: AppUser, client: ClientRecord): Promise<Voice & { audiences: AudienceNames }> {
+  const [v, audiences] = await Promise.all([
+    getVoice(me.id, client.id).catch((err) => {
+      if (err instanceof ContentSetupError) return null;
+      throw err;
+    }),
+    audienceNames(me.id, client).catch((): AudienceNames => ({ ga4: [], ads: [] })),
+  ]);
+  return { ...(v ?? EMPTY_VOICE), audiences };
 }
 
 // The past plan whose format Claude follows, as text; none when it was deleted.
