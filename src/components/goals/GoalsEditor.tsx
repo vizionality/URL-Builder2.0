@@ -11,6 +11,7 @@ import { Sheet, inputClass, labelClass, primaryButton, secondaryButton } from "@
 import { formatWhen } from "@/lib/dates";
 import {
   GOAL_INFO,
+  goalLabel,
   GOAL_METRICS,
   addMonths,
   hasGoals,
@@ -100,7 +101,7 @@ export function GoalsEditor({
     const body: Record<string, unknown> = { month };
     for (const m of GOAL_METRICS) {
       const n = readNumber(form[m]);
-      if (Number.isNaN(n)) return setError(`${GOAL_INFO[m].label} needs a number, or leave it empty.`);
+      if (Number.isNaN(n)) return setError(`${goalLabel(m, data.labels)} needs a number, or leave it empty.`);
       body[m] = n;
     }
     const checked = parseGoalInput(body, current);
@@ -223,7 +224,7 @@ export function GoalsEditor({
               return (
                 <div key={m}>
                   <label htmlFor={id} className={labelClass}>
-                    {info.label}
+                    {goalLabel(m, data.labels)}
                     {info.money && currency ? ` (${currency})` : ""}
                   </label>
                   <input

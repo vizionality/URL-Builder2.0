@@ -116,7 +116,7 @@ export const CHART_WIDGET_BY_ID = new Map(CHART_WIDGETS.map((w) => [w.id, w]));
 // Chart types the existing (hand-built) widgets appear under in the sidebar.
 export const EXISTING_WIDGET_CHARTS: Record<string, ChartType> = {
   "sc.views": "number", "sc.totalUsers": "number", "sc.newUsers": "number", "sc.sessions": "number",
-  "sc.engagementRate": "number", "sc.avgSessionDuration": "number", "sc.generateLead": "number",
+  "sc.engagementRate": "number", "sc.avgSessionDuration": "number", "sc.generateLead": "number", "sc.mainResult": "number",
   "sc.bounceRate": "number", "sc.pagesPerSession": "number", "sc.engagedSessions": "number",
   "sc.eventCount": "number", "sc.keyEvents": "number",
   monthly: "bar", channel: "pie", states: "hbar", geo: "map",

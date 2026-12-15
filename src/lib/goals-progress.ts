@@ -5,6 +5,8 @@
 import type { ClientRecord } from "@/lib/clients";
 import { getGa4Connection } from "@/lib/ga4-connection";
 import { getAccessToken } from "@/lib/google-oauth";
+import { mainResultOf, resultMetric } from "@/lib/main-result";
+import { profileOf } from "@/lib/onboarding";
 import { detectKeyMetric, ga4FailureMessage, runReportWithMeta } from "@/lib/ga4-api";
 import { pageFilterExpr, parsePageFilters } from "@/lib/ga4-filters";
 import { applyBotFilter } from "@/lib/bot-filter";
@@ -17,6 +19,7 @@ import {
   addMonths,
   firstDay,
   firstWithData,
+  goalLabels,
   goalLines,
   goalsAround,
   goalsFor,
@@ -44,6 +47,8 @@ type ViewOptions = {
   ga4?: Ga4Access | Unavailable;
   signal?: AbortSignal;
 };
+
+const resultFor = (c: ClientRecord) => mainResultOf(profileOf(c), c.donation_event);
 
 const needsGa4 = (v: { leads: number | null; sessions: number | null }) => v.leads != null || v.sessions != null;
 const needsAds = (v: { adsSpend: number | null; adsCpl: number | null }) => v.adsSpend != null || v.adsCpl != null;
@@ -80,6 +85,7 @@ export async function goalsView(o: ViewOptions): Promise<GoalsView> {
     updatedAt: row?.updatedAt ?? null,
     currency: row?.currency ?? (scope && !("note" in scope) ? scope.currency || null : null),
     lines: goalLines(goals, month, today, ga4 ? ga4Days(ga4, month, today) : null, ads),
+    labels: goalLabels(resultFor(o.client)),
   };
 }
 
@@ -95,6 +101,7 @@ export async function goalsEdit(ownerId: string, client: ClientRecord, rows: Goa
     updatedBy: row?.updatedBy ?? null,
     updatedAt: row?.updatedAt ?? null,
     saveCurrency: saveCurrency !== undefined ? saveCurrency : await saveCurrencyFor(ownerId, client.id, row),
+    labels: goalLabels(resultFor(client)),
   };
 }
 
@@ -132,7 +139,8 @@ async function readGa4(o: ViewOptions, month: string, utcToday: string): Promise
   const over = o.month != null && lastDay(month) < addDays(utcToday, -1);
   const startDate = over ? firstDay(month) : addDays(firstDay(o.month ? month : addMonths(month, -1)), -HISTORY_DAYS);
   try {
-    const keyMetric = await detectKeyMetric(access.propertyId, access.token, o.signal);
+    // The client's main result (purchases, donations or key events).
+    const keyMetric = resultMetric(resultFor(o.client), await detectKeyMetric(access.propertyId, access.token, o.signal));
     const filters = parsePageFilters(new URLSearchParams());
     await applyBotFilter(filters, o.ownerId, o.client.slug);
     const { rows, timeZone } = await runReportWithMeta(

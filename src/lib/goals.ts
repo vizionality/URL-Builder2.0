@@ -33,6 +33,21 @@ export const GOAL_INFO: Record<GoalMetric, { label: string; short: string; money
   },
 };
 
+// The leads goal follows the client's main result (lib/main-result.ts):
+// "Purchases" or "Donations", and cost per purchase or donation.
+export type GoalLabels = Partial<Record<GoalMetric, { label: string; short: string }>> & { one?: string };
+
+export function goalLabels(r: { label: string; one: string }): GoalLabels {
+  return {
+    one: r.one,
+    leads: { label: r.label, short: r.label },
+    adsCpl: { label: `Google Ads cost per ${r.one}`, short: `Cost per ${r.one}` },
+  };
+}
+
+export const goalLabel = (m: GoalMetric, labels?: GoalLabels | null) => labels?.[m]?.label ?? GOAL_INFO[m].label;
+export const goalShort = (m: GoalMetric, labels?: GoalLabels | null) => labels?.[m]?.short ?? GOAL_INFO[m].short;
+
 // ---------- Months ("YYYY-MM") ----------
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -568,11 +583,13 @@ const conversionCount = (n: number) => {
 export function goalText(
   l: GoalLine,
   month: string,
-  currency: string | null
+  currency: string | null,
+  labels?: GoalLabels | null
 ): { value: string; sub: string; detail: string; short: string } {
+  const one = labels?.one ?? "lead";
   const fmt = (v: number) => formatGoal(l.metric, v, currency);
   const target = fmt(l.target);
-  const goalWord = l.metric === "adsSpend" ? "budget" : l.metric === "adsCpl" ? "target per lead" : "goal";
+  const goalWord = l.metric === "adsSpend" ? "budget" : l.metric === "adsCpl" ? `target per ${one}` : "goal";
   if (l.status === "upcoming") {
     const starts = `Starts ${dayLabel(firstDay(month))}`;
     return { value: target, sub: goalWord, detail: starts, short: starts.toLowerCase() };
@@ -584,7 +601,7 @@ export function goalText(
 
   const end = dayLabel(lastDay(month));
   if (l.metric === "adsCpl") {
-    const sub = `per lead, target ${target}`;
+    const sub = `per ${one}, target ${target}`;
     if (l.actual == null) {
       const spent = `${fmt(l.spend ?? 0)} spent`;
       return { value: "None yet", sub, detail: `${spent} without a conversion.`, short: spent };
@@ -630,6 +647,9 @@ export type GoalsView = {
   // The money goals' currency.
   currency: string | null;
   lines: GoalLine[];
+  // The leads and cost per lead goals' names for this client (absent: the
+  // defaults).
+  labels?: GoalLabels;
 };
 
 // What the editor needs for a month: the goals in effect and the currency
@@ -642,4 +662,5 @@ export type GoalsEdit = {
   updatedBy: string | null;
   updatedAt: string | null;
   saveCurrency: string | null;
+  labels?: GoalLabels;
 };

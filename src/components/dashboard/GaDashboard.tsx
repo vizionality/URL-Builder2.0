@@ -97,6 +97,8 @@ type Overview = {
   scorecards: {
     views: Metric; totalUsers: Metric; newUsers: Metric; sessions: Metric;
     engagementRate: Metric; avgSessionDuration: Metric; generateLead: Metric;
+    // The client's main result (lib/main-result.ts); null when it couldn't be read.
+    mainResult?: (Metric & { label: string }) | null;
   };
   channelGroup: { channel: string; values: MetricValues }[];
   topStates: { region: string; values: MetricValues }[];
@@ -187,6 +189,10 @@ function ScorecardFor({
     case "sc.engagementRate": return card("Engagement rate", `${s.engagementRate.value.toFixed(1)}%`, pctDelta(s.engagementRate.value, s.engagementRate.prev));
     case "sc.avgSessionDuration": return card("Avg session duration", formatDuration(s.avgSessionDuration.value), pctDelta(s.avgSessionDuration.value, s.avgSessionDuration.prev));
     case "sc.generateLead": return card("Generate Lead", compact(s.generateLead.value), pctDelta(s.generateLead.value, s.generateLead.prev));
+    case "sc.mainResult": {
+      const m = s.mainResult;
+      return m ? card(m.label, compact(m.value), pctDelta(m.value, m.prev)) : card("Main result", "-", null);
+    }
     default: return null;
   }
 }

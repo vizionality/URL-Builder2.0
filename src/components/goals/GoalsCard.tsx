@@ -133,7 +133,7 @@ export function GoalsCard({ slug, canEdit }: { slug: string; canEdit: boolean })
         </div>
       ) : (
         <div className={loading ? "opacity-60" : ""}>
-          <GoalLines lines={d.lines} month={d.month} currency={d.currency} variant="tile" />
+          <GoalLines lines={d.lines} labels={d.labels} month={d.month} currency={d.currency} variant="tile" />
           <p className="mt-3 text-xs text-zinc-500">{goalsFootnote(d)}</p>
         </div>
       )}
