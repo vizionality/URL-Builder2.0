@@ -492,6 +492,7 @@ function GoalsSection({ goals }: { goals: GoalsView }) {
       <Card>
         <GoalLines
           lines={goals.lines}
+          labels={goals.labels}
           month={goals.month}
           currency={goals.currency}
           variant="tile"

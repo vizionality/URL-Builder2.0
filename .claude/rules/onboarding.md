@@ -24,8 +24,15 @@ paths:
   Each says done or links to where it's done; "N of M required steps done".
 - What the answers change so far: the nonprofit steps, and Claude in Campaign Plans gets a line about the
   organization (`profileText`: Ad Grants campaigns for a nonprofit, Shopping and Performance Max for e-commerce,
-  LinkedIn for B2B). Not yet (backlog): the main result on dashboards, goals and reports, default layouts and UTM
-  Options, sector warnings in the plan checks.
+  LinkedIn for B2B). The main type sets the main result (`lib/main-result.ts`, unit-tested; only the main type
+  counts): purchases for e-commerce, donations for a nonprofit once its donation event is picked, else leads (key
+  events). It drives the dashboard's Main result card and Monthly goals (see `dashboard.md`, `goals.md`).
+- Donations card (main type Nonprofit only): the GA4 key event that counts as a donation, typed or picked from the
+  property's key events, in `clients.donation_event` (migration `20261221_client_donation_event.sql`; until it runs
+  the card says to run it). Saved by admins with `PATCH /api/clients` `{ slug, donationEvent }` (a GA4 event name or
+  null; activity `clients.donation_event`). Counted with GA4's per-event key event metric (`keyEvents:<event>`).
+- Not yet (backlog): the main result in Reports and Campaign Performance, default layouts and UTM Options, sector
+  warnings in the plan checks.
 
 ### Integrations (/integrations)
 - A tile per platform (icon, name, status) linking to its setup page: /integrations/google-analytics

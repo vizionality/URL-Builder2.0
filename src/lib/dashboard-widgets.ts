@@ -29,6 +29,13 @@ export const WIDGETS: WidgetDef[] = [
   { id: "sc.sessions", title: "Sessions", description: "Sessions started, with % change.", category: "Summary", size: "scorecard" },
   { id: "sc.engagementRate", title: "Engagement rate", description: "Share of sessions that were engaged.", category: "Summary", size: "scorecard" },
   { id: "sc.avgSessionDuration", title: "Avg session duration", description: "Average length of a session.", category: "Summary", size: "scorecard" },
+  {
+    id: "sc.mainResult",
+    title: "Main result",
+    description: "The client's main result (Onboarding page): purchases, donations or leads, with % change.",
+    category: "Summary",
+    size: "scorecard",
+  },
   { id: "sc.generateLead", title: "Generate Lead", description: "generate_lead events, with % change.", category: "Summary", size: "scorecard" },
   // The client's monthly goals (components/goals/GoalsCard.tsx): not GA4 report data, and
   // not on share links.

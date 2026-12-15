@@ -42,6 +42,9 @@ export type ClientRecord = {
   org_types?: string[];
   main_org_type?: string | null;
   sector?: string | null;
+  // The GA4 key event that counts as a donation (migration
+  // 20261221_client_donation_event.sql; missing until it runs): lib/main-result.ts.
+  donation_event?: string | null;
 };
 
 export const CLAUDE_ADS_IMAGES_MIGRATION = "20261215_claude_ads_images.sql";
@@ -63,6 +66,7 @@ type ClientFields = Partial<
     | "org_types"
     | "main_org_type"
     | "sector"
+    | "donation_event"
   >
 >;
 

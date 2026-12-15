@@ -8,7 +8,10 @@ paths:
 
 ### Monthly goals (Clients page and dashboard)
 - Monthly targets per client, each optional: leads (GA4 key events, `detectKeyMetric`), sessions (GA4), Google Ads
-  spend and Google Ads cost per lead (synced spend divided by synced conversions; lower is better). Pure logic in
+  spend and Google Ads cost per lead (synced spend divided by synced conversions; lower is better). The leads goal
+  counts the client's main result (`lib/main-result.ts`, from the Onboarding page: GA4 purchases for e-commerce, the
+  picked donation key event for a nonprofit, else key events) and is named for it ("Purchases", "Donations", "Cost
+  per donation"): `GoalsView.labels` / `GoalsEdit.labels` (`goalLabels`), the same `leads` column. Pure logic in
   `lib/goals.ts` (unit-tested), the daily numbers in `lib/goals-progress.ts`, the editor, lines and card in
   `components/goals/`.
 - Data (migration `20261014_client_goals.sql`, RLS-no-policies, only `lib/goals-store.ts` queries it): `client_goals`,

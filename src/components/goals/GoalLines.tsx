@@ -6,7 +6,7 @@
 // `note` shows why a goal can't be measured some other way (the monthly
 // report's print and portal use the client's words).
 import { AlertTriangle, CircleAlert, CircleCheck, Clock, type LucideIcon } from "lucide-react";
-import { GOAL_INFO, goalText, statusLabel, type GoalLine, type Tone } from "@/lib/goals";
+import { goalLabel, goalShort, goalText, type GoalLabels, statusLabel, type GoalLine, type Tone } from "@/lib/goals";
 
 const TONES: Record<Tone, { text: string; solid: string; light: string; Icon: LucideIcon }> = {
   good: { text: "text-green-700", solid: "bg-green-600", light: "bg-green-200", Icon: CircleCheck },
@@ -51,8 +51,11 @@ export function GoalLines({
   currency,
   variant,
   note,
+  labels,
 }: {
   lines: GoalLine[];
+  // The client's names for the leads goals (GoalsView.labels).
+  labels?: GoalLabels;
   month: string;
   currency: string | null;
   variant: "compact" | "tile";
@@ -64,11 +67,11 @@ export function GoalLines({
     return (
       <ul className="space-y-2.5">
         {lines.map((l) => {
-          const w = goalText(l, month, currency);
+          const w = goalText(l, month, currency, labels);
           return (
             <li key={l.metric} title={w.detail}>
               <div className="flex items-center justify-between gap-2">
-                <span className="truncate text-xs text-zinc-500">{GOAL_INFO[l.metric].short}</span>
+                <span className="truncate text-xs text-zinc-500">{goalShort(l.metric, labels)}</span>
                 <GoalStatus line={l} small />
               </div>
               <p className="truncate text-xs text-zinc-500">
@@ -87,11 +90,11 @@ export function GoalLines({
     // As many tiles a row as fit at 13rem or more each, sharing the width.
     <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-3">
       {lines.map((l) => {
-        const w = goalText(l, month, currency);
+        const w = goalText(l, month, currency, labels);
         return (
           <li key={l.metric} className="rounded-lg border border-zinc-100 bg-zinc-50/50 p-3">
             <div className="flex items-start justify-between gap-2">
-              <span className="text-xs font-medium text-zinc-600">{GOAL_INFO[l.metric].label}</span>
+              <span className="text-xs font-medium text-zinc-600">{goalLabel(l.metric, labels)}</span>
               <GoalStatus line={l} />
             </div>
             <p className="mt-1 flex flex-wrap items-baseline gap-x-1.5">

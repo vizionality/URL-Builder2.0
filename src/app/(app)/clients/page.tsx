@@ -179,7 +179,7 @@ function ClientCard({ c, canShare, onEditGoals }: { c: Overview; canShare: boole
               </button>
             )}
           </div>
-          <GoalLines lines={goals.lines} month={goals.month} currency={goals.currency} variant="compact" />
+          <GoalLines lines={goals.lines} labels={goals.labels} month={goals.month} currency={goals.currency} variant="compact" />
         </div>
       )}
       {c.flags.length > 0 && (

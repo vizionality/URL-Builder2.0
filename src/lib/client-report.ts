@@ -27,6 +27,7 @@ import {
 } from "@/lib/explain";
 import {
   GOAL_INFO,
+  goalLabel,
   addMonths,
   clientGoalLines,
   daysIn,
@@ -658,8 +659,8 @@ export function reportDataText(r: MonthlyReport, x: ReportExtras): string {
     const goals = r.goals;
     lines.push("", `Goals for ${monthLabel(goals.month)}:`);
     for (const l of goals.lines) {
-      const w = goalText(l, goals.month, goals.currency);
-      const label = GOAL_INFO[l.metric].label;
+      const w = goalText(l, goals.month, goals.currency, goals.labels);
+      const label = goalLabel(l.metric, goals.labels);
       if (l.status === "unavailable") lines.push(`- ${label}: goal ${w.value}; can't be measured (${clean(w.detail, 160)})`);
       else lines.push(`- ${label}: ${w.value} ${w.sub}. ${w.detail} Status: ${statusLabel(l)}.`);
     }
@@ -855,9 +856,10 @@ export function reportCsv(r: MonthlyReport): Record<string, string>[] {
     for (const l of r.goals.lines) {
       const money = GOAL_INFO[l.metric].money;
       const f = money ? csvMoney : csvCount;
-      row("Goals", GOAL_INFO[l.metric].label, `Goal (${statusLabel(l)})`, f(l.target), "", "");
-      if (l.actual != null) row("Goals", GOAL_INFO[l.metric].label, p.partial ? "So far" : "Result", f(l.actual), "", "");
-      if (l.projected != null) row("Goals", GOAL_INFO[l.metric].label, "Projected", f(l.projected), "", "");
+      const label = goalLabel(l.metric, r.goals.labels);
+      row("Goals", label, `Goal (${statusLabel(l)})`, f(l.target), "", "");
+      if (l.actual != null) row("Goals", label, p.partial ? "So far" : "Result", f(l.actual), "", "");
+      if (l.projected != null) row("Goals", label, "Projected", f(l.projected), "", "");
     }
   }
 

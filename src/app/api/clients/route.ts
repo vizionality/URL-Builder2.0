@@ -1,5 +1,6 @@
 import { forbidUnless, getAppUser, type AppUser } from "@/lib/team";
 import { NextRequest, NextResponse } from "next/server";
+import { DONATION_MIGRATION, cleanEventName } from "@/lib/main-result";
 import { PROFILE_MIGRATION, cleanProfile, orgLabel, profileOf, sectorLabel } from "@/lib/onboarding";
 import { CLAUDE_ADS_IMAGES_MIGRATION, createClientRecord, getClientBySlug, listClients, updateClient, type ClientRecord } from "@/lib/clients";
 import { getGoogleAccount, getPlan } from "@/lib/google-accounts";
@@ -87,6 +88,7 @@ export async function PATCH(req: NextRequest) {
   if (!client) return NextResponse.json({ error: "Unknown client." }, { status: 404 });
   if (typeof body.claudeAdsImages === "boolean") return adsImages(me, client, body.claudeAdsImages);
   if (body.profile !== undefined) return saveProfile(me, client, body.profile);
+  if (body.donationEvent !== undefined) return saveDonationEvent(me, client, body.donationEvent);
   if (typeof body.layoutLocked !== "boolean") return NextResponse.json({ error: "layoutLocked is required." }, { status: 400 });
   try {
     await updateClient(me.id, client.slug, { layout_locked: body.layoutLocked });
@@ -133,4 +135,24 @@ async function saveProfile(me: AppUser, client: ClientRecord, v: unknown): Promi
     recordActivity(me, "clients.profile", { types: profile.types.map(orgLabel), sector: profile.sector ? sectorLabel(profile.sector) : null }, client);
   }
   return NextResponse.json({ ok: true, profile });
+}
+
+// The GA4 key event that counts as a donation; null or "" clears it.
+async function saveDonationEvent(me: AppUser, client: ClientRecord, v: unknown): Promise<NextResponse> {
+  const event = v === null || v === "" ? null : cleanEventName(v);
+  if (v !== null && v !== "" && !event) {
+    return NextResponse.json({ error: "Use the GA4 event's name: letters, digits and underscores, starting with a letter." }, { status: 400 });
+  }
+  // The column is missing until the migration runs.
+  if (client.donation_event === undefined) {
+    return NextResponse.json({ error: `Run supabase/migrations/${DONATION_MIGRATION} in Supabase first.`, code: "setup" }, { status: 503 });
+  }
+  try {
+    await updateClient(me.id, client.slug, { donation_event: event });
+  } catch (err) {
+    console.error("clients: donation event save failed:", err instanceof Error ? err.message.slice(0, 200) : "unknown");
+    return NextResponse.json({ error: "Couldn't save it. Try again." }, { status: 500 });
+  }
+  if (event !== (client.donation_event ?? null)) recordActivity(me, "clients.donation_event", { event }, client);
+  return NextResponse.json({ ok: true, donationEvent: event });
 }

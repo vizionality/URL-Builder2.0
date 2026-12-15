@@ -35,7 +35,10 @@ paths:
 - A GA4 report modeled on the Hearthside Looker Studio dashboard. Header: session medium
   and session campaign dropdowns plus a Looker-style date picker (presets with This/Last submenus, Include today, Start/End calendars; default This year to date).
 - Tiles: seven summary scorecards (Views, Total users, New users, Sessions, Engagement rate,
-  Avg session duration, Generate Lead) with %Δ vs the previous period; Total Users Overview
+  Avg session duration, Generate Lead) with %Δ vs the previous period, plus Main result in the catalog (not in the
+  default layout yet): the client's main result (`lib/main-result.ts`: purchases, donations or leads, from the
+  Onboarding page), read by the overview route in a report of its own so a failure there shows "-" and nothing else
+  breaks; Total Users Overview
   (monthly, this year vs previous year; metric dropdown: total/new/returning users, sessions,
   engaged sessions); Channel Group pie; Top States bar; US Geo Map (metric dropdowns on the pie,
   on Top States shared with the map and its city view, and on Top Traffic Sources: total/new

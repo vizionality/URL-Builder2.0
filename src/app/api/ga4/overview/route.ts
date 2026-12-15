@@ -13,8 +13,12 @@ import {
   ga4FailureMessage,
   Ga4Error,
   rowMetricValues,
+  runReport,
   type RawRow,
 } from "@/lib/ga4-api";
+import { getClientBySlug } from "@/lib/clients";
+import { profileOf } from "@/lib/onboarding";
+import { LEADS, mainResultOf, resultMetric } from "@/lib/main-result";
 
 
 function num(r: RawRow | undefined, i = 0): number {
@@ -166,8 +170,26 @@ export async function GET(request: Request) {
       plan.push(["page", optionList("pagePath", 200)]);
     }
 
+    // The Main result card: what counts as the client's main result (its main
+    // organization type). Run on its own, so a donation event that isn't a
+    // key event any more can't fail the rest of the page.
+    const mainRead = async () => {
+      if (!parts.has("summary")) return null;
+      const client = await getClientBySlug(user.id, clientSlug).catch(() => null);
+      const result = client ? mainResultOf(profileOf(client), client.donation_event) : LEADS;
+      const rows = await runReport(
+        propertyId,
+        token,
+        { dateRanges: withPrev, metrics: [{ name: resultMetric(result, keyMetric) }], ...filt },
+        request.signal
+      ).catch(() => null);
+      return { result, rows };
+    };
     // Batch calls of five, two at a time.
-    const results = await batchRunReports(propertyId, token, plan.map(([, body]) => body), request.signal);
+    const [results, main] = await Promise.all([
+      batchRunReports(propertyId, token, plan.map(([, body]) => body), request.signal),
+      mainRead(),
+    ]);
     const got = (key: string): RawRow[] => results[plan.findIndex(([k]) => k === key)] ?? [];
     const [scoreRes, leadRes, channelRes, statesRes, monthlyRes, returningRes, geoRes] =
       ["score", "lead", "channel", "states", "monthly", "returning", "geo"].map(got);
@@ -189,6 +211,14 @@ export async function GET(request: Request) {
       engagementRate: { value: num(cur, 4) * 100, prev: num(pre, 4) * 100 },
       avgSessionDuration: { value: num(cur, 5), prev: num(pre, 5) },
       generateLead: { value: num(leadCur, 0), prev: num(leadPre, 0) },
+      // Null when it couldn't be read.
+      mainResult: main?.rows
+        ? {
+            label: main.result.label,
+            value: num(byRange(main.rows, "date_range_0"), 0),
+            prev: num(byRange(main.rows, "date_range_1"), 0),
+          }
+        : null,
     };
 
     const channelGroup = channelRes.map((r) => ({

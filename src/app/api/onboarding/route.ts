@@ -41,6 +41,10 @@ export async function GET(req: NextRequest) {
     profile: state.profile,
     // The profile columns are missing until the migration runs.
     profileSetup: Array.isArray(client.org_types),
+    // The GA4 key event that counts as a donation; its column is missing
+    // until migration 20261221_client_donation_event.sql runs.
+    donationEvent: client.donation_event ?? null,
+    donationSetup: client.donation_event !== undefined,
     steps: setupSteps(state),
   });
 }

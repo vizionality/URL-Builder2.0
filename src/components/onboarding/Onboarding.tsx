@@ -7,9 +7,17 @@ import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
 import { api, useClientPath, useClientSlug } from "@/lib/client-scope";
 import { hasRole, useMe } from "@/lib/use-me";
+import { DONATION_MIGRATION } from "@/lib/main-result";
 import { ORG_TYPES, PROFILE_MIGRATION, SECTORS, setupProgress, type OrgProfile, type OrgType, type SetupStep } from "@/lib/onboarding";
 
-type Data = { client: { name: string; domain: string | null }; profile: OrgProfile; profileSetup: boolean; steps: SetupStep[] };
+type Data = {
+  client: { name: string; domain: string | null };
+  profile: OrgProfile;
+  profileSetup: boolean;
+  donationEvent: string | null;
+  donationSetup: boolean;
+  steps: SetupStep[];
+};
 
 const button = "inline-flex items-center gap-2 rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50";
 const secondary = "inline-flex items-center rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50";
@@ -65,6 +73,9 @@ export function Onboarding() {
               </ol>
             </Card>
             <ProfileCard key={JSON.stringify(data.profile)} profile={data.profile} setup={data.profileSetup} onSaved={load} />
+            {data.profile.main === "nonprofit" && (
+              <DonationCard key={data.donationEvent ?? ""} event={data.donationEvent} setup={data.donationSetup} onSaved={load} />
+            )}
           </>
         )}
       </main>
@@ -194,5 +205,84 @@ function ProfileCard({ profile, setup, onSaved }: { profile: OrgProfile; setup: 
         {!canEdit && <p className="mt-3 text-xs text-zinc-500">Only admins change this.</p>}
       </Card>
     </div>
+  );
+}
+
+// A nonprofit's main result is donations: which GA4 key event counts one.
+// Until it's picked, the main result stays leads (all key events).
+function DonationCard({ event, setup, onSaved }: { event: string | null; setup: boolean; onSaved: () => Promise<void> }) {
+  const me = useMe();
+  const canEdit = hasRole(me, "admin");
+  const slug = useClientSlug();
+  const [value, setValue] = useState(event ?? "");
+  const [keyEvents, setKeyEvents] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // The property's key events, as suggestions (the last 90 days).
+  useEffect(() => {
+    if (!canEdit) return;
+    const end = new Date();
+    const start = new Date(end.getTime() - 90 * 86_400_000);
+    const iso = (d: Date) => d.toISOString().slice(0, 10);
+    fetch(api(`/api/ga4/key-events?startDate=${iso(start)}&endDate=${iso(end)}`), { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setKeyEvents(Array.isArray(d?.keyEvents) ? d.keyEvents.filter((k: unknown): k is string => typeof k === "string") : []))
+      .catch(() => setKeyEvents([]));
+  }, [canEdit]);
+
+  const save = async () => {
+    setSaving(true);
+    setNote(null);
+    try {
+      const r = await fetch("/api/clients", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ slug, donationEvent: value.trim() || null }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error ?? "Couldn't save it.");
+      setNote({ ok: true, text: "Saved." });
+      await onSaved();
+    } catch (e) {
+      setNote({ ok: false, text: e instanceof Error ? e.message : "Couldn't save it." });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Card
+      title="Donations"
+      description="The GA4 key event that counts as a donation. It becomes the main result on the dashboard's Main result card and in Monthly goals. Until it's set, the main result is leads (all key events)."
+    >
+      {!setup && <p className="mb-3 text-sm text-zinc-600">An admin needs to run supabase/migrations/{DONATION_MIGRATION} in Supabase to save this.</p>}
+      <label className="block text-sm font-medium text-zinc-900">
+        GA4 key event
+        <input
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          disabled={!canEdit || !setup}
+          list="donation-key-events"
+          placeholder="donate"
+          className="mt-1 block w-full max-w-xs rounded-md border border-zinc-200 bg-white px-2 py-1.5 text-sm font-normal text-zinc-900 focus:border-green-500 focus:outline-none"
+        />
+        <datalist id="donation-key-events">
+          {keyEvents.map((k) => (
+            <option key={k} value={k} />
+          ))}
+        </datalist>
+      </label>
+      {canEdit && setup && (
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <button type="button" onClick={save} disabled={saving} className={button}>
+            {saving && <Loader2 size={14} className="animate-spin" />}
+            Save
+          </button>
+          {note && <span className={`text-sm ${note.ok ? "text-green-700" : "text-red-700"}`}>{note.text}</span>}
+        </div>
+      )}
+      {!canEdit && <p className="mt-3 text-xs text-zinc-500">Only admins change this.</p>}
+    </Card>
   );
 }
