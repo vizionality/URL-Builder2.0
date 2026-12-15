@@ -1,0 +1,451 @@
+// Campaign Audit: a Google Ads account's settings checked against the team's
+// audit list, from a snapshot the nightly sync reads (SELECT only, every
+// linked account that isn't an Ad Grants account). Pure, unit-tested
+// (test/campaign-audit.test.ts): the queries, reading Google's answers into a
+// small snapshot, and the scorecards on read. Nothing is ever changed in the
+// Ads account.
+//
+// The checks follow the team's audit script: the account (auto-tagging, call
+// reporting, the tracking template, optimization score, business logo and
+// name, conversion actions) and each enabled campaign (naming, networks, end
+// date, ad rotation, location options, bidding, tracking, ad schedule,
+// languages, locations). The ad group, ad, asset and conversion scorecards
+// read the same snapshot (see the backlog).
+
+type Json = Record<string, unknown>;
+const obj = (v: unknown): Json | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Json) : null);
+const str = (v: unknown): string | null => (typeof v === "string" && v ? v : typeof v === "number" ? String(v) : null);
+const num = (v: unknown): number | null => {
+  const n = typeof v === "number" ? v : typeof v === "string" && v ? Number(v) : NaN;
+  return Number.isFinite(n) ? n : null;
+};
+const bool = (v: unknown): boolean => v === true || v === "true";
+
+// The tracking template an account is expected to have, unless the client sets
+// its own on the page.
+export const DEFAULT_TRACKING_TEMPLATE = "{lpurl}?utm_source=google&utm_medium=cpc&utm_campaign={_campaign}&utm_term={keyword}";
+export const MAX_TEMPLATE_CHARS = 2000;
+
+// Campaign kinds by name, for the checks that depend on them (Search partners).
+export const NAMING = {
+  nb: /non[-_ ]?brand|(^|[-_ ])nb([-_ ]|$)/i,
+  comp: /competitor|(^|[-_ ])comp([-_ ]|$)/i,
+  brand: /brand/i,
+};
+
+const LIVE_CAMPAIGN = "campaign.status = 'ENABLED'";
+const notRemoved = (field: string) => `${field} != 'REMOVED'`;
+
+export type AuditPart =
+  | "customer"
+  | "campaigns"
+  | "dates"
+  | "criteria"
+  | "ad_groups"
+  | "ad_group_criteria"
+  | "ads"
+  | "campaign_assets"
+  | "account_assets"
+  | "conversions";
+
+// One read each. `dates` has a plainer form for API versions that still name
+// the fields start_date and end_date.
+export const AUDIT_QUERIES: Record<AuditPart, string> = {
+  customer:
+    "SELECT customer.id, customer.descriptive_name, customer.auto_tagging_enabled, customer.tracking_url_template, " +
+    "customer.optimization_score, customer.call_reporting_setting.call_reporting_enabled FROM customer",
+  campaigns:
+    "SELECT campaign.id, campaign.name, campaign.advertising_channel_type, campaign.bidding_strategy_type, " +
+    "campaign.ad_serving_optimization_status, campaign.network_settings.target_google_search, " +
+    "campaign.network_settings.target_search_network, campaign.network_settings.target_content_network, " +
+    "campaign.geo_target_type_setting.positive_geo_target_type, campaign.geo_target_type_setting.negative_geo_target_type, " +
+    `campaign.tracking_url_template, campaign.optimization_score FROM campaign WHERE ${LIVE_CAMPAIGN}`,
+  dates: `SELECT campaign.id, campaign.start_date_time, campaign.end_date_time FROM campaign WHERE ${LIVE_CAMPAIGN}`,
+  criteria:
+    "SELECT campaign.id, campaign_criterion.type, campaign_criterion.negative, " +
+    "campaign_criterion.language.language_constant, campaign_criterion.location.geo_target_constant " +
+    `FROM campaign_criterion WHERE ${LIVE_CAMPAIGN} AND ${notRemoved("campaign_criterion.status")} ` +
+    "AND campaign_criterion.type IN ('LANGUAGE', 'LOCATION', 'AD_SCHEDULE')",
+  ad_groups:
+    "SELECT campaign.id, ad_group.id, ad_group.name, ad_group.type, ad_group.targeting_setting.target_restrictions " +
+    `FROM ad_group WHERE ${LIVE_CAMPAIGN} AND ${notRemoved("ad_group.status")}`,
+  ad_group_criteria:
+    "SELECT ad_group.id, ad_group_criterion.type, ad_group_criterion.negative, ad_group_criterion.keyword.match_type, " +
+    "ad_group_criterion.quality_info.quality_score FROM ad_group_criterion " +
+    `WHERE ${LIVE_CAMPAIGN} AND ${notRemoved("ad_group_criterion.status")}`,
+  ads:
+    "SELECT campaign.id, ad_group.id, ad_group_ad.ad.id, ad_group_ad.status, ad_group_ad.ad.type, ad_group_ad.ad_strength, " +
+    "ad_group_ad.policy_summary.approval_status, ad_group_ad.ad.responsive_search_ad.headlines, " +
+    `ad_group_ad.ad.responsive_search_ad.descriptions FROM ad_group_ad WHERE ${LIVE_CAMPAIGN} AND ${notRemoved("ad_group_ad.status")}`,
+  campaign_assets: `SELECT campaign.id, campaign_asset.field_type FROM campaign_asset WHERE ${LIVE_CAMPAIGN} AND ${notRemoved("campaign_asset.status")}`,
+  account_assets: `SELECT customer_asset.field_type FROM customer_asset WHERE ${notRemoved("customer_asset.status")}`,
+  conversions:
+    "SELECT conversion_action.id, conversion_action.name, conversion_action.status, conversion_action.type, " +
+    "conversion_action.primary_for_goal, conversion_action.counting_type, conversion_action.click_through_lookback_window_days, " +
+    `conversion_action.view_through_lookback_window_days, conversion_action.category FROM conversion_action WHERE ${notRemoved("conversion_action.status")}`,
+};
+export const AUDIT_FALLBACKS: Partial<Record<AuditPart, string>> = {
+  dates: `SELECT campaign.id, campaign.start_date, campaign.end_date FROM campaign WHERE ${LIVE_CAMPAIGN}`,
+};
+
+export type AuditSnapshot = {
+  account: {
+    name: string | null;
+    autoTagging: boolean;
+    trackingTemplate: string | null;
+    optimizationScore: number | null;
+    callReporting: boolean;
+  };
+  campaigns: {
+    id: string;
+    name: string;
+    channel: string | null;
+    bidding: string | null;
+    rotation: string | null;
+    searchPartners: boolean;
+    display: boolean;
+    geoPositive: string | null;
+    geoNegative: string | null;
+    trackingTemplate: string | null;
+    endDate: string | null;
+    adSchedule: boolean;
+    languages: number;
+    locations: number;
+  }[];
+  adGroups: {
+    campaignId: string;
+    id: string;
+    name: string;
+    type: string | null;
+    targeting: { dimension: string; bidOnly: boolean }[];
+    keywords: number;
+    matches: Record<string, number>;
+    minQualityScore: number | null;
+    audiences: number;
+  }[];
+  ads: {
+    campaignId: string;
+    adGroupId: string;
+    id: string;
+    type: string | null;
+    status: string | null;
+    strength: string | null;
+    approval: string | null;
+    headlines: number;
+    descriptions: number;
+  }[];
+  // Assets by field type: each campaign's, and the account's own.
+  campaignAssets: Record<string, Record<string, number>>;
+  accountAssets: Record<string, number>;
+  conversions: {
+    name: string;
+    status: string | null;
+    type: string | null;
+    category: string | null;
+    primary: boolean;
+    clickDays: number | null;
+    viewDays: number | null;
+  }[];
+};
+
+const idOf = (r: Json, key: string): string | null => str(obj(r[key])?.id);
+const count = (m: Record<string, number>, k: string | null) => {
+  if (k) m[k] = (m[k] ?? 0) + 1;
+};
+
+// Google writes a campaign without an end date as ending on 2037-12-30.
+export function endDateOf(v: unknown): string | null {
+  const d = str(v)?.slice(0, 10) ?? null;
+  return d && d < "2037-12-30" ? d : null;
+}
+
+// Google's answers (searchStream rows, camelCase) into the snapshot.
+export function auditSnapshot(parts: Record<AuditPart, Json[]>): AuditSnapshot {
+  const cust = obj(parts.customer[0]?.customer) ?? {};
+  const account: AuditSnapshot["account"] = {
+    name: str(cust.descriptiveName),
+    autoTagging: bool(cust.autoTaggingEnabled),
+    trackingTemplate: str(cust.trackingUrlTemplate),
+    optimizationScore: num(cust.optimizationScore),
+    callReporting: bool(obj(cust.callReportingSetting)?.callReportingEnabled),
+  };
+
+  const ends = new Map<string, string | null>();
+  for (const r of parts.dates) {
+    const c = obj(r.campaign);
+    const id = idOf(r, "campaign");
+    if (c && id) ends.set(id, endDateOf(c.endDateTime ?? c.endDate));
+  }
+  const crit = new Map<string, { schedule: boolean; languages: number; locations: number }>();
+  for (const r of parts.criteria) {
+    const id = idOf(r, "campaign");
+    const c = obj(r.campaignCriterion);
+    if (!id || !c) continue;
+    const x = crit.get(id) ?? { schedule: false, languages: 0, locations: 0 };
+    if (c.type === "AD_SCHEDULE") x.schedule = true;
+    if (c.type === "LANGUAGE" && str(obj(c.language)?.languageConstant)) x.languages++;
+    if (c.type === "LOCATION" && !bool(c.negative) && str(obj(c.location)?.geoTargetConstant)) x.locations++;
+    crit.set(id, x);
+  }
+  const campaigns: AuditSnapshot["campaigns"] = [];
+  for (const r of parts.campaigns) {
+    const c = obj(r.campaign);
+    const id = idOf(r, "campaign");
+    if (!c || !id) continue;
+    const net = obj(c.networkSettings) ?? {};
+    const geo = obj(c.geoTargetTypeSetting) ?? {};
+    const x = crit.get(id) ?? { schedule: false, languages: 0, locations: 0 };
+    campaigns.push({
+      id,
+      name: str(c.name) ?? id,
+      channel: str(c.advertisingChannelType),
+      bidding: str(c.biddingStrategyType),
+      rotation: str(c.adServingOptimizationStatus),
+      searchPartners: bool(net.targetSearchNetwork),
+      display: bool(net.targetContentNetwork),
+      geoPositive: str(geo.positiveGeoTargetType),
+      geoNegative: str(geo.negativeGeoTargetType),
+      trackingTemplate: str(c.trackingUrlTemplate),
+      endDate: ends.get(id) ?? null,
+      adSchedule: x.schedule,
+      languages: x.languages,
+      locations: x.locations,
+    });
+  }
+
+  const byGroup = new Map<string, { keywords: number; matches: Record<string, number>; minQualityScore: number | null; audiences: number }>();
+  for (const r of parts.ad_group_criteria) {
+    const id = idOf(r, "adGroup");
+    const c = obj(r.adGroupCriterion);
+    if (!id || !c) continue;
+    const x = byGroup.get(id) ?? { keywords: 0, matches: {}, minQualityScore: null, audiences: 0 };
+    if (c.type === "KEYWORD" && !bool(c.negative)) {
+      x.keywords++;
+      count(x.matches, str(obj(c.keyword)?.matchType));
+      const qs = num(obj(c.qualityInfo)?.qualityScore);
+      if (qs !== null) x.minQualityScore = x.minQualityScore === null ? qs : Math.min(x.minQualityScore, qs);
+    }
+    if (c.type === "USER_LIST" || c.type === "USER_INTEREST" || c.type === "CUSTOM_AUDIENCE") x.audiences++;
+    byGroup.set(id, x);
+  }
+  const adGroups: AuditSnapshot["adGroups"] = [];
+  for (const r of parts.ad_groups) {
+    const g = obj(r.adGroup);
+    const id = idOf(r, "adGroup");
+    const campaignId = idOf(r, "campaign");
+    if (!g || !id || !campaignId) continue;
+    const restrictions = obj(g.targetingSetting)?.targetRestrictions;
+    adGroups.push({
+      campaignId,
+      id,
+      name: str(g.name) ?? id,
+      type: str(g.type),
+      targeting: (Array.isArray(restrictions) ? restrictions : []).map((t) => ({
+        dimension: str(obj(t)?.targetingDimension) ?? "?",
+        bidOnly: bool(obj(t)?.bidOnly),
+      })),
+      ...(byGroup.get(id) ?? { keywords: 0, matches: {}, minQualityScore: null, audiences: 0 }),
+    });
+  }
+
+  const ads: AuditSnapshot["ads"] = [];
+  for (const r of parts.ads) {
+    const aga = obj(r.adGroupAd);
+    const ad = obj(aga?.ad);
+    const campaignId = idOf(r, "campaign");
+    const adGroupId = idOf(r, "adGroup");
+    const id = str(ad?.id);
+    if (!aga || !ad || !campaignId || !adGroupId || !id) continue;
+    const rsa = obj(ad.responsiveSearchAd) ?? {};
+    ads.push({
+      campaignId,
+      adGroupId,
+      id,
+      type: str(ad.type),
+      status: str(aga.status),
+      strength: str(aga.adStrength),
+      approval: str(obj(aga.policySummary)?.approvalStatus),
+      headlines: Array.isArray(rsa.headlines) ? rsa.headlines.length : 0,
+      descriptions: Array.isArray(rsa.descriptions) ? rsa.descriptions.length : 0,
+    });
+  }
+
+  const campaignAssets: AuditSnapshot["campaignAssets"] = {};
+  for (const r of parts.campaign_assets) {
+    const id = idOf(r, "campaign");
+    if (id) count((campaignAssets[id] ??= {}), str(obj(r.campaignAsset)?.fieldType));
+  }
+  const accountAssets: AuditSnapshot["accountAssets"] = {};
+  for (const r of parts.account_assets) count(accountAssets, str(obj(r.customerAsset)?.fieldType));
+
+  const conversions: AuditSnapshot["conversions"] = [];
+  for (const r of parts.conversions) {
+    const a = obj(r.conversionAction);
+    if (!a) continue;
+    conversions.push({
+      name: str(a.name) ?? str(a.id) ?? "",
+      status: str(a.status),
+      type: str(a.type),
+      category: str(a.category),
+      primary: bool(a.primaryForGoal),
+      clickDays: num(a.clickThroughLookbackWindowDays),
+      viewDays: num(a.viewThroughLookbackWindowDays),
+    });
+  }
+
+  return { account, campaigns, adGroups, ads, campaignAssets, accountAssets, conversions };
+}
+
+// ---------- Scorecards ----------
+
+export type Result = "pass" | "fail" | "review" | "na" | "info";
+export type Cell = { result: Result; text: string };
+
+const cell = (result: Result, text = ""): Cell => ({ result, text });
+const passIf = (ok: boolean, text = ""): Cell => cell(ok ? "pass" : "fail", text);
+// Google's codes in plain words ("ROTATE_INDEFINITELY" to "rotate indefinitely").
+export const plain = (v: string | null) => (v ? v.replace(/_/g, " ").toLowerCase() : "");
+const pct = (v: number | null) => (v === null ? "n/a" : `${Math.round(v * 100)}%`);
+
+// The template the client expects (blank means the default).
+export function cleanTemplate(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const t = v.trim().slice(0, MAX_TEMPLATE_CHARS);
+  return t || null;
+}
+
+const sameTemplate = (a: string, b: string) => a.trim().replace(/\s+/g, "") === b.trim().replace(/\s+/g, "");
+
+export type AccountCheck = { check: string; cell: Cell; note: string };
+
+export function accountChecks(s: AuditSnapshot, expectedTemplate: string | null): AccountCheck[] {
+  const expected = expectedTemplate ?? DEFAULT_TRACKING_TEMPLATE;
+  const a = s.account;
+  const types = new Set([...Object.keys(s.accountAssets), ...Object.values(s.campaignAssets).flatMap((m) => Object.keys(m))]);
+  const primaries = s.conversions.filter((c) => c.primary);
+  const enabled = primaries.filter((c) => c.status === "ENABLED");
+  const tmpl = a.trackingTemplate;
+  return [
+    { check: "Auto-tagging on", cell: passIf(a.autoTagging, a.autoTagging ? "On" : "Off"), note: "GA4 needs it to see Google Ads clicks." },
+    {
+      check: "Call reporting off",
+      cell: a.callReporting ? cell("review", "On") : cell("pass", "Off"),
+      note: "On is fine when the client tracks calls from ads.",
+    },
+    {
+      check: "Account tracking template",
+      cell: !tmpl ? cell("fail", "None") : sameTemplate(tmpl, expected) ? cell("pass", tmpl) : cell("review", tmpl),
+      note: `Expected: ${expected}`,
+    },
+    {
+      check: "Optimization score 80% or more",
+      cell: a.optimizationScore === null ? cell("na", "n/a") : passIf(a.optimizationScore >= 0.8, pct(a.optimizationScore)),
+      note: "Google's own score of the account's settings.",
+    },
+    { check: "Enhanced conversions", cell: cell("review", "Check in Google Ads"), note: "The API doesn't say for web conversions." },
+    { check: "Business logo", cell: passIf(types.has("BUSINESS_LOGO"), types.has("BUSINESS_LOGO") ? "Set" : "Missing"), note: "" },
+    { check: "Business name", cell: passIf(types.has("BUSINESS_NAME"), types.has("BUSINESS_NAME") ? "Set" : "Missing"), note: "" },
+    {
+      check: "One primary conversion action",
+      cell: enabled.length === 1 ? cell("pass", "1") : cell("review", String(enabled.length)),
+      note: `${enabled.length} primary and enabled, of ${s.conversions.length} in all.`,
+    },
+    {
+      check: "Primary conversions enabled",
+      cell: primaries.length && enabled.length === primaries.length ? cell("pass", `${enabled.length} of ${primaries.length}`) : cell("review", `${enabled.length} of ${primaries.length}`),
+      note: "",
+    },
+    {
+      check: "Conversion window (primary)",
+      cell: cell("review", primaries.length ? `${primaries[0].clickDays ?? "?"} day click, ${primaries[0].viewDays ?? "?"} day view` : "n/a"),
+      note: "Check it suits how long the client's customers take to decide.",
+    },
+  ];
+}
+
+export type CampaignKind = "brand" | "non-brand" | "competitor" | "other";
+
+export function campaignKind(name: string): CampaignKind {
+  if (NAMING.nb.test(name)) return "non-brand";
+  if (NAMING.comp.test(name)) return "competitor";
+  if (NAMING.brand.test(name)) return "brand";
+  return "other";
+}
+
+export const CAMPAIGN_COLUMNS = [
+  "Underscores",
+  "Search partners",
+  "Display off",
+  "No end date",
+  "Ad rotation",
+  "Location: presence",
+  "Exclusion: presence",
+  "Automated bidding",
+  "Tracking set",
+  "No ad schedule",
+  "Languages",
+  "Locations",
+] as const;
+export type CampaignColumn = (typeof CAMPAIGN_COLUMNS)[number];
+
+export type CampaignRow = { id: string; name: string; channel: string | null; kind: CampaignKind; cells: Record<CampaignColumn, Cell> };
+
+export function campaignRows(s: AuditSnapshot): CampaignRow[] {
+  const accountTemplate = s.account.trackingTemplate;
+  return s.campaigns.map((c) => {
+    const kind = campaignKind(c.name);
+    const search = c.channel === "SEARCH";
+    const sp = c.searchPartners;
+    return {
+      id: c.id,
+      name: c.name,
+      channel: c.channel,
+      kind,
+      cells: {
+        Underscores: passIf(c.name.includes("_")),
+        "Search partners": !search
+          ? cell("na")
+          : kind === "brand"
+            ? passIf(sp, sp ? "On" : "Off")
+            : kind === "non-brand"
+              ? passIf(!sp, sp ? "On" : "Off")
+              : cell("info", sp ? "On" : "Off"),
+        "Display off": search ? passIf(!c.display, c.display ? "On" : "Off") : cell("na"),
+        "No end date": c.endDate ? cell("fail", c.endDate) : cell("pass"),
+        "Ad rotation": search ? passIf(c.rotation === "OPTIMIZE", plain(c.rotation)) : cell("na"),
+        "Location: presence": passIf(c.geoPositive === "PRESENCE"),
+        "Exclusion: presence": passIf(c.geoNegative === "PRESENCE"),
+        "Automated bidding": passIf(c.bidding !== "MANUAL_CPC", plain(c.bidding)),
+        "Tracking set": passIf(Boolean(c.trackingTemplate || accountTemplate), c.trackingTemplate ? "Campaign" : accountTemplate ? "Account" : "None"),
+        "No ad schedule": passIf(!c.adSchedule),
+        Languages: cell("info", c.languages ? String(c.languages) : "All"),
+        Locations: cell("info", String(c.locations)),
+      },
+    };
+  });
+}
+
+// Pass, fail and review counts over the account checks and every campaign cell.
+export function auditTotals(account: AccountCheck[], campaigns: CampaignRow[]): Record<"pass" | "fail" | "review", number> {
+  const t = { pass: 0, fail: 0, review: 0 };
+  const add = (c: Cell) => {
+    if (c.result === "pass" || c.result === "fail" || c.result === "review") t[c.result]++;
+  };
+  account.forEach((a) => add(a.cell));
+  campaigns.forEach((r) => Object.values(r.cells).forEach(add));
+  return t;
+}
+
+export const RESULT_LABEL: Record<Result, string> = { pass: "Pass", fail: "Fail", review: "Review", na: "N/A", info: "" };
+
+// CSV rows of the two scorecards (column name to value, for downloadCsv).
+export function accountCsv(rows: AccountCheck[]): Record<string, string>[] {
+  return rows.map((r) => ({ Check: r.check, Result: RESULT_LABEL[r.cell.result], Value: r.cell.text, Notes: r.note }));
+}
+export function campaignCsv(rows: CampaignRow[]): Record<string, string>[] {
+  return rows.map((r) => {
+    const row: Record<string, string> = { "Campaign ID": r.id, Campaign: r.name, Channel: r.channel ?? "", Kind: r.kind };
+    for (const c of CAMPAIGN_COLUMNS) row[c] = [RESULT_LABEL[r.cells[c].result], r.cells[c].text].filter(Boolean).join(" ");
+    return row;
+  });
+}

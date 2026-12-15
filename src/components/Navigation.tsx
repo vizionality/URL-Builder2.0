@@ -7,15 +7,20 @@ import { Menu, UserRound, X } from "lucide-react";
 import { isNavActive, NAV_ITEMS, navSections, type NavItem } from "@/lib/nav";
 import { splitClientPath } from "@/lib/client-slug";
 import { ClientSwitcher } from "@/components/clients/ClientSwitcher";
+import { currentClient, useClientList } from "@/lib/use-client-list";
 import { hasRole, useMe } from "@/lib/use-me";
 import { atLeast } from "@/lib/roles";
 import { useContentAttention } from "@/lib/use-content-attention";
 import { usePlanAttention } from "@/lib/use-plan-attention";
 
-// Nav items for this person's team role (items with a minimum role wait for it).
+// Nav items for this person's team role (items with a minimum role wait for it)
+// and the current client (Ad Grants Health only for a nonprofit, once known).
 function useVisibleItems(): NavItem[] {
   const me = useMe();
-  return NAV_ITEMS.filter((item) => !item.minRole || hasRole(me, item.minRole));
+  const client = currentClient(useClientList(), splitClientPath(usePathname()).slug);
+  return NAV_ITEMS.filter(
+    (item) => (!item.minRole || hasRole(me, item.minRole)) && (item.onlyFor !== "nonprofit" || client?.nonprofit === true)
+  );
 }
 
 // What needs this person, as a count on the item (by href): Content drafts

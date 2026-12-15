@@ -29,7 +29,7 @@ Standing rules from the owner, for every session:
   Nav items with lucide-react icons (`lib/nav.ts`) in sections (`NAV_SECTIONS`, `navSections`; unit-tested), in
   order: under small headings, Reporting (Dashboard, Campaign Performance, Audiences, Reports, Signals, Screener), Plan
   and build (UTM Builder, Campaign Plans, Content, Media Library, Impact Test) and Google Ads (Search Terms, Ad Grants
-  Health); then, each under the same grey line as the profile, Onboarding, Activity, Team, Clients; then
+  Health only for a client whose Onboarding types include Nonprofit, `onlyFor`, Campaign Audit); then, each under the same grey line as the profile, Onboarding, Activity, Team, Clients; then
   Integrations. Items below a person's role are hidden, and so is a section left empty. The sidebar is the window's
   height and stays put while the page scrolls; its items scroll on their own when the window is short. Active item highlighted light green, also on the pages an item
   stands for (`activeOn`, `isNavActive`; unit-tested): the UTM Builder on each of its tabs.
@@ -50,8 +50,8 @@ true to the code in the same change, as this file was:
 - `content.md`: Content (/content): brand voice, Claude's drafts, approval, posted results.
 - `dashboard.md`: Dashboard (/dashboard) and its tabs: the GA4 report, layouts, Ask AI, AI Overview, Bot Detection and
   the bot filter, Attribution, the Google Ads tab, SEO, Social Media, custom pages, key event suggestions.
-- `google-ads.md`: Google Ads (sync, read-only except Pause / Undo), the Search Terms page (/search-terms) and Ad Grants
-  Health (/ad-grants, structure checks, checklist, alerts).
+- `google-ads.md`: Google Ads (sync, read-only except Pause / Undo), the Search Terms page (/search-terms), Ad Grants
+  Health (/ad-grants, structure checks, checklist, alerts) and Campaign Audit (/campaign-audit).
 - `media.md`: Media Library (/media) and Impact Test (/impact-test).
 - `campaign-performance.md`: Campaign Performance (/campaign-performance).
 - `audiences.md`: Audiences (/audiences): GA4 audiences, Google Ads audience results, suggestions.

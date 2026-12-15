@@ -214,6 +214,12 @@ Paste one per scope. Google asks why a narrower scope wouldn't work.
 > For accounts the admin marks as Google Ad Grants accounts, it also reads the structure of their enabled Search
 > campaigns (ad groups, ads, keywords with their Quality Score, sitelinks, location targeting and bids) for the Ad
 > Grants Health page, which checks it against the program's rules; that snapshot is replaced at each sync.
+> For every other linked account, it reads the account's settings for the Campaign Audit page, which scores them
+> against the agency's audit list: auto-tagging, call reporting, the tracking template and optimization score; each
+> enabled campaign's networks, bidding, ad rotation, location options, end date, ad schedule, languages and locations;
+> its ad groups, keywords (match type and Quality Score), ads (counts of headlines and descriptions, ad strength,
+> approval), the kinds of assets it uses and the account's conversion actions. SELECT queries only; that snapshot is
+> replaced at each sync.
 > When an admin allows it for a client, a campaign plan can ask Claude to pick which of those images suit its ad
 > groups: Claude gets small copies of the images with their names, sizes and the campaign and ad group each runs in,
 > never their results, and the plan (and the client's review link for it) shows the images picked.

@@ -51,6 +51,12 @@ stored, how it splits into PRs):
    client, the setup checklist, nonprofit steps, and Claude in Campaign Plans told the type. Still to do: what the
    answers change on dashboards, goals, reports, default layouts and UTM Options, and sector warnings in the plan
    checks (see below).
+   Campaign Audit (December 2026), for every client's accounts that aren't Ad Grants accounts, from the team's audit
+   script: part 1 built (the reads at each sync, the Account and Campaigns scorecards, the expected tracking template
+   per client, Audit now; Ad Grants Health in the sidebar only for nonprofits). Part 2 to build: the Ad group
+   (ads per group, dominant match type against the campaign's name, lowest Quality Score, keywords, audiences,
+   targeting), Ads (15 headlines, 4 descriptions, ad strength, approval), Extensions (asset counts by type, sitelinks,
+   images) and Conversions (each action, its windows) scorecards, from the same snapshot.
 3. Donations from nonprofit CRMs and donation platforms.
 4. Meta paid spend, read-only like Google Ads (LinkedIn later), so paid social shows beside the results.
 

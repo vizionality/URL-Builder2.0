@@ -154,6 +154,11 @@ describe("data source sentences", () => {
     expect(say("sources.ad_grants", { account: b, on: false })).toBe("Unmarked the Google Ads account 111-222-3333 as a Google Ad Grants account");
   });
 
+  it("covers the Campaign Audit's tracking template", () => {
+    expect(say("sources.audit_template", { from: null, to: "{lpurl}?a=1" })).toBe("Set the tracking template the Campaign Audit expects to {lpurl}?a=1");
+    expect(say("sources.audit_template", { from: "{lpurl}?a=1", to: null })).toBe("Set the Campaign Audit back to the default tracking template");
+  });
+
   it("covers key events and attribution", () => {
     expect(say("sources.key_event", { event: "sign_up" })).toBe("Marked sign_up as a key event in GA4");
     expect(say("sources.tracking_key", { replaced: true })).toBe("Replaced the attribution tracking key (the old snippet stopped sending)");

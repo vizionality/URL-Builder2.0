@@ -199,10 +199,15 @@ export default function PrivacyPage() {
           interest, in-market and custom segments, and age and gender groups, as totals per group) and
           the names and sizes of the account&rsquo;s audience lists. For an account your team marks as a Google Ad Grants account, we also read
           the structure of its active Search campaigns (ad groups, ads, keywords with their Quality Score,
-          sitelinks, location targeting and bids) to check it against the program&rsquo;s rules; that copy is
-          replaced at each sync. Google offers no read-only permission for Google Ads. We change something in
-          an Ads account in one case only: when someone on your team clicks Pause or Undo on the Campaigns
-          page and confirms it, we add or remove that negative keyword in the campaigns the confirmation
+          sitelinks, location targeting and bids) to check it against the program&rsquo;s rules. For every
+          other account, we read its settings for the Campaign Audit: the account&rsquo;s auto-tagging, call
+          reporting, tracking template and optimization score; each active campaign&rsquo;s networks, bidding,
+          ad rotation, location options, end date, ad schedule, languages and locations; its ad groups,
+          keywords (match type and Quality Score), ads (how many headlines and descriptions, ad strength and
+          approval), which kinds of assets it uses, and the account&rsquo;s conversion actions (name, status,
+          category and windows). Each of these copies is replaced at each sync. Google offers no read-only permission for Google Ads. We change something in
+          an Ads account in one case only: when someone on your team clicks Pause or Undo on the Search
+          Terms page and confirms it, we add or remove that negative keyword in the campaigns the confirmation
           lists. Nothing is changed automatically. A campaign plan&rsquo;s Google Ads Editor file is a
           download that your team imports into Google Ads Editor and posts themselves: we don&rsquo;t send it
           to Google.

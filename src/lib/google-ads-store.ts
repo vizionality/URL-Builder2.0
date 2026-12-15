@@ -17,6 +17,7 @@ import {
   type SearchTermRow,
 } from "@/lib/google-ads-core";
 import type { AdsStoredRow } from "@/lib/google-ads-report";
+import type { AuditSnapshot } from "@/lib/campaign-audit";
 import type { StoredImage, StoredImageDaily, StoredImageLink } from "@/lib/media-library";
 import { containsPhrase, type Negative, type StoredTermRow } from "@/lib/search-term-waste";
 import type { StructureSnapshot } from "@/lib/ad-grants-structure";
@@ -862,6 +863,39 @@ export async function saveGrantStructure(
     .from("google_ads_grant_structure")
     .upsert({ owner_id: ownerId, customer_id: customerId, ...fields, updated_at: now }, { onConflict: "owner_id,customer_id" });
   check(error, STRUCTURE_MIGRATION);
+}
+
+// ---------- Campaign Audit (20261221 migration) ----------
+
+export const AUDIT_MIGRATION = "20261221_campaign_audit.sql";
+
+export type AuditRow = { snapshot: AuditSnapshot | null; read_at: string | null; error: string | null };
+
+// The last audit read of an account; null before the first.
+export async function auditSnapshotRow(ownerId: string, customerId: string): Promise<AuditRow | null> {
+  const { data, error } = await createAdminClient()
+    .from("google_ads_audit")
+    .select("snapshot, read_at, error")
+    .eq("owner_id", ownerId)
+    .eq("customer_id", customerId)
+    .maybeSingle();
+  check(error, AUDIT_MIGRATION);
+  return (data as AuditRow | null) ?? null;
+}
+
+// Saves a fresh snapshot, or only the error of a read that failed (the last
+// good snapshot stays).
+export async function saveAuditSnapshot(
+  ownerId: string,
+  customerId: string,
+  r: { snapshot: AuditSnapshot; at: string } | { error: string }
+): Promise<void> {
+  const now = new Date().toISOString();
+  const fields = "snapshot" in r ? { snapshot: r.snapshot, read_at: r.at, error: null } : { error: r.error };
+  const { error } = await createAdminClient()
+    .from("google_ads_audit")
+    .upsert({ owner_id: ownerId, customer_id: customerId, ...fields, updated_at: now }, { onConflict: "owner_id,customer_id" });
+  check(error, AUDIT_MIGRATION);
 }
 
 // ---------- Ad Grants checklist (20261218 migration) ----------

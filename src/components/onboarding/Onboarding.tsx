@@ -1,5 +1,6 @@
 "use client";
 
+import { refreshClientList } from "@/lib/use-client-list";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Circle, Loader2 } from "lucide-react";
@@ -132,6 +133,8 @@ function ProfileCard({ profile, setup, onSaved }: { profile: OrgProfile; setup: 
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error ?? "Couldn't save it.");
       setNote({ ok: true, text: "Saved." });
+      // The sidebar shows Ad Grants Health for nonprofits only.
+      void refreshClientList();
       await onSaved();
     } catch (e) {
       setNote({ ok: false, text: e instanceof Error ? e.message : "Couldn't save it." });

@@ -1,6 +1,6 @@
 import { forbidUnless, getAppUser, type AppUser } from "@/lib/team";
 import { NextRequest, NextResponse } from "next/server";
-import { PROFILE_MIGRATION, cleanProfile, orgLabel, profileOf, sectorLabel } from "@/lib/onboarding";
+import { PROFILE_MIGRATION, cleanProfile, isNonprofit, orgLabel, profileOf, sectorLabel } from "@/lib/onboarding";
 import { CLAUDE_ADS_IMAGES_MIGRATION, createClientRecord, getClientBySlug, listClients, updateClient, type ClientRecord } from "@/lib/clients";
 import { getGoogleAccount, getPlan } from "@/lib/google-accounts";
 import { canAddClient, PLAN_LIMITS } from "@/lib/plans";
@@ -25,6 +25,8 @@ export async function GET() {
         propertyId: c.property_id,
         propertyName: c.property_name,
         gscSiteUrl: c.gsc_site_url,
+        // Nonprofits get Ad Grants Health in the sidebar.
+        nonprofit: isNonprofit(profileOf(c)),
       })),
     });
   } catch (err) {

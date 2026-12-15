@@ -22,7 +22,9 @@ paths:
   saved, nothing stored): the profile, GA4, Search Console, Google Ads, for a nonprofit marking the Ad Grants account
   (and Google Ads becomes required), then optional ones: the attribution snippet, inviting the team, monthly goals.
   Each says done or links to where it's done; "N of M required steps done".
-- What the answers change so far: the nonprofit steps, and Claude in Campaign Plans gets a line about the
+- What the answers change so far: the nonprofit steps, the sidebar (Ad Grants Health only for a client whose types
+  include Nonprofit: `nonprofit` on `GET /api/clients`, one shared copy in `lib/use-client-list.ts`, reloaded when
+  this page saves), and Claude in Campaign Plans gets a line about the
   organization (`profileText`: Ad Grants campaigns for a nonprofit, Shopping and Performance Max for e-commerce,
   LinkedIn for B2B). Not yet (backlog): the main result on dashboards, goals and reports, default layouts and UTM
   Options, sector warnings in the plan checks.
