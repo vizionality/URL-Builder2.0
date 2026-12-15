@@ -83,7 +83,7 @@ import {
 } from "@/lib/google-ads-store";
 import { ADS_SCOPE, TokenRefreshError, getAccessTokenInfo } from "@/lib/google-oauth";
 import { STRUCTURE_QUERIES, structureSnapshot, type StructurePart } from "@/lib/ad-grants-structure";
-import { AUDIT_FALLBACKS, AUDIT_QUERIES, auditSnapshot, type AuditPart } from "@/lib/campaign-audit";
+import { AUDIT_FALLBACKS, AUDIT_PART_LABEL, AUDIT_QUERIES, auditSnapshot, type AuditPart } from "@/lib/campaign-audit";
 import { AUDIENCE_PARTS, USER_LIST_QUERY, audienceQuery, toAudienceRows, toUserLists } from "@/lib/ads-audiences";
 import { getGoogleAccount, listGoogleAccounts, markNeedsReconnect, rememberScopes, type GoogleAccount } from "@/lib/google-accounts";
 
@@ -463,11 +463,14 @@ async function syncGrantStructure(account: AdsAccountRow, token: string, purpose
 export async function syncAudit(account: AdsAccountRow, token: string, purpose: CallPurpose, now: Date): Promise<{ stopRun: boolean; error?: string }> {
   const { owner_id: ownerId, customer_id: customerId } = account;
   const call: Call = { kind: "audit", purpose, ownerId, customerId };
+  // The read under way, named in the error the page shows.
+  let reading: AuditPart | null = null;
   try {
     // Throws AdsSetupError before any Google request when the table is missing.
     await auditSnapshotRow(ownerId, customerId);
     const parts = {} as Record<AuditPart, Awaited<ReturnType<typeof searchStream>>>;
     for (const part of Object.keys(AUDIT_QUERIES) as AuditPart[]) {
+      reading = part;
       try {
         parts[part] = await searchStream(customerId, AUDIT_QUERIES[part], token, account.login_customer_id, call);
       } catch (e) {
@@ -481,7 +484,8 @@ export async function syncAudit(account: AdsAccountRow, token: string, purpose: 
   } catch (e) {
     if (e instanceof AdsSetupError) return { stopRun: false, error: e.message };
     if (!(e instanceof AdsApiError)) console.error("google ads audit:", e instanceof Error ? e.message : e);
-    const detail = e instanceof AdsApiError ? errorDetail(e) : "Saving the audit failed.";
+    const detail =
+      e instanceof AdsApiError ? `${reading ? `${AUDIT_PART_LABEL[reading]}: ` : ""}${errorDetail(e)}` : "Saving the audit failed.";
     await saveAuditSnapshot(ownerId, customerId, { error: detail }).catch(() => {});
     return { stopRun: e instanceof AdsApiError && STOP_RUN.has(statusForKind(e.kind)), error: detail };
   }

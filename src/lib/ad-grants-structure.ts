@@ -13,6 +13,8 @@
 // for Maximize conversions, Target CPA and Target ROAS. 2 ads an ad group is
 // Google's advice, not a rule any more.
 
+import { selectingFilters } from "@/lib/campaign-audit";
+
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Json) : null);
 const str = (v: unknown): string | null => (typeof v === "string" && v ? v : typeof v === "number" ? String(v) : null);
@@ -33,7 +35,9 @@ const LIVE = "campaign.status = 'ENABLED' AND campaign.advertising_channel_type 
 
 export type StructurePart = "campaigns" | "ad_groups" | "ads" | "keywords" | "sitelinks" | "account_sitelinks" | "locations";
 
-export const STRUCTURE_QUERIES: Record<StructurePart, string> = {
+// Every field a read filters on is selected too: Google refuses the query
+// otherwise (EXPECTED_REFERENCED_FIELD_IN_SELECT_CLAUSE).
+const WRITTEN: Record<StructurePart, string> = {
   campaigns: `SELECT campaign.id, campaign.name, campaign.bidding_strategy_type, campaign.target_spend.cpc_bid_ceiling_micros FROM campaign WHERE ${LIVE}`,
   ad_groups: `SELECT campaign.id, ad_group.id, ad_group.name, ad_group.cpc_bid_micros FROM ad_group WHERE ${LIVE} AND ad_group.status = 'ENABLED'`,
   ads: `SELECT ad_group.id, ad_group_ad.ad.id FROM ad_group_ad WHERE ${LIVE} AND ad_group.status = 'ENABLED' AND ad_group_ad.status = 'ENABLED'`,
@@ -47,6 +51,9 @@ export const STRUCTURE_QUERIES: Record<StructurePart, string> = {
     `SELECT campaign.id, campaign_criterion.criterion_id FROM campaign_criterion WHERE ${LIVE} ` +
     "AND campaign_criterion.type IN ('LOCATION', 'PROXIMITY') AND campaign_criterion.negative = FALSE",
 };
+export const STRUCTURE_QUERIES = Object.fromEntries(
+  Object.entries(WRITTEN).map(([part, q]) => [part, selectingFilters(q)])
+) as Record<StructurePart, string>;
 
 export type SnapshotKeyword = { campaignId: string; adGroup: string; text: string; matchType: string | null; qualityScore: number | null };
 
