@@ -113,12 +113,14 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   to a live campaign: no budget or keywords needed) and "Set up paused"; Search and Google's Performance Max campaigns
   add campaign negatives and sitelinks, callouts, structured snippets and promotions. Their groups (ad groups, asset
   groups, ad sets; LinkedIn's campaigns) have a focus, audience, locations, keywords and negatives (exact, phrase,
-  broad), search themes, images, videos and ads; each ad its format's text (headlines, long headlines, descriptions,
+  broad), search themes, images, the images Claude picked from the Media Library (`picks`, see Claude's `pick`),
+  videos and ads; each ad its format's text (headlines, long headlines, descriptions,
   primary text, ...), paths, call to action and final URL. Up to 500 plans per client (counted again once a new one is
   saved, so plans made at once can't pass it together: `insertPlanWithin`), 50 campaigns a plan, 100
   groups a campaign, 20 ads a group and 500 KB a plan. Nothing is ever sent to an ad platform: campaigns are typed
   here or written with Claude, and people set them up themselves (the Google Ads Editor file is imported by hand, see
-  Launch). Only the Results tab reads Google data (GA4 and the synced Google Ads rows, on read); Claude never does.
+  Launch). Only the Results tab reads Google data (GA4 and the synced Google Ads rows, on read); Claude sees none of
+  it, except a client's Google Ads images once an admin allows it (see `pick`).
 - Data (migration `20261020_campaign_plans.sql`, RLS-no-policies, only `lib/campaign-plan-store.ts` queries them):
   `campaign_plans` (the plan as `content` JSON, cleaned by `cleanPlan`, beside its summary for the list: title,
   status, dates, campaigns per platform, monthly and total budget, currency, who made it and who last changed it) and
@@ -170,8 +172,33 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
     (`REWRITE_VALUE_CHARS`, more than a group with 20 full ads) is refused before the budget is read (413).
   - `fix`: the lines over their limits in a group's ads or a campaign's assets (up to 100), shortened: from the
     panel's Shorten them with Claude, each saved as a normal edit (a conflict leaves it), or the editors' Fix N lines.
+  - `pick`: images from the Media Library for up to 12 groups a call (`groupIds`), of the campaign types whose ads
+    carry images (`pickJobs`), saved only into groups Claude hasn't looked at yet (`picks` null; `[]` when none fit)
+    on the plan as it is now (5 tries on a write race). Up to 60 images (`MAX_PICK_IMAGES`, half from each source when
+    both have more): the uploads, newest first, then, only once an admin let Claude see them for the client, its
+    Google Ads images (no logos, none disapproved, running now first). Each goes as a copy shrunk to fit 400 x 400 as
+    a JPEG (sharp, in `lib/plan-image-files.ts`: an upload's thumbnail, else its file; a Google one only from Google's
+    image host, no redirects, 5 seconds, 12 MB; the copies stay in memory, up to 300) after a line about it
+    (`uploadLabel`, `googleLabel`: name, size, channel, campaign and status, or where it runs now, else whether it ran
+    in the last 90 days; never results). Claude picks up to 4 a group that fit when it runs (season, weather,
+    holidays) and what it promotes, or none, each with a reason (`pickTask`, `picksFromClaude`, `applyPicks` in
+    `lib/campaign-plan-images.ts`, unit-tested). The panel's Pick images runs after Write the copy, 12 groups at a
+    time; 409 `no_images` when there's nothing to pick from.
+- Picked images (`components/campaign-plans/PickImages.tsx`): each group shows them under "From the Media Library"
+  (4 a row in print) with the reason, and notes for the team only (From Google Ads, No longer in the Media Library);
+  its editor removes one or asks Claude to pick again (back to null); Flow counts them. `GET
+  /api/campaign-plans/images?id=` (any team member) says where the browser finds each: an upload's signed thumbnail
+  (1 hour, read again when the tab comes back after 45 minutes), a Google one through the image optimizer while it's
+  in a linked account (`components/media/Picture.tsx`); the client's page gets them with the review. A version keeps
+  the picks, and the client can comment on a picked image (no new wording).
+- Google Ads images for Claude: off until an admin turns it on for the client in the Write with Claude panel, after a
+  confirm that says what goes to Anthropic (`clients.claude_ads_images`, migration `20261215_claude_ads_images.sql`;
+  `PATCH /api/clients` with `claudeAdsImages`, admin only, JSON only; activity `clients.ads_images_on` and
+  `clients.ads_images_off`). Until the migration runs, the switch says to run it (503 `setup`) and Claude picks from
+  uploads only. Analysts are told an admin can allow it.
 - What Claude reads: the plan, the brief, the client's name and website, Content's brand voice and the facts about the
-  business (`content_voices.facts`, see Content), and the plan followed; never GA4, Search Console or Google Ads data.
+  business (`content_voices.facts`, see Content), the plan followed and, for `pick`, the images above; never GA4,
+  Search Console or Google Ads numbers.
   Draft with Claude shows the facts to edit: changed ones save first, on the version read (`PATCH
   /api/content/voice`); when someone saved other facts since, theirs show under the box (Use theirs, Keep mine) and
   nothing is sent until one is picked.
@@ -180,7 +207,7 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   sample post, which show a layout and a voice): any other is dropped from final URLs and sitelinks, so the checks ask
   for one, and becomes [link] in image and video lines and creative notes, which show as links in the plan and the
   client's review (a line or note that was only such links goes: `groupWithKnownLinks`). Each call counts against the
-  monthly AI budget (`ai_usage` features plan_outline, plan_copy, plan_rewrite and plan_fix; a call cut off part way
+  monthly AI budget (`ai_usage` features plan_outline, plan_copy, plan_rewrite, plan_fix and plan_images; a call cut off part way
   at the most it can have cost, all the output it was allowed: `cutUsage`, `lib/explain.ts`); admins see "AI this
   month" in the panel and New plan, nobody else sees costs. Claude gets until 8 seconds before the route's 60-second
   limit; a refusal says so. Without ANTHROPIC_API_KEY the Claude buttons don't show.
@@ -684,7 +711,7 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   where it's set up, and for uploads the tagged link (`buildUtmUrl` with the image's utm_content) plus edit and delete.
 - Images: Google's go through the app's image optimizer (`next.config.ts` remotePatterns: tpc.googlesyndication.com
   /simgad only, as the optimizer is public; cached 31 days), then Google's own URL, then a placeholder. Uploads use plain
-  `<img>` with their signed URLs.
+  `<img>` with their signed URLs (`components/media/Picture.tsx`, shared with Impact Test and Campaign Plans).
 - Impact Test (`/c/<slug>/impact-test`, sidebar after Media Library, `components/media/ImpactTest.tsx`; pure logic in
   `lib/impact-test.ts`, unit-tested; old `/c/<slug>/media/test` links redirect with their query): compare 2 to 6 images
   of one kind (Google Ads images with each other, or uploads with uploads). In the Media Library, "Select to compare"
@@ -980,7 +1007,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
 ## Clients (agency mode)
 - One user, many clients. `clients` (migration `20260928_clients.sql`, RLS-no-policies; seeds each
   user's current GA4 property / Search Console site as their first client) holds slug, name, domain,
-  property_id/name and gsc_site_url. The Google login (refresh token) stays in `ga4_connections`, whose own
+  property_id/name, gsc_site_url and whether Claude may see its Google Ads images (`claude_ads_images`, see Campaign
+  Plans). The Google login (refresh token) stays in `ga4_connections`, whose own
   property_id, property_name and gsc_site_url (the account-wide selection from before clients) only seed a user's
   first client (`listClients`) and are never used for reports.
 - Client-scoped pages live under `/c/<slug>/` (every sidebar page except Clients, Team and Activity, plus the dashboard's
@@ -1101,7 +1129,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   team invites, role, client and approval changes, removals and joins; Google logins connected (with what they can
   read), allowed to mark key events and disconnected; a client's GA4 property, Search Console site, linked Google Ads
   accounts, key events marked, the attribution tracking key and extra conversion events; Pause and Undo on the
-  Campaigns page; clients added, dashboards locked and unlocked; portal links created and turned off, report months
+  Campaigns page; clients added, dashboards locked and unlocked, Claude let see a client's Google Ads images or
+  stopped; portal links created and turned off, report months
   shown and hidden in the portal, Bulk Builder projects shared (the Share request carries `client=`); bot filter rules
   added and removed, the filter turned on or off; monthly goals; report summaries written by Claude, edited and
   removed; the brand voice and the facts about the business; Media Library uploads, edits and deletes; campaign plans

@@ -259,6 +259,7 @@ export function planText(plan: Plan, opts: PlanTextOptions = { copy: "all" }): s
       add(2, "Negative keywords", g.negatives.map(formatKeyword).join(", "));
       add(2, "Search themes", g.searchThemes.map((l) => l.text).join(", "));
       list(2, "Images", g.images.map((l) => l.text));
+      list(2, "Images picked from the Media Library", (g.picks ?? []).map((p) => (p.why ? `${p.name} (${p.why})` : p.name)));
       list(2, "Videos", g.videos.map((l) => l.text));
       add(2, "Notes", g.notes);
       const ads = g.ads.filter((a) => !isBlankAd(a));

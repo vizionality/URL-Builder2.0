@@ -1,10 +1,11 @@
-import { forbidUnless, getAppUser } from "@/lib/team";
+import { forbidUnless, getAppUser, type AppUser } from "@/lib/team";
 import { NextRequest, NextResponse } from "next/server";
-import { createClientRecord, getClientBySlug, listClients, updateClient } from "@/lib/clients";
+import { CLAUDE_ADS_IMAGES_MIGRATION, createClientRecord, getClientBySlug, listClients, updateClient, type ClientRecord } from "@/lib/clients";
 import { getGoogleAccount, getPlan } from "@/lib/google-accounts";
 import { canAddClient, PLAN_LIMITS } from "@/lib/plans";
 import { atLeast } from "@/lib/roles";
 import { recordActivity } from "@/lib/activity-store";
+import { isJsonRequest } from "@/lib/request-guard";
 
 // The signed-in user's clients (agency mode), and adding one.
 export async function GET() {
@@ -70,15 +71,19 @@ export async function POST(req: NextRequest) {
   }
 }
 
-// Lock or unlock a client's dashboard layout (admins and the owner).
+// Lock or unlock a client's dashboard layout, or let Claude see the client's
+// Google Ads images when it picks images for campaign plans (or stop it).
+// Admins and the owner, JSON only.
 export async function PATCH(req: NextRequest) {
   const me = await getAppUser();
   if (!me) return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
   const denied = forbidUnless(me, "admin");
   if (denied) return denied;
+  if (!isJsonRequest(req)) return NextResponse.json({ error: "Invalid request." }, { status: 415 });
   const body = await req.json().catch(() => ({}));
   const client = await getClientBySlug(me.id, typeof body.slug === "string" ? body.slug : null);
   if (!client) return NextResponse.json({ error: "Unknown client." }, { status: 404 });
+  if (typeof body.claudeAdsImages === "boolean") return adsImages(me, client, body.claudeAdsImages);
   if (typeof body.layoutLocked !== "boolean") return NextResponse.json({ error: "layoutLocked is required." }, { status: 400 });
   try {
     await updateClient(me.id, client.slug, { layout_locked: body.layoutLocked });
@@ -90,4 +95,19 @@ export async function PATCH(req: NextRequest) {
     recordActivity(me, body.layoutLocked ? "clients.locked" : "clients.unlocked", {}, client);
   }
   return NextResponse.json({ ok: true, layoutLocked: body.layoutLocked });
+}
+
+async function adsImages(me: AppUser, client: ClientRecord, on: boolean): Promise<NextResponse> {
+  // The column is missing until the migration runs.
+  if (typeof client.claude_ads_images !== "boolean") {
+    return NextResponse.json({ error: `Run supabase/migrations/${CLAUDE_ADS_IMAGES_MIGRATION} in Supabase first.`, code: "setup" }, { status: 503 });
+  }
+  try {
+    await updateClient(me.id, client.slug, { claude_ads_images: on });
+  } catch (err) {
+    console.error("clients: Google Ads images switch failed:", err instanceof Error ? err.message.slice(0, 200) : "unknown");
+    return NextResponse.json({ error: "Couldn't change it. Try again." }, { status: 500 });
+  }
+  if (on !== client.claude_ads_images) recordActivity(me, on ? "clients.ads_images_on" : "clients.ads_images_off", {}, client);
+  return NextResponse.json({ ok: true, claudeAdsImages: on });
 }

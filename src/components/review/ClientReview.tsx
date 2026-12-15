@@ -9,6 +9,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2, Lock, MessageSquarePlus, Printer } from "lucide-react";
 import { PlanDocument, type PlanActions, type PlanNotes } from "@/components/campaign-plans/PlanDocument";
+import { PickViewsProvider } from "@/components/campaign-plans/PickImages";
 import { DiffView, NoteMarker, ThreadView } from "@/components/campaign-plans/ReviewParts";
 import { CharCounter, Sheet, inputClass, labelClass, primaryButton, secondaryButton, smallButton, textareaClass } from "@/components/campaign-plans/ui";
 import { indexIssues } from "@/lib/campaign-plan-checks";
@@ -708,16 +709,18 @@ export function ClientReview({ token, initial }: { token: string; initial: Revie
             {active === "plan" && <div className="mt-3">{composer("plan")}</div>}
           </section>
 
-          <PlanDocument
-            plan={content}
-            status={null}
-            clientName={page.client.name}
-            issues={NO_ISSUES}
-            actions={READ_ONLY}
-            today={localToday(new Date(plan.sentAt))}
-            audience="client"
-            notes={notes}
-          />
+          <PickViewsProvider value={{ views: page.images, loading: false, failed: false }}>
+            <PlanDocument
+              plan={content}
+              status={null}
+              clientName={page.client.name}
+              issues={NO_ISSUES}
+              actions={READ_ONLY}
+              today={localToday(new Date(plan.sentAt))}
+              audience="client"
+              notes={notes}
+            />
+          </PickViewsProvider>
 
           {earlier.length > 0 && (
             <details className={`${card} print:hidden`}>

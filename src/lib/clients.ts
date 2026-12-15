@@ -33,13 +33,28 @@ export type ClientRecord = {
   layout_locked?: boolean;
   // Whether the client's bot filter rules apply to reports.
   bot_filter_enabled?: boolean;
+  // An admin let Claude see the client's Google Ads images when it picks
+  // images for campaign plans (migration 20261215_claude_ads_images.sql; the
+  // column is missing until it runs).
+  claude_ads_images?: boolean;
 };
+
+export const CLAUDE_ADS_IMAGES_MIGRATION = "20261215_claude_ads_images.sql";
 
 const COLUMNS = "*";
 type ClientFields = Partial<
   Pick<
     ClientRecord,
-    "name" | "domain" | "property_id" | "property_name" | "gsc_site_url" | "google_account_id" | "gsc_google_account_id" | "layout_locked" | "bot_filter_enabled"
+    | "name"
+    | "domain"
+    | "property_id"
+    | "property_name"
+    | "gsc_site_url"
+    | "google_account_id"
+    | "gsc_google_account_id"
+    | "layout_locked"
+    | "bot_filter_enabled"
+    | "claude_ads_images"
   >
 >;
 

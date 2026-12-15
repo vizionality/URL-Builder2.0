@@ -22,6 +22,8 @@ import {
   type ReviewComment,
 } from "@/lib/campaign-plan-review";
 import type { Plan, PlanStatus } from "@/lib/campaign-plans";
+import { pickRefs, type PickView } from "@/lib/campaign-plan-images";
+import { pickViews } from "@/lib/plan-image-files";
 
 export function clientIp(req: Request): string {
   return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
@@ -112,6 +114,8 @@ export type ReviewPage = {
   comments: ReviewComment[];
   // Whether the client can approve or ask for changes now.
   canDecide: boolean;
+  // The images picked for the version's ad groups, to show them, by ref.
+  images: Record<string, PickView>;
 };
 
 // What the review page shows: the latest version sent, what changed in it,
@@ -123,7 +127,14 @@ export async function reviewPage(r: ReviewTarget): Promise<ReviewPage | null> {
   const [current, comments] = await Promise.all([getVersion(link.ownerId, plan.id, version), listComments(link.ownerId, plan.id)]);
   if (!current) return null;
   const baseNumber = baseVersionFor(current.kind, version, plan.approvedVersion);
-  const base = baseNumber !== null ? await getVersion(link.ownerId, plan.id, baseNumber) : null;
+  const [base, images] = await Promise.all([
+    baseNumber !== null ? getVersion(link.ownerId, plan.id, baseNumber) : Promise.resolve(null),
+    // The plan still reads without its pictures.
+    pickViews(link.ownerId, plan.clientId, pickRefs(current.plan)).catch((err) => {
+      console.error("Plan review: couldn't read the picked images:", err instanceof Error ? err.message.slice(0, 200) : "unknown");
+      return {};
+    }),
+  ]);
   return {
     client: { name: r.client.name },
     plan: {
@@ -144,5 +155,6 @@ export async function reviewPage(r: ReviewTarget): Promise<ReviewPage | null> {
     changes: base ? { ...diffPlans(base.plan, current.plan), since: base.version } : null,
     comments: comments.map(publicComment),
     canDecide: decisionProblem({ status: plan.status, sentVersion: version, latestKind: current.kind }, version) === null,
+    images,
   };
 }

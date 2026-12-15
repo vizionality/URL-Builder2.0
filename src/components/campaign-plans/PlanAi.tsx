@@ -5,7 +5,9 @@
 //   from a document: a .docx is read here, so the file never leaves the
 //   browser, only its text goes on;
 // - the panel on a plan that writes each ad group's copy and each campaign's
-//   negatives and assets, three at a time, and shortens lines over their limits;
+//   negatives and assets, three at a time, then picks images from the Media
+//   Library that fit each ad group, and shortens lines over their limits
+//   (admins let Claude see the client's Google Ads images there too);
 // - the editors' Rewrite and Fix lines over the limit, which change the editor
 //   (nothing saves until Save).
 // Admins see what Claude cost this month; nobody else sees costs.
@@ -13,14 +15,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CircleAlert, CircleCheck, CircleDashed, Loader2, RotateCcw, Sparkles, X } from "lucide-react";
 import { iconButton, inputClass, labelClass, primaryButton, secondaryButton, selectClass, sendJson, smallButton, textareaClass } from "@/components/campaign-plans/ui";
 import type { SaveOutcome } from "@/components/campaign-plans/PlanEditors";
-import { api } from "@/lib/client-scope";
+import { api, useClientSlug } from "@/lib/client-scope";
 import { readJsonLines } from "@/lib/ndjson";
 import { DOCX_MAX_BYTES, DocxError, docxText } from "@/lib/docx-text";
 import { VOICE_LIMITS } from "@/lib/content";
 import { formatWhen } from "@/lib/dates";
 import { typeSpec } from "@/lib/campaign-plan-specs";
-import { TITLE_CHARS, campaignSettings, type CampaignSettings, type PlanGroup, type PlanOp } from "@/lib/campaign-plans";
+import { MAX_PICKS, TITLE_CHARS, campaignSettings, type CampaignSettings, type Plan, type PlanGroup, type PlanOp } from "@/lib/campaign-plans";
 import { dateRangeText } from "@/lib/campaign-plan-text";
+import { PICK_GROUPS_PER_CALL, pickJobs, type PickJob } from "@/lib/campaign-plan-images";
 import {
   BRIEF_CHANNELS,
   BRIEF_LIMITS,
@@ -48,15 +51,25 @@ export function newerRecord(current: PlanRecord | null, next: PlanRecord): PlanR
 // ---------- Whether Claude is set up, and what it cost ----------
 
 export type AiUsage = { spent: number; cap: number };
-export type ClaudeStatus = { configured: boolean; usage: AiUsage | null };
+// What Claude picks images from: the uploads, the client's linked Google Ads
+// accounts, and whether an admin let Claude see their images.
+export type PickSources = { uploads: number; googleAccounts: number; googleAllowed: boolean };
+export type ClaudeStatus = { configured: boolean; usage: AiUsage | null; images: PickSources | null };
 
 function isUsage(v: unknown): v is AiUsage {
   return typeof v === "object" && v !== null && typeof (v as AiUsage).spent === "number" && typeof (v as AiUsage).cap === "number";
 }
 
-// For analysts (`enabled`): whether Claude is set up on the server and, for
-// admins, this month's AI spend, which each answer updates (`setUsage`).
-export function useClaudeStatus(enabled: boolean): { status: ClaudeStatus | null; setUsage: (u: unknown) => void } {
+function isPickSources(v: unknown): v is PickSources {
+  if (typeof v !== "object" || v === null) return false;
+  const o = v as Record<string, unknown>;
+  return typeof o.uploads === "number" && typeof o.googleAccounts === "number" && typeof o.googleAllowed === "boolean";
+}
+
+// For analysts (`enabled`): whether Claude is set up on the server, what it
+// picks images from and, for admins, this month's AI spend, which each answer
+// updates (`setUsage`).
+export function useClaudeStatus(enabled: boolean): { status: ClaudeStatus | null; setUsage: (u: unknown) => void; setImages: (s: PickSources) => void } {
   const [status, setStatus] = useState<ClaudeStatus | null>(null);
   useEffect(() => {
     if (!enabled) return;
@@ -64,7 +77,9 @@ export function useClaudeStatus(enabled: boolean): { status: ClaudeStatus | null
     fetch(api(AI_PATH))
       .then((r) => (r.ok ? (r.json() as Promise<Record<string, unknown>>) : null))
       .then((d) => {
-        if (alive && d) setStatus({ configured: d.configured === true, usage: isUsage(d.usage) ? d.usage : null });
+        if (alive && d) {
+          setStatus({ configured: d.configured === true, usage: isUsage(d.usage) ? d.usage : null, images: isPickSources(d.images) ? d.images : null });
+        }
       })
       .catch(() => {});
     return () => {
@@ -74,7 +89,8 @@ export function useClaudeStatus(enabled: boolean): { status: ClaudeStatus | null
   const setUsage = (u: unknown) => {
     if (isUsage(u)) setStatus((s) => (s ? { ...s, usage: u } : s));
   };
-  return { status, setUsage };
+  const setImages = (images: PickSources) => setStatus((s) => (s ? { ...s, images } : s));
+  return { status, setUsage, setImages };
 }
 
 export function UsageLine({ usage }: { usage: AiUsage | null | undefined }) {
@@ -510,12 +526,19 @@ export function OutlineProgress({ names, mode }: { names: string[]; mode: "claud
   );
 }
 
-// ---------- On a plan: write the copy, shorten what's too long ----------
+// ---------- On a plan: write the copy, pick images, shorten what's too long ----------
 
 type RunState = "waiting" | "running" | "done" | "empty" | "failed";
-type Run = { key: string; label: string; detail: string; state: RunState; note?: string };
+type RunKind = "copy" | "pick" | "fix";
+type Run = { key: string; kind: RunKind; label: string; detail: string; state: RunState; note?: string };
 
 const STATE_LABEL: Record<RunState, string> = { waiting: "Waiting", running: "Writing", done: "Done", empty: "Nothing added", failed: "Failed" };
+
+function runStateLabel(r: Run): string {
+  if (r.state === "running") return r.kind === "fix" ? "Shortening" : r.kind === "pick" ? "Picking" : "Writing";
+  if (r.state === "empty" && r.kind === "pick") return "None fit";
+  return STATE_LABEL[r.state];
+}
 
 function RunIcon({ state }: { state: RunState }) {
   if (state === "running") return <Loader2 size={15} className="mt-0.5 shrink-0 animate-spin text-green-700" aria-hidden />;
@@ -526,12 +549,141 @@ function RunIcon({ state }: { state: RunState }) {
 
 function jobRun(job: CopyJob): Run {
   return job.kind === "group"
-    ? { key: jobKey(job), label: job.group, detail: job.campaign, state: "waiting" }
-    : { key: jobKey(job), label: "Negative keywords and assets", detail: job.campaign, state: "waiting" };
+    ? { key: jobKey(job), kind: "copy", label: job.group, detail: job.campaign, state: "waiting" }
+    : { key: jobKey(job), kind: "copy", label: "Negative keywords and assets", detail: job.campaign, state: "waiting" };
+}
+
+const pickKey = (groupId: string) => `pick:${groupId}`;
+
+function pickRun(job: PickJob): Run {
+  return { key: pickKey(job.groupId), kind: "pick", label: `Images for ${job.group}`, detail: job.campaign, state: "waiting" };
+}
+
+// How Claude's picks for an ad group went, from the plan as it saved them.
+function pickOutcome(plan: Plan | null, job: PickJob): Partial<Run> {
+  if (!plan) return { state: "failed", note: "Something went wrong. Try again." };
+  const g = plan.campaigns.find((c) => c.id === job.campaignId)?.groups.find((x) => x.id === job.groupId);
+  if (!g) return { state: "failed", note: "Someone removed it." };
+  if (g.picks === null) return { state: "empty", note: "Claude didn't answer for it this time. Pick again to try once more." };
+  if (!g.picks.length) return { state: "empty", note: "No image in the Media Library fits it." };
+  return { state: "done", note: plural(g.picks.length, "image") };
 }
 
 function fixRun(s: OverLimitSection): Run {
-  return { key: s.key, label: s.group ?? "Assets", detail: s.campaign, state: "waiting", note: plural(s.lines, "line") };
+  return { key: s.key, kind: "fix", label: s.group ?? "Assets", detail: s.campaign, state: "waiting", note: plural(s.lines, "line") };
+}
+
+// The group noun for these campaigns' groups: "ad set" when they're all ad
+// sets, else "ad group".
+function groupNounOf(plan: Plan, campaignIds: Set<string>): string {
+  const labels = new Set(plan.campaigns.filter((c) => campaignIds.has(c.id) && c.groups.length).map((c) => typeSpec(c.platform, c.type).groupLabel.toLowerCase()));
+  return labels.size === 1 ? [...labels][0] : "ad group";
+}
+
+// "A", "A, and B", "A, B, and C".
+function joinParts(parts: string[]): string {
+  const list = parts.filter(Boolean);
+  return list.length <= 2 ? list.join(", and ") : `${list.slice(0, -1).join(", ")}, and ${list[list.length - 1]}`;
+}
+
+// What Claude looks at when it picks images.
+function sourcesText(images: PickSources | null, googleOn: boolean): string {
+  const uploads = images === null || images.uploads > 0;
+  const what =
+    images === null
+      ? "the Media Library's images"
+      : uploads && googleOn
+        ? "the images uploaded to the Media Library and of those in the client's Google Ads accounts"
+        : googleOn
+          ? "the images in the client's Google Ads accounts"
+          : "the images uploaded to the Media Library";
+  return `It looks at small copies of ${what}, with their names and details, never their results.`;
+}
+
+// Whether Claude sees the client's Google Ads images when it picks, and the
+// admin's switch for it (`clients.claude_ads_images`, saved on the client).
+// `alone`: nothing is uploaded, so those images are all Claude could pick from.
+function GoogleImages({
+  images,
+  isAdmin,
+  onImages,
+  alone = false,
+}: {
+  images: PickSources | null;
+  isAdmin: boolean;
+  onImages: (s: PickSources) => void;
+  alone?: boolean;
+}) {
+  const slug = useClientSlug();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!images || images.googleAccounts === 0) return null;
+  const current = images;
+
+  async function change(on: boolean) {
+    setBusy(true);
+    setError(null);
+    const r = await sendJson("PATCH", "/api/clients", { slug, claudeAdsImages: on });
+    setBusy(false);
+    if (!r.ok) return setError(r.error);
+    setAsking(false);
+    onImages({ ...current, googleAllowed: on });
+  }
+
+  const failure = error ? (
+    <span className="block text-rose-700" role="alert">
+      {error}
+    </span>
+  ) : null;
+  const link = "font-medium text-green-700 hover:underline disabled:opacity-50";
+
+  if (images.googleAllowed) {
+    if (!isAdmin) return null;
+    return (
+      <p className="text-xs text-zinc-500">
+        <button type="button" onClick={() => void change(false)} disabled={busy} className={link}>
+          {busy ? "Stopping…" : "Stop Claude seeing the Google Ads images"}
+        </button>
+        {failure}
+      </p>
+    );
+  }
+  if (!isAdmin) return <p className="text-xs text-zinc-500">{"An admin can let Claude see the images in the client's Google Ads accounts too."}</p>;
+  if (!asking) {
+    return (
+      <p className="text-xs text-zinc-500">
+        {alone
+          ? "No images are uploaded to the Media Library yet. Claude can pick from the images in the client's Google Ads accounts once you let it see them. "
+          : "Claude can also look at the images in the client's Google Ads accounts. "}
+        <button type="button" onClick={() => setAsking(true)} className={link}>
+          Let it see them
+        </button>
+      </p>
+    );
+  }
+  return (
+    <div className="mt-2 space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950" role="group" aria-labelledby="google-images-ask">
+      <p id="google-images-ask" className="font-medium">
+        {"Let Claude see this client's Google Ads images?"}
+      </p>
+      <p className="text-xs">
+        {
+          "When it picks images for this client's plans, Claude gets small copies of the images in its linked Google Ads accounts, with their names and sizes and the campaign and ad group each one runs in now (or whether it ran lately), never their results. They go to Anthropic, which makes Claude; its terms don't let it train on them. Any admin can stop it here at any time."
+        }
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={() => void change(true)} disabled={busy} className={smallButton}>
+          {busy ? <Loader2 size={13} className="animate-spin" aria-hidden /> : null}
+          Let Claude see them
+        </button>
+        <button type="button" onClick={() => setAsking(false)} disabled={busy} className={smallButton}>
+          Cancel
+        </button>
+      </div>
+      {failure}
+    </div>
+  );
 }
 
 // Runs `work` on each item, three at a time, until done or stopped.
@@ -552,6 +704,9 @@ const STOPPING_CODES = new Set(["budget", "deleted", "setup"]);
 export function ClaudePanel({
   rec,
   usage,
+  images,
+  isAdmin,
+  onImages,
   onPlan,
   onUsage,
   apply,
@@ -559,6 +714,10 @@ export function ClaudePanel({
 }: {
   rec: PlanRecord;
   usage: AiUsage | null;
+  // What Claude picks images from (null: unknown, the server decides).
+  images: PickSources | null;
+  isAdmin: boolean;
+  onImages: (s: PickSources) => void;
   onPlan: (rec: PlanRecord) => void;
   onUsage: (u: unknown) => void;
   apply: (op: PlanOp) => Promise<SaveOutcome>;
@@ -569,8 +728,15 @@ export function ClaudePanel({
   const [session, setSession] = useState<PlanAiSession | null>(() => recallPlanAi(rec.id));
   const jobs = useMemo(() => copyJobs(plan), [plan]);
   const over = useMemo(() => sectionsOverLimit(plan), [plan]);
+  // The ad groups whose ads carry images and that Claude hasn't picked for
+  // yet; picked only when the Media Library has images Claude may see.
+  const allPicks = useMemo(() => pickJobs(plan), [plan]);
+  const googleOn = images !== null && images.googleAllowed && images.googleAccounts > 0;
+  const pickable = images === null || images.uploads > 0 || googleOn;
+  const offerGoogle = isAdmin && images !== null && images.googleAccounts > 0 && !images.googleAllowed;
+  const picks = pickable ? allPicks : [];
   const [runs, setRuns] = useState<Run[] | null>(null);
-  const [working, setWorking] = useState<"copy" | "fix" | null>(null);
+  const [working, setWorking] = useState<"copy" | "pick" | "fix" | null>(null);
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hidden, setHidden] = useState(false);
@@ -618,9 +784,12 @@ export function ClaudePanel({
     keepDocument(r.text.trim(), file.name);
   }
 
+  // The copy, three parts at a time, then the images for the ad groups
+  // without any picked yet.
   async function writeCopy() {
     const list = jobs;
-    if (!list.length) return;
+    const pickList = picks;
+    if (!list.length && !pickList.length) return;
     if (session?.cut) {
       const next = { ...session, cut: false };
       rememberPlanAi(rec.id, next);
@@ -629,26 +798,67 @@ export function ClaudePanel({
     stop.current = false;
     setStopping(false);
     setError(null);
-    setWorking("copy");
-    setRuns(list.map(jobRun));
-    const source = session?.document ? { mode: "import", document: session.document, fileName: session.fileName } : undefined;
-    await inThrees(
-      list,
-      () => stop.current,
-      async (job) => {
-        const key = jobKey(job);
-        mark(key, { state: "running" });
-        const target = job.kind === "group" ? { kind: "group", campaignId: job.campaignId, groupId: job.groupId } : { kind: "campaign", campaignId: job.campaignId };
-        const r = await sendJson("POST", AI_PATH, { action: "fill", id: rec.id, job: target, source });
-        if (!r.ok) {
-          mark(key, { state: "failed", note: r.error });
-          return failed(r.status, r.data, r.error);
+    setRuns([...list.map(jobRun), ...pickList.map(pickRun)]);
+    if (list.length) {
+      setWorking("copy");
+      const source = session?.document ? { mode: "import", document: session.document, fileName: session.fileName } : undefined;
+      await inThrees(
+        list,
+        () => stop.current,
+        async (job) => {
+          const key = jobKey(job);
+          mark(key, { state: "running" });
+          const target = job.kind === "group" ? { kind: "group", campaignId: job.campaignId, groupId: job.groupId } : { kind: "campaign", campaignId: job.campaignId };
+          const r = await sendJson("POST", AI_PATH, { action: "fill", id: rec.id, job: target, source });
+          if (!r.ok) {
+            mark(key, { state: "failed", note: r.error });
+            return failed(r.status, r.data, r.error);
+          }
+          if (isRecord(r.data.plan)) onPlan(r.data.plan);
+          onUsage(r.data.usage);
+          mark(key, r.data.filled === true ? { state: "done" } : { state: "empty", note: "It already had its copy, or Claude found none for it." });
         }
-        if (isRecord(r.data.plan)) onPlan(r.data.plan);
-        onUsage(r.data.usage);
-        mark(key, r.data.filled === true ? { state: "done" } : { state: "empty", note: "It already had its copy, or Claude found none for it." });
+      );
+    }
+    if (pickList.length && !stop.current) {
+      setWorking("pick");
+      await pickImages(pickList);
+    }
+    setWorking(null);
+  }
+
+  // Up to 12 ad groups a call, one call at a time: after the first, Claude
+  // reads the same images from its cache, at a tenth of the price.
+  async function pickImages(list: PickJob[]) {
+    for (let i = 0; i < list.length && !stop.current; i += PICK_GROUPS_PER_CALL) {
+      const batch = list.slice(i, i + PICK_GROUPS_PER_CALL);
+      for (const job of batch) mark(pickKey(job.groupId), { state: "running" });
+      const r = await sendJson("POST", AI_PATH, { action: "pick", id: rec.id, groupIds: batch.map((j) => j.groupId) });
+      if (!r.ok) {
+        // No images to pick from: none of the rest gets any either.
+        const rest = r.data.code === "no_images" ? list.slice(i) : batch;
+        for (const job of rest) mark(pickKey(job.groupId), { state: "failed", note: r.error });
+        if (r.data.code === "no_images") return;
+        failed(r.status, r.data, r.error);
+        continue;
       }
-    );
+      const next = isRecord(r.data.plan) ? r.data.plan : null;
+      if (next) onPlan(next);
+      onUsage(r.data.usage);
+      for (const job of batch) mark(pickKey(job.groupId), pickOutcome(next?.plan ?? null, job));
+    }
+  }
+
+  // Only the images Claude hasn't picked yet (copy all written).
+  async function pickOnly() {
+    const list = picks;
+    if (!list.length) return;
+    stop.current = false;
+    setStopping(false);
+    setError(null);
+    setRuns(list.map(pickRun));
+    setWorking("pick");
+    await pickImages(list);
     setWorking(null);
   }
 
@@ -691,18 +901,21 @@ export function ClaudePanel({
   }
 
   const overLines = over.reduce((n, s) => n + s.lines, 0);
-  if (hidden || (!jobs.length && !over.length && !runs && !session?.cut && !error)) return null;
+  // Nothing in the Media Library to pick from yet, but an admin can let
+  // Claude see the client's Google Ads images.
+  const waitsForGoogle = !pickable && offerGoogle && allPicks.length > 0;
+  if (hidden || (!jobs.length && !picks.length && !waitsForGoogle && !over.length && !runs && !session?.cut && !error)) return null;
 
   const groupJobs = jobs.filter((j) => j.kind === "group").length;
   const campaignJobs = jobs.length - groupJobs;
-  const groupLabels = new Set(plan.campaigns.flatMap((c) => (c.groups.length ? [typeSpec(c.platform, c.type).groupLabel.toLowerCase()] : [])));
-  const groupNoun = groupLabels.size === 1 ? [...groupLabels][0] : "ad group";
-  const needs = [
+  const groupNoun = groupNounOf(plan, new Set(plan.campaigns.map((c) => c.id)));
+  const pickNoun = groupNounOf(plan, new Set(allPicks.map((j) => j.campaignId)));
+  const pickCount = waitsForGoogle ? allPicks.length : picks.length;
+  const needs = joinParts([
     groupJobs ? `${plural(groupJobs, groupNoun)} ${groupJobs === 1 ? "has" : "have"} no copy yet` : "",
     campaignJobs ? `${plural(campaignJobs, "campaign")} ${campaignJobs === 1 ? "has" : "have"} no negative keywords or assets` : "",
-  ]
-    .filter(Boolean)
-    .join(", and ");
+    pickCount ? `${plural(pickCount, pickNoun)} ${pickCount === 1 ? "has" : "have"} no images from the Media Library yet` : "",
+  ]);
   const from = session?.document
     ? `From ${session.fileName ?? "the pasted text"}: Claude copies each one's text from it as written.`
     : plan.brief
@@ -720,9 +933,14 @@ export function ClaudePanel({
           {session?.cut && (
             <p className="text-sm text-amber-800">{"Claude stopped before the end of the outline. Check for missing campaigns and add them before writing the copy."}</p>
           )}
+          {needs && working === null && (
+            <p className="text-sm text-zinc-700">
+              {`${needs[0].toUpperCase()}${needs.slice(1)}.`}
+              {jobs.length > 0 && " Check the campaigns, ad groups and budgets first: Claude writes the copy for them as they are."}
+            </p>
+          )}
           {jobs.length > 0 && working === null && (
             <>
-              <p className="text-sm text-zinc-700">{`${needs[0].toUpperCase()}${needs.slice(1)}. Check the campaigns, ad groups and budgets first: Claude writes the copy for them as they are.`}</p>
               <p className="text-xs text-zinc-500">{from}</p>
               {!session?.document && !pasting && (
                 <p className="text-xs text-zinc-500">
@@ -749,10 +967,19 @@ export function ClaudePanel({
               )}
             </>
           )}
+          {picks.length > 0 && working === null && (
+            <>
+              <p className="text-xs text-zinc-500">
+                {`${jobs.length ? "After the copy, " : ""}Claude picks up to ${MAX_PICKS} images for each ${pickNoun} that fit when it runs (the season, the weather, any holidays) and what it promotes, or none. ${sourcesText(images, googleOn)}`}
+              </p>
+              <GoogleImages images={images} isAdmin={isAdmin} onImages={onImages} />
+            </>
+          )}
+          {waitsForGoogle && working === null && <GoogleImages images={images} isAdmin={isAdmin} onImages={onImages} alone />}
           {over.length > 0 && working === null && (
             <p className="text-sm text-zinc-700">{`${plural(overLines, "line")} ${overLines === 1 ? "is" : "are"} over the platforms' limits, in ${plural(over.length, "section")}.`}</p>
           )}
-          {runs && working === null && !jobs.length && !over.length && (
+          {runs && working === null && !jobs.length && !picks.length && !over.length && (
             <p className="text-sm text-zinc-700">{"Done. Read it through: the Checks tab lists anything left to fix."}</p>
           )}
         </div>
@@ -790,15 +1017,26 @@ export function ClaudePanel({
         </div>
       )}
 
-      {working === null && (jobs.length > 0 || over.length > 0) && (
+      {working === null && (jobs.length > 0 || picks.length > 0 || over.length > 0) && (
         <div className="mt-3 flex flex-wrap gap-2">
           {jobs.length > 0 && (
             <button type="button" onClick={() => void writeCopy()} className={primaryButton}>
               <Sparkles size={15} aria-hidden /> {`Write the copy (${jobs.length})`}
             </button>
           )}
+          {picks.length > 0 && (
+            <button type="button" onClick={() => void pickOnly()} className={jobs.length > 0 ? secondaryButton : primaryButton}>
+              {jobs.length > 0 ? (
+                `Pick images only (${picks.length})`
+              ) : (
+                <>
+                  <Sparkles size={15} aria-hidden /> {`Pick images (${picks.length})`}
+                </>
+              )}
+            </button>
+          )}
           {over.length > 0 && (
-            <button type="button" onClick={() => void shortenLines()} className={jobs.length > 0 ? secondaryButton : primaryButton}>
+            <button type="button" onClick={() => void shortenLines()} className={jobs.length > 0 || picks.length > 0 ? secondaryButton : primaryButton}>
               {`Shorten ${overLines === 1 ? "it" : "them"} with Claude`}
             </button>
           )}
@@ -808,7 +1046,13 @@ export function ClaudePanel({
       {working !== null && (
         <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-zinc-700" role="status">
           <Loader2 size={15} className="animate-spin text-green-700" aria-hidden />
-          <span>{working === "copy" ? "Claude is writing the copy, three at a time. Each takes up to a minute." : "Claude is shortening the lines."}</span>
+          <span>
+            {working === "copy"
+              ? "Claude is writing the copy, three at a time. Each takes up to a minute."
+              : working === "pick"
+                ? `Claude is picking images from the Media Library, for up to ${PICK_GROUPS_PER_CALL} ${pickNoun}s at a time. Each batch takes up to a minute.`
+                : "Claude is shortening the lines."}
+          </span>
           <button
             type="button"
             onClick={() => {
@@ -833,7 +1077,7 @@ export function ClaudePanel({
                 <span className="text-zinc-500 wrap-anywhere">{` in ${r.detail}`}</span>
                 {r.note && r.state !== "waiting" && <span className={`block text-xs ${r.state === "failed" ? "text-rose-700" : "text-zinc-500"}`}>{r.note}</span>}
               </span>
-              <span className="shrink-0 text-xs text-zinc-500">{r.state === "running" && working === "fix" ? "Shortening" : STATE_LABEL[r.state]}</span>
+              <span className="shrink-0 text-xs text-zinc-500">{runStateLabel(r)}</span>
             </li>
           ))}
         </ul>

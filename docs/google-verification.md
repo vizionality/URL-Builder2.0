@@ -207,6 +207,9 @@ Paste one per scope. Google asks why a narrower scope wouldn't work.
 > Asked for separately, only when an admin connects Google Ads. A nightly sync uses GoogleAdsService.searchStream to
 > read campaign performance, search terms and image assets for the accounts the admin links to a client, shown on
 > the app's Google Ads report, its Campaigns page (search terms that spend without converting) and its Media Library.
+> When an admin allows it for a client, a campaign plan can ask Claude to pick which of those images suit its ad
+> groups: Claude gets small copies of the images with their names, sizes and the campaign and ad group each runs in,
+> never their results, and the plan (and the client's review link for it) shows the images picked.
 > The Google Ads API has only this scope, so there's nothing narrower. The one write: when an analyst clicks Pause
 > on a search term and confirms a dialog listing the campaigns, the app adds that negative keyword with
 > CampaignCriterionService; Undo removes only negatives the app added. Nothing is changed automatically.
@@ -234,7 +237,9 @@ app stopped asking for `analytics.edit` up front already allowed it, and step 5 
    ask for a passkey or 2-Step Verification, which is fine to show). Load Ads accounts, link one, Sync now. The Google
    Ads tab with data, the Media Library, then the Campaigns page: Pause a term, the confirm dialog listing the
    campaigns, Confirm; the negative keyword in Google Ads; Undo; the keyword gone. Use a test campaign.
-8. Ask AI on a dashboard card and a report summary (data sent to Anthropic, described in the privacy policy).
+8. Ask AI on a dashboard card and a report summary (data sent to Anthropic, described in the privacy policy). Then a
+   campaign plan's Write with Claude panel: as an admin, "Let it see them", the confirm box saying what goes to
+   Anthropic, "Let Claude see them", then Pick images and the images Claude picked in the plan.
 9. Integrations, Disconnect; then `myaccount.google.com/connections` showing the app's access removed.
 10. The privacy policy's "Data from Google APIs" section and its Limited Use statement.
 
@@ -244,10 +249,15 @@ Google Ads) must appear.
 ## Limited Use and AI
 
 - The privacy policy carries Google's Limited Use statement, lists what each scope reads and what the app does with
-  it, and says what goes to Anthropic, only when someone on the team uses Ask AI or a report summary.
+  it, and says what goes to Anthropic, only when someone on the team uses Ask AI, a report summary or a campaign
+  plan's Pick images.
 - Limited Use allows transfers for user-facing features the user asked for. Ask AI and report summaries only run when
   someone clicks them. A one-line note next to those buttons ("Sends this card's numbers to Anthropic's Claude") would
   make the consent explicit; consider adding it before you submit.
+- Campaign plan image picks send Google Ads images to Anthropic only for clients where an admin turned it on, after a
+  confirm box that says what's sent (small copies with names, sizes and where each runs, never results) and that any
+  admin can turn it off; the switch and each change are in the activity log. Off by default, so uploads alone are
+  sent until then.
 - Training: Google user data may not be used to train or improve foundational models. Anthropic's commercial terms
   (effective June 17, 2025) say "Anthropic may not train models on Customer Content from Services."
 - Google Ads policy for agencies may require written consent from your clients before their Ads performance data goes

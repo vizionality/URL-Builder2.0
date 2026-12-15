@@ -72,11 +72,14 @@ import {
   type PlanOp,
 } from "@/lib/campaign-plans";
 import { CampaignPlansSetupError, addPlanEvent, countPlans, getPlan, insertPlanWithin, savePlanContent, type PlanRecord } from "@/lib/campaign-plan-store";
+import { PICKS_INTRO, PICK_GROUPS_PER_CALL, applyPicks, pickGroups, pickTask, picksFromClaude } from "@/lib/campaign-plan-images";
+import { pickSources, planCandidates, smallImages } from "@/lib/plan-image-files";
 
 // One Claude call per request, so each fits the limit: the outline of a new
 // plan (drafted from a brief or imported from a document), then the copy of
-// one ad group or one campaign's negatives and assets at a time, a rewrite of
-// one section, or the lines over their limits.
+// one ad group or one campaign's negatives and assets at a time, images from
+// the Media Library for some ad groups, a rewrite of one section, or the
+// lines over their limits.
 export const maxDuration = 60;
 // Claude is stopped this long before Vercel's limit, so what the call cost is
 // always recorded; and isn't asked at all with less time than this left.
@@ -85,7 +88,9 @@ const MIN_CALL_MS = 10_000;
 
 const MODEL = "claude-opus-5-5";
 // Thinking counts toward these; low effort keeps it short.
-const MAX_TOKENS = { outline: 8192, copy: 6144, rewrite: 6144, fix: 2048 } as const;
+const MAX_TOKENS = { outline: 8192, copy: 6144, rewrite: 6144, fix: 2048, pick: 4096 } as const;
+// How long reading the images for a pick may take, at most.
+const IMAGES_MS = 15_000;
 // Claude calls per person per minute (writing a plan's copy runs 3 at a time).
 const RATE_LIMIT = 30;
 // Lines sent to be shortened in one call.
@@ -145,6 +150,15 @@ function sourceOf(v: unknown, brief: string): PlanSource | { error: string } {
 
 type CallResult = { ok: true; text: string; truncated: boolean } | { ok: false; error: string; status: number; partial: string; outOfTime: boolean };
 
+// The last block marked for the cache, so the next call with the same images
+// (the next ad groups of the plan) reads them at a tenth of the price.
+function withCacheMark(blocks: Anthropic.Beta.Messages.BetaContentBlockParam[]): Anthropic.Beta.Messages.BetaContentBlockParam[] {
+  if (!blocks.length) return blocks;
+  const last = blocks[blocks.length - 1];
+  if (last.type !== "text" && last.type !== "image") return blocks;
+  return [...blocks.slice(0, -1), { ...last, cache_control: { type: "ephemeral" } }];
+}
+
 // One Claude call: the rules, the plan's context (cached, so the next calls
 // for the same plan read it at a tenth of the price) and the task. What it
 // cost is recorded whatever happens, cut off and refused calls too.
@@ -153,6 +167,8 @@ async function callClaude(c: {
   me: AppUser;
   feature: Feature;
   context: string;
+  // Images and their labels, between the context and the task (cached too).
+  media?: Anthropic.Beta.Messages.BetaContentBlockParam[];
   task: string;
   maxTokens: number;
   deadline: number;
@@ -197,6 +213,7 @@ async function callClaude(c: {
         role: "user",
         content: [
           { type: "text", text: c.context, cache_control: { type: "ephemeral" } },
+          ...withCacheMark(c.media ?? []),
           { type: "text", text: c.task },
         ],
       },
@@ -245,7 +262,12 @@ export async function GET(req: Request) {
   const ctx = await contentContext(req, "read");
   if ("error" in ctx) return ctx.error;
   const usage = atLeast(ctx.me.role, "admin") ? await aiMonthUsage(ctx.me.id).catch(() => null) : null;
-  return NextResponse.json({ configured: Boolean(process.env.ANTHROPIC_API_KEY), usage }, noStore);
+  // What Claude picks images from: the uploads, and the Google Ads images when an admin allowed it.
+  const images = await pickSources(ctx.me.id, ctx.client).catch((err) => {
+    console.error("Campaign plans AI: couldn't count the images:", err instanceof Error ? err.message.slice(0, 200) : "unknown");
+    return null;
+  });
+  return NextResponse.json({ configured: Boolean(process.env.ANTHROPIC_API_KEY), usage, images }, noStore);
 }
 
 // Claude and campaign plans (analysts and admins, JSON only), by `action`:
@@ -255,6 +277,8 @@ export async function GET(req: Request) {
 //   campaigns so far, then "done" with the plan, or "error").
 // - fill: one ad group's copy, or one campaign's negatives and assets (`job`),
 //   saved into what's still empty; `source` carries an import's document.
+// - pick: images from the Media Library for up to 12 ad groups (`groupIds`)
+//   that have none picked yet, saved into those still without.
 // - rewrite: a section as the editor has it (`target`, `value`), rewritten as
 //   `instruction` says; returned, not saved.
 // - fix: the lines of an ad group's ads or a campaign's assets that are over
@@ -266,7 +290,7 @@ export async function POST(req: Request) {
   if ("error" in ctx) return ctx.error;
   const { me, body } = ctx;
   const action = body.action;
-  if (action !== "outline" && action !== "fill" && action !== "rewrite" && action !== "fix") {
+  if (action !== "outline" && action !== "fill" && action !== "pick" && action !== "rewrite" && action !== "fix") {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
   const limit = rateLimit(`plan-ai:${me.sessionUserId}`, RATE_LIMIT, 60_000);
@@ -295,10 +319,12 @@ export async function POST(req: Request) {
     }
     if (action === "outline") return await outline(ctx, apiKey, deadline);
     if (action === "fill") return await fill(ctx, apiKey, deadline);
+    if (action === "pick") return await pick(ctx, apiKey, deadline);
     if (action === "rewrite") return await rewrite(ctx, apiKey, deadline);
     return await fix(ctx, apiKey, deadline);
   } catch (err) {
-    return failure(err, action === "outline" ? "start the plan" : action === "fill" ? "write the copy" : action === "rewrite" ? "rewrite it" : "fix the lines");
+    const what = { outline: "start the plan", fill: "write the copy", pick: "pick the images", rewrite: "rewrite it", fix: "fix the lines" } as const;
+    return failure(err, what[action]);
   }
 }
 
@@ -510,6 +536,59 @@ async function fill({ me, client, body }: Ctx, apiKey: string, deadline: number)
     }
     const saved = await savePlanContent(me.id, client.id, rec.id, result.plan, me.email || null, current.updatedAt);
     if (saved) return NextResponse.json({ plan: saved, filled: true, usage: await usageFor(me) }, noStore);
+  }
+  return NextResponse.json({ error: "Others are saving this plan right now. Try again in a moment.", code: "busy" }, { status: 409 });
+}
+
+// ---------- Images from the Media Library ----------
+
+async function pick({ me, client, body }: Ctx, apiKey: string, deadline: number): Promise<Response> {
+  const asked = Array.isArray(body.groupIds) ? body.groupIds.filter((x): x is string => typeof x === "string") : [];
+  if (typeof body.id !== "string" || !asked.length || asked.length > PICK_GROUPS_PER_CALL) {
+    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  }
+  const rec = await getPlan(me.id, client.id, body.id);
+  if (!rec) return gone();
+  // Only ad groups still without picks: someone may have picked or cleared them since.
+  const groups = pickGroups(rec.plan, asked).filter(({ group }) => group.picks === null);
+  if (!groups.length) return NextResponse.json({ plan: rec, answered: 0, groups: 0, picked: 0, usage: await usageFor(me) }, noStore);
+  const candidates = await planCandidates(me.id, client);
+  if (!candidates.length) {
+    return NextResponse.json({ error: "The Media Library has no images Claude can pick from for this client yet.", code: "no_images" }, { status: 409 });
+  }
+  // Enough time left for Claude after the images are read.
+  const small = await smallImages(candidates, Math.min(Date.now() + IMAGES_MS, deadline - MIN_CALL_MS - 5_000));
+  if (!small.length) return NextResponse.json({ error: "The images couldn't be read just now. Try again." }, { status: 502 });
+  const images = small.map((s) => s.image);
+  const media: Anthropic.Beta.Messages.BetaContentBlockParam[] = [{ type: "text", text: PICKS_INTRO }];
+  small.forEach(({ image, small: copy }, i) => {
+    media.push({ type: "text", text: `Image ${i + 1}, ${image.label}` }, { type: "image", source: { type: "base64", media_type: copy.mediaType, data: copy.data } });
+  });
+  const voice = await voiceOf(me, client);
+  const context = contextText({ client, voice, source: { mode: "draft", brief: rec.plan.brief }, example: null });
+  const task = pickTask({ plan: rec.plan, groups, imageCount: images.length, today: todayUtc() });
+  const r = await callClaude({ apiKey, me, feature: "plan_images", context, media, task, maxTokens: MAX_TOKENS.pick, deadline });
+  if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status });
+  const reply = jsonReply(r.text);
+  if (!reply) return unreadable();
+  const picks = picksFromClaude(reply, images, groups.map((g) => g.group.id));
+
+  // Saved into the ad groups still without picks, on the plan as it is now.
+  let current = rec;
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    if (attempt > 0) {
+      await new Promise((resolve) => setTimeout(resolve, 50 + Math.random() * 150));
+      const again = await getPlan(me.id, client.id, rec.id);
+      if (!again) return gone();
+      current = again;
+    }
+    const applied = applyPicks(current.plan, picks);
+    if (!applied.groups) return NextResponse.json({ plan: current, answered: picks.size, groups: 0, picked: 0, usage: await usageFor(me) }, noStore);
+    if (planBytes(applied.plan) > MAX_PLAN_BYTES) {
+      return NextResponse.json({ error: "This plan is too big to save more. Move some campaigns into a second plan." }, { status: 413 });
+    }
+    const saved = await savePlanContent(me.id, client.id, rec.id, applied.plan, me.email || null, current.updatedAt);
+    if (saved) return NextResponse.json({ plan: saved, answered: picks.size, groups: applied.groups, picked: applied.images, usage: await usageFor(me) }, noStore);
   }
   return NextResponse.json({ error: "Others are saving this plan right now. Try again in a moment.", code: "busy" }, { status: 409 });
 }

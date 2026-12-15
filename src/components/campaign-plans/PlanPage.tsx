@@ -22,6 +22,7 @@ import { PlanChecks } from "@/components/campaign-plans/PlanChecks";
 import { CampaignSheet, DetailsSheet, GroupSheet, type SaveOutcome } from "@/components/campaign-plans/PlanEditors";
 import { NewPlanSheet } from "@/components/campaign-plans/PlanList";
 import { ClaudePanel, newerRecord, useClaudeStatus } from "@/components/campaign-plans/PlanAi";
+import { PickViewsProvider, usePlanPickViews } from "@/components/campaign-plans/PickImages";
 import { PlanLaunch, useLaunch } from "@/components/campaign-plans/PlanLaunch";
 import { PlanResults, type ResultsLoad } from "@/components/campaign-plans/PlanResults";
 import { PlanStatusBadge, iconButton, primaryButton, secondaryButton, selectClass, sendJson } from "@/components/campaign-plans/ui";
@@ -36,6 +37,7 @@ import { typeSpec } from "@/lib/campaign-plan-specs";
 import { planCsvRows, planFileName, planPrintTitle, savedNote } from "@/lib/campaign-plan-text";
 import { anchorOf, changeCount, clientPlan, diffPlans, isOpen, needsTeam, threadsOf } from "@/lib/campaign-plan-review";
 import { launchItems, remindersDue } from "@/lib/campaign-plan-launch";
+import { pickRefs } from "@/lib/campaign-plan-images";
 import { refreshPlanAttention } from "@/lib/use-plan-attention";
 import type { PlanEvent, PlanRecord } from "@/lib/campaign-plan-store";
 
@@ -126,6 +128,9 @@ export function PlanPage({ id, initialTab = "plan" }: { id: string; initialTab?:
   }, [id, reloads, takePlan]);
 
   const all = useMemo(() => (rec ? checkPlan(rec.plan) : []), [rec]);
+  // Where the images Claude picked show from (read again as the picks change).
+  const refs = useMemo(() => (rec ? pickRefs(rec.plan) : []), [rec]);
+  const pickViews = usePlanPickViews(id, refs);
   const issues = useMemo(() => indexIssues(all), [all]);
   const counts = issueCounts(all);
   usePrintTitle(rec ? planPrintTitle(clientName, rec.plan.title) : null);
@@ -322,7 +327,7 @@ export function PlanPage({ id, initialTab = "plan" }: { id: string; initialTab?:
   const sheetOpen = editing !== null;
 
   return (
-    <>
+    <PickViewsProvider value={pickViews}>
       <div className="print:hidden" inert={sheetOpen}>
         <Header
           title="Campaign Plans"
@@ -422,7 +427,17 @@ export function PlanPage({ id, initialTab = "plan" }: { id: string; initialTab?:
                 onOpenReview={() => setTab("review")}
               />
               {claudeOn && (
-                <ClaudePanel rec={rec} usage={claude.status?.usage ?? null} onPlan={takePlan} onUsage={claude.setUsage} apply={apply} onWorking={setClaudeWriting} />
+                <ClaudePanel
+                  rec={rec}
+                  usage={claude.status?.usage ?? null}
+                  images={claude.status?.images ?? null}
+                  isAdmin={hasRole(me, "admin")}
+                  onImages={claude.setImages}
+                  onPlan={takePlan}
+                  onUsage={claude.setUsage}
+                  apply={apply}
+                  onWorking={setClaudeWriting}
+                />
               )}
               <div className="flex gap-1 overflow-x-auto border-b border-zinc-200 print:hidden" role="tablist" aria-label="Plan views">
                 {(
@@ -602,7 +617,7 @@ export function PlanPage({ id, initialTab = "plan" }: { id: string; initialTab?:
       {rec && editing?.kind === "copy" && (
         <NewPlanSheet plans={[rec]} copyOf={rec.id} onClose={closeEditor} onCreated={(nid) => router.push(to(`/campaign-plans/${nid}`))} />
       )}
-    </>
+    </PickViewsProvider>
   );
 }
 

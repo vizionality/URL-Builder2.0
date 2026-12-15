@@ -76,6 +76,7 @@ function GroupNode({ campaign: c, group: g, index, issues, onGo }: { campaign: P
     g.keywords.length > 0 ? count(g.keywords.length, "keyword") : "",
     g.searchThemes.length > 0 ? count(g.searchThemes.length, "search theme") : "",
     g.images.length > 0 ? count(g.images.length, "image") : "",
+    g.picks?.length ? count(g.picks.length, "picked image") : "",
     g.videos.length > 0 ? count(g.videos.length, "video") : "",
     format.singleAd ? (g.ads.length > 0 ? "text written" : "no text yet") : count(g.ads.length, "ad"),
   ].filter(Boolean);

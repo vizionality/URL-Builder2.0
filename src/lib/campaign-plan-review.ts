@@ -223,6 +223,9 @@ function locateGroupLine(c: PlanCampaign, g: PlanGroup, path: string[], id: stri
     const i = lines.findIndex((l) => l.id === id);
     if (i >= 0) return located([...path, `${one} ${i + 1}`], lines[i].text, suggestible ? { chars: null } : null);
   }
+  const picks = g.picks ?? [];
+  const p = picks.findIndex((x) => x.id === id);
+  if (p >= 0) return located([...path, `Picked image ${p + 1}`], picks[p].name, null);
   return null;
 }
 
@@ -275,7 +278,7 @@ export function setLineText(plan: Plan, lineId: string, text: string): SetLineRe
     }
     return true;
   };
-  const fixed = (lines: Line[]) => {
+  const fixed = (lines: { id: string }[]) => {
     const found = lines.some((l) => l.id === lineId);
     if (found) outcome = "fixed";
     return found;
@@ -293,6 +296,7 @@ export function setLineText(plan: Plan, lineId: string, text: string): SetLineRe
             setKeyword(g.negatives) ||
             setLine(g.searchThemes) ||
             fixed(g.images) ||
+            fixed(g.picks ?? []) ||
             fixed(g.videos) ||
             g.ads.some((ad) => Object.values(ad.fields).some((lines) => Boolean(lines) && setLine(lines as Line[])))
         )
@@ -465,6 +469,7 @@ function diffGroup(out: Changes, ca: PlanCampaign, cb: PlanCampaign, a: PlanGrou
   out.lines(path, "Negative keyword", a.negatives.map(formatKeyword), b.negatives.map(formatKeyword));
   out.lines(path, "Search theme", texts(a.searchThemes), texts(b.searchThemes));
   out.lines(path, "Image", texts(a.images), texts(b.images));
+  out.lines(path, "Picked image", (a.picks ?? []).map((x) => x.name), (b.picks ?? []).map((x) => x.name));
   out.lines(path, "Video", texts(a.videos), texts(b.videos));
   const old = new Map(a.ads.map((ad, i) => [ad.id, { ad, i }]));
   const kept = new Set(b.ads.map((ad) => ad.id));

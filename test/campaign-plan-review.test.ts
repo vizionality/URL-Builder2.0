@@ -88,6 +88,7 @@ function samplePlan(): Plan {
             name: "All doors",
             searchThemes: [{ id: "t1", text: "garage door company" }],
             images: [{ id: "i1", text: "hero.jpg" }],
+            picks: [{ id: "p1", ref: "g:1234567890:555", name: "Summer porch", why: "Bright July light" }],
             ads: [{ id: "a2", fields: { businessName: [{ id: "b1", text: "Acme Doors" }] } }],
           },
         ],
@@ -153,6 +154,7 @@ describe("locateTarget", () => {
     expect(snippet?.suggest).toBeNull();
     expect(snippet?.quote).toContain("Openers");
     expect(locateTarget(plan, "line:i1")).toEqual({ path: ["Doors PMax", "Asset group 1: All doors", "Image 1"], quote: "hero.jpg", suggest: null });
+    expect(locateTarget(plan, "line:p1")).toEqual({ path: ["Doors PMax", "Asset group 1: All doors", "Picked image 1"], quote: "Summer porch", suggest: null });
     expect(locateTarget(plan, "line:t1")?.suggest).toEqual({ chars: null });
     expect(locateTarget(plan, "line:o1")?.path).toEqual(["Objectives", "Objective 1"]);
     expect(locateTarget(plan, "line:k1")?.path).toEqual(["Before launch", "Item 1"]);
@@ -205,6 +207,7 @@ describe("setLineText", () => {
 
   it("refuses images, snippets, missing lines and empty wording", () => {
     expect(setLineText(plan, "i1", "new.jpg")).toEqual({ ok: false, error: "This part takes comments, not new wording." });
+    expect(setLineText(plan, "p1", "Another image")).toEqual({ ok: false, error: "This part takes comments, not new wording." });
     expect(setLineText(plan, "s2", "Brands")).toEqual({ ok: false, error: "This part takes comments, not new wording." });
     expect(setLineText(plan, "nope", "x")).toEqual({ ok: false, error: "That line isn't in the plan any more." });
     expect(setLineText(plan, "h1", "   ")).toEqual({ ok: false, error: "The new wording is empty." });
@@ -282,6 +285,17 @@ describe("diffPlans", () => {
       { kind: "added", path: ["Doors search", "Ad group 1: Doors"], what: "Ad", before: "", after: "Ad 2" },
       { kind: "added", path: ["Doors search"], what: "Ad group", before: "", after: "Ad group 2: Openers" },
       { kind: "added", path: [], what: "Campaign", before: "", after: "Doors leads (Meta: Leads)" },
+    ]);
+  });
+
+  it("lists images Claude picked, swapped or removed by name", () => {
+    const c2 = a.campaigns[1];
+    const b = cleanPlan({
+      ...a,
+      campaigns: [a.campaigns[0], { ...c2, groups: [{ ...c2.groups[0], picks: [{ id: "p2", ref: "u:0b6c3f6e-1a2b-4c3d-8e4f-5a6b7c8d9e01", name: "Spring patio" }] }] }],
+    });
+    expect(diffPlans(a, b).changes).toEqual([
+      { kind: "changed", path: ["Doors PMax", "Asset group 1: All doors"], what: "Picked image", before: "Summer porch", after: "Spring patio" },
     ]);
   });
 
