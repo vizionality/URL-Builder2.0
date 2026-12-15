@@ -29,7 +29,41 @@ Until the app is verified:
 
 ## Fix these first
 
-### 1. Sign in with Google goes through supabase.co
+### 1. Move the app to `app.vizionality.com`
+
+The app is moving from `utmbuilder.vizionality.com` to `app.vizionality.com`, and the rest of this doc uses the new
+address. Finish the move before you submit: Google reviews the branding again when the home page, privacy policy or
+terms address changes, and the demo video shows the address bar. Nothing in the code changes: the app builds its own
+address from `NEXT_PUBLIC_SITE_URL` (`src/lib/site.ts`), and the links it copies (invites, portal and review links)
+and Google's redirect URI (`src/lib/google-oauth.ts`) from the address it's opened on. Do it in this order, so the old
+address keeps working until step 5:
+
+1. Vercel, the project's Domains: add `app.vizionality.com`, then the DNS record Vercel shows, wherever
+   `vizionality.com`'s DNS is managed. Wait for the certificate.
+2. Let the new address sign people in, keeping the old entries for now:
+   - Supabase, Authentication, URL Configuration: add `https://app.vizionality.com/**` to Redirect URLs.
+   - Google Cloud, Google Auth Platform, Clients, in the main project, and in the sign-in project if you've made it
+     (section 2 below): add the authorized JavaScript origin `https://app.vizionality.com`. In the main project, also
+     add the redirect URI `https://app.vizionality.com/api/ga4/oauth/callback`.
+   - Cloudflare, Turnstile, the widget whose site key is `NEXT_PUBLIC_TURNSTILE_SITE_KEY`: add `app.vizionality.com`
+     to its hostnames, unless `vizionality.com` is listed (a hostname covers its subdomains). Otherwise the email
+     sign-up and sign-in form fails on the new address.
+3. Vercel, Environment Variables, Production: set `NEXT_PUBLIC_SITE_URL` to `https://app.vizionality.com` (the daily
+   email's links, the sitemap and canonical links use it). If `GOOGLE_OAUTH_REDIRECT_URI` is set, delete it, so Google
+   sends people back to the address they started on. Then redeploy.
+4. Test on `https://app.vizionality.com`: sign in with email, sign in with Google, and on Integrations, Google
+   Analytics, click Reconnect once to check Google sends you back to the new address.
+5. Switch: Vercel, Domains, set `utmbuilder.vizionality.com` to redirect (308) to `app.vizionality.com`, and keep that
+   redirect for good. Supabase, URL Configuration: Site URL `https://app.vizionality.com`. Then remove the old address
+   from the Google clients' JavaScript origins and redirect URIs.
+6. Afterwards: point any ads' final URLs at the new address, so clicks don't go through the redirect, and update any
+   GTM triggers that check the hostname. Links already sent keep working through the redirect: portal and review
+   links, invites, shared projects, the daily email's links, and the attribution snippet in clients' containers
+   (`/t.js`), which then reports to the new address; copy the new snippet from Integrations, Attribution when
+   convenient. Everyone signs in again once, and portal and review links ask for their password once more, as
+   sign-ins and unlocks belong to an address.
+
+### 2. Sign in with Google goes through supabase.co
 
 "Continue with Google" uses Supabase, so Google sends people back to `https://<project-ref>.supabase.co/auth/v1/callback`
 (the ref is the first part of `NEXT_PUBLIC_SUPABASE_URL`). Google verifies the domain of every redirect URI in the
@@ -53,14 +87,14 @@ that domain. Google gives an account the same ID in every project, so existing u
 1. Google Cloud console, the project picker, New project: name it `UTMBuilder Sign-in`.
 2. In that project, Google Auth Platform, Get started: app name `UTMBuilder`, user support email, Audience External,
    your contact email.
-3. Branding: application home page `https://utmbuilder.vizionality.com`, privacy policy
-   `https://utmbuilder.vizionality.com/privacy`, terms `https://utmbuilder.vizionality.com/terms`. Authorized domains:
+3. Branding: application home page `https://app.vizionality.com`, privacy policy
+   `https://app.vizionality.com/privacy`, terms `https://app.vizionality.com/terms`. Authorized domains:
    `vizionality.com` and `<project-ref>.supabase.co`. Leave the logo empty (a logo asks for brand verification, which
    can't pass with a `supabase.co` domain).
 4. Data Access: add `openid`, `.../auth/userinfo.email` and `.../auth/userinfo.profile` only (all non-sensitive).
 5. Audience: Publish app, so it's In production (no verification needed for these scopes).
 6. Clients, Create client, Web application, name `Supabase sign-in`. Authorized JavaScript origin
-   `https://utmbuilder.vizionality.com`; authorized redirect URI: the Callback URL Supabase shows under Google
+   `https://app.vizionality.com`; authorized redirect URI: the Callback URL Supabase shows under Google
    (`https://<project-ref>.supabase.co/auth/v1/callback`). Create, then copy the client ID and secret.
 7. Supabase dashboard, Authentication, Sign In / Providers, Google: replace Client IDs with the new client ID and
    paste the new Client Secret. Save.
@@ -74,7 +108,7 @@ that domain. Google gives an account the same ID in every project, so existing u
 
 Adding redirect URIs after verification means verifying again, so finish this before you submit.
 
-### 2. Analytics and ad tags ran inside the app (fixed)
+### 3. Analytics and ad tags ran inside the app (fixed)
 
 Google Tag Manager, the Meta Pixel and click tracking were mounted in the root layout, so with `NEXT_PUBLIC_GTM_ID`
 or `NEXT_PUBLIC_META_PIXEL_ID` set they ran on every signed-in page, whose addresses and buttons carry data from Google
@@ -86,14 +120,14 @@ Now the tags load only on the public pages listed in `TAGGED_PAGES` (`src/lib/ta
 privacy, terms and `/welcome`, and only in a browser tab whose first page was one of them. On those pages every link
 to another page of the site loads it in full, so the tags never carry over into the app, and the Pixel doesn't follow
 page changes. Every page is sent with `Referrer-Policy: strict-origin`, so a tagged page opened from the app, a sign-in
-link or an unsubscribe link reads only `https://utmbuilder.vizionality.com/` as its referrer, never the address with
+link or an unsubscribe link reads only `https://app.vizionality.com/` as its referrer, never the address with
 the Ads account ID or token. The sign-up conversion fires from `/welcome`, which a new account sees once, right after
 signing up and before it has connected anything from Google. The sign-up and sign-in pages have no tags, since
 passwords are typed there. The privacy policy's "Analytics and advertising tags" section says all this. For the
 review, nothing else is needed; if the GTM container has triggers for the removed in-app events `first_utm_saved` or
 `bulk_builder_used`, delete them.
 
-### 3. BigQuery links created by the old test button
+### 4. BigQuery links created by the old test button
 
 Integrations, Google Analytics used to have a "BigQuery export (Test)" button that linked the client's GA4 property
 to the app's own BigQuery project with a daily export of raw GA4 events. Nothing used that export, and the button is
@@ -102,12 +136,12 @@ now removed. Check whether anyone clicked it:
 - In the app's BigQuery project: delete any dataset named `analytics_<property id>`. (The `attribution` dataset is
   the tracking snippet's, and stays.)
 
-### 4. Verify the domain
+### 5. Verify the domain
 
-Verify `vizionality.com` (Google checks the top domain, not `utmbuilder.vizionality.com`) in Google Search Console
+Verify `vizionality.com` (Google checks the top domain, not `app.vizionality.com`) in Google Search Console
 with a DNS TXT record, signed in as someone who is an Owner or Editor of the Google Cloud project.
 
-### 5. Tidy the OAuth clients
+### 6. Tidy the OAuth clients
 
 The demo video must cover every OAuth client in the project. Delete clients you don't use, and keep localhost and
 Vercel preview redirect URIs in a separate development project.
@@ -126,9 +160,9 @@ screen to the video (step 5).
 - App name: the name on the homepage, `UTMBuilder` (the header shows `UTMBuilder`; Google compares them).
 - User support email: the address on `/privacy`.
 - Logo: 120 x 120 px, square, PNG or JPG, up to 1 MB.
-- Application home page: `https://utmbuilder.vizionality.com`
-- Privacy policy: `https://utmbuilder.vizionality.com/privacy`
-- Terms of service: `https://utmbuilder.vizionality.com/terms`
+- Application home page: `https://app.vizionality.com`
+- Privacy policy: `https://app.vizionality.com/privacy`
+- Terms of service: `https://app.vizionality.com/terms`
 - Authorized domains: `vizionality.com`
 - Developer contact: your email.
 - Click Verify branding, then Publish branding. The automatic check takes minutes; a review takes 2 to 3 business
@@ -136,8 +170,8 @@ screen to the video (step 5).
 
 **Audience:** External, In production.
 
-**Clients:** one web client. Authorized JavaScript origin `https://utmbuilder.vizionality.com`; redirect URI
-`https://utmbuilder.vizionality.com/api/ga4/oauth/callback` only.
+**Clients:** one web client. Authorized JavaScript origin `https://app.vizionality.com`; redirect URI
+`https://app.vizionality.com/api/ga4/oauth/callback` only.
 
 **Data Access:** add the scopes in the table above, paste the justifications below and add the video's link.
 
@@ -185,7 +219,7 @@ Narrate or caption each step. Before recording, remove the app's access for the 
 `myaccount.google.com/connections`, so each consent screen asks for its own permissions (logins connected before the
 app stopped asking for `analytics.edit` up front already allowed it, and step 5 wouldn't ask).
 
-1. The homepage, `https://utmbuilder.vizionality.com`, and its Privacy Policy link in the footer.
+1. The homepage, `https://app.vizionality.com`, and its Privacy Policy link in the footer.
 2. Sign in to the app.
 3. Integrations, Google Analytics, Connect. Show the consent screen with the address bar and the permissions listed
    (Analytics and Search Console, read only), then Allow.
