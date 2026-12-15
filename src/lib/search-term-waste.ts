@@ -1,4 +1,4 @@
-// The Campaigns page: Google Ads search terms summed per campaign, the ones
+// The Search Terms page: Google Ads search terms summed per campaign, the ones
 // that look like wasted spend, word patterns that keep wasting money, and the
 // negative keywords people add from the page (Pause). Pure, no IO,
 // unit-tested. Cost stays in micros until it's shown.

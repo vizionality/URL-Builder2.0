@@ -12,7 +12,7 @@ paths:
 ### Reports (/c/<slug>/reports)
 - A client's month of results, to send them: GA4, the month's goals, Search Console, Google Ads and the posts that went
   out, each against the month before and the same month a year earlier (while the month is under way, its days so far
-  against the same days of both). Sidebar after Campaign Performance (every role); `/reports` redirects to the client;
+  against the same days of both). Sidebar, Reporting (every role); `/reports` redirects to the client;
   `?month=YYYY-MM` opens a month (this month back 36 months; default last month). `components/reports/ClientReport.tsx`
   and `ReportSummary.tsx`; pure helpers in `lib/client-report.ts` (unit-tested), the reads in `lib/client-report-data.ts`.
 - `GET /api/reports?month=` (any team member who can see the client, and portal links for a month shown in the portal;

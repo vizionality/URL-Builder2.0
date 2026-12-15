@@ -19,7 +19,7 @@ import { isJsonRequest } from "@/lib/request-guard";
 import { recordActivity } from "@/lib/activity-store";
 import type { ActivityDetails } from "@/lib/activity";
 
-// Pause and Undo on the Campaigns page: the only changes the app makes in a
+// Pause and Undo on the Search Terms page: the only changes the app makes in a
 // client's Google Ads account, and only when a person clicks and confirms in
 // the page's dialog (never from the sync or cron). Pause adds a
 // search term as an exact-match negative keyword to its campaign, or a

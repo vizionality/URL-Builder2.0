@@ -593,7 +593,7 @@ export function toDisplayLinks(results: Json[]): ImageLinkRow[] {
   return [...byKey.values()];
 }
 
-// ---------- Negative keywords (Pause on the Campaigns page) ----------
+// ---------- Negative keywords (Pause on the Search Terms page) ----------
 
 // KeywordInfo.text: "at most 80 characters and 10 words".
 export const KEYWORD_MAX_CHARS = 80;

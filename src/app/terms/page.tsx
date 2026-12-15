@@ -62,7 +62,7 @@ export default function TermsPage() {
       <p>
         The Service changes a connected Google account only when someone on
         your team asks it to: &ldquo;Mark as key event&rdquo; marks an event as
-        a key event in Google Analytics, and Pause or Undo on the Campaigns page
+        a key event in Google Analytics, and Pause or Undo on the Search Terms page
         adds or removes a negative keyword in Google Ads after you confirm it.
         You are responsible for the changes your team makes.
       </p>

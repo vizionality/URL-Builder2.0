@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, UserRound, X } from "lucide-react";
-import { isNavActive, NAV_ITEMS, type NavItem } from "@/lib/nav";
+import { isNavActive, NAV_ITEMS, navSections, type NavItem } from "@/lib/nav";
 import { splitClientPath } from "@/lib/client-slug";
 import { ClientSwitcher } from "@/components/clients/ClientSwitcher";
 import { hasRole, useMe } from "@/lib/use-me";
@@ -48,9 +48,47 @@ function navLink(item: NavItem, pathname: string): { href: string; active: boole
 }
 import { SignOutButton } from "@/components/auth/SignOutButton";
 
+// The nav items in their sections: the page groups under a small heading, the
+// account's own pages and setup under a grey line (the same line as above the
+// profile). `bleed` is the container's side padding, so the line runs the full
+// width.
+function NavItems({ items, pathname, badges, bleed }: { items: NavItem[]; pathname: string; badges: Record<string, number>; bleed: string }) {
+  return (
+    <>
+      {navSections(items).map((group, i) => (
+        <div
+          key={group.id}
+          className={`space-y-0.5 ${group.title ? (i > 0 ? "mt-3" : "") : `${bleed} mt-2 border-t border-zinc-200 pt-2`}`}
+        >
+          {group.title && (
+            <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">{group.title}</p>
+          )}
+          {group.items.map((item) => {
+            const { href, active } = navLink(item, pathname);
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={href}
+                className={`flex items-center gap-3 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+                  active ? "bg-green-50 text-green-700" : "text-zinc-600 hover:bg-zinc-100"
+                }`}
+              >
+                <Icon size={18} />
+                {item.label}
+                <NavBadge count={badges[item.href] ?? 0} />
+              </Link>
+            );
+          })}
+        </div>
+      ))}
+    </>
+  );
+}
+
 function Logo() {
   return (
-    <div className="flex items-center gap-3 px-5 py-6">
+    <div className="flex items-center gap-3 px-5 py-4">
       <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-green-600 font-bold text-white">
         U
       </div>
@@ -116,31 +154,16 @@ export function Sidebar({ profile }: { profile?: SidebarProfile }) {
   const items = useVisibleItems();
   const badges = useBadges();
   return (
-    <aside className="hidden w-60 shrink-0 flex-col border-r border-zinc-200 bg-white md:flex print:hidden">
+    // Pinned to the window's height, so a long page scrolls past it instead of
+    // stretching it (which left an empty column above the profile); the items
+    // scroll on their own when the window is too short for them.
+    <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col self-start border-r border-zinc-200 bg-white md:flex print:hidden">
       <Logo />
       <div className="px-3 pb-3">
         <ClientSwitcher />
       </div>
-      <nav data-tour="nav" className="flex-1 space-y-1 px-3">
-        {items.map((item) => {
-          const { href, active } = navLink(item, pathname);
-          const Icon = item.icon;
-          return (
-            <Link
-              key={item.href}
-              href={href}
-              className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                active
-                  ? "bg-green-50 text-green-700"
-                  : "text-zinc-600 hover:bg-zinc-100"
-              }`}
-            >
-              <Icon size={18} />
-              {item.label}
-              <NavBadge count={badges[item.href] ?? 0} />
-            </Link>
-          );
-        })}
+      <nav data-tour="nav" className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+        <NavItems items={items} pathname={pathname} badges={badges} bleed="-mx-3 px-3" />
       </nav>
       <div className="space-y-1 border-t border-zinc-200 px-3 py-3">
         <ProfileMenu profile={profile} />
@@ -243,25 +266,7 @@ export function MobileTabBar() {
               <div className="pb-2">
                 <ClientSwitcher />
               </div>
-              {items.map((item) => {
-                const { href, active } = navLink(item, pathname);
-                const Icon = item.icon;
-                return (
-                  <Link
-                    key={item.href}
-                    href={href}
-                    className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                      active
-                        ? "bg-green-50 text-green-700"
-                        : "text-zinc-600 hover:bg-zinc-100"
-                    }`}
-                  >
-                    <Icon size={18} />
-                    {item.label}
-                    <NavBadge count={badges[item.href] ?? 0} />
-                  </Link>
-                );
-              })}
+              <NavItems items={items} pathname={pathname} badges={badges} bleed="-mx-3 px-3" />
             </div>
             <div className="space-y-1 border-t border-zinc-200 p-3">
               <Link

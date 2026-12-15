@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isNavActive, NAV_ITEMS, UTM_TABS } from "@/lib/nav";
+import { isNavActive, NAV_ITEMS, navSections, UTM_TABS } from "@/lib/nav";
 
 // The labels of the sidebar items highlighted on a (client-relative) page.
 const active = (path: string) => NAV_ITEMS.filter((item) => isNavActive(item, path)).map((item) => item.label);
@@ -8,25 +8,40 @@ describe("sidebar items", () => {
   it("lists the UTM Builder once, its tabs folded into it", () => {
     expect(NAV_ITEMS.map((item) => item.label)).toEqual([
       "Dashboard",
-      "UTM Builder",
-      "Campaigns",
-      "Ad Grants Health",
-      "Media Library",
-      "Impact Test",
-      "Campaign Plans",
-      "Content",
       "Campaign Performance",
       "Audiences",
       "Reports",
-      "Clients",
       "Signals",
       "Screener",
+      "UTM Builder",
+      "Campaign Plans",
+      "Content",
+      "Media Library",
+      "Impact Test",
+      "Search Terms",
+      "Ad Grants Health",
       "Onboarding",
-      "Integrations",
-      "Team",
       "Activity",
+      "Team",
+      "Clients",
+      "Integrations",
     ]);
     for (const tab of UTM_TABS.slice(1)) expect(NAV_ITEMS.some((item) => item.href === tab.href)).toBe(false);
+  });
+
+  it("groups the sidebar under headings, then the account's own pages and setup", () => {
+    const groups = (items: typeof NAV_ITEMS) => navSections(items).map((g) => [g.title, g.items.map((i) => i.label)]);
+    expect(groups(NAV_ITEMS)).toEqual([
+      ["Reporting", ["Dashboard", "Campaign Performance", "Audiences", "Reports", "Signals", "Screener"]],
+      ["Plan and build", ["UTM Builder", "Campaign Plans", "Content", "Media Library", "Impact Test"]],
+      ["Google Ads", ["Search Terms", "Ad Grants Health"]],
+      [null, ["Onboarding", "Activity", "Team", "Clients"]],
+      [null, ["Integrations"]],
+    ]);
+    // A viewer has no UTM Builder, Clients alone under the line and no setup section.
+    const viewer = groups(NAV_ITEMS.filter((i) => !i.minRole || i.minRole === "viewer"));
+    expect(viewer[1]).toEqual(["Plan and build", ["Campaign Plans", "Content", "Media Library", "Impact Test"]]);
+    expect(viewer.slice(3)).toEqual([[null, ["Clients"]]]);
   });
 
   it("starts the tabs on the UTM Builder's own page, for analysts and up", () => {

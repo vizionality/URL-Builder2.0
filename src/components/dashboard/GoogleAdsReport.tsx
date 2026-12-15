@@ -69,7 +69,7 @@ const linkButton = "inline-flex items-center gap-2 rounded-md bg-green-600 px-4 
 export const accountName = (a: Pick<Account, "customerId" | "name">) => a.name || formatCustomerId(a.customerId);
 const names = (list: Account[]) => list.map(accountName).join(", ");
 
-// A link can open the Google Ads tab or the Campaigns page on one account
+// A link can open the Google Ads tab or the Search Terms page on one account
 // (?account=<customer ID>), e.g. from an anomaly alert. Read once on the client.
 export function initialAccount(): string {
   if (typeof window === "undefined") return "";
@@ -252,7 +252,7 @@ export function Notice({ children }: { children: React.ReactNode }) {
 type AccountOption = Pick<Account, "customerId" | "name" | "currencyCode">;
 
 // One account, or all accounts in one currency (totals never add up
-// different currencies). Also on the Campaigns page.
+// different currencies). Also on the Search Terms page.
 export function AccountSelect({
   accounts,
   scope,

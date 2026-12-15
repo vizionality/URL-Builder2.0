@@ -117,7 +117,7 @@ async function send<T>(method: "POST" | "DELETE", body: unknown): Promise<{ resu
   }
 }
 
-// Campaigns page: the search terms behind a client's Google Ads clicks (from
+// Search Terms page: the search terms behind a client's Google Ads clicks (from
 // the nightly sync, never live from Google Ads), the ones that look like
 // wasted spend, and the word patterns behind them. Pause adds a term or
 // pattern as a negative keyword in Google Ads after a confirm step; Undo
@@ -326,7 +326,7 @@ export function SearchTermsReport() {
 
   return (
     <>
-      <Header title="Campaigns" subtitle="Google Ads search terms, and the ones wasting spend" onExport={ok && shown.length ? exportCsv : undefined} />
+      <Header title="Search Terms" subtitle="Google Ads search terms, and the ones wasting spend" onExport={ok && shown.length ? exportCsv : undefined} />
       <main className="flex-1 px-4 py-6 sm:px-6" inert={pending !== null}>
         {d?.state !== "setup" && d?.state !== "no_accounts" && (
           <div className="mb-6 flex flex-wrap items-center gap-2">

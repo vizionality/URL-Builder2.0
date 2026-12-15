@@ -295,7 +295,7 @@ export async function reportRows(ownerId: string, customerIds: string[], start: 
   );
 }
 
-// ---------- Search terms (the Campaigns page) ----------
+// ---------- Search terms (the Search Terms page) ----------
 
 // Days kept: the nightly cron deletes older ones (the first sync pulls 90).
 export const TERMS_RETENTION_DAYS = 120;
@@ -685,7 +685,7 @@ export async function pruneImageDaily(now = new Date()): Promise<number> {
   return count ?? 0;
 }
 
-// ---------- Negative keywords added from the Campaigns page ----------
+// ---------- Negative keywords added from the Search Terms page ----------
 
 export type NegativeRow = {
   id: string;
