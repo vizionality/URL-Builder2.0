@@ -21,6 +21,7 @@ import {
   type GrantCheck,
   type GrantMonth,
 } from "@/lib/ad-grants";
+import type { StructureCheck, StructureState } from "@/lib/ad-grants-structure";
 
 type Account = { customerId: string; name: string | null; currencyCode: string | null; timeZone: string | null };
 type Base = { accounts: Account[]; account: string; currency: string | null; timeZone: string | null; status: string };
@@ -35,6 +36,7 @@ type Data =
       dataStart: string | null;
       dataEnd: string | null;
       updatedAt: string | null;
+      structure: StructureState;
     } & Base &
       GrantCheck);
 
@@ -46,6 +48,8 @@ const TONES: Record<Tone, { box: string; icon: React.ReactNode }> = {
   bad: { box: "bg-rose-50 text-rose-800", icon: <XCircle size={16} aria-hidden /> },
   neutral: { box: "bg-zinc-100 text-zinc-700", icon: <CircleHelp size={16} aria-hidden /> },
 };
+
+const ICON_COLOR: Record<Tone, string> = { good: "text-green-600", warn: "text-amber-600", bad: "text-rose-600", neutral: "text-zinc-500" };
 
 const CONVERSION_TEXT: Record<ConversionStatus, { label: string; tone: Tone; text: string }> = {
   ok: { label: "Recording conversions", tone: "good", text: "Google asks for at least 1 conversion a month." },
@@ -285,6 +289,8 @@ function Report({ data: d }: { data: Extract<Data, { state: "ok" }> }) {
         </div>
       </Card>
 
+      <StructureCard s={d.structure} />
+
       <Card title="Rules to check by hand" description="The synced data can't show these. Google's policy has the details.">
         <ul className="divide-y divide-zinc-100">
           {MANUAL_RULES.map((r) => (
@@ -352,5 +358,85 @@ function MonthRow({ m, budget, money }: { m: GrantMonth; budget: boolean; money:
         </>
       )}
     </tr>
+  );
+}
+
+// The account's structure against the program's rules, as the last sync read it.
+function StructureCard({ s }: { s: StructureState }) {
+  const description = "Enabled Search campaigns, read from Google Ads (read-only) at each sync.";
+  if (s.state === "setup") {
+    return (
+      <Card title="Account structure" description={description}>
+        <p className="text-sm text-zinc-600">An admin needs to run supabase/migrations/20261217_ad_grants_structure.sql in Supabase.</p>
+      </Card>
+    );
+  }
+  if (s.state === "waiting") {
+    return (
+      <Card title="Account structure" description={description}>
+        <p className="text-sm text-zinc-600">
+          {s.error ? `The last read failed: ${s.error}` : "The structure is read at the next sync (overnight, or Sync now on the Google Ads setup page)."}
+        </p>
+      </Card>
+    );
+  }
+  const failing = s.checks.filter((c) => !c.ok);
+  return (
+    <Card
+      title="Account structure"
+      description={`${description}${s.readAt ? ` Read ${formatWhen(s.readAt)}.` : ""}`}
+    >
+      {s.error && (
+        <p className="mb-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">The last read failed, so this is from an earlier one: {s.error}</p>
+      )}
+      {s.campaigns === 0 ? (
+        <p className="text-sm text-zinc-600">The account has no enabled Search campaigns.</p>
+      ) : (
+        <>
+          <p className="mb-3 text-sm text-zinc-600">
+            {failing.length ? `${failing.length} of ${s.checks.length} checks need attention.` : "Every check passes."}
+          </p>
+          <ul className="divide-y divide-zinc-100">
+            {[...failing, ...s.checks.filter((c) => c.ok)].map((c) => (
+              <StructureRow key={c.id} c={c} />
+            ))}
+          </ul>
+        </>
+      )}
+      <p className="mt-4 border-t border-zinc-100 pt-3 text-xs text-zinc-500">
+        Read-only: fix these in Google Ads. The{" "}
+        <a href={GRANT_LINKS.compliance} target="_blank" rel="noreferrer" className="underline">
+          compliance guide
+        </a>{" "}
+        has the details.
+      </p>
+    </Card>
+  );
+}
+
+function StructureRow({ c }: { c: StructureCheck }) {
+  const tone: Tone = c.ok ? "good" : c.kind === "rule" ? "bad" : "warn";
+  return (
+    <li className="py-3 first:pt-0 last:pb-0">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className={ICON_COLOR[tone]}>{TONES[tone].icon}</span>
+        <p className="font-medium text-zinc-900">{c.title}</p>
+        {c.kind === "advice" && <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-600">Recommended</span>}
+      </div>
+      <p className="mt-0.5 text-sm text-zinc-600">{c.summary}</p>
+      {c.items.length > 0 && (
+        <details className="mt-1">
+          <summary className="cursor-pointer text-xs text-green-700 underline">Show {c.items.length + c.more}</summary>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-zinc-700">
+            {c.items.map((line, i) => (
+              <li key={i} className="break-words">
+                {line}
+              </li>
+            ))}
+          </ul>
+          {c.more > 0 && <p className="mt-1 text-xs text-zinc-500">And {c.more.toLocaleString("en-US")} more.</p>}
+        </details>
+      )}
+    </li>
   );
 }

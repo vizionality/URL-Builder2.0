@@ -1,5 +1,6 @@
 // Google Ads tables (migrations 20261005_google_ads.sql,
-// 20261009_google_ads_search_terms.sql and 20261010_media_library.sql).
+// 20261009_google_ads_search_terms.sql, 20261010_media_library.sql, 20261216_ad_grants.sql and
+// 20261217_ad_grants_structure.sql).
 // Server-only: every read and write goes through the service role. updated_at
 // has no trigger, so every write that changes a row sets it here.
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -18,6 +19,7 @@ import {
 import type { AdsStoredRow } from "@/lib/google-ads-report";
 import type { StoredImage, StoredImageDaily, StoredImageLink } from "@/lib/media-library";
 import { containsPhrase, type Negative, type StoredTermRow } from "@/lib/search-term-waste";
+import type { StructureSnapshot } from "@/lib/ad-grants-structure";
 
 export type AdsAccountRow = {
   owner_id: string;
@@ -820,4 +822,37 @@ export async function pruneAdsCalls(now = Date.now()): Promise<number> {
   const { count, error } = await admin.from("google_ads_api_calls").delete({ count: "exact" }).lt("at", adsCallsCutoff(now));
   check(error);
   return count ?? 0;
+}
+
+// ---------- Ad Grants structure (20261217 migration) ----------
+
+export const STRUCTURE_MIGRATION = "20261217_ad_grants_structure.sql";
+
+export type GrantStructureRow = { snapshot: StructureSnapshot | null; read_at: string | null; error: string | null };
+
+// The last structure read of an Ad Grants account; null before the first.
+export async function grantStructure(ownerId: string, customerId: string): Promise<GrantStructureRow | null> {
+  const { data, error } = await createAdminClient()
+    .from("google_ads_grant_structure")
+    .select("snapshot, read_at, error")
+    .eq("owner_id", ownerId)
+    .eq("customer_id", customerId)
+    .maybeSingle();
+  check(error, STRUCTURE_MIGRATION);
+  return (data as GrantStructureRow | null) ?? null;
+}
+
+// Saves a fresh snapshot, or only the error of a read that failed (the last
+// good snapshot stays).
+export async function saveGrantStructure(
+  ownerId: string,
+  customerId: string,
+  r: { snapshot: StructureSnapshot; at: string } | { error: string }
+): Promise<void> {
+  const now = new Date().toISOString();
+  const fields = "snapshot" in r ? { snapshot: r.snapshot, read_at: r.at, error: null } : { error: r.error };
+  const { error } = await createAdminClient()
+    .from("google_ads_grant_structure")
+    .upsert({ owner_id: ownerId, customer_id: customerId, ...fields, updated_at: now }, { onConflict: "owner_id,customer_id" });
+  check(error, STRUCTURE_MIGRATION);
 }

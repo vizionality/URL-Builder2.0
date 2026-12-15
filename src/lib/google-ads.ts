@@ -69,12 +69,15 @@ import {
   replaceImageDaily,
   replaceImageLinks,
   replaceSearchTermRows,
+  grantStructure,
+  saveGrantStructure,
   saveImageCatalog,
   termParts,
   updateAccount,
   type AdsAccountRow,
 } from "@/lib/google-ads-store";
 import { ADS_SCOPE, TokenRefreshError, getAccessTokenInfo } from "@/lib/google-oauth";
+import { STRUCTURE_QUERIES, structureSnapshot, type StructurePart } from "@/lib/ad-grants-structure";
 import { getGoogleAccount, listGoogleAccounts, markNeedsReconnect, rememberScopes, type GoogleAccount } from "@/lib/google-accounts";
 
 const BASE = `https://googleads.googleapis.com/${ADS_API_VERSION}`;
@@ -92,7 +95,7 @@ export class AdsApiError extends Error {
 }
 
 type Call = {
-  kind: "list_customers" | "accounts" | "sync" | "terms" | "images" | "mutate";
+  kind: "list_customers" | "accounts" | "sync" | "terms" | "images" | "grants" | "mutate";
   purpose: CallPurpose;
   ownerId?: string | null;
   customerId?: string | null;
@@ -274,6 +277,7 @@ export async function syncAdsAccount(
       ...(win.mode === "backfill" ? { backfilled_at: at, deep_synced_at: at } : win.mode === "deep" ? { deep_synced_at: at } : {}),
     });
     const terms = await syncSearchTerms(account, access.token, purpose, now);
+    const structure = account.ad_grants ? await syncGrantStructure(account, access.token, purpose, now) : { stopRun: false };
     return {
       customerId: account.customer_id,
       status: "ok",
@@ -281,7 +285,7 @@ export async function syncAdsAccount(
       rows: rows.length,
       termRows: terms.rows,
       imageRows: 0,
-      stopRun: terms.stopRun,
+      stopRun: terms.stopRun || structure.stopRun,
     };
   } catch (e) {
     if (e instanceof AdsApiError) {
@@ -350,6 +354,33 @@ async function syncSearchTerms(
     const detail = e instanceof AdsApiError ? errorDetail(e) : e instanceof AdsSetupError ? e.message : "Saving the search terms failed.";
     await updateAccount(ownerId, customerId, { terms_error: detail }).catch(() => {});
     return { rows: 0, stopRun: e instanceof AdsApiError && STOP_RUN.has(statusForKind(e.kind)) };
+  }
+}
+
+// An Ad Grants account's structure, read-only: its enabled Search campaigns,
+// ad groups, ads, keywords, sitelinks and location targeting (7 small reads,
+// one after another), saved as one snapshot for Ad Grants Health's checks.
+// Never fails the campaign sync: a problem is saved as the snapshot's error
+// and the last good snapshot stays.
+async function syncGrantStructure(account: AdsAccountRow, token: string, purpose: CallPurpose, now: Date): Promise<{ stopRun: boolean }> {
+  const { owner_id: ownerId, customer_id: customerId } = account;
+  const call: Call = { kind: "grants", purpose, ownerId, customerId };
+  try {
+    // Throws AdsSetupError before any Google request when the table is missing.
+    await grantStructure(ownerId, customerId);
+    const parts = {} as Record<StructurePart, Awaited<ReturnType<typeof searchStream>>>;
+    for (const part of Object.keys(STRUCTURE_QUERIES) as StructurePart[]) {
+      parts[part] = await searchStream(customerId, STRUCTURE_QUERIES[part], token, account.login_customer_id, call);
+    }
+    await saveGrantStructure(ownerId, customerId, { snapshot: structureSnapshot(parts), at: now.toISOString() });
+    return { stopRun: false };
+  } catch (e) {
+    // The migration hasn't run: nothing to save to.
+    if (e instanceof AdsSetupError) return { stopRun: false };
+    if (!(e instanceof AdsApiError)) console.error("google ads grant structure:", e instanceof Error ? e.message : e);
+    const detail = e instanceof AdsApiError ? errorDetail(e) : "Saving the account structure failed.";
+    await saveGrantStructure(ownerId, customerId, { error: detail }).catch(() => {});
+    return { stopRun: e instanceof AdsApiError && STOP_RUN.has(statusForKind(e.kind)) };
   }
 }
 

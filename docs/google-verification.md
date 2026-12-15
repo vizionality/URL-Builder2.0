@@ -207,6 +207,9 @@ Paste one per scope. Google asks why a narrower scope wouldn't work.
 > Asked for separately, only when an admin connects Google Ads. A nightly sync uses GoogleAdsService.searchStream to
 > read campaign performance, search terms and image assets for the accounts the admin links to a client, shown on
 > the app's Google Ads report, its Campaigns page (search terms that spend without converting) and its Media Library.
+> For accounts the admin marks as Google Ad Grants accounts, it also reads the structure of their enabled Search
+> campaigns (ad groups, ads, keywords with their Quality Score, sitelinks, location targeting and bids) for the Ad
+> Grants Health page, which checks it against the program's rules; that snapshot is replaced at each sync.
 > When an admin allows it for a client, a campaign plan can ask Claude to pick which of those images suit its ad
 > groups: Claude gets small copies of the images with their names, sizes and the campaign and ad group each runs in,
 > never their results, and the plan (and the client's review link for it) shows the images picked.

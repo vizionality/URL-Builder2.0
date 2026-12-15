@@ -194,7 +194,10 @@ export default function PrivacyPage() {
           Google Ads: the Ads accounts your login can reach, including through manager accounts, and for the
           accounts you link to a client, campaign names and daily results (cost, impressions, clicks,
           conversions and conversion value), search terms, and image assets with their results and where
-          they&rsquo;re used. Google offers no read-only permission for Google Ads. We change something in
+          they&rsquo;re used. For an account your team marks as a Google Ad Grants account, we also read
+          the structure of its active Search campaigns (ad groups, ads, keywords with their Quality Score,
+          sitelinks, location targeting and bids) to check it against the program&rsquo;s rules; that copy is
+          replaced at each sync. Google offers no read-only permission for Google Ads. We change something in
           an Ads account in one case only: when someone on your team clicks Pause or Undo on the Campaigns
           page and confirms it, we add or remove that negative keyword in the campaigns the confirmation
           lists. Nothing is changed automatically. A campaign plan&rsquo;s Google Ads Editor file is a

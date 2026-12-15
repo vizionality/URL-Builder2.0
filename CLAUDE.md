@@ -683,7 +683,16 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   None yet this month); up to $329 a day in US dollars, so spend against $329 x the month's days, the month's pace
   and what goes unused (only for accounts in USD). Then the rules the data can't check (`MANUAL_RULES`: the yearly
   survey, keeping the account active, the website rules, conversions that mean something), each linked to Google's
-  policy. Not yet: structure checks needing new Google Ads reads, daily email warnings.
+  policy. Account structure (`lib/ad-grants-structure.ts`, pure, unit-tested): for marked accounts only, each sync
+  (after search terms) reads the enabled Search campaigns, ad groups, ads, keywords, sitelinks (campaign and account)
+  and location targeting, 7 SELECT-only reads (`STRUCTURE_QUERIES`, call kind `grants`), into one snapshot per
+  account in `google_ads_grant_structure` (migration `20261217_ad_grants_structure.sql`, RLS-no-policies, only
+  `lib/google-ads-store.ts` queries it; replaced each read, a failed read keeps the last snapshot with its error;
+  never fails the campaign sync; until the migration runs the reads are skipped and the page says to run it). The
+  checks on read (`structureChecks`): Quality Score 1 or 2 (no score is exempt), single-word keywords (own brand
+  names allowed), 2+ ad groups a campaign, 2+ sitelinks counting the account's, location targeting, the $2.00 max CPC
+  under manual bidding and Maximize clicks (USD accounts only; lifted for conversion-based bidding), and 2+ ads an ad
+  group as advice; each lists up to 100 lines to fix. Not yet: daily email warnings, the checklist's reminders.
 - Campaigns page (`/c/<slug>/search-terms`, sidebar after UTM Builder; `components/search-terms/SearchTermsReport.tsx`):
   `GET /api/google-ads/search-terms` reads the synced terms only (never Google Ads; same account / currency scope as the
   Google Ads tab) and applies `lib/search-term-waste.ts` (pure, unit-tested). A term is flagged with 3+ clicks and
