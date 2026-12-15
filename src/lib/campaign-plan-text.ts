@@ -11,6 +11,7 @@ import {
   type Line,
   type Plan,
   type PlanCampaign,
+  type PlanStatus,
 } from "@/lib/campaign-plans";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -118,6 +119,33 @@ export function displayUrlText(finalUrl: string, paths: [string, string]): strin
 export function planPrintTitle(client: string, title: string): string {
   if (!client || title.toLowerCase().includes(client.toLowerCase())) return title;
   return `${client}, ${title}`;
+}
+
+// What Save draft says once it has checked with the app. Every edit saves as
+// it's made, so it names the last change, and what the client sees: nothing
+// until the plan is sent, then the changes since once the next version is.
+export function savedNote(o: {
+  status: PlanStatus;
+  // The plan's last change where the reader is ("Dec 15, 3:42 PM").
+  lastChange: string;
+  // The latest version sent, if any.
+  sentVersion: number | null;
+  // Changes since that version, null until it's loaded.
+  edits: number | null;
+  // The client approved it: the next send is the final version.
+  final: boolean;
+  // Claude is still writing parts of the plan.
+  claudeWriting: boolean;
+}): string {
+  const head = `${o.status === "draft" ? "Draft saved" : "Saved"}${o.lastChange ? ` (last change ${o.lastChange})` : ""}.`;
+  const next = o.final ? "the final version" : `version ${(o.sentVersion ?? 0) + 1}`;
+  const rest =
+    o.sentVersion === null
+      ? "Every change saves as you make it, and nothing goes to the client until you send it."
+      : o.edits
+        ? `Every change saves as you make it. The client sees ${o.edits === 1 ? "the change" : `the ${o.edits} changes`} since version ${o.sentVersion} once you send ${next}.`
+        : "Every change saves as you make it.";
+  return `${head} ${rest}${o.claudeWriting ? " Claude is still writing: each part saves as it finishes." : ""}`;
 }
 
 // "garage-door-plan.csv"

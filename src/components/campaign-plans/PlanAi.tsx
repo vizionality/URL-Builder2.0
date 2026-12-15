@@ -555,12 +555,15 @@ export function ClaudePanel({
   onPlan,
   onUsage,
   apply,
+  onWorking,
 }: {
   rec: PlanRecord;
   usage: AiUsage | null;
   onPlan: (rec: PlanRecord) => void;
   onUsage: (u: unknown) => void;
   apply: (op: PlanOp) => Promise<SaveOutcome>;
+  // Whether Claude is writing or shortening parts of the plan (for Save draft).
+  onWorking?: (working: boolean) => void;
 }) {
   const plan = rec.plan;
   const [session, setSession] = useState<PlanAiSession | null>(() => recallPlanAi(rec.id));
@@ -580,6 +583,12 @@ export function ClaudePanel({
   useEffect(() => {
     latest.current = rec;
   }, [rec]);
+
+  useEffect(() => {
+    if (!onWorking) return;
+    onWorking(working !== null);
+    return () => onWorking(false);
+  }, [working, onWorking]);
 
   const mark = (key: string, patch: Partial<Run>) => setRuns((rs) => (rs ? rs.map((r) => (r.key === key ? { ...r, ...patch } : r)) : rs));
 
