@@ -20,6 +20,7 @@ describe("sidebar items", () => {
       "Impact Test",
       "Search Terms",
       "Ad Grants Health",
+      "Campaign Audit",
       "Onboarding",
       "Activity",
       "Team",
@@ -34,7 +35,7 @@ describe("sidebar items", () => {
     expect(groups(NAV_ITEMS)).toEqual([
       ["Reporting", ["Dashboard", "Campaign Performance", "Audiences", "Reports", "Signals", "Screener"]],
       ["Plan and build", ["UTM Builder", "Campaign Plans", "Content", "Media Library", "Impact Test"]],
-      ["Google Ads", ["Search Terms", "Ad Grants Health"]],
+      ["Google Ads", ["Search Terms", "Ad Grants Health", "Campaign Audit"]],
       [null, ["Onboarding", "Activity", "Team", "Clients"]],
       [null, ["Integrations"]],
     ]);
@@ -42,6 +43,10 @@ describe("sidebar items", () => {
     const viewer = groups(NAV_ITEMS.filter((i) => !i.minRole || i.minRole === "viewer"));
     expect(viewer[1]).toEqual(["Plan and build", ["Campaign Plans", "Content", "Media Library", "Impact Test"]]);
     expect(viewer.slice(3)).toEqual([[null, ["Clients"]]]);
+  });
+
+  it("marks Ad Grants Health as nonprofit only", () => {
+    expect(NAV_ITEMS.filter((i) => i.onlyFor === "nonprofit").map((i) => i.label)).toEqual(["Ad Grants Health"]);
   });
 
   it("starts the tabs on the UTM Builder's own page, for analysts and up", () => {

@@ -73,6 +73,8 @@ import {
   hasAudienceColumns,
   replaceAudienceDaily,
   saveGrantStructure,
+  auditSnapshotRow,
+  saveAuditSnapshot,
   saveUserLists,
   saveImageCatalog,
   termParts,
@@ -81,6 +83,7 @@ import {
 } from "@/lib/google-ads-store";
 import { ADS_SCOPE, TokenRefreshError, getAccessTokenInfo } from "@/lib/google-oauth";
 import { STRUCTURE_QUERIES, structureSnapshot, type StructurePart } from "@/lib/ad-grants-structure";
+import { AUDIT_FALLBACKS, AUDIT_QUERIES, auditSnapshot, type AuditPart } from "@/lib/campaign-audit";
 import { AUDIENCE_PARTS, USER_LIST_QUERY, audienceQuery, toAudienceRows, toUserLists } from "@/lib/ads-audiences";
 import { getGoogleAccount, listGoogleAccounts, markNeedsReconnect, rememberScopes, type GoogleAccount } from "@/lib/google-accounts";
 
@@ -99,7 +102,7 @@ export class AdsApiError extends Error {
 }
 
 type Call = {
-  kind: "list_customers" | "accounts" | "sync" | "terms" | "images" | "grants" | "audiences" | "mutate";
+  kind: "list_customers" | "accounts" | "sync" | "terms" | "images" | "grants" | "audit" | "audiences" | "mutate";
   purpose: CallPurpose;
   ownerId?: string | null;
   customerId?: string | null;
@@ -282,7 +285,8 @@ export async function syncAdsAccount(
     });
     const terms = await syncSearchTerms(account, access.token, purpose, now);
     const structure = account.ad_grants ? await syncGrantStructure(account, access.token, purpose, now) : { stopRun: false };
-    const audiences = terms.stopRun || structure.stopRun ? { stopRun: false } : await syncAudiences(account, access.token, purpose, now);
+    const audit = account.ad_grants || terms.stopRun || structure.stopRun ? { stopRun: false } : await syncAudit(account, access.token, purpose, now);
+    const audiences = terms.stopRun || structure.stopRun || audit.stopRun ? { stopRun: false } : await syncAudiences(account, access.token, purpose, now);
     return {
       customerId: account.customer_id,
       status: "ok",
@@ -290,7 +294,7 @@ export async function syncAdsAccount(
       rows: rows.length,
       termRows: terms.rows,
       imageRows: 0,
-      stopRun: terms.stopRun || structure.stopRun || audiences.stopRun,
+      stopRun: terms.stopRun || structure.stopRun || audit.stopRun || audiences.stopRun,
     };
   } catch (e) {
     if (e instanceof AdsApiError) {
@@ -449,6 +453,50 @@ async function syncGrantStructure(account: AdsAccountRow, token: string, purpose
     await saveGrantStructure(ownerId, customerId, { error: detail }).catch(() => {});
     return { stopRun: e instanceof AdsApiError && STOP_RUN.has(statusForKind(e.kind)) };
   }
+}
+
+// An account's settings for the Campaign Audit, read-only (10 small reads, one
+// after another; the dates read again in a plainer form when Google rejects
+// its field names), saved as one snapshot the page scores on read. Never fails
+// the campaign sync: a problem is saved as the snapshot's error and the last
+// good snapshot stays. Also run from the page's Audit now (interactive).
+export async function syncAudit(account: AdsAccountRow, token: string, purpose: CallPurpose, now: Date): Promise<{ stopRun: boolean; error?: string }> {
+  const { owner_id: ownerId, customer_id: customerId } = account;
+  const call: Call = { kind: "audit", purpose, ownerId, customerId };
+  try {
+    // Throws AdsSetupError before any Google request when the table is missing.
+    await auditSnapshotRow(ownerId, customerId);
+    const parts = {} as Record<AuditPart, Awaited<ReturnType<typeof searchStream>>>;
+    for (const part of Object.keys(AUDIT_QUERIES) as AuditPart[]) {
+      try {
+        parts[part] = await searchStream(customerId, AUDIT_QUERIES[part], token, account.login_customer_id, call);
+      } catch (e) {
+        const fallback = AUDIT_FALLBACKS[part];
+        if (!fallback || !(e instanceof AdsApiError) || e.kind !== "bad_request") throw e;
+        parts[part] = await searchStream(customerId, fallback, token, account.login_customer_id, call);
+      }
+    }
+    await saveAuditSnapshot(ownerId, customerId, { snapshot: auditSnapshot(parts), at: now.toISOString() });
+    return { stopRun: false };
+  } catch (e) {
+    if (e instanceof AdsSetupError) return { stopRun: false, error: e.message };
+    if (!(e instanceof AdsApiError)) console.error("google ads audit:", e instanceof Error ? e.message : e);
+    const detail = e instanceof AdsApiError ? errorDetail(e) : "Saving the audit failed.";
+    await saveAuditSnapshot(ownerId, customerId, { error: detail }).catch(() => {});
+    return { stopRun: e instanceof AdsApiError && STOP_RUN.has(statusForKind(e.kind)), error: detail };
+  }
+}
+
+// Audit now on the page: one account's audit read straight away, with its own
+// login (interactive budget).
+export async function auditNow(account: AdsAccountRow): Promise<{ error?: string }> {
+  const login = await getGoogleAccount(account.owner_id, account.google_account_id).catch(() => null);
+  if (!login) return { error: "The Google login for this account was removed. Reconnect it on the Google Ads setup page." };
+  const access = await adsAccess(account.owner_id, login);
+  if ("problem" in access) return { error: "Couldn't reach Google with this account's login. Check the Google Ads setup page." };
+  if (!access.hasAds) return { error: "This account's Google login hasn't allowed Google Ads." };
+  const r = await syncAudit(account, access.token, "interactive", new Date());
+  return r.error ? { error: r.error } : {};
 }
 
 // What each part of the image sync is called in images_error.

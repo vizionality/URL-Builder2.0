@@ -57,6 +57,8 @@ export type ActivityDetails = {
   "sources.ads_accounts": { login: string; added: RefWithName[]; removed: RefWithName[] };
   // An admin marked a linked Google Ads account as a Google Ad Grants account, or unmarked it.
   "sources.ad_grants": { account: RefWithName; on: boolean };
+  // The tracking template the Campaign Audit expects (null: the app's default).
+  "sources.audit_template": { from: string | null; to: string | null };
   "sources.key_event": { event: string };
   "sources.tracking_key": { replaced: boolean };
   "sources.conversion_events": { from: string[]; to: string[] };
@@ -327,6 +329,8 @@ const SENTENCES: { [A in ActivityAction]: (d: Details, ctx: Ctx) => string } = {
       ? `Marked ${adsAccounts([obj(d.account) ?? {}])} as a Google Ad Grants account`
       : `Unmarked ${adsAccounts([obj(d.account) ?? {}])} as a Google Ad Grants account`,
   "ads.grants_checked": (d) => `Confirmed "${str(d.rule)}" for ${adsAccounts([obj(d.account) ?? {}])}`,
+  "sources.audit_template": (d) =>
+    str(d.to) ? `Set the tracking template the Campaign Audit expects to ${str(d.to)}` : "Set the Campaign Audit back to the default tracking template",
   "sources.key_event": (d) => `Marked ${str(d.event)} as a key event in GA4`,
   "sources.tracking_key": (d) =>
     d.replaced === true ? "Replaced the attribution tracking key (the old snippet stopped sending)" : "Created the attribution tracking key",

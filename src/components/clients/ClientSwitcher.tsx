@@ -5,13 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Check, ChevronsUpDown, Plus, Search } from "lucide-react";
 import { splitClientPath } from "@/lib/client-slug";
 import { hasRole, useMe } from "@/lib/use-me";
-
-type ClientItem = { slug: string; name: string; domain: string | null; propertyId: string | null };
-
-function readLastClient(): string {
-  if (typeof document === "undefined") return "";
-  return document.cookie.match(/(?:^|; )lastClient=([^;]+)/)?.[1] ?? "";
-}
+import { currentClient, useClientList } from "@/lib/use-client-list";
 
 function Initials({ name }: { name: string }) {
   const letters = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("") || "?";
@@ -28,32 +22,15 @@ export function ClientSwitcher() {
   const pathname = usePathname();
   const router = useRouter();
   const { slug: urlSlug, rest } = splitClientPath(pathname);
-  const [clients, setClients] = useState<ClientItem[] | null>(null);
+  const list = useClientList();
+  const clients = list && !("error" in list) ? list.clients : null;
   // Known once the clients load (admins, plan allowing).
-  const [canAdd, setCanAdd] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const canAdd = list && !("error" in list) ? list.canAdd : false;
+  const error = list && "error" in list ? list.error : null;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const ref = useRef<HTMLDivElement>(null);
   const me = useMe();
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/clients")
-      .then(async (r) => {
-        const d = await r.json();
-        if (cancelled) return;
-        if (!r.ok) setError(d.error ?? "Couldn't load clients.");
-        else {
-          setClients(d.clients);
-          setCanAdd(d.canAddClient !== false);
-        }
-      })
-      .catch(() => !cancelled && setError("Couldn't load clients."));
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -69,8 +46,7 @@ export function ClientSwitcher() {
     };
   }, [open]);
 
-  const currentSlug = urlSlug ?? readLastClient();
-  const current = clients?.find((c) => c.slug === currentSlug) ?? clients?.[0] ?? null;
+  const current = currentClient(list, urlSlug);
   const q = query.trim().toLowerCase();
   const shown = (clients ?? []).filter((c) => !q || `${c.name} ${c.domain ?? ""}`.toLowerCase().includes(q));
 

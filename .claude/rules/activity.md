@@ -20,7 +20,7 @@ paths:
   changed. The row is written after the response (`after()`); a failure is logged and never fails the change. Covered:
   team invites, role, client and approval changes, removals and joins; Google logins connected (with what they can
   read), allowed to mark key events and disconnected; a client's GA4 property, Search Console site, linked Google Ads
-  accounts and which are Ad Grants accounts, Ad Grants checklist ticks, key events marked, the attribution tracking key and extra conversion
+  accounts and which are Ad Grants accounts, Ad Grants checklist ticks, the tracking template the Campaign Audit expects, key events marked, the attribution tracking key and extra conversion
   events; Pause and Undo on the
   Search Terms page; clients added, their organization type and sector, dashboards locked and unlocked, Claude let see a client's Google Ads images or
   stopped; portal links created and turned off, report months

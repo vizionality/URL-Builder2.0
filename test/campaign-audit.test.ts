@@ -1,0 +1,229 @@
+import { describe, expect, it } from "vitest";
+import {
+  AUDIT_QUERIES,
+  DEFAULT_TRACKING_TEMPLATE,
+  accountChecks,
+  accountCsv,
+  auditSnapshot,
+  auditTotals,
+  campaignCsv,
+  campaignKind,
+  campaignRows,
+  cleanTemplate,
+  endDateOf,
+  plain,
+  type AuditPart,
+} from "@/lib/campaign-audit";
+
+// Google's searchStream rows (camelCase), a small account.
+const parts: Record<AuditPart, Record<string, unknown>[]> = {
+  customer: [
+    {
+      customer: {
+        id: "1",
+        descriptiveName: "Sample",
+        autoTaggingEnabled: true,
+        trackingUrlTemplate: DEFAULT_TRACKING_TEMPLATE,
+        optimizationScore: 0.72,
+        callReportingSetting: { callReportingEnabled: true },
+      },
+    },
+  ],
+  campaigns: [
+    {
+      campaign: {
+        id: "10",
+        name: "us_brand_search",
+        advertisingChannelType: "SEARCH",
+        biddingStrategyType: "MAXIMIZE_CONVERSIONS",
+        adServingOptimizationStatus: "OPTIMIZE",
+        networkSettings: { targetGoogleSearch: true, targetSearchNetwork: true, targetContentNetwork: false },
+        geoTargetTypeSetting: { positiveGeoTargetType: "PRESENCE", negativeGeoTargetType: "PRESENCE" },
+      },
+    },
+    {
+      campaign: {
+        id: "11",
+        name: "US NonBrand Search",
+        advertisingChannelType: "SEARCH",
+        biddingStrategyType: "MANUAL_CPC",
+        adServingOptimizationStatus: "ROTATE_INDEFINITELY",
+        networkSettings: { targetSearchNetwork: true, targetContentNetwork: true },
+        geoTargetTypeSetting: { positiveGeoTargetType: "PRESENCE_OR_INTEREST", negativeGeoTargetType: "PRESENCE" },
+        trackingUrlTemplate: "{lpurl}?x=1",
+      },
+    },
+    { campaign: { id: "12", name: "pmax_all", advertisingChannelType: "PERFORMANCE_MAX", biddingStrategyType: "MAXIMIZE_CONVERSION_VALUE" } },
+  ],
+  dates: [
+    { campaign: { id: "10", startDateTime: "2026-01-01 00:00:00", endDateTime: "2037-12-30 23:59:59" } },
+    { campaign: { id: "11", startDate: "2026-01-01", endDate: "2026-12-31" } },
+  ],
+  criteria: [
+    { campaign: { id: "10" }, campaignCriterion: { type: "LANGUAGE", language: { languageConstant: "languageConstants/1000" } } },
+    { campaign: { id: "10" }, campaignCriterion: { type: "LOCATION", location: { geoTargetConstant: "geoTargetConstants/2840" } } },
+    { campaign: { id: "10" }, campaignCriterion: { type: "LOCATION", negative: true, location: { geoTargetConstant: "geoTargetConstants/21137" } } },
+    { campaign: { id: "11" }, campaignCriterion: { type: "AD_SCHEDULE" } },
+  ],
+  ad_groups: [
+    {
+      campaign: { id: "10" },
+      adGroup: { id: "100", name: "Brand", type: "SEARCH_STANDARD", targetingSetting: { targetRestrictions: [{ targetingDimension: "AUDIENCE", bidOnly: true }] } },
+    },
+  ],
+  ad_group_criteria: [
+    { adGroup: { id: "100" }, adGroupCriterion: { type: "KEYWORD", keyword: { matchType: "EXACT" }, qualityInfo: { qualityScore: 7 } } },
+    { adGroup: { id: "100" }, adGroupCriterion: { type: "KEYWORD", keyword: { matchType: "PHRASE" }, qualityInfo: { qualityScore: 4 } } },
+    { adGroup: { id: "100" }, adGroupCriterion: { type: "KEYWORD", negative: true, keyword: { matchType: "EXACT" } } },
+    { adGroup: { id: "100" }, adGroupCriterion: { type: "USER_LIST" } },
+  ],
+  ads: [
+    {
+      campaign: { id: "10" },
+      adGroup: { id: "100" },
+      adGroupAd: {
+        status: "ENABLED",
+        adStrength: "GOOD",
+        policySummary: { approvalStatus: "APPROVED" },
+        ad: { id: "1000", type: "RESPONSIVE_SEARCH_AD", responsiveSearchAd: { headlines: [{ text: "a" }, { text: "b" }], descriptions: [{ text: "c" }] } },
+      },
+    },
+  ],
+  campaign_assets: [{ campaign: { id: "10" }, campaignAsset: { fieldType: "SITELINK" } }, { campaign: { id: "10" }, campaignAsset: { fieldType: "BUSINESS_LOGO" } }],
+  account_assets: [{ customerAsset: { fieldType: "BUSINESS_NAME" } }, { customerAsset: { fieldType: "SITELINK" } }],
+  conversions: [
+    { conversionAction: { id: "1", name: "Lead form", status: "ENABLED", primaryForGoal: true, clickThroughLookbackWindowDays: "30", viewThroughLookbackWindowDays: "1" } },
+    { conversionAction: { id: "2", name: "Page view", status: "ENABLED", primaryForGoal: false } },
+  ],
+};
+
+describe("queries", () => {
+  it("only ever reads", () => {
+    for (const q of Object.values(AUDIT_QUERIES)) expect(q.startsWith("SELECT ")).toBe(true);
+  });
+});
+
+describe("auditSnapshot", () => {
+  const s = auditSnapshot(parts);
+
+  it("reads the account and each campaign", () => {
+    expect(s.account).toEqual({ name: "Sample", autoTagging: true, trackingTemplate: DEFAULT_TRACKING_TEMPLATE, optimizationScore: 0.72, callReporting: true });
+    expect(s.campaigns.map((c) => c.id)).toEqual(["10", "11", "12"]);
+    expect(s.campaigns[0]).toMatchObject({ searchPartners: true, display: false, endDate: null, languages: 1, locations: 1, adSchedule: false });
+    expect(s.campaigns[1]).toMatchObject({ endDate: "2026-12-31", adSchedule: true, trackingTemplate: "{lpurl}?x=1" });
+  });
+
+  it("sums ad groups, ads, assets and conversions", () => {
+    expect(s.adGroups[0]).toMatchObject({ keywords: 2, matches: { EXACT: 1, PHRASE: 1 }, minQualityScore: 4, audiences: 1 });
+    expect(s.adGroups[0].targeting).toEqual([{ dimension: "AUDIENCE", bidOnly: true }]);
+    expect(s.ads[0]).toMatchObject({ headlines: 2, descriptions: 1, strength: "GOOD" });
+    expect(s.campaignAssets).toEqual({ "10": { SITELINK: 1, BUSINESS_LOGO: 1 } });
+    expect(s.accountAssets).toEqual({ BUSINESS_NAME: 1, SITELINK: 1 });
+    expect(s.conversions[0]).toMatchObject({ primary: true, clickDays: 30, viewDays: 1 });
+  });
+
+  it("copes with an empty account", () => {
+    const empty = Object.fromEntries(Object.keys(parts).map((k) => [k, []])) as unknown as typeof parts;
+    const e = auditSnapshot(empty);
+    expect(e.campaigns).toEqual([]);
+    expect(e.account.autoTagging).toBe(false);
+  });
+});
+
+describe("helpers", () => {
+  it("reads Google's far-off end date as none", () => {
+    expect(endDateOf("2037-12-30")).toBeNull();
+    expect(endDateOf("2037-12-30 23:59:59")).toBeNull();
+    expect(endDateOf("2026-05-01 23:59:59")).toBe("2026-05-01");
+    expect(endDateOf(undefined)).toBeNull();
+  });
+
+  it("tells campaign kinds apart by name", () => {
+    expect(campaignKind("US NonBrand Search")).toBe("non-brand");
+    expect(campaignKind("us_nb_search")).toBe("non-brand");
+    expect(campaignKind("Competitor terms")).toBe("competitor");
+    expect(campaignKind("us_brand")).toBe("brand");
+    expect(campaignKind("Spring sale")).toBe("other");
+  });
+
+  it("cleans the expected template", () => {
+    expect(cleanTemplate("  ")).toBeNull();
+    expect(cleanTemplate(" {lpurl}?a=1 ")).toBe("{lpurl}?a=1");
+    expect(cleanTemplate(5)).toBeNull();
+  });
+});
+
+describe("accountChecks", () => {
+  const s = auditSnapshot(parts);
+  const byName = (t: string | null) => Object.fromEntries(accountChecks(s, t).map((c) => [c.check, c.cell]));
+
+  it("scores the account", () => {
+    const c = byName(null);
+    expect(c["Auto-tagging on"].result).toBe("pass");
+    expect(c["Call reporting off"].result).toBe("review");
+    expect(c["Account tracking template"].result).toBe("pass");
+    expect(c["Optimization score 80% or more"]).toEqual({ result: "fail", text: "72%" });
+    expect(c["Business logo"].result).toBe("pass");
+    expect(c["Business name"].result).toBe("pass");
+    expect(c["One primary conversion action"].result).toBe("pass");
+    expect(c["Conversion window (primary)"].text).toBe("30 day click, 1 day view");
+  });
+
+  it("compares the template with the client's own", () => {
+    expect(byName("{lpurl}?utm_source=bing")["Account tracking template"].result).toBe("review");
+    const none = auditSnapshot({ ...parts, customer: [{ customer: { autoTaggingEnabled: false } }] });
+    const c = Object.fromEntries(accountChecks(none, null).map((x) => [x.check, x.cell]));
+    expect(c["Account tracking template"].result).toBe("fail");
+    expect(c["Auto-tagging on"].result).toBe("fail");
+    expect(c["Optimization score 80% or more"].result).toBe("na");
+  });
+});
+
+describe("campaignRows", () => {
+  const rows = campaignRows(auditSnapshot(parts));
+
+  it("scores a well set up brand campaign", () => {
+    const r = rows[0];
+    expect(r.kind).toBe("brand");
+    const failing = Object.entries(r.cells).filter(([, c]) => c.result === "fail").map(([k]) => k);
+    expect(failing).toEqual([]);
+    expect(r.cells["Tracking set"].text).toBe("Account");
+  });
+
+  it("flags a non-brand campaign's problems", () => {
+    const c = rows[1].cells;
+    expect(rows[1].kind).toBe("non-brand");
+    expect(c.Underscores.result).toBe("fail");
+    expect(c["Search partners"].result).toBe("fail");
+    expect(c["Display off"].result).toBe("fail");
+    expect(c["No end date"]).toEqual({ result: "fail", text: "2026-12-31" });
+    expect(c["Ad rotation"].result).toBe("fail");
+    expect(c["Location: presence"].result).toBe("fail");
+    expect(c["Automated bidding"].result).toBe("fail");
+    expect(c["No ad schedule"].result).toBe("fail");
+    expect(c["Tracking set"].text).toBe("Campaign");
+  });
+
+  it("leaves Search-only checks out of other channels", () => {
+    const c = rows[2].cells;
+    expect(c["Search partners"].result).toBe("na");
+    expect(c["Display off"].result).toBe("na");
+    expect(c["Ad rotation"].result).toBe("na");
+  });
+
+  it("counts and exports", () => {
+    const account = accountChecks(auditSnapshot(parts), null);
+    const t = auditTotals(account, rows);
+    expect(t.pass + t.fail + t.review).toBeGreaterThan(0);
+    expect(t.fail).toBeGreaterThanOrEqual(8);
+    expect(campaignCsv(rows)[1]["Search partners"]).toBe("Fail On");
+    expect(accountCsv(account)[0]).toEqual({ Check: "Auto-tagging on", Result: "Pass", Value: "On", Notes: "GA4 needs it to see Google Ads clicks." });
+  });
+});
+
+describe("plain", () => {
+  it("writes Google's codes in plain words", () => {
+    expect(plain("ROTATE_INDEFINITELY")).toBe("rotate indefinitely");
+    expect(plain(null)).toBe("");
+  });
+});

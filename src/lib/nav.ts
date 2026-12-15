@@ -18,6 +18,7 @@ import {
   History,
   ClipboardList,
   HeartPulse,
+  ClipboardCheck,
 } from "lucide-react";
 
 export type NavItem = {
@@ -32,6 +33,8 @@ export type NavItem = {
   activeOn?: string[];
   // The sidebar section it sits in (see NAV_SECTIONS).
   section: NavSection;
+  // Shown only for clients of this kind (Onboarding's organization types).
+  onlyFor?: "nonprofit";
 };
 
 // The sidebar's sections, in order: three groups of pages under small headings,
@@ -75,7 +78,8 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/media", scoped: true, label: "Media Library", icon: Images, section: "build" },
   { href: "/impact-test", scoped: true, label: "Impact Test", icon: FlaskConical, section: "build" },
   { href: "/search-terms", scoped: true, label: "Search Terms", icon: Megaphone, section: "ads" },
-  { href: "/ad-grants", scoped: true, label: "Ad Grants Health", icon: HeartPulse, section: "ads" },
+  { href: "/ad-grants", scoped: true, label: "Ad Grants Health", icon: HeartPulse, section: "ads", onlyFor: "nonprofit" },
+  { href: "/campaign-audit", scoped: true, label: "Campaign Audit", icon: ClipboardCheck, section: "ads" },
   { href: "/onboarding", scoped: true, minRole: "admin", label: "Onboarding", icon: Rocket, section: "account" },
   { href: "/activity", minRole: "admin", label: "Activity", icon: History, section: "account" },
   { href: "/team", minRole: "admin", label: "Team", icon: UsersRound, section: "account" },

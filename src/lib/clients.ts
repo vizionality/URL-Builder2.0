@@ -42,6 +42,10 @@ export type ClientRecord = {
   org_types?: string[];
   main_org_type?: string | null;
   sector?: string | null;
+  // The tracking template the Campaign Audit expects the client's Google Ads
+  // accounts to use; null for the app's default (migration
+  // 20261221_campaign_audit.sql; missing until it runs).
+  audit_tracking_template?: string | null;
 };
 
 export const CLAUDE_ADS_IMAGES_MIGRATION = "20261215_claude_ads_images.sql";
@@ -63,6 +67,7 @@ type ClientFields = Partial<
     | "org_types"
     | "main_org_type"
     | "sector"
+    | "audit_tracking_template"
   >
 >;
 

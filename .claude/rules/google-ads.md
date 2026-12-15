@@ -3,6 +3,9 @@ paths:
   - "src/lib/google-ads*.ts"
   - "src/lib/ad-grants*.ts"
   - "src/lib/search-term-waste.ts"
+  - "src/lib/campaign-audit.ts"
+  - "src/components/campaign-audit/**"
+  - "src/app/**/campaign-audit/**"
   - "src/components/ad-grants/**"
   - "src/components/search-terms/**"
   - "src/app/**/ad-grants/**"
@@ -12,6 +15,7 @@ paths:
   - "scripts/google-ads-check.mjs"
   - "supabase/migrations/*google_ads*.sql"
   - "supabase/migrations/*ad_grants*.sql"
+  - "supabase/migrations/*campaign_audit*.sql"
 ---
 <!-- Spec for Google Ads, the Search Terms page and Ad Grants Health, moved word for word from CLAUDE.md; loads when this code is read or edited. -->
 
@@ -101,6 +105,30 @@ paths:
   (critical) or none yet after 14 counted days (warning), each failing structure rule (warning) and each checklist rule
   due (info), on the Anomalies tab (kinds `grants_*`, acknowledgeable, linking to the page), so the daily email lists
   each once like the other alerts.
+- Campaign Audit (`/c/<slug>/campaign-audit`, sidebar, Google Ads, every client; `/campaign-audit` redirects to the
+  client; `lib/campaign-audit.ts`, pure, unit-tested; `components/campaign-audit/CampaignAudit.tsx`): each linked
+  account that isn't marked as an Ad Grants account, scored against the agency's audit list (from its audit script).
+  Each sync (after the Ad Grants structure) reads it, 10 SELECT-only reads (`AUDIT_QUERIES`, call kind `audit`; the
+  campaign dates read again as start_date / end_date when Google rejects start_date_time / end_date_time,
+  `AUDIT_FALLBACKS`): the account's settings, enabled campaigns with their dates, languages, locations and ad
+  schedule, ad groups with their keywords (match types, lowest Quality Score) and audiences, ads (headline and
+  description counts, ad strength, approval), asset field types by campaign and account, and conversion actions. Kept
+  as one compact snapshot per account (`auditSnapshot`) in `google_ads_audit` (migration
+  `20261221_campaign_audit.sql`, RLS-no-policies, only `lib/google-ads-store.ts` queries it; replaced each read, a
+  failed read keeps the last snapshot with its error; never fails the campaign sync; until the migration runs the
+  reads are skipped and the page says to run it). Admins run Audit now (`POST /api/google-ads/audit`, JSON only,
+  `{ action: "run", customerId }`, the interactive budget). Scored on read (`GET /api/google-ads/audit`, any team
+  member, not share links; never a Google Ads request): the Account tab (`accountChecks`: auto-tagging, call
+  reporting, the tracking template against the client's expected one, optimization score 80%+, enhanced conversions
+  to check by hand, business logo and name, one enabled primary conversion action, its window) and the Campaigns tab
+  (`campaignRows`, enabled campaigns: underscores in the name, Search partners on for brand and off for non-brand,
+  Display off and optimized ad rotation on Search, no end date, presence for locations and exclusions, automated
+  bidding, a tracking template on the campaign or account, no ad schedule, languages and locations counted). Brand,
+  non-brand and competitor by name (`NAMING`, `campaignKind`). Results Pass, Fail, Review, N/A; totals; Export (CSV
+  of the tab shown). The expected tracking template is per client (`clients.audit_tracking_template`, null for
+  `DEFAULT_TRACKING_TEMPLATE`; admins set it on the page, `{ action: "template" }`; activity
+  `sources.audit_template`). Not yet: the ad group, ad, asset and conversion scorecards (the snapshot already holds
+  their data).
 - Search Terms page (`/c/<slug>/search-terms`, sidebar, Google Ads; called the Campaigns page before; `components/search-terms/SearchTermsReport.tsx`):
   `GET /api/google-ads/search-terms` reads the synced terms only (never Google Ads; same account / currency scope as the
   Google Ads tab) and applies `lib/search-term-waste.ts` (pure, unit-tested). A term is flagged with 3+ clicks and
