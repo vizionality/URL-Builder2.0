@@ -25,13 +25,11 @@ done or newly parked. Last updated Dec 15, 2026.
   them) by rules with the numbers behind each, and Claude in Campaign Plans gets the audience names (no numbers).
   Not built: picking a plan and ad group to put an audience into (the page copies the name instead).
 
-### 1. Use less Claude (first job in the next session)
+### 1. Use less Claude
 
-- Shorten `CLAUDE.md`. It's about 1,270 lines (about 32,000 tokens), read at the start of every session and by most
-  helper agents, and Anthropic suggests under 200 lines. Keep the rules, the shared helpers and a short map in it; move
-  each feature's spec into a file that loads only when that feature's code is touched (path-scoped rules in
-  `.claude/rules/`, or a `CLAUDE.md` in the feature's folder). Move, don't drop: every rule stays somewhere, and
-  `test/no-dashes.test.ts` checks the moved files. Show the owner the plan before moving anything.
+- Done Dec 15, 2026: `CLAUDE.md` is down to about 160 lines (from 1,360); each feature's spec moved word for word into
+  `.claude/rules/<area>.md`, loaded only when that area's code is read or edited, with a map in `CLAUDE.md`.
+  `test/no-dashes.test.ts` checks the moved files. Keep new specs in the area's file, not in `CLAUDE.md`.
 - The owner's call, not decided yet: helper agents on a cheaper model; the big multi-reviewer reviews only when asked;
   a cheaper model for the app's lighter AI features (campaign name suggestions, report summaries), since all five AI
   features use the most capable model today. Check the `ai_usage` table by feature first, with the owner's OK.

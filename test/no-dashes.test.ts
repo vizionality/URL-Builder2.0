@@ -11,6 +11,8 @@ const SKIP = [path.join(SRC, "data")];
 const DOCS = [
   ...["README.md", "CLAUDE.md", ".env.example"].map((f) => path.join(ROOT, f)),
   ...fs.readdirSync(path.join(ROOT, "docs")).filter((f) => f.endsWith(".md")).map((f) => path.join(ROOT, "docs", f)),
+  // Each feature's spec, moved out of CLAUDE.md.
+  ...fs.readdirSync(path.join(ROOT, ".claude", "rules")).filter((f) => f.endsWith(".md")).map((f) => path.join(ROOT, ".claude", "rules", f)),
 ];
 const TEXT = /\.(ts|tsx|js|mjs|css|md|mdx|json|txt|svg|html)$/;
 const DASH = /[\u2014\u2013]/;

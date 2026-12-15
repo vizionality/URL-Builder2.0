@@ -1,0 +1,121 @@
+---
+paths:
+  - "src/lib/google-ads*.ts"
+  - "src/lib/ad-grants*.ts"
+  - "src/lib/search-term-waste.ts"
+  - "src/components/ad-grants/**"
+  - "src/components/search-terms/**"
+  - "src/app/**/ad-grants/**"
+  - "src/app/**/search-terms/**"
+  - "src/app/api/google-ads/**"
+  - "src/app/api/cron/google-ads/**"
+  - "scripts/google-ads-check.mjs"
+  - "supabase/migrations/*google_ads*.sql"
+  - "supabase/migrations/*ad_grants*.sql"
+---
+<!-- Spec for Google Ads, the Campaigns page and Ad Grants Health, moved word for word from CLAUDE.md; loads when this code is read or edited. -->
+
+### Google Ads (read-only except Pause on the Campaigns page)
+- Direct Google Ads API v26 over REST (`lib/google-ads.ts`; pure helpers in `lib/google-ads-core.ts`, unit-tested).
+  Read-only except Pause on the Campaigns page: otherwise only listAccessibleCustomers and searchStream. The one write
+  is campaignCriteria:mutate (`addNegativeKeyword` / `removeNegativeKeyword`, called only from
+  `/api/google-ads/negatives`), sent only when an analyst or admin clicks Pause or Undo there and confirms it in a
+  dialog: it adds one negative keyword per campaign, or removes one the app added. Nothing is ever changed
+  automatically (no auto-pause, no writes from the sync or cron), and nothing else in an Ads account is ever created
+  or changed. The route takes JSON requests only, so other sites can't trigger it.
+  No developer token (Google retired them on 2026-09-09): access comes from the Cloud project that owns the OAuth
+  client (Explorer access: 2,880 operations a day; `GOOGLE_ADS_DAILY_OPS` raises the app's budget after an upgrade).
+- OAuth: the adwords scope is asked for only from the Google Ads page (`/api/ga4/oauth/start?ads=1`, incremental via
+  include_granted_scopes; `ads=all` reconnects a revoked login; `login_hint` preselects the login).
+  `google_accounts.scopes` records the granted scopes (callback and each token refresh); `needs_reconnect_at` is set
+  when Google answers invalid_grant. A login that only granted Ads never becomes the default GA4 connection.
+- Setup page (`/c/<slug>/integrations/google-ads`): each linked account's status (Up to date / Waiting for first sync /
+  Needs attention with the reason), Sync now, requests used in the last 24 hours; admins pick the Google login and
+  Load Ads accounts (walks manager accounts through the top manager as `login-customer-id`, at most 40 reads), grouped
+  by manager, with the accounts linked to the client's GA4 property pre-ticked; up to 25 per client.
+  `GET/PUT /api/google-ads/accounts` (admin), `GET /api/google-ads/status`, `POST /api/google-ads/sync` (admin).
+- Data (migration `20261005_google_ads.sql`, RLS-no-policies): `google_ads_accounts` (one row per owner + customer ID,
+  shared by every client that shows it: login, manager, currency, time zone, status, sync times),
+  `google_ads_client_links`, `google_ads_campaign_daily` (campaign x day: cost_micros, impressions, clicks,
+  conversions, conversions_value, in the account's own time zone and currency), `google_ads_api_calls` (one row per
+  request, never tokens; the budget counts the last 24 hours, the nightly cron deletes rows older than 30 days).
+  Only `lib/google-ads-store.ts` queries these tables, always with the service role. updated_at has no trigger:
+  every write that changes a row sets it.
+- Search terms (migration `20261009_google_ads_search_terms.sql`, RLS-no-policies): `google_ads_search_terms` (day x
+  campaign x ad group x term x match type, with Google's term status; Performance Max rows have ad_group_id '') and
+  `google_ads_negatives` (negatives added from the Campaigns page: keyword, EXACT / PHRASE, source term / pattern, the
+  criterion resource name Undo removes, status active / existing (already in Google Ads, never removed) / removed,
+  who and when; one live row per campaign + keyword + match type). `google_ads_accounts` gains terms_backfilled_at,
+  terms_deep_synced_at, terms_synced_at and terms_error.
+- Sync: Vercel Cron (`vercel.json`, 10:00 UTC) calls `/api/cron/google-ads` with `CRON_SECRET`. One searchStream per
+  account: 90 days the first time, 30 days once a week (late conversions), otherwise the last 3 days; those days are
+  replaced: the new rows are written first (`upsertInChunks`), then the rows of those days the run didn't write are
+  deleted, so a run cut short keeps the earlier rows instead of leaving days empty (search terms and images too,
+  unit-tested). The nightly run stops 480 operations short of the daily limit, setup screens 80 short. Rate limits and
+  outages retry with backoff (3 tries); quota, project-not-approved and API-disabled stop the run. Errors become
+  statuses with plain-language messages (`adsStatusMessage`).
+  After the campaigns, the same sync reads search terms on their own 90 / 30 / 3 day schedule: `search_term_view`
+  (Search and Shopping) and `campaign_search_term_view` for Performance Max, each part skipped when the account had
+  no clicks in that kind of campaign and replaced on its own. A failure is saved in terms_error and never fails the
+  campaign sync. Search terms are kept 120 days (the nightly cron deletes older rows).
+  Then the Media Library's images, read-only, on their own 90 / 30 / 3 day schedule (see Media Library).
+- Google Ads tab (/dashboard/ads, after Attribution, `?account=<customer ID>` opens one account; `components/dashboard/GoogleAdsReport.tsx`): `GET /api/google-ads/report`
+  reads the synced rows only (never Google Ads; `reportRows` pages through them). Scorecards (spend, impressions, clicks,
+  CTR, avg. CPC, conversions, cost per conversion, ROAS) with %Δ vs the previous period, a Day/Week/Month/Quarter trend
+  with a metric picker, a sortable campaigns table, an account filter and Export (campaigns CSV). Totals never add up
+  different currencies: one account, or all accounts in one currency (default: the currency most accounts use). Days
+  before the first sync's 90-day window are left out and a previous period that reaches before it isn't compared.
+  Sums, derived metrics (ratios from sums, cost in micros until then), buckets, sorting and formats live in
+  `lib/google-ads-report.ts` (unit-tested).
+- Ad Grants Health (`/c/<slug>/ad-grants`, sidebar after Campaigns, every role; `/ad-grants` redirects to the client;
+  `lib/ad-grants.ts`, pure, unit-tested; `components/ad-grants/AdGrantsReport.tsx`): admins mark a
+  linked account as an Ad Grants account on the setup page (`google_ads_accounts.ad_grants`, migration
+  `20261216_ad_grants.sql`; `PATCH /api/google-ads/accounts` with `customerId` and `adGrants`, JSON only; activity
+  `sources.ad_grants`; only the app's own row changes). Until the migration runs, the setup page and the page say to
+  run it. Without a marked account the page links to the setup page; `?account=` picks one when there are several.
+  It reads `GET /api/google-ads/grants` (any team member, not share
+  links; synced rows only, never a Google Ads request): the current month and the 12 before, calendar months in the
+  account's time zone, counting only complete days (through the day before the last sync) and leaving months before
+  the synced data unknown, not zero (`grantCheck`). Google's rules (checked December 2026, links in `GRANT_LINKS`):
+  account CTR of 5% each month, Smart campaigns left out (On target, At risk this month, Under 5% last month, Under
+  5% two months in a row: Google can deactivate it until fixed); at least 1 conversion a month (None last month,
+  None yet this month); up to $329 a day in US dollars, so spend against $329 x the month's days, the month's pace
+  and what goes unused (only for accounts in USD). Then the rules the data can't check (`MANUAL_RULES`: the yearly
+  survey, keeping the account active, the website rules, conversions that mean something), each linked to Google's
+  policy. Account structure (`lib/ad-grants-structure.ts`, pure, unit-tested): for marked accounts only, each sync
+  (after search terms) reads the enabled Search campaigns, ad groups, ads, keywords, sitelinks (campaign and account)
+  and location targeting, 7 SELECT-only reads (`STRUCTURE_QUERIES`, call kind `grants`), into one snapshot per
+  account in `google_ads_grant_structure` (migration `20261217_ad_grants_structure.sql`, RLS-no-policies, only
+  `lib/google-ads-store.ts` queries it; replaced each read, a failed read keeps the last snapshot with its error;
+  never fails the campaign sync; until the migration runs the reads are skipped and the page says to run it). The
+  checks on read (`structureChecks`): Quality Score 1 or 2 (no score is exempt), single-word keywords (own brand
+  names allowed), 2+ ad groups a campaign, 2+ sitelinks counting the account's, location targeting, the $2.00 max CPC
+  under manual bidding and Maximize clicks (USD accounts only; lifted for conversion-based bidding), and 2+ ads an ad
+  group as advice; each lists up to 100 lines to fix. The hand rules (`MANUAL_RULES`, each with how often it's due:
+  survey yearly, account activity monthly, website every 6 months, conversions every 3) are a checklist: analysts tick
+  one as checked today (`POST /api/google-ads/grants`, JSON only, `{ customerId, rule }`; activity `ads.grants_checked`)
+  into `google_ads_grant_checklist` (migration `20261218_ad_grants_checklist.sql`, RLS-no-policies, the last tick per
+  account and rule with who and when; until it runs the rules show without ticks). Alerts (`lib/ad-grants-alerts.ts`,
+  unit-tested; read by `lib/ad-grants-data.ts`, shared with the page): `runAnomalyChecks` adds, for each marked account,
+  the CTR status (at risk this month: warning; under 5% last month or two in a row: critical), no conversions last month
+  (critical) or none yet after 14 counted days (warning), each failing structure rule (warning) and each checklist rule
+  due (info), on the Anomalies tab (kinds `grants_*`, acknowledgeable, linking to the page), so the daily email lists
+  each once like the other alerts.
+- Campaigns page (`/c/<slug>/search-terms`, sidebar after UTM Builder; `components/search-terms/SearchTermsReport.tsx`):
+  `GET /api/google-ads/search-terms` reads the synced terms only (never Google Ads; same account / currency scope as the
+  Google Ads tab) and applies `lib/search-term-waste.ts` (pure, unit-tested). A term is flagged with 3+ clicks and
+  either no conversions on spend of at least the usual cost per conversion, or a cost per conversion and spend of at
+  least 2x it (the usual: the campaign's when it has 5+ conversions, else the account's); nothing is flagged in a
+  range without conversions. Waste patterns: one- and two-word phrases that pass the same tests across 2+ terms against
+  the overall cost per conversion (low-intent ones such as free, jobs, how to, diy from one term with half that spend),
+  pruned so a pair and a word covering the same terms show once, with cautions when a pattern would also block
+  converting terms or covers 25%+ of spend.
+  Scorecards, the patterns list and a To review / All terms / Paused table (search, channel and campaign filters,
+  sortable; stacked rows on phones), Copy in Google Ads' paste format (`[exact]`, `"phrase"`) and Export (CSV).
+  Pause adds an exact match negative for a term in its campaign, or a phrase match negative for a pattern in each
+  Search / Shopping campaign where it spent; Undo removes only negatives the page added. Both open a confirm dialog
+  listing the campaigns first (the page behind it is inert while it's open). `POST/DELETE
+  /api/google-ads/negatives` (analyst+, up to 20 campaigns a request, only accounts linked to the client and terms the
+  synced data has in that campaign). Performance Max takes negatives only in Google Ads itself, so its terms get Copy
+  only. Viewers see the page without Pause / Undo.
+- Local check: `node --env-file=.env.local scripts/google-ads-check.mjs you@example.com [customer-id]`.

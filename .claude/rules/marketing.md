@@ -1,0 +1,39 @@
+---
+paths:
+  - "src/app/page.tsx"
+  - "src/app/lp/**"
+  - "src/app/blog/**"
+  - "src/lib/blog/**"
+  - "src/components/marketing/**"
+  - "src/components/analytics/**"
+  - "src/lib/tags.ts"
+  - "src/lib/analytics.ts"
+  - "src/lib/marketing/**"
+  - "src/app/privacy/**"
+  - "src/app/terms/**"
+  - "src/app/sitemap.ts"
+  - "src/app/robots.ts"
+  - "src/components/OnboardingTour.tsx"
+---
+<!-- Spec for Marketing site, tags and the onboarding tour, moved word for word from CLAUDE.md; loads when this code is read or edited. -->
+
+## Marketing site (public)
+- Home (`app/page.tsx`: the live `HeroBuilder`, features in `components/marketing/FeatureSections.tsx`), landing
+  pages for ad campaigns (`app/lp/*`: every claim must be true of the app today), the blog (`app/blog`, posts in
+  `lib/blog/posts`), privacy and terms, `sitemap.ts` and `robots.ts` (the app, its API and client pages disallowed).
+- Tags: Google Tag Manager and the Meta Pixel (`components/analytics/SiteAnalytics.tsx`, only when
+  NEXT_PUBLIC_GTM_ID / NEXT_PUBLIC_META_PIXEL_ID are set) run on the public pages only: `TAGGED_PAGES` in `lib/tags.ts`
+  (home, blog, landing pages, privacy, terms and the welcome page; unit-tested), and only in a tab whose first page was
+  one of them. There every link to another page of the site loads it in full (`fullLoadTarget`), so the tags never
+  reach the app, sign-in, sign-up, client portal links, campaign plan review links, invites, shared projects or
+  unsubscribe (where addresses and
+  buttons carry Google data or tokens), and the referrer they read is only the origin (`Referrer-Policy:
+  strict-origin`, see Auth); the Pixel doesn't follow page changes (`disablePushState`). Events
+  (`lib/analytics.ts`, dropped off those pages; Pixel calls made before it loads are queued): account_created (from the
+  welcome page, with the Pixel's CompleteRegistration), builder_used_no_signup and copy_utm (the home page's builder)
+  and ui_click (each click on a tagged page, for GTM triggers). The privacy policy names those pages and events: change
+  them together.
+- Testimonials (`lib/marketing/testimonials.ts`) show only once real ones are added. Never invent quotes.
+- Onboarding: `components/OnboardingTour.tsx` walks a new person through the UTM Builder and its tabs (Bulk Builder,
+  Campaign Creator, UTM Options), then Campaign Performance, the first time they sign in; finishing or skipping saves
+  `tour_completed_v1` in their user metadata (and a flag in the browser).
