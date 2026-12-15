@@ -859,8 +859,21 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   plus the totals. GA4's placeholders ("(other)", "unknown") list last. Audiences count only from the day they were
   made in GA4, and a visitor can be in several (the page says both). Age, gender and interests need Google signals and
   GA4 hides small groups: with nothing but placeholders the page says so (`hasDemographics`). Export (CSV, every
-  breakdown). Next (backlog): Google Ads audience results (new read-only reads), then the two together and Campaign
-  Plans.
+  breakdown, Google Ads too).
+- Google Ads audiences (`lib/ads-audiences.ts`, pure, unit-tested): each sync, after search terms, reads per account
+  (SELECT only, call kind `audiences`, on the search terms' 90 / 30 / 3 day schedule with its own
+  `audiences_*` timestamps and error on `google_ads_accounts`) audiences added to ad groups and to campaigns
+  (`ad_group_audience_view`, `campaign_audience_view`: remarketing and customer lists, interest and in-market, custom
+  and combined segments), `age_range_view` and `gender_view` (each part saved on its own, tried once in a plainer form,
+  the window advancing only once every part loaded; never fails the campaign sync), then the account's lists
+  (`user_list`, up to 2,000, replaced each time). Tables (migration `20261220_ads_audiences.sql`, RLS-no-policies, only
+  `lib/google-ads-store.ts` queries them): `google_ads_audience_daily` (part x day x campaign x ad group x criterion,
+  kept 120 days, the nightly cron deletes older) and `google_ads_user_lists`. The page's Google Ads card
+  (`readAdsAudiences`, `lib/campaign-data.ts`; synced rows only, the accounts in the currency most use, the days every
+  one has results for): each audience summed across campaigns by type and name (`adsAudienceRows`) with spend, clicks,
+  CTR, conversions, cost per conversion and ROAS (when there's conversion value), and age and gender; notes for Ad Grants
+  spend being the grant and for Performance Max and Smart campaigns giving no results per audience. Next (backlog):
+  the two together, suggestions and Campaign Plans.
 
 ### Monthly goals (Clients page and dashboard)
 - Monthly targets per client, each optional: leads (GA4 key events, `detectKeyMetric`), sessions (GA4), Google Ads

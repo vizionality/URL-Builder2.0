@@ -70,7 +70,10 @@ import {
   replaceImageLinks,
   replaceSearchTermRows,
   grantStructure,
+  hasAudienceColumns,
+  replaceAudienceDaily,
   saveGrantStructure,
+  saveUserLists,
   saveImageCatalog,
   termParts,
   updateAccount,
@@ -78,6 +81,7 @@ import {
 } from "@/lib/google-ads-store";
 import { ADS_SCOPE, TokenRefreshError, getAccessTokenInfo } from "@/lib/google-oauth";
 import { STRUCTURE_QUERIES, structureSnapshot, type StructurePart } from "@/lib/ad-grants-structure";
+import { AUDIENCE_PARTS, USER_LIST_QUERY, audienceQuery, toAudienceRows, toUserLists } from "@/lib/ads-audiences";
 import { getGoogleAccount, listGoogleAccounts, markNeedsReconnect, rememberScopes, type GoogleAccount } from "@/lib/google-accounts";
 
 const BASE = `https://googleads.googleapis.com/${ADS_API_VERSION}`;
@@ -95,7 +99,7 @@ export class AdsApiError extends Error {
 }
 
 type Call = {
-  kind: "list_customers" | "accounts" | "sync" | "terms" | "images" | "grants" | "mutate";
+  kind: "list_customers" | "accounts" | "sync" | "terms" | "images" | "grants" | "audiences" | "mutate";
   purpose: CallPurpose;
   ownerId?: string | null;
   customerId?: string | null;
@@ -278,6 +282,7 @@ export async function syncAdsAccount(
     });
     const terms = await syncSearchTerms(account, access.token, purpose, now);
     const structure = account.ad_grants ? await syncGrantStructure(account, access.token, purpose, now) : { stopRun: false };
+    const audiences = terms.stopRun || structure.stopRun ? { stopRun: false } : await syncAudiences(account, access.token, purpose, now);
     return {
       customerId: account.customer_id,
       status: "ok",
@@ -285,7 +290,7 @@ export async function syncAdsAccount(
       rows: rows.length,
       termRows: terms.rows,
       imageRows: 0,
-      stopRun: terms.stopRun || structure.stopRun,
+      stopRun: terms.stopRun || structure.stopRun || audiences.stopRun,
     };
   } catch (e) {
     if (e instanceof AdsApiError) {
@@ -355,6 +360,68 @@ async function syncSearchTerms(
     await updateAccount(ownerId, customerId, { terms_error: detail }).catch(() => {});
     return { rows: 0, stopRun: e instanceof AdsApiError && STOP_RUN.has(statusForKind(e.kind)) };
   }
+}
+
+// Audience results for the Audiences page, read-only: audiences added to ad
+// groups and to campaigns, age and gender (each for the window, on the same
+// 90 / 30 / 3 day schedule as search terms, with its own timestamps), and the
+// account's audience lists. Parts one after another; a part Google rejects is
+// tried once in its plainer form, and each saves on its own. Never fails the
+// campaign sync: problems go to audiences_error, and the window advances only
+// once every results part has loaded.
+async function syncAudiences(account: AdsAccountRow, token: string, purpose: CallPurpose, now: Date): Promise<{ stopRun: boolean }> {
+  if (!hasAudienceColumns(account)) return { stopRun: false };
+  const { owner_id: ownerId, customer_id: customerId } = account;
+  const win = syncWindow(
+    { timeZone: account.time_zone, backfilledAt: account.audiences_backfilled_at ?? null, deepSyncedAt: account.audiences_deep_synced_at ?? null },
+    now
+  );
+  const call: Call = { kind: "audiences", purpose, ownerId, customerId };
+  const stream = async (query: string, plainer: string) => {
+    try {
+      return await searchStream(customerId, query, token, account.login_customer_id, call);
+    } catch (e) {
+      if (!(e instanceof AdsApiError) || e.kind !== "bad_request") throw e;
+      return searchStream(customerId, plainer, token, account.login_customer_id, call);
+    }
+  };
+  const failed: string[] = [];
+  let stopRun = false;
+  const fail = (what: string, e: unknown) => {
+    if (!(e instanceof AdsApiError) && !(e instanceof AdsSetupError)) console.error(`google ads audiences (${what}):`, e instanceof Error ? e.message : e);
+    failed.push(`${what}: ${e instanceof AdsApiError ? errorDetail(e).slice(0, 160) : e instanceof AdsSetupError ? e.message : "saving failed"}`);
+    if (e instanceof AdsApiError && STOP_RUN.has(statusForKind(e.kind))) stopRun = true;
+  };
+  for (const part of AUDIENCE_PARTS) {
+    if (stopRun) break;
+    try {
+      const rows = toAudienceRows(part, await stream(audienceQuery(part, win.start, win.end), audienceQuery(part, win.start, win.end, true)));
+      await replaceAudienceDaily(ownerId, customerId, win.start, win.end, part, rows);
+    } catch (e) {
+      fail(part, e);
+    }
+  }
+  const resultsLoaded = failed.length === 0;
+  if (!stopRun) {
+    try {
+      await saveUserLists(ownerId, customerId, toUserLists(await searchStream(customerId, USER_LIST_QUERY, token, account.login_customer_id, call)));
+    } catch (e) {
+      fail("lists", e);
+    }
+  }
+  const at = now.toISOString();
+  await updateAccount(ownerId, customerId, {
+    audiences_error: failed.length ? failed.join("; ").slice(0, 600) : null,
+    audiences_synced_at: at,
+    ...(resultsLoaded
+      ? win.mode === "backfill"
+        ? { audiences_backfilled_at: at, audiences_deep_synced_at: at }
+        : win.mode === "deep"
+          ? { audiences_deep_synced_at: at }
+          : {}
+      : {}),
+  }).catch(() => {});
+  return { stopRun };
 }
 
 // An Ad Grants account's structure, read-only: its enabled Search campaigns,

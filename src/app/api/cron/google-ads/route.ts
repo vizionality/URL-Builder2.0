@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { cronAuthorized } from "@/lib/cron-auth";
 import { adsUsage, syncAccounts } from "@/lib/google-ads";
-import { AdsSetupError, accountsToSync, pruneAdsCalls, pruneImageDaily, pruneSearchTerms } from "@/lib/google-ads-store";
+import { AdsSetupError, accountsToSync, pruneAdsCalls, pruneAudienceDaily, pruneImageDaily, pruneSearchTerms } from "@/lib/google-ads-store";
 import { MediaSetupError, pruneUnsavedUploads } from "@/lib/media-store";
 import { ActivitySetupError, pruneActivity } from "@/lib/activity-store";
 
@@ -12,8 +12,8 @@ export const dynamic = "force-dynamic";
 // the first time, 30 days once a week, else the last 3), campaigns then
 // search terms, then images with the time left. Stops before the app's daily
 // request budget and after ~45 seconds; whatever is left goes first the next
-// night. First deletes request log rows older than 30 days, search-term and
-// image result days older than 120, Media Library files a day old that no
+// night. First deletes request log rows older than 30 days, search-term,
+// image and audience result days older than 120, Media Library files a day old that no
 // saved image uses (for up to 5 seconds) and activity log entries older than
 // 2 years, so the cleanup runs even when the sync fails.
 export async function GET(req: Request) {
@@ -33,6 +33,11 @@ export async function GET(req: Request) {
     if (!(e instanceof AdsSetupError)) console.error("google-ads cron: image result cleanup failed:", e instanceof Error ? e.message : e);
     return null;
   });
+  // Skipped the same way until the audiences migration has run.
+  const prunedAudiences = await pruneAudienceDaily().catch((e) => {
+    if (!(e instanceof AdsSetupError)) console.error("google-ads cron: audience result cleanup failed:", e instanceof Error ? e.message : e);
+    return null;
+  });
   // Skipped the same way until the Media Library migration has made the bucket.
   const prunedUploads = await pruneUnsavedUploads(Date.now() + 5_000).catch((e) => {
     if (!(e instanceof MediaSetupError)) console.error("google-ads cron: unsaved upload cleanup failed:", e instanceof Error ? e.message : e);
@@ -50,6 +55,7 @@ export async function GET(req: Request) {
       pruned,
       prunedTerms,
       prunedImages,
+      prunedAudiences,
       prunedUploads,
       prunedActivity,
       accounts: accounts.length,

@@ -1,6 +1,6 @@
 // Google Ads tables (migrations 20261005_google_ads.sql,
 // 20261009_google_ads_search_terms.sql, 20261010_media_library.sql, 20261216_ad_grants.sql,
-// 20261217_ad_grants_structure.sql and 20261218_ad_grants_checklist.sql).
+// 20261217_ad_grants_structure.sql, 20261218_ad_grants_checklist.sql and 20261220_ads_audiences.sql).
 // Server-only: every read and write goes through the service role. updated_at
 // has no trigger, so every write that changes a row sets it here.
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -21,6 +21,7 @@ import type { StoredImage, StoredImageDaily, StoredImageLink } from "@/lib/media
 import { containsPhrase, type Negative, type StoredTermRow } from "@/lib/search-term-waste";
 import type { StructureSnapshot } from "@/lib/ad-grants-structure";
 import type { ChecklistTick } from "@/lib/ad-grants";
+import type { AudienceDailyRow, AudiencePart, StoredAudienceRow, UserListRow } from "@/lib/ads-audiences";
 
 export type AdsAccountRow = {
   owner_id: string;
@@ -49,6 +50,11 @@ export type AdsAccountRow = {
   images_error?: string | null;
   // A Google Ad Grants account (20261216 migration; absent before it runs).
   ad_grants?: boolean;
+  // The audience sync (20261220 migration; absent before it runs).
+  audiences_backfilled_at?: string | null;
+  audiences_deep_synced_at?: string | null;
+  audiences_synced_at?: string | null;
+  audiences_error?: string | null;
 };
 
 // Rows are read with select *, so the search-term columns are present exactly
@@ -900,4 +906,108 @@ export async function tickGrantChecklist(
       { onConflict: "owner_id,customer_id,rule" }
     );
   check(error, CHECKLIST_MIGRATION);
+}
+
+// ---------- Audiences (20261220 migration) ----------
+
+export const AUDIENCES_MIGRATION = "20261220_ads_audiences.sql";
+// Days of audience results kept: the nightly cron deletes older ones.
+export const AUDIENCES_RETENTION_DAYS = 120;
+// Rows one Audiences report may read.
+const MAX_AUDIENCE_ROWS = 200_000;
+
+// Rows are read with select *, so the audience columns are present exactly
+// when the 20261220 migration has run.
+export function hasAudienceColumns(a: AdsAccountRow): boolean {
+  return "audiences_backfilled_at" in a;
+}
+
+// Replaces one part's days in [start, end] with freshly pulled rows (new rows
+// first, then the old ones the run didn't write).
+export async function replaceAudienceDaily(
+  ownerId: string,
+  customerId: string,
+  start: string,
+  end: string,
+  part: AudiencePart,
+  rows: AudienceDailyRow[]
+): Promise<void> {
+  const at = new Date().toISOString();
+  await upsertInChunks(
+    "google_ads_audience_daily",
+    rows.map((r) => ({ ...r, owner_id: ownerId, customer_id: customerId, updated_at: at })),
+    "owner_id,customer_id,part,date,campaign_id,ad_group_id,criterion_id",
+    AUDIENCES_MIGRATION
+  );
+  const { error } = await createAdminClient()
+    .from("google_ads_audience_daily")
+    .delete()
+    .eq("owner_id", ownerId)
+    .eq("customer_id", customerId)
+    .eq("part", part)
+    .gte("date", start)
+    .lte("date", end)
+    .lt("updated_at", at);
+  check(error, AUDIENCES_MIGRATION);
+}
+
+// Replaces an account's audience lists.
+export async function saveUserLists(ownerId: string, customerId: string, lists: UserListRow[]): Promise<void> {
+  const at = new Date().toISOString();
+  await upsertInChunks(
+    "google_ads_user_lists",
+    lists.map((l) => ({ ...l, owner_id: ownerId, customer_id: customerId, updated_at: at })),
+    "owner_id,customer_id,list_id",
+    AUDIENCES_MIGRATION
+  );
+  const { error } = await createAdminClient()
+    .from("google_ads_user_lists")
+    .delete()
+    .eq("owner_id", ownerId)
+    .eq("customer_id", customerId)
+    .lt("updated_at", at);
+  check(error, AUDIENCES_MIGRATION);
+}
+
+export class AudiencesTooLargeError extends Error {
+  constructor() {
+    super("These dates have too much Google Ads audience data to show at once. Pick a shorter range.");
+    this.name = "AudiencesTooLargeError";
+  }
+}
+
+const AUDIENCE_COLUMNS =
+  "customer_id, part, date, campaign_id, criterion_id, criterion_type, name, cost_micros, impressions, clicks, conversions, conversions_value";
+
+export async function audienceRows(ownerId: string, customerIds: string[], start: string, end: string): Promise<StoredAudienceRow[]> {
+  if (!customerIds.length || start > end) return [];
+  const admin = createAdminClient();
+  return readAllPages<StoredAudienceRow>(
+    (from, to, withCount) =>
+      admin
+        .from("google_ads_audience_daily")
+        .select(AUDIENCE_COLUMNS, withCount ? { count: "exact" } : undefined)
+        .eq("owner_id", ownerId)
+        .in("customer_id", customerIds)
+        .gte("date", start)
+        .lte("date", end)
+        .order("customer_id")
+        .order("part")
+        .order("date")
+        .order("campaign_id")
+        .order("ad_group_id")
+        .order("criterion_id")
+        .range(from, to),
+    MAX_AUDIENCE_ROWS,
+    () => new AudiencesTooLargeError(),
+    AUDIENCES_MIGRATION
+  );
+}
+
+// Deletes audience result days older than AUDIENCES_RETENTION_DAYS; returns how many rows went.
+export async function pruneAudienceDaily(now = new Date()): Promise<number> {
+  const cutoff = addDays(todayUtc(now), -AUDIENCES_RETENTION_DAYS);
+  const { count, error } = await createAdminClient().from("google_ads_audience_daily").delete({ count: "exact" }).lt("date", cutoff);
+  check(error, AUDIENCES_MIGRATION);
+  return count ?? 0;
 }

@@ -22,6 +22,7 @@ import {
   type AudienceRow,
   type AudiencesResponse,
 } from "@/lib/audiences";
+import { costPerConversion, criterionLabel, ctr, roas, type AdsAudienceRow } from "@/lib/ads-audiences";
 
 const count = (v: number) => Math.round(v).toLocaleString("en-US");
 const pct = (v: number | null) => (v === null ? "n/a" : `${(v * 100).toFixed(1)}%`);
@@ -47,7 +48,12 @@ export function Audiences() {
       </div>
     );
   } else if (d.ga4.state !== "ok") {
-    body = <Ga4Missing state={d.ga4} />;
+    body = (
+      <div className="space-y-6">
+        <Ga4Missing state={d.ga4} />
+        <AdsCard data={d} />
+      </div>
+    );
   } else {
     const demo = hasDemographics([...d.age, ...d.gender, ...d.interests]);
     body = (
@@ -65,6 +71,7 @@ export function Audiences() {
             </p>
           )}
         </Card>
+        <AdsCard data={d} />
         {!demo && (
           <Card title="Age, gender and interests">
             <p className="text-sm text-zinc-600">
@@ -100,7 +107,7 @@ export function Audiences() {
       <Header
         title="Audiences"
         subtitle="Who visits and converts, from GA4"
-        onExport={d?.ga4.state === "ok" ? () => downloadCsv(`audiences_${d.startDate}_${d.endDate}.csv`, audiencesCsv(d)) : undefined}
+        onExport={d && (d.ga4.state === "ok" || d.ads.state === "ok") ? () => downloadCsv(`audiences_${d.startDate}_${d.endDate}.csv`, audiencesCsv(d)) : undefined}
       />
       <main className="flex-1 px-4 py-6 sm:px-6">
         <div className="mb-6 flex flex-wrap items-center justify-end gap-2">
@@ -179,6 +186,119 @@ function AudienceTable({ rows, label, data, compact }: { rows: AudienceRow[]; la
       <p className="mt-2 text-xs text-zinc-500">
         Changes compare with {formatDay(data.prevStart)} to {formatDay(data.prevEnd)}.
       </p>
+    </div>
+  );
+}
+
+// Google Ads: how each audience the ads use performed, from the synced rows.
+function AdsCard({ data }: { data: AudiencesResponse }) {
+  const to = useClientPath();
+  const a = data.ads;
+  const title = "Google Ads audiences";
+  if (a.state === "none") return null;
+  if (a.state !== "ok") {
+    const text =
+      a.state === "setup"
+        ? "An admin needs to run supabase/migrations/20261220_ads_audiences.sql in Supabase."
+        : a.state === "waiting"
+          ? "Audience results load at the next Google Ads sync (overnight, or Sync now on the Google Ads setup page)."
+          : a.state === "error"
+            ? a.message
+            : "";
+    return (
+      <Card title={title}>
+        <p className="text-sm text-zinc-600">{text}</p>
+        {a.state === "waiting" && (
+          <Link href={to("/integrations/google-ads")} className="mt-3 inline-flex text-sm font-medium text-green-700 underline">
+            Open Google Ads setup
+          </Link>
+        )}
+      </Card>
+    );
+  }
+  const notes = [
+    a.dataStart && a.dataStart > data.startDate ? `Audience results start ${formatDay(a.dataStart)}, so earlier days aren't counted.` : null,
+    a.dataEnd && a.dataEnd < data.endDate ? `Synced through ${formatDay(a.dataEnd)}.` : null,
+    a.otherCurrency ? `${a.otherCurrency} account${a.otherCurrency === 1 ? " in another currency is" : "s in other currencies are"} left out.` : null,
+    a.adGrants ? "Ad Grants spend is Google's grant, so judge those accounts by conversions rather than return on spend." : null,
+    "Performance Max and Smart campaigns give no results per audience, so they aren't here.",
+  ].filter(Boolean);
+  return (
+    <Card
+      title={title}
+      description={`How each audience the ads use performed, across ${a.accounts} account${a.accounts === 1 ? "" : "s"}, read from Google Ads at each sync (read-only).`}
+    >
+      {a.audiences.length ? (
+        <AdsTable rows={a.audiences} currency={a.currency} withType />
+      ) : (
+        <p className="text-sm text-zinc-600">
+          No audience got impressions in these dates. Audiences added to campaigns or ad groups (remarketing lists, customer lists,
+          interest or in-market segments) show here once they run.
+        </p>
+      )}
+      {(a.age.length > 0 || a.gender.length > 0) && (
+        <div className="mt-6 grid gap-6 lg:grid-cols-2">
+          <div>
+            <h3 className="mb-2 text-sm font-semibold text-zinc-900">Age in Google Ads</h3>
+            <AdsTable rows={a.age} currency={a.currency} />
+          </div>
+          <div>
+            <h3 className="mb-2 text-sm font-semibold text-zinc-900">Gender in Google Ads</h3>
+            <AdsTable rows={a.gender} currency={a.currency} />
+          </div>
+        </div>
+      )}
+      <ul className="mt-4 space-y-1 border-t border-zinc-100 pt-3 text-xs text-zinc-500">
+        {notes.map((n) => (
+          <li key={n}>{n}</li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+function AdsTable({ rows, currency, withType }: { rows: AdsAudienceRow[]; currency: string | null; withType?: boolean }) {
+  const money = (v: number | null) => (v === null ? "n/a" : formatMoney(v, currency, "text"));
+  const withRoas = rows.some((r) => r.value > 0);
+  if (!rows.length) return <p className="text-sm text-zinc-600">Nothing in these dates.</p>;
+  return (
+    <div className="overflow-x-auto">
+      <table className={`w-full text-sm ${withType ? "min-w-[760px]" : ""}`}>
+        <thead>
+          <tr className="border-b border-zinc-200 text-left text-xs uppercase tracking-wide text-zinc-500">
+            <th className="py-2 pr-3 font-medium">{withType ? "Audience" : "Group"}</th>
+            <th className="py-2 pr-3 text-right font-medium">Spend</th>
+            <th className="py-2 pr-3 text-right font-medium">Clicks</th>
+            {withType && <th className="py-2 pr-3 text-right font-medium">CTR</th>}
+            <th className="py-2 pr-3 text-right font-medium">Conversions</th>
+            <th className="py-2 pr-3 text-right font-medium">Cost / conv.</th>
+            {withRoas && <th className="py-2 text-right font-medium">ROAS</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => {
+            const ro = roas(r);
+            return (
+              <tr key={r.key} className="border-b border-zinc-100 last:border-0">
+                <td className="break-words py-2 pr-3">
+                  <span className="font-medium text-zinc-900">{r.name}</span>
+                  {withType && (
+                    <span className="block text-xs text-zinc-500">
+                      {criterionLabel(r.type)}, {r.campaigns} campaign{r.campaigns === 1 ? "" : "s"}
+                    </span>
+                  )}
+                </td>
+                <td className="py-2 pr-3 text-right tabular-nums">{money(r.cost)}</td>
+                <td className="py-2 pr-3 text-right tabular-nums">{count(r.clicks)}</td>
+                {withType && <td className="py-2 pr-3 text-right tabular-nums">{pct(ctr(r))}</td>}
+                <td className="py-2 pr-3 text-right tabular-nums">{r.conversions.toLocaleString("en-US", { maximumFractionDigits: 1 })}</td>
+                <td className="py-2 pr-3 text-right tabular-nums">{money(costPerConversion(r))}</td>
+                {withRoas && <td className="py-2 text-right tabular-nums">{ro === null ? "n/a" : `${ro.toFixed(2)}x`}</td>}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }

@@ -195,7 +195,9 @@ export default function PrivacyPage() {
           Google Ads: the Ads accounts your login can reach, including through manager accounts, and for the
           accounts you link to a client, campaign names and daily results (cost, impressions, clicks,
           conversions and conversion value), search terms, and image assets with their results and where
-          they&rsquo;re used. For an account your team marks as a Google Ad Grants account, we also read
+          they&rsquo;re used, how each audience the ads use performed (remarketing and customer lists,
+          interest, in-market and custom segments, and age and gender groups, as totals per group) and
+          the names and sizes of the account&rsquo;s audience lists. For an account your team marks as a Google Ad Grants account, we also read
           the structure of its active Search campaigns (ad groups, ads, keywords with their Quality Score,
           sitelinks, location targeting and bids) to check it against the program&rsquo;s rules; that copy is
           replaced at each sync. Google offers no read-only permission for Google Ads. We change something in
@@ -283,7 +285,7 @@ export default function PrivacyPage() {
         </li>
         <li>
           Google Ads data we copied is deleted once the Ads account is no longer linked to any client.
-          Search terms and image results are deleted after 120 days, and our log of requests to Google Ads
+          Search terms, image results and audience results are deleted after 120 days, and our log of requests to Google Ads
           (which account, when and whether it worked) after 30 days.
         </li>
         <li>Everything else we keep from Google is deleted when you ask us to delete it or your account.</li>

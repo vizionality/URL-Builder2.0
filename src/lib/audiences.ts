@@ -4,6 +4,7 @@
 // revenue against the previous period. Pure, unit-tested (test/audiences.test.ts);
 // the route reads GA4 (app/api/audiences/route.ts).
 import { addDays, daysBetween } from "@/lib/dates";
+import { costPerConversion, criterionLabel, ctr, roas, type AdsAudiencesState } from "@/lib/ads-audiences";
 
 export type AudienceMetrics = { users: number; sessions: number; engagedSessions: number; keyEvents: number; revenue: number };
 
@@ -39,6 +40,8 @@ export type AudiencesResponse = {
   age: AudienceRow[];
   gender: AudienceRow[];
   interests: AudienceRow[];
+  // Google Ads audience results (synced rows only).
+  ads: AdsAudiencesState;
 };
 
 // The same number of days just before the range.
@@ -121,6 +124,56 @@ export function audiencesCsv(d: AudiencesResponse): Record<string, string>[] {
         "Key event rate %": pct(keyEventRate(r.cur)),
         [`Revenue${d.currency ? ` (${d.currency})` : ""}`]: r.cur.revenue.toFixed(2),
       });
+    }
+  }
+  if (d.ads.state === "ok") {
+    const money = (v: number | null) => (v === null ? "" : v.toFixed(2));
+    const parts: [string, typeof d.ads.audiences][] = [
+      ["Google Ads audience", d.ads.audiences],
+      ["Google Ads age", d.ads.age],
+      ["Google Ads gender", d.ads.gender],
+    ];
+    for (const [label, rows] of parts) {
+      for (const r of rows) {
+        out.push({
+          Breakdown: label,
+          Name: r.name,
+          Type: label === "Google Ads audience" ? criterionLabel(r.type) : "",
+          [`Spend${d.ads.currency ? ` (${d.ads.currency})` : ""}`]: r.cost.toFixed(2),
+          Impressions: String(r.impressions),
+          Clicks: String(r.clicks),
+          "CTR %": pct(ctr(r)),
+          Conversions: r.conversions.toFixed(2),
+          "Cost per conversion": money(costPerConversion(r)),
+          "Conversion value": r.value.toFixed(2),
+          ROAS: money(roas(r)),
+        });
+      }
+    }
+  }
+  if (d.ads.state === "ok") {
+    const money = (v: number | null) => (v === null ? "" : v.toFixed(2));
+    const parts: [string, typeof d.ads.audiences][] = [
+      ["Google Ads audience", d.ads.audiences],
+      ["Google Ads age", d.ads.age],
+      ["Google Ads gender", d.ads.gender],
+    ];
+    for (const [label, rows] of parts) {
+      for (const r of rows) {
+        out.push({
+          Breakdown: label,
+          Name: r.name,
+          Type: label === "Google Ads audience" ? criterionLabel(r.type) : "",
+          [`Spend${d.ads.currency ? ` (${d.ads.currency})` : ""}`]: r.cost.toFixed(2),
+          Impressions: String(r.impressions),
+          Clicks: String(r.clicks),
+          "CTR %": pct(ctr(r)),
+          Conversions: r.conversions.toFixed(2),
+          "Cost per conversion": money(costPerConversion(r)),
+          "Conversion value": r.value.toFixed(2),
+          ROAS: money(roas(r)),
+        });
+      }
     }
   }
   return out;

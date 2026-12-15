@@ -63,6 +63,7 @@ describe("audiencesCsv", () => {
       age: rowsByName([row("25-34", 0, [5, 8, 4, 1, 0])]),
       gender: [],
       interests: [],
+      ads: { state: "none" },
     };
     const csv = audiencesCsv(d);
     expect(csv.map((r) => [r.Breakdown, r.Name])).toEqual([

@@ -10,7 +10,16 @@ import { parsePageFilters, type PageFilters } from "@/lib/ga4-filters";
 import { applyBotFilter } from "@/lib/bot-filter";
 import { addDays } from "@/lib/dates";
 import { formatCustomerId } from "@/lib/google-ads-core";
-import { AdsReportTooLargeError, AdsSetupError, linkedAccounts, reportRows } from "@/lib/google-ads-store";
+import {
+  AdsReportTooLargeError,
+  AdsSetupError,
+  AudiencesTooLargeError,
+  audienceRows,
+  hasAudienceColumns,
+  linkedAccounts,
+  reportRows,
+} from "@/lib/google-ads-store";
+import { adsAudienceRows, type AdsAudiencesState } from "@/lib/ads-audiences";
 import { buildAdsReport, pickScope, scopeCoverage, type AdsStoredRow } from "@/lib/google-ads-report";
 import type { AdsStatus } from "@/lib/campaign-performance";
 
@@ -104,5 +113,43 @@ export async function readAds(ownerId: string, clientId: string, range: Range, l
     }
     console.error(`${label}: Google Ads data skipped:`, e instanceof Error ? e.message.slice(0, 200) : "unknown");
     return without({ state: "error", message: "Google Ads data couldn't load. Try again later." });
+  }
+}
+
+// Google Ads audience results for the Audiences page: the synced rows only
+// (never a Google Ads request), for the linked accounts in the currency most
+// of them use, over the days every one of them has audience results for.
+export async function readAdsAudiences(ownerId: string, clientId: string, range: Range): Promise<AdsAudiencesState> {
+  try {
+    const linked = await linkedAccounts(ownerId, clientId);
+    if (!linked.length) return { state: "none" };
+    if (!hasAudienceColumns(linked[0])) return { state: "setup" };
+    const scope = pickScope(linked.map((a) => ({ customerId: a.customer_id, currencyCode: a.currency_code })), { currency: null });
+    const inScope = linked.filter((a) => scope.customerIds.includes(a.customer_id));
+    const synced = inScope.filter((a) => a.audiences_backfilled_at);
+    if (!synced.length) return { state: "waiting" };
+    const { dataStart, dataEnd } = scopeCoverage(
+      synced.map((a) => ({ timeZone: a.time_zone, backfilledAt: a.audiences_backfilled_at ?? null, lastSyncedAt: a.audiences_synced_at ?? null }))
+    );
+    const from = dataStart && dataStart > range.startDate ? dataStart : range.startDate;
+    const to = dataEnd && dataEnd < range.endDate ? dataEnd : range.endDate;
+    const rows = from <= to ? await audienceRows(ownerId, synced.map((a) => a.customer_id), from, to) : [];
+    return {
+      state: "ok",
+      currency: scope.currency || null,
+      dataStart,
+      dataEnd,
+      accounts: synced.length,
+      otherCurrency: linked.length - inScope.length,
+      adGrants: synced.some((a) => a.ad_grants),
+      audiences: adsAudienceRows(rows, ["ad_group", "campaign"]),
+      age: adsAudienceRows(rows, ["age"]),
+      gender: adsAudienceRows(rows, ["gender"]),
+    };
+  } catch (e) {
+    if (e instanceof AdsSetupError) return { state: "setup" };
+    if (e instanceof AudiencesTooLargeError) return { state: "error", message: e.message };
+    console.error("Audiences: Google Ads data skipped:", e instanceof Error ? e.message.slice(0, 200) : "unknown");
+    return { state: "error", message: "Google Ads audience data couldn't load. Try again later." };
   }
 }
