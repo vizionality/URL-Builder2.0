@@ -24,6 +24,7 @@ import { ImportPanel } from "@/components/bulk/ImportPanel";
 import { LinkCell, RowInputCells } from "@/components/bulk/RowCells";
 import { SaveStatusLine } from "@/components/bulk/SaveStatusLine";
 import { SocialPostsTable } from "@/components/bulk/SocialPostsTable";
+import { UtmTabs } from "@/components/UtmTabs";
 import {
   BULK_FULL,
   importedRow,
@@ -421,11 +422,12 @@ export default function BulkBuilderPage() {
   return (
     <>
       <Header
-        title="Bulk Builder"
+        title="UTM Builder"
         subtitle="Build multiple UTM URLs at once"
         onExport={handleExport}
         onSave={confirmSave}
       />
+      <UtmTabs />
       <main className="flex-1 px-4 py-6 sm:px-6">
         <ViewerNotice />
         <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">

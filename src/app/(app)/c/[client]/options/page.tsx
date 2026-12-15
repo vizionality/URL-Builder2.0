@@ -4,6 +4,7 @@ import { useState } from "react";
 import { X, DownloadCloud, Loader2 } from "lucide-react";
 import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
+import { UtmTabs } from "@/components/UtmTabs";
 import { ViewerNotice } from "@/components/ViewerNotice";
 import {
   DEFAULT_UTM_OPTIONS,
@@ -177,9 +178,10 @@ export default function UtmOptionsPage() {
   return (
     <>
       <Header
-        title="UTM Options"
+        title="UTM Builder"
         subtitle="Manage the values available across the app"
       />
+      <UtmTabs />
       <main className="flex-1 px-4 py-6 sm:px-6">
         <ViewerNotice />
         {propertyId && (

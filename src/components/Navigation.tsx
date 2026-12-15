@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, UserRound, X } from "lucide-react";
-import { NAV_ITEMS, type NavItem } from "@/lib/nav";
+import { isNavActive, NAV_ITEMS, type NavItem } from "@/lib/nav";
 import { splitClientPath } from "@/lib/client-slug";
 import { ClientSwitcher } from "@/components/clients/ClientSwitcher";
 import { hasRole, useMe } from "@/lib/use-me";
@@ -44,9 +44,7 @@ function NavBadge({ count }: { count: number }) {
 function navLink(item: NavItem, pathname: string): { href: string; active: boolean } {
   const { slug, rest } = splitClientPath(pathname);
   const href = item.scoped && slug ? `/c/${slug}${item.href}` : item.href;
-  const path = item.scoped ? rest : pathname;
-  const active = path === item.href || (item.href !== "/" && path.startsWith(`${item.href}/`));
-  return { href, active };
+  return { href, active: isNavActive(item, item.scoped ? rest : pathname) };
 }
 import { SignOutButton } from "@/components/auth/SignOutButton";
 
