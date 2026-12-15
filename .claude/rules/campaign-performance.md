@@ -29,6 +29,9 @@ paths:
   mismatch), search (names and spellings), sortable columns: sessions, engagement rate, key events, key event rate,
   revenue, spend and cost per key event (Google Ads spend per GA4 key event, only when the synced data covers every day
   of the dates: from their first day to their last, which needs the nightly sync to have filled it in; `adsComplete`).
+  The key events numbers count the client's main result (`lib/main-result.ts`, from the Onboarding page) and are
+  named for it on the page and in the CSV (`words` in the responses: "Purchases", "Cost / donation"; "Key events" for
+  the lead types).
   Badges: Built here, Google Ads, No sessions yet, No GA4 sessions (spend without GA4 sessions: check auto-tagging and
   the GA4 link). Without GA4 the built campaigns and their spend still list. Notices for Google Ads data still
   syncing, starting after the first day or complete only up to a day before the last (`adsCoverage`; the spend tile

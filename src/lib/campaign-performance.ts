@@ -3,6 +3,7 @@
 // in this app, Google Ads spend joined to them by campaign name, one
 // campaign's breakdowns (UTM Content with the links built for it, source /
 // medium, landing pages, days), sorting and the CSV. No IO, unit-tested.
+import { KEY_EVENT_WORDS, type ResultWords } from "@/lib/main-result";
 import { addDays } from "@/lib/dates";
 import { rowContent, rowLink } from "@/lib/bulk-rows";
 import { isSocialProject, SOCIAL_PROJECT_NAME } from "@/lib/social-posts";
@@ -477,6 +478,9 @@ export type CampaignPerformanceResponse = {
   truncated: boolean;
   ads: AdsStatus;
   adsCampaigns: AdsSpend[];
+  // What the client's main result is called; keyEvents counts it (absent:
+  // key events).
+  words?: ResultWords;
 };
 
 export type CampaignDetailResponse = {
@@ -493,6 +497,7 @@ export type CampaignDetailResponse = {
   // days from where the synced data starts.
   adsCampaigns: AdsCampaign[];
   adsDays: AdsDay[];
+  words?: ResultWords;
 };
 
 // The days of the dates the synced Google Ads data covers, when that isn't all
@@ -532,8 +537,9 @@ const withCurrency = (label: string, currency: string | null) => (currency ? `${
 // columns are there only when the client has Google Ads data.
 export function performanceCsv(
   rows: PerformanceRow[],
-  o: { withGa4: boolean; revenueCurrency: string | null; adsCurrency: string | null; withAds: boolean; complete: boolean }
+  o: { withGa4: boolean; revenueCurrency: string | null; adsCurrency: string | null; withAds: boolean; complete: boolean; words?: ResultWords }
 ): Record<string, string>[] {
+  const w = o.words ?? KEY_EVENT_WORDS;
   const ga4 = (v: string) => (o.withGa4 ? v : "");
   return rows.map((r) => {
     const out: Record<string, string> = {
@@ -542,14 +548,14 @@ export function performanceCsv(
       Sessions: ga4(String(r.sessions)),
       "Engaged sessions": ga4(String(r.engagedSessions)),
       "Engagement rate": ga4(pct(rate(r.engagedSessions, r.sessions))),
-      "Key events": ga4(String(r.keyEvents)),
-      "Key event rate": ga4(pct(rate(r.keyEvents, r.sessions))),
+      [w.label]: ga4(String(r.keyEvents)),
+      [w.rate]: ga4(pct(rate(r.keyEvents, r.sessions))),
       [withCurrency("Revenue", o.revenueCurrency)]: ga4(r.revenue.toFixed(2)),
     };
     if (o.withAds) {
       out["Google Ads"] = r.ads ? "Yes" : "";
       out[withCurrency("Spend", o.adsCurrency)] = fixed(spendOf(r));
-      out["Cost per key event"] = ga4(fixed(costPerKeyEvent(r, o.complete)));
+      out[`Cost per ${w.one}`] = ga4(fixed(costPerKeyEvent(r, o.complete)));
       out["Ads clicks"] = r.ads ? String(r.ads.clicks) : "";
       out["Ads impressions"] = r.ads ? String(r.ads.impressions) : "";
       out["Ads conversions"] = r.ads ? r.ads.conversions.toFixed(2) : "";

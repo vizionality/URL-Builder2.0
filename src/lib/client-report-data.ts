@@ -3,6 +3,8 @@
 // (never a Google Ads request) and the posts that went out, each against the
 // month before and the same month a year earlier. Computed on read, never
 // stored; lib/client-report.ts shapes it and writes what Claude reads.
+import { mainResultOf, resultMetric, resultWords } from "@/lib/main-result";
+import { profileOf } from "@/lib/onboarding";
 import type { ClientRecord } from "@/lib/clients";
 import { getGa4Connection, type Ga4Connection } from "@/lib/ga4-connection";
 import { getAccessToken } from "@/lib/google-oauth";
@@ -72,6 +74,8 @@ export type LoadOptions = {
   signal?: AbortSignal;
 };
 
+const resultFor = (c: ClientRecord) => mainResultOf(profileOf(c), c.donation_event);
+
 export type LoadedReport = { report: MonthlyReport; extras: ReportExtras };
 
 // The month's report, or null while the month has no complete day yet in the
@@ -116,6 +120,7 @@ export async function loadReport(o: LoadOptions): Promise<LoadedReport | null> {
       gsc: gsc.section,
       ads,
       posts,
+      words: resultWords(resultFor(o.client)),
     },
     extras: { drivers: ga4Part.drivers, queries: gsc.queries, pages: gsc.pages },
   };
@@ -138,7 +143,8 @@ async function ga4Ready(o: LoadOptions, conn: Ga4Connection | null): Promise<Ga4
   try {
     const [filters, keyMetric, meta] = await Promise.all([
       explainFilters(o.ownerId, o.client, ""),
-      detectKeyMetric(propertyId, token, o.signal),
+      // Key events count the client's main result (Onboarding page).
+      detectKeyMetric(propertyId, token, o.signal).then((k) => resultMetric(resultFor(o.client), k)),
       propertyMeta(propertyId, token, o.signal),
     ]);
     return {

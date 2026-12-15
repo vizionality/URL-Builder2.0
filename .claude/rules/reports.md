@@ -27,7 +27,9 @@ paths:
   Dates row for a source that stops early) say so, and a source with no complete day of the month yet says it's
   waiting (Open setup for Google Ads only). Content's posted drafts and the Social posts rows with a Posted date in the
   month (up to 100), each with GA4 sessions and key events by its utm_content from the day before it went out, and the
-  UTM links built in the Bulk Builder in those days by campaign. A source that isn't set up is listed once at the end
+  UTM links built in the Bulk Builder in those days by campaign. Every key events number counts the client's main
+  result (`lib/main-result.ts`, from the Onboarding page) and is named for it (`MonthlyReport.words`, `resultWords`:
+  "Purchases", "Donations"; "Key events" for the lead types) on the page, print, portal, Claude's text and the CSV. A source that isn't set up is listed once at the end
   ("Not in this report"); one that fails says so with Try again, and such a report isn't kept in the browser's cache.
 - Summary at the top: `client_reports` (migration `20261015_client_reports.sql`, RLS-no-policies, only
   `lib/client-report-store.ts` queries it), one per client and month: the text (up to 6,000 characters), who wrote or

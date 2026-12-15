@@ -1,3 +1,4 @@
+import { KEY_EVENT_WORDS, mainResultOf, resultWords } from "@/lib/main-result";
 import { describe, expect, it } from "vitest";
 import type { RangeRow } from "@/lib/explain";
 import type { GoalLine, GoalsView } from "@/lib/goals";
@@ -189,6 +190,15 @@ describe("GA4 totals", () => {
     expect(rate.value).toBeCloseTo(0.6);
     expect(rate.vsPrevious?.unit).toBe("pts");
     expect(rate.vsPrevious?.value).toBeCloseTo(10);
+  });
+
+  it("names the key events scores for the client's main result", () => {
+    const t = { current: totals({ sessions: 10, keyEvents: 2 }), previous: null, lastYear: null };
+    const words = resultWords(mainResultOf({ types: ["nonprofit"], main: "nonprofit", sector: null }, "donate"));
+    const named = ga4Scores(t, words);
+    expect(named.find((s) => s.id === "keyEvents")?.label).toBe("Donations");
+    expect(named.find((s) => s.id === "keyEventRate")?.label).toBe("Donation rate");
+    expect(ga4Scores(t, KEY_EVENT_WORDS).find((s) => s.id === "keyEvents")?.label).toBe("Key events");
   });
 
   it("shows revenue only when there is any", () => {
