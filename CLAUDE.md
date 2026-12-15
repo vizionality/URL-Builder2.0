@@ -20,6 +20,7 @@ Standing rules from the owner, for every session:
 - Writing: no em or en dashes, in chat too. Plain words: what changed, what it means for the owner, what's next. On
   GitHub, `@` mentions only inside backticks, and no model names in commits or pull requests.
 - Ignore sign-in notices from the MailerLite connector, and don't bring it up.
+- No multi-agent reviews or workflows unless the owner asks: they cost the most credits.
 - Open items and parked plans are in `docs/backlog.md`: check it when picking up work, and update it when something is
   done or parked.
 

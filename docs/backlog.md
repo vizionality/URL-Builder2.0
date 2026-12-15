@@ -30,9 +30,10 @@ done or newly parked. Last updated Dec 15, 2026.
 - Done Dec 15, 2026: `CLAUDE.md` is down to about 160 lines (from 1,360); each feature's spec moved word for word into
   `.claude/rules/<area>.md`, loaded only when that area's code is read or edited, with a map in `CLAUDE.md`.
   `test/no-dashes.test.ts` checks the moved files. Keep new specs in the area's file, not in `CLAUDE.md`.
-- The owner's call, not decided yet: helper agents on a cheaper model; the big multi-reviewer reviews only when asked;
-  a cheaper model for the app's lighter AI features (campaign name suggestions, report summaries), since all five AI
-  features use the most capable model today. Check the `ai_usage` table by feature first, with the owner's OK.
+- Decided Dec 15, 2026: multi-agent reviews and workflows only when the owner asks (a rule in `CLAUDE.md`). The app's
+  AI stays on the most capable model: the last 90 days cost $0.39 in all (9 calls: Campaign Plans $0.33, Ask AI
+  $0.04, Content $0.02, none for campaign name suggestions or report summaries), so a cheaper model would save cents
+  and cost quality. Look again once clients use it for real.
 
 ### 2. Nonprofits first: Google Ad Grants and paid accounts (from Dec 16)
 
