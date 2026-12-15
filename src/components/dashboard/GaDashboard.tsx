@@ -87,6 +87,7 @@ import { AskAiChat } from "@/components/dashboard/AskAiChat";
 import { GoalsCard } from "@/components/goals/GoalsCard";
 import { askMetricFor, type ExplainMetricId } from "@/lib/explain";
 import { localToday } from "@/lib/dates";
+import { formatMoney } from "@/lib/google-ads-report";
 
 const GREEN = "#12b795";
 const GREEN_LIGHT = "#a4ecd9";
@@ -99,6 +100,8 @@ type Overview = {
     engagementRate: Metric; avgSessionDuration: Metric; generateLead: Metric;
     // The client's main result (lib/main-result.ts); null when it couldn't be read.
     mainResult?: (Metric & { label: string }) | null;
+    // GA4 total revenue, in the property's currency.
+    revenue?: (Metric & { currency: string | null }) | null;
   };
   channelGroup: { channel: string; values: MetricValues }[];
   topStates: { region: string; values: MetricValues }[];
@@ -193,6 +196,10 @@ function ScorecardFor({
       const m = s.mainResult;
       return m ? card(m.label, compact(m.value), pctDelta(m.value, m.prev)) : card("Main result", "-", null);
     }
+    case "sc.revenue": {
+      const r = s.revenue;
+      return r ? card("Revenue", formatMoney(r.value, r.currency, "card"), pctDelta(r.value, r.prev)) : card("Revenue", "-", null);
+    }
     default: return null;
   }
 }
@@ -263,7 +270,11 @@ export function GaDashboard({
 } = {}) {
   const layoutPage: LayoutPage = customPage ? { kind: "custom", id: customPage.id } : aiOnly ? { kind: "ai" } : { kind: "main" };
   const layoutQuery = layoutPageQuery(layoutPage);
-  const defaultLayout = defaultLayoutFor(layoutPage);
+  // Shown when the saved layout can't be read; once it loads, the server's
+  // default (which suits the client's main result) is the one Reset uses.
+  const fallbackLayout = defaultLayoutFor(layoutPage);
+  const [serverDefault, setServerDefault] = useState<{ query: string; ids: string[] } | null>(null);
+  const defaultLayout = serverDefault?.query === layoutQuery ? serverDefault.ids : fallbackLayout;
   const badPageId = customPage != null && !isPageId(customPage.id);
   // A custom page as the account's page list has it: undefined until the
   // layout loads (or when the list couldn't be read), null when it isn't there.
@@ -393,6 +404,7 @@ export function GaDashboard({
       .then(async (r) => {
         const d = (await r.json().catch(() => null)) as {
           widgets?: unknown;
+          defaultLayout?: unknown;
           saveUnavailable?: boolean;
           locked?: boolean;
           page?: { name?: unknown } | null;
@@ -404,6 +416,9 @@ export function GaDashboard({
       .then((d) => {
         if (cancelled) return;
         show(d.widgets);
+        if (Array.isArray(d.defaultLayout) && d.defaultLayout.every((x) => typeof x === "string")) {
+          setServerDefault({ query: layoutQuery, ids: d.defaultLayout as string[] });
+        }
         setLayoutFailed(false);
         if (d.saveUnavailable) setSaveStatus("unavailable");
         setLocked(Boolean(d.locked));
@@ -415,13 +430,13 @@ export function GaDashboard({
         if (cancelled) return;
         // The report still loads with the default, but no edit may save it
         // over the layout that couldn't be read.
-        show(defaultLayout);
+        show(fallbackLayout);
         setLayoutFailed(true);
       });
     return () => {
       cancelled = true;
     };
-  }, [propertyId, layoutQuery, layoutTry, defaultLayout, badPageId]);
+  }, [propertyId, layoutQuery, layoutTry, fallbackLayout, badPageId]);
   // Save shortly after the last change, so several quick toggles are one write.
   const saveLayout = useCallback((next: string[], nextSpans: Spans, restore = false) => {
     setSaveStatus("saving");

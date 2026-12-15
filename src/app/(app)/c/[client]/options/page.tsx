@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useClientSlug } from "@/lib/client-scope";
+import { orgLabel, utmStartingValues, type OrgType } from "@/lib/onboarding";
 import { X, DownloadCloud, Loader2 } from "lucide-react";
 import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
@@ -98,6 +100,27 @@ function OptionListCard({
 
 export default function UtmOptionsPage() {
   const [options, setOptions] = useUtmOptions();
+  const slug = useClientSlug();
+  // The client's main type (Onboarding page) picks the starting values.
+  const [mainType, setMainType] = useState<OrgType | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/clients")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const c = Array.isArray(d?.clients) ? d.clients.find((x: { slug?: unknown }) => x.slug === slug) : null;
+        if (!cancelled) setMainType(utmStartingValues(c?.mainType) ? (c.mainType as OrgType) : null);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [slug]);
+  const starting = utmStartingValues(mainType) ?? DEFAULT_UTM_OPTIONS;
+  // Still the general defaults: offer the type's own lists in one click.
+  const untouched = (["sources", "mediums", "campaigns"] as const).every(
+    (k) => options[k].length === DEFAULT_UTM_OPTIONS[k].length && options[k].every((v, i) => v === DEFAULT_UTM_OPTIONS[k][i])
+  );
   const [propertyId] = useGa4PropertyId();
 
   const [importing, setImporting] = useState(false);
@@ -172,7 +195,7 @@ export default function UtmOptionsPage() {
   }
 
   function resetKey(key: OptionKey) {
-    setOptions((prev) => ({ ...prev, [key]: DEFAULT_UTM_OPTIONS[key] }));
+    setOptions((prev) => ({ ...prev, [key]: starting[key] }));
   }
 
   return (
@@ -184,6 +207,25 @@ export default function UtmOptionsPage() {
       <UtmTabs />
       <main className="flex-1 px-4 py-6 sm:px-6">
         <ViewerNotice />
+        {mainType && untouched && (
+          <div className="mb-6">
+            <Card>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-zinc-600">
+                  These are the general starting values. There are starting values suited to {orgLabel(mainType)} (the type set on the
+                  Onboarding page).
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setOptions({ ...starting })}
+                  className="inline-flex shrink-0 items-center rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50"
+                >
+                  Use them
+                </button>
+              </div>
+            </Card>
+          </div>
+        )}
         {propertyId && (
           <div className="mb-6">
             <Card>

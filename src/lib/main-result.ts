@@ -48,11 +48,6 @@ export function resultMetric(r: MainResult, keyMetric: string): string {
   return keyMetric;
 }
 
-// Revenue beside the count (purchases only).
-export function revenueMetric(r: MainResult): string | null {
-  return r.kind === "purchases" ? "purchaseRevenue" : null;
-}
-
 // How Reports and Campaign Performance name the result. Leads keep GA4's own
 // words ("Key events"), as before the Onboarding page.
 export type ResultWords = { label: string; lower: string; rate: string; short: string; one: string };

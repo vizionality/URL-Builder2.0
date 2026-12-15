@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EMPTY_PROFILE } from "@/lib/onboarding";
-import { KEY_EVENT_WORDS, LEADS, cleanEventName, mainResultOf, resultMetric, resultWords, revenueMetric } from "@/lib/main-result";
+import { KEY_EVENT_WORDS, LEADS, cleanEventName, mainResultOf, resultMetric, resultWords } from "@/lib/main-result";
 
 describe("mainResultOf", () => {
   it("is leads until someone answers, and for the lead types", () => {
@@ -27,8 +27,6 @@ describe("metrics", () => {
     expect(resultMetric(np, "conversions")).toBe("conversions:donate");
     const shop = mainResultOf({ types: ["ecommerce"], main: "ecommerce", sector: null }, null);
     expect(resultMetric(shop, "keyEvents")).toBe("ecommercePurchases");
-    expect(revenueMetric(shop)).toBe("purchaseRevenue");
-    expect(revenueMetric(np)).toBeNull();
   });
   it("cleans event names", () => {
     expect(cleanEventName(" donate ")).toBe("donate");

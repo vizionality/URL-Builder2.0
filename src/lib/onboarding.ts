@@ -210,3 +210,37 @@ export function setupProgress(steps: SetupStep[]): { done: number; total: number
   const needed = steps.filter((s) => !s.optional);
   return { done: needed.filter((s) => s.done).length, total: needed.length };
 }
+
+// UTM Options' starting values for the client's main type (Reset to Defaults
+// and the "Use the starting values" button); null: the general defaults.
+export const UTM_STARTING_VALUES: Record<OrgType, { sources: string[]; mediums: string[]; campaigns: string[] }> = {
+  nonprofit: {
+    sources: ["google", "facebook", "instagram", "newsletter", "linkedin"],
+    mediums: ["cpc", "email", "social", "paid_social", "referral"],
+    campaigns: ["year_end_appeal", "giving_tuesday", "monthly_giving"],
+  },
+  ecommerce: {
+    sources: ["google", "facebook", "instagram", "tiktok", "newsletter"],
+    mediums: ["cpc", "shopping", "paid_social", "social", "email"],
+    campaigns: ["black_friday", "spring_sale", "new_arrivals"],
+  },
+  b2c: {
+    sources: ["google", "facebook", "instagram", "newsletter"],
+    mediums: ["cpc", "paid_social", "social", "email"],
+    campaigns: ["spring_promo", "local_offer", "referral_program"],
+  },
+  b2b: {
+    sources: ["google", "linkedin", "newsletter", "partner"],
+    mediums: ["cpc", "paid_social", "social", "email", "referral"],
+    campaigns: ["webinar", "ebook_download", "free_trial"],
+  },
+  b2b_sales: {
+    sources: ["google", "linkedin", "newsletter", "partner"],
+    mediums: ["cpc", "paid_social", "social", "email", "referral"],
+    campaigns: ["webinar", "ebook_download", "product_demo"],
+  },
+};
+
+export function utmStartingValues(main: unknown): { sources: string[]; mediums: string[]; campaigns: string[] } | null {
+  return isOrgType(main) ? UTM_STARTING_VALUES[main] : null;
+}

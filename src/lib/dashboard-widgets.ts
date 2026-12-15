@@ -36,6 +36,7 @@ export const WIDGETS: WidgetDef[] = [
     category: "Summary",
     size: "scorecard",
   },
+  { id: "sc.revenue", title: "Revenue", description: "GA4 total revenue, with % change.", category: "Summary", size: "scorecard" },
   { id: "sc.generateLead", title: "Generate Lead", description: "generate_lead events, with % change.", category: "Summary", size: "scorecard" },
   // The client's monthly goals (components/goals/GoalsCard.tsx): not GA4 report data, and
   // not on share links.
@@ -93,6 +94,15 @@ export const DEFAULT_LAYOUT: string[] = [
   // cards stay in the catalog).
   "sources.table", "sources.trend", "pages.table", "pages.trend", "conversions.table", "conversions.trend",
 ];
+
+// The default layout for a client's main result (Onboarding page): the Main
+// result card in place of Generate Lead, and revenue for e-commerce. Leads
+// keep the layout every client had before.
+export function defaultLayoutForResult(kind: "leads" | "purchases" | "donations"): string[] {
+  if (kind === "leads") return DEFAULT_LAYOUT;
+  const cards = kind === "purchases" ? ["sc.mainResult", "sc.revenue"] : ["sc.mainResult"];
+  return DEFAULT_LAYOUT.flatMap((id) => (id === "sc.generateLead" ? cards : [id]));
+}
 
 // Widgets served by /api/ga4/widgets rather than the overview/breakdowns routes.
 export const EXTRA_WIDGET_IDS = [

@@ -57,6 +57,20 @@ describe("layout pages", () => {
     // AI Overview: the same cards without Monthly goals, which count all traffic.
     expect(defaultLayoutFor({ kind: "ai" })).toEqual(DEFAULT_LAYOUT.filter((id) => id !== "goals"));
   });
+
+  it("suits the default to the client's main result", () => {
+    const shop = defaultLayoutFor({ kind: "main" }, "purchases");
+    expect(shop).toContain("sc.mainResult");
+    expect(shop).toContain("sc.revenue");
+    expect(shop).not.toContain("sc.generateLead");
+    const gifts = defaultLayoutFor({ kind: "ai" }, "donations");
+    expect(gifts).toContain("sc.mainResult");
+    expect(gifts).not.toContain("sc.revenue");
+    expect(gifts).not.toContain("goals");
+    // The same array each call, so the page doesn't reload the layout.
+    expect(defaultLayoutFor({ kind: "main" }, "purchases")).toBe(shop);
+    expect(defaultLayoutFor({ kind: "main" }, "leads")).toBe(DEFAULT_LAYOUT);
+  });
 });
 
 describe("page list", () => {
