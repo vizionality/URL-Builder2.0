@@ -10,6 +10,7 @@ import {
   planCsvRows,
   planFileName,
   planPrintTitle,
+  savedNote,
 } from "@/lib/campaign-plan-text";
 
 const plan = cleanPlan({
@@ -99,5 +100,38 @@ describe("display URL and print title", () => {
     expect(planPrintTitle("Hearthside", "Tax Free Week 2026")).toBe("Hearthside, Tax Free Week 2026");
     expect(planPrintTitle("Hearthside", "Hearthside Doors Tax Free Week")).toBe("Hearthside Doors Tax Free Week");
     expect(planPrintTitle("", "Tax Free Week")).toBe("Tax Free Week");
+  });
+});
+
+describe("savedNote", () => {
+  const base = { status: "draft" as const, lastChange: "Dec 15, 3:42 PM", sentVersion: null, edits: null, final: false, claudeWriting: false };
+
+  it("says a draft is saved and that nothing reaches the client before a send", () => {
+    expect(savedNote(base)).toBe(
+      "Draft saved (last change Dec 15, 3:42 PM). Every change saves as you make it, and nothing goes to the client until you send it."
+    );
+    expect(savedNote({ ...base, lastChange: "" })).toBe("Draft saved. Every change saves as you make it, and nothing goes to the client until you send it.");
+  });
+
+  it("counts the changes since the version sent and names the next one", () => {
+    expect(savedNote({ ...base, status: "with_client", sentVersion: 1, edits: 3 })).toBe(
+      "Saved (last change Dec 15, 3:42 PM). Every change saves as you make it. The client sees the 3 changes since version 1 once you send version 2."
+    );
+    expect(savedNote({ ...base, status: "changes_requested", sentVersion: 2, edits: 1 })).toBe(
+      "Saved (last change Dec 15, 3:42 PM). Every change saves as you make it. The client sees the change since version 2 once you send version 3."
+    );
+    // Approved: the next send is the final version.
+    expect(savedNote({ ...base, status: "approved", sentVersion: 2, edits: 4, final: true })).toMatch(/the 4 changes since version 2 once you send the final version\.$/);
+    // A plan moved back to Draft after a send keeps its versions.
+    expect(savedNote({ ...base, sentVersion: 1, edits: 2 })).toMatch(/^Draft saved .* once you send version 2\.$/);
+  });
+
+  it("says nothing about the client when nothing changed since the send, or the count isn't known yet", () => {
+    expect(savedNote({ ...base, status: "with_client", sentVersion: 1, edits: 0 })).toBe("Saved (last change Dec 15, 3:42 PM). Every change saves as you make it.");
+    expect(savedNote({ ...base, status: "live", sentVersion: 3, edits: null })).toBe("Saved (last change Dec 15, 3:42 PM). Every change saves as you make it.");
+  });
+
+  it("says when Claude is still writing", () => {
+    expect(savedNote({ ...base, claudeWriting: true })).toMatch(/until you send it\. Claude is still writing: each part saves as it finishes\.$/);
   });
 });

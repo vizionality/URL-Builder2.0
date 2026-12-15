@@ -5,13 +5,15 @@
 // Results (`?tab=review`, `launch` or `results` opens on one). Analysts edit
 // it a section at a time (each save is checked against what
 // the editor opened, so two people editing different parts never overwrite
-// each other), set its status by hand and send it to the client. Print saves
+// each other), set its status by hand and send it to the client. Every edit
+// saves as it's made; Save draft (beside Send to client, and again at the end
+// of the plan) checks that and says so. Print saves
 // the plan as a PDF for the client: the plan only, without the app, the
 // checks' notes, team notes, comments or the history.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CircleAlert, CircleCheck, CopyPlus, Loader2, Printer, Send, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Check, CircleAlert, CircleCheck, CopyPlus, Loader2, Printer, Save, Send, Trash2, TriangleAlert } from "lucide-react";
 import { Header } from "@/components/Header";
 import { PlanDocument, PlanHistory, type PlanActions } from "@/components/campaign-plans/PlanDocument";
 import { ReviewStrip, ReviewTab, SendSheet, teamNotes, usePlanReview, useVersionPlans } from "@/components/campaign-plans/PlanReview";
@@ -25,14 +27,14 @@ import { PlanResults, type ResultsLoad } from "@/components/campaign-plans/PlanR
 import { PlanStatusBadge, iconButton, primaryButton, secondaryButton, selectClass, sendJson } from "@/components/campaign-plans/ui";
 import { api, useClientPath } from "@/lib/client-scope";
 import { downloadCsv } from "@/lib/csv";
-import { localToday } from "@/lib/dates";
+import { formatWhen, localToday } from "@/lib/dates";
 import { hasRole, useMe } from "@/lib/use-me";
 import { usePrintTitle } from "@/lib/use-print-title";
 import { PLAN_STATUSES, STATUS_LABELS, duplicateCampaign, duplicateGroup, isPlanStatus, type PlanOp, type PlanStatus } from "@/lib/campaign-plans";
 import { checkPlan, indexIssues, issueCounts, type IssueWhere } from "@/lib/campaign-plan-checks";
 import { typeSpec } from "@/lib/campaign-plan-specs";
-import { planCsvRows, planFileName, planPrintTitle } from "@/lib/campaign-plan-text";
-import { anchorOf, isOpen, needsTeam, threadsOf } from "@/lib/campaign-plan-review";
+import { planCsvRows, planFileName, planPrintTitle, savedNote } from "@/lib/campaign-plan-text";
+import { anchorOf, changeCount, clientPlan, diffPlans, isOpen, needsTeam, threadsOf } from "@/lib/campaign-plan-review";
 import { launchItems, remindersDue } from "@/lib/campaign-plan-launch";
 import { refreshPlanAttention } from "@/lib/use-plan-attention";
 import type { PlanEvent, PlanRecord } from "@/lib/campaign-plan-store";
@@ -49,6 +51,10 @@ export type Tab = "plan" | "flow" | "checks" | "review" | "launch" | "results";
 export const isTab = (v: unknown): v is Tab => v === "plan" || v === "flow" || v === "checks" || v === "review" || v === "launch" || v === "results";
 
 type Load = { status: "loading" } | { status: "ready" } | { status: "missing" } | { status: "error"; error: string; setup: boolean };
+
+// Save draft, from the header ("top") or the end of the plan ("bottom"): what
+// it says shows beside the button that was used.
+type SaveCheck = { from: "top" | "bottom" } & ({ state: "saving" } | { state: "saved"; at: string } | { state: "error"; error: string });
 
 const isRecord = (v: unknown): v is PlanRecord => typeof v === "object" && v !== null && "plan" in v && "status" in v;
 
@@ -89,6 +95,8 @@ export function PlanPage({ id, initialTab = "plan" }: { id: string; initialTab?:
   const [editing, setEditing] = useState<Editing | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [saveCheck, setSaveCheck] = useState<SaveCheck | null>(null);
+  const [claudeWriting, setClaudeWriting] = useState(false);
   const claude = useClaudeStatus(canEdit);
   const claudeOn = canEdit && claude.status?.configured === true;
   // Claude's answers and the page's own edits can arrive out of order: the
@@ -146,6 +154,17 @@ export function PlanPage({ id, initialTab = "plan" }: { id: string; initialTab?:
     [threads]
   );
   const notes = useMemo(() => teamNotes(threads, openThread), [threads, openThread]);
+
+  // What Save draft says while the plan is as it checked it (the next edit
+  // saves too, and takes the note away), with the changes the client hasn't
+  // been sent yet.
+  const savedText = useMemo(() => {
+    if (!rec || saveCheck?.state !== "saved" || saveCheck.at !== rec.updatedAt) return null;
+    const edits = sentPlan ? changeCount(diffPlans(sentPlan, clientPlan(rec.plan))) : null;
+    const final = rec.approvedVersion !== null && (rec.status === "approved" || rec.status === "live");
+    return savedNote({ status: rec.status, lastChange: formatWhen(rec.updatedAt), sentVersion: rec.sentVersion, edits, final, claudeWriting });
+  }, [rec, saveCheck, sentPlan, claudeWriting]);
+  const saveState: SaveState = saveCheck?.state === "saving" ? "saving" : savedText ? "saved" : "idle";
 
   // The launch steps as saved (ticks, notes, the team's own) and the reminders
   // due, counted on the tab while the plan is approved or live.
@@ -233,6 +252,31 @@ export function PlanPage({ id, initialTab = "plan" }: { id: string; initialTab?:
     if (rec) downloadCsv(planFileName(rec.plan.title, "csv"), planCsvRows(rec.plan));
   }
 
+  // Every edit saves as it's made (an editor's own Save, Claude's parts as
+  // they finish), so Save draft reads the plan back from the app to check
+  // and says when it last changed. The buttons wait while an edit is saving.
+  async function saveDraft(from: "top" | "bottom") {
+    if (!rec) return;
+    setNotice(null);
+    setSaveCheck({ from, state: "saving" });
+    try {
+      const r = await fetch(api(`/api/campaign-plans?id=${encodeURIComponent(id)}`), { cache: "no-store" });
+      const d = (await r.json().catch(() => ({}))) as Record<string, unknown>;
+      if (r.status === 404) {
+        setSaveCheck(null);
+        return setLoad({ status: "missing" });
+      }
+      if (!r.ok || !isRecord(d.plan)) {
+        return setSaveCheck({ from, state: "error", error: typeof d.error === "string" ? d.error : "Couldn't check that the plan saved. Try again." });
+      }
+      takePlan(d.plan);
+      if (Array.isArray(d.events)) setEvents(d.events as PlanEvent[]);
+      setSaveCheck({ from, state: "saved", at: newerRecord(rec, d.plan).updatedAt });
+    } catch {
+      setSaveCheck({ from, state: "error", error: "Couldn't reach the app to check that the plan saved. Try again in a moment." });
+    }
+  }
+
   const plan = rec?.plan ?? null;
   const actions: PlanActions = {
     canEdit,
@@ -305,6 +349,7 @@ export function PlanPage({ id, initialTab = "plan" }: { id: string; initialTab?:
                 ) : (
                   <PlanStatusBadge status={rec.status} />
                 )}
+                {canEdit && <SaveButton status={rec.status} state={saveState} disabled={busy} onClick={() => void saveDraft("top")} />}
                 {canEdit && (
                   <button type="button" onClick={() => setEditing({ kind: "send" })} disabled={busy} className={primaryButton}>
                     <Send size={15} aria-hidden /> Send to client
@@ -366,6 +411,7 @@ export function PlanPage({ id, initialTab = "plan" }: { id: string; initialTab?:
                   </button>
                 </div>
               )}
+              {saveCheck?.from === "top" && <SaveNote check={saveCheck} text={savedText} onDismiss={() => setSaveCheck(null)} />}
               <ReviewStrip
                 rec={rec}
                 data={review.data}
@@ -375,7 +421,9 @@ export function PlanPage({ id, initialTab = "plan" }: { id: string; initialTab?:
                 onSend={() => setEditing({ kind: "send" })}
                 onOpenReview={() => setTab("review")}
               />
-              {claudeOn && <ClaudePanel rec={rec} usage={claude.status?.usage ?? null} onPlan={takePlan} onUsage={claude.setUsage} apply={apply} />}
+              {claudeOn && (
+                <ClaudePanel rec={rec} usage={claude.status?.usage ?? null} onPlan={takePlan} onUsage={claude.setUsage} apply={apply} onWorking={setClaudeWriting} />
+              )}
               <div className="flex gap-1 overflow-x-auto border-b border-zinc-200 print:hidden" role="tablist" aria-label="Plan views">
                 {(
                   [
@@ -421,6 +469,35 @@ export function PlanPage({ id, initialTab = "plan" }: { id: string; initialTab?:
                 <div className="mt-6">
                   <PlanHistory rec={rec} events={events} />
                 </div>
+                {canEdit && (
+                  <section className="mt-6 rounded-xl border border-zinc-200 bg-white px-4 py-3 shadow-sm print:hidden" aria-label="Save or send the plan">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                      {/* What its Save draft found takes the line's place. */}
+                      {saveCheck?.from === "bottom" && saveCheck.state === "error" ? (
+                        <p role="status" className="min-w-48 flex-1 text-sm text-rose-700">
+                          {saveCheck.error}
+                        </p>
+                      ) : saveCheck?.from === "bottom" && savedText ? (
+                        <p role="status" className="flex min-w-48 flex-1 items-start gap-1.5 text-sm text-green-800">
+                          <Check size={15} className="mt-0.5 shrink-0 text-green-600" aria-hidden />
+                          <span>{savedText}</span>
+                        </p>
+                      ) : (
+                        <p role="status" className="min-w-48 flex-1 text-sm text-zinc-600">
+                          {rec.sentVersion === null
+                            ? "Every change saves as you make it, and nothing goes to the client until you send it."
+                            : "Every change saves as you make it."}
+                        </p>
+                      )}
+                      <div className="flex flex-wrap gap-2">
+                        <SaveButton status={rec.status} state={saveState} disabled={busy} onClick={() => void saveDraft("bottom")} />
+                        <button type="button" onClick={() => setEditing({ kind: "send" })} disabled={busy} className={primaryButton}>
+                          <Send size={15} aria-hidden /> Send to client
+                        </button>
+                      </div>
+                    </div>
+                  </section>
+                )}
               </div>
               {tab === "flow" && (
                 <div id="plan-panel-flow" role="tabpanel" aria-labelledby="plan-tab-flow" className="print:hidden">
@@ -526,6 +603,48 @@ export function PlanPage({ id, initialTab = "plan" }: { id: string; initialTab?:
         <NewPlanSheet plans={[rec]} copyOf={rec.id} onClose={closeEditor} onCreated={(nid) => router.push(to(`/campaign-plans/${nid}`))} />
       )}
     </>
+  );
+}
+
+type SaveState = "idle" | "saving" | "saved";
+
+// "Save draft" while the plan is a draft, "Save" once it's further along;
+// "Saved" while the plan is as Save draft found it.
+function SaveButton({ status, state, disabled, onClick }: { status: PlanStatus; state: SaveState; disabled: boolean; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled || state === "saving"} className={secondaryButton}>
+      {state === "saving" ? (
+        <Loader2 size={15} className="animate-spin" aria-hidden />
+      ) : state === "saved" ? (
+        <Check size={15} className="text-green-600" aria-hidden />
+      ) : (
+        <Save size={15} aria-hidden />
+      )}
+      {state === "saving" ? "Saving…" : state === "saved" ? "Saved" : status === "draft" ? "Save draft" : "Save"}
+    </button>
+  );
+}
+
+function SaveNote({ check, text, onDismiss }: { check: SaveCheck; text: string | null; onDismiss: () => void }) {
+  if (check.state === "error") {
+    return (
+      <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800 print:hidden" role="alert">
+        <span className="flex-1">{check.error}</span>
+        <button type="button" onClick={onDismiss} className="text-xs font-medium underline">
+          Dismiss
+        </button>
+      </div>
+    );
+  }
+  if (!text) return null;
+  return (
+    <div className="flex items-start gap-2 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-900 print:hidden" role="status">
+      <Check size={16} className="mt-0.5 shrink-0 text-green-600" aria-hidden />
+      <span className="flex-1">{text}</span>
+      <button type="button" onClick={onDismiss} className="text-xs font-medium underline">
+        Dismiss
+      </button>
+    </div>
   );
 }
 

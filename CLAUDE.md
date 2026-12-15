@@ -138,7 +138,10 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   campaigns, budget and platforms; New plan (Draft with Claude, Import a plan, blank or a copy). The plan: Edit
   details, Make a copy, Print, Export (CSV: every keyword and line of ad text with its characters and the limit; a
   keyword's count leaves out its match type's brackets or quotes), Delete; per campaign and group Edit, move,
-  duplicate and delete. Tabs: Plan (the
+  duplicate and delete. Every edit saves as it's made; Save draft (Save once it isn't a Draft), beside Send to client
+  and again with it at the end of the Plan tab, reads the plan back to check and says when it last changed and what
+  the client sees: nothing until it's sent, then the changes since the last version once the next is sent
+  (`savedNote`). Tabs: Plan (the
   document; a budget table with each campaign a month and for its dates, by platform and in total, a daily budget
   counting 30.4 days a month; copy buttons for each list in Google Ads' paste format; the History), Flow (the plan as
   a tree of campaigns, groups and ads with budgets, counts and checks), Checks (`checkPlan`: text over the limits,
