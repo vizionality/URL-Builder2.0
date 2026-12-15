@@ -1,0 +1,144 @@
+# Backlog
+
+Open items and parked plans, so a new session can pick up where the last one stopped. Update it when something is
+done or newly parked. Last updated Dec 15, 2026.
+
+## The owner's to-do (outside the code)
+
+- Domain move, steps 5 and 6: redirect (308) `utmbuilder.vizionality.com` to `app.vizionality.com` and finish the
+  switch (`docs/google-verification.md`, "Move the app to app.vizionality.com").
+- Supabase Auth: set up custom SMTP, so sign-up and password emails come from your own domain.
+- Google Cloud: check whether the OAuth consent screen is in Testing or In production.
+- Submit the app for Google's verification (`docs/google-verification.md`).
+- Test the team invite with your first client's owner before selling.
+- Confirm Cloudflare Turnstile is set up (the site key in Vercel, the secret in Supabase Auth, Attack Protection).
+
+## Next
+
+### 1. Use less Claude (first job in the next session)
+
+- Shorten `CLAUDE.md`. It's about 1,270 lines (about 32,000 tokens), read at the start of every session and by most
+  helper agents, and Anthropic suggests under 200 lines. Keep the rules, the shared helpers and a short map in it; move
+  each feature's spec into a file that loads only when that feature's code is touched (path-scoped rules in
+  `.claude/rules/`, or a `CLAUDE.md` in the feature's folder). Move, don't drop: every rule stays somewhere, and
+  `test/no-dashes.test.ts` checks the moved files. Show the owner the plan before moving anything.
+- The owner's call, not decided yet: helper agents on a cheaper model; the big multi-reviewer reviews only when asked;
+  a cheaper model for the app's lighter AI features (campaign name suggestions, report summaries), since all five AI
+  features use the most capable model today. Check the `ai_usage` table by feature first, with the owner's OK.
+
+### 2. Onboarding page and Google Ad Grants page (planned from Dec 16)
+
+Bring a plan before writing code: what each choice changes, what's stored, and how it splits into PRs.
+
+- Walk a new account through the integrations and set the app up for the organization:
+  - Type: E-commerce, B2C, B2B, B2B with a sales team, Nonprofit. Some fit several (a shop that also sells
+    wholesale): let them pick more than one, with one marked as the main one, which sets the main result.
+  - Sector: health, finance, NGO, beauty, travel, and so on.
+- Per client, not per account (an agency's clients differ): the Add client wizard asks too, and it can be changed
+  later.
+- The answers change real things, or it's just a survey:
+  - what counts as the main result on dashboards, goals, reports and Campaign Performance (purchases and revenue,
+    leads, donations);
+  - the default dashboard layout, the monthly goals and UTM Options' starting sources and mediums;
+  - what Claude suggests in Campaign Plans and Content (Shopping and Performance Max for e-commerce, LinkedIn for
+    B2B, Google Ad Grants for nonprofits);
+  - sector warnings in Campaign Plans' checks (health and finance ad policies, Meta's special ad categories).
+- The walk-through reuses the Add client wizard (GA4, Search Console) and the Google Ads and Attribution setup pages,
+  then inviting the team and setting goals, with a progress checklist.
+- Google Ad Grants: for a nonprofit with Google Ads, ask whether each linked Google Ads account is an Ad Grants
+  account (nonprofits often have a grant account and a paid one). A grant account gets a Google Ad Grants page with
+  the requirements and whether it's on target or at risk of deactivation:
+  - From the synced data: the account's CTR each calendar month against the 5% minimum (two months in a row under it
+    deactivates the account: "On target", "At risk this month", "Under 5% last month"), conversions recorded each
+    month, and how much of the $10,000 a month is used. The daily email can warn too.
+  - New read-only Google Ads reads: keywords with Quality Score 1 or 2, single-word keywords (brand names and a few
+    exceptions allowed), 2+ ad groups per campaign, 2+ ads per ad group, 2+ sitelinks, location targeting, and the
+    $2 maximum cost per click unless the campaign uses Smart Bidding.
+  - A checklist the team confirms, with reminders: the yearly program survey, logging in monthly and making a change
+    at least every 90 days, the website rules, and conversions that mean something (not page views).
+  - Before building: check Google's current Ad Grants policy (it changes), and update the privacy policy and
+    `docs/google-verification.md` for the new reads. Nothing is ever changed in the Ads account.
+
+## Parked
+
+### Screener rebuild (on hold since Dec 15)
+
+The review found today's Screener mostly noise. On a client's daily Google Ads clicks per campaign, judged for each
+day from Nov 7 to Dec 12, it flagged 173 of 288 campaign-days. In a simulation of campaigns where nothing changed it
+flagged 74 to 92% of them (73 to 100% for a monthly email): its moving-average crossovers fire 64 to 70% of the time
+at any volume, CUSUM fires on seasonal swings, and "% vs baseline" judges a single day.
+
+The replacement, tested in that simulation and on that client's data, for one value and metric (`series` is daily
+`{ value }` points, oldest first, with no gaps; `end` is the index of the last settled day):
+
+```js
+const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : 0; };
+export function candidateAt(series, end) {
+  if (end - 34 < 0) return null;
+  const sum = (a, b) => { let s = 0; for (let i = a; i <= b; i++) s += series[i].value; return s; };
+  // The last 7 days against the 28 before: the week's share of the 5 weeks against 1 in 5.
+  const week = (e) => { const o = sum(e - 6, e); const b = sum(e - 34, e - 7); const n = o + b;
+    return { o, exp: b / 4, z: n > 0 ? (o - n / 5) / Math.sqrt(n * 0.16) : 0 }; };
+  const now = week(end);
+  // Calibrate on this value's own past weeks (up to 52).
+  const hist = [];
+  for (let e = end - 7; e - 34 >= 0 && hist.length < 52; e -= 7) hist.push(week(e).z);
+  let med = 0; let phi = 1.5;
+  if (hist.length >= 8) { med = median(hist);
+    const dev = hist.map((x) => x - med).sort((a, b) => a - b); const cut = Math.floor(dev.length * 0.05);
+    const kept = dev.slice(cut, dev.length - cut); phi = Math.max(1, kept.reduce((s, x) => s + x * x, 0) / kept.length); }
+  const z = (now.z - med) / Math.sqrt(phi);
+  const change = now.exp > 0 ? now.o / now.exp - 1 : Infinity;
+  let onDays = 0; for (let i = end - 34; i <= end - 7; i++) if (series[i].value > 0) onDays++;
+  const regular = onDays >= 14;
+  // A run of empty days, against the same weekdays in the 4 weeks before it.
+  let run = 0; while (run < 28 && end - run >= 0 && series[end - run].value === 0) run++;
+  let runExpected = 0; const runStart = end - run + 1;
+  for (let i = runStart; i <= end && run > 0; i++) { const w = Math.ceil((i - runStart + 1) / 7);
+    runExpected += median([0, 1, 2, 3].map((k) => series[i - 7 * (w + k)]?.value ?? 0)); }
+  let kind = null;
+  if (now.exp < 1 && now.o >= 10) kind = "new";
+  else if (regular && (runExpected >= 10 || (now.exp >= 10 && now.o <= 0.05 * now.exp))) kind = "stopped";
+  else if (Math.max(now.o, now.exp) >= 10 && Math.abs(z) >= 3 && Math.abs(change) >= 0.25) kind = change > 0 ? "up" : "down";
+  return { flagged: kind !== null, kind, direction: change >= 0 ? "up" : "down", o: now.o, exp: now.exp, change, z, phi };
+}
+```
+
+Results:
+
+- Nothing changed: 0 to 2% flagged (seasonal 0 to 1%, a monthly email 3 to 12%).
+- Stopped for a week: caught from 2 a day. Stopped for 3 days: caught from 5 a day.
+- Down 40%: caught 39% of the time at 10 a day, 76% at 20, 97% and up from 50.
+- Doubled: 93% at 5 a day, 99% and up from 10.
+- New: 87% at 2 a day, 100% from 5.
+- On the client's data it caught a campaign's drop (about 33 clicks a day to 8, around Oct 27) from the next day,
+  with 48 flagged campaign-days instead of 173.
+
+Changes planned but not tested yet (re-run the simulation after them):
+
+- Stopped: drop `regular`, and judge both of its tests against the median of the same weekdays in the 4 weeks before
+  (10 or more). That should end the monthly email's false Stopped (about 7% at 5 a day).
+- A Down week at 5% of usual or less is labeled Stopped.
+- Calibrate on ISO weeks from a weekly GA4 report, leaving out weeks with nothing in them or the 4 before.
+
+The simulation: daily counts with negative binomial noise (K 40); weekday levels Sunday to Saturday 0.8, 1.12, 1.12,
+1.1, 1.06, 0.98, 0.82; a two-season curve, 1 + 0.4 cos(4 pi (day of year - 121) / 365); a monthly email with 55%,
+25% and 10% of its month on the 3 days after a send and a trickle after; 400 days, the last two only 35% and 90%
+filled in; 300 runs at each of 0.5 to 300 a day.
+
+What to build:
+
+- One scan of campaigns, source / medium, landing pages and channels (the top 100 of each by sessions over the last
+  35 days), for sessions and key events, with the client's bot filter and the property's time zone.
+- Rows in plain words ("158 sessions in the last 7 days, usually 232"), flagged since (for Stopped, the last day with
+  sessions), a 35-day mini chart, and hints: Google Ads spend and clicks for a campaign with that name, key events
+  down while sessions held steady, low engagement that looks like bots.
+- Links: Campaign Performance (teach it `?campaign=` to open that campaign), the page itself, Signals' chart. Export.
+- Remove the saved scans and the old settings; the `screener_scans` table can be dropped later.
+- GA4: one batch for the top values, then a daily report (70 days) and a weekly report (56 ISO weeks,
+  `isoYearIsoWeek`) for each dimension, filtered to those values.
+- Later: feed the findings into the Anomalies tab and the daily email.
+
+## Shelved (don't bring up unless the owner does)
+
+- The AI privacy work.

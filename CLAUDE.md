@@ -5,6 +5,24 @@ An agency dashboard for building, standardizing and tracking UTM campaign URLs, 
 Console and Google Ads, AI help (Ask AI, Content drafts, campaign name suggestions) and a public marketing site.
 `README.md` covers setup; this file is the spec.
 
+## How we work
+Standing rules from the owner, for every session:
+- Changes go on a new branch, never straight to main. Show the diff and wait for an OK before committing. Open a pull
+  request only when asked, and merge only when told.
+- Never print, log or commit secrets (API keys, client secrets, access and refresh tokens, the BigQuery key JSON). Read
+  them only from environment variables or the database; keys go into Vercel or Supabase settings, never into chat.
+- Database: always give the owner the SQL to copy, and run SQL on the production database only with their OK
+  (read-only checks in a review they asked for are fine; say what was read). Never delete auth users without approval.
+- Google Ads: never create or change anything in a client's account. The one write is Pause and Undo on the Campaigns
+  page, after a person clicks and confirms.
+- Never email clients. Local and browser checks never reach Google, Meta or Anthropic: mock them.
+- Keep people's email addresses and personal details out of requests to outside services, commits and docs.
+- Writing: no em or en dashes, in chat too. Plain words: what changed, what it means for the owner, what's next. On
+  GitHub, `@` mentions only inside backticks, and no model names in commits or pull requests.
+- Ignore sign-in notices from the MailerLite connector, and don't bring it up.
+- Open items and parked plans are in `docs/backlog.md`: check it when picking up work, and update it when something is
+  done or parked.
+
 ## Shared layout (match the mockups)
 - Left sidebar: green logo block "UTMBuilder", subtitle "Campaign Tracker".
   Nav items with lucide-react icons (`lib/nav.ts`), in order: Dashboard, UTM Builder, Campaigns, Media Library,
@@ -907,7 +925,8 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
 - Any metric not from the app's own data must come from GA4 (or Search Console / Google Ads) when connected, or be
   clearly labeled sample data when not. Never present fake numbers as real.
 - No em or en dashes in the app, its copy or its docs: a colon, comma, parentheses or "to" instead
-  (`test/no-dashes.test.ts` checks src, README.md, CLAUDE.md and .env.example; place names in `src/data` are exempt).
+  (`test/no-dashes.test.ts` checks src, docs, README.md, CLAUDE.md and .env.example; place names in `src/data` are
+  exempt).
 - One shared copy of each helper: calendar dates (`lib/dates.ts`: `isIsoDate`, `dateParam`, `addDays`, `daysBetween`,
   `weekdayOf`, `todayUtc`, `todayIn`; in the browser `localToday` and `formatWhen`), money (`formatMoney` in
   `lib/google-ads-report.ts`, with a "text" style for sentences), copy to clipboard (`copyText`, `lib/clipboard.ts`,
@@ -1231,6 +1250,9 @@ surfaced on `/c/<slug>/measurement/signals` under the `(app)` shell.
 `/c/<slug>/screener` runs the indicator engine across many GA4 dimension values (campaign,
 source, medium, landing page) and returns the ones triggering a condition (CUSUM
 break, percent off baseline, SMA crossover), ranked, with a volume floor.
+
+- A rebuild is planned and on hold: a review found these conditions mostly noise. The plan, the tested replacement
+  check and its results are under Parked in `docs/backlog.md`.
 
 - `lib/indicators/screen.ts` is the pure scan engine (unit-tested).
 - `GET /api/ga4/screen` reports `[date, dimension] x metric` over a 400-day

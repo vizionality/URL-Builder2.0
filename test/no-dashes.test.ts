@@ -8,7 +8,10 @@ import path from "node:path";
 const ROOT = path.join(__dirname, "..");
 const SRC = path.join(ROOT, "src");
 const SKIP = [path.join(SRC, "data")];
-const DOCS = ["README.md", "CLAUDE.md", ".env.example"].map((f) => path.join(ROOT, f));
+const DOCS = [
+  ...["README.md", "CLAUDE.md", ".env.example"].map((f) => path.join(ROOT, f)),
+  ...fs.readdirSync(path.join(ROOT, "docs")).filter((f) => f.endsWith(".md")).map((f) => path.join(ROOT, "docs", f)),
+];
 const TEXT = /\.(ts|tsx|js|mjs|css|md|mdx|json|txt|svg|html)$/;
 const DASH = /[\u2014\u2013]/;
 
