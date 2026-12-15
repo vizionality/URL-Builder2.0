@@ -25,29 +25,61 @@ export const GRANT_LINKS = {
   reactivation: "https://support.google.com/grants/contact/Request_for_reactivation_cases_2",
 } as const;
 
-// The rules the synced data can't check, for the team to keep an eye on.
-export const MANUAL_RULES: { title: string; text: string; href: string }[] = [
+// The rules the synced data can't check, for the team to confirm on the page
+// (a tick saves who and when). Each is due again `everyDays` after its last
+// tick, and one never ticked is due now: the Anomalies tab and the daily email
+// remind the team (`checklistDue`, lib/ad-grants-alerts.ts).
+export type ManualRuleId = "survey" | "active" | "website" | "conversions";
+export const MANUAL_RULES: { id: ManualRuleId; title: string; text: string; href: string; everyDays: number; every: string }[] = [
   {
+    id: "survey",
     title: "Yearly program survey",
     text: "Google sends every grantee a program survey once a year. Fill it in when it arrives, or the grant can be paused.",
     href: GRANT_LINKS.compliance,
+    everyDays: 365,
+    every: "once a year",
   },
   {
+    id: "active",
     title: "Keep the account active",
     text: "Log in at least once a month and make a change at least every 90 days, so the account doesn't look abandoned.",
     href: GRANT_LINKS.policy,
+    everyDays: 30,
+    every: "every month",
   },
   {
+    id: "website",
     title: "Website rules",
     text: "Ads must lead to the organization's own website, with clear, useful content about its mission and no commercial focus.",
     href: GRANT_LINKS.website,
+    everyDays: 180,
+    every: "every 6 months",
   },
   {
+    id: "conversions",
     title: "Conversions that mean something",
     text: "Count real actions (donations, sign-ups, contact forms), not page views or time on site, and use conversion-based bidding.",
     href: GRANT_LINKS.policy,
+    everyDays: 90,
+    every: "every 3 months",
   },
 ];
+
+export const isManualRuleId = (v: unknown): v is ManualRuleId => MANUAL_RULES.some((r) => r.id === v);
+
+// The last tick of a rule on an account.
+export type ChecklistTick = { rule: ManualRuleId; doneOn: string; doneBy: string | null };
+
+export type ChecklistItem = { rule: ManualRuleId; doneOn: string | null; doneBy: string | null; dueOn: string; due: boolean };
+
+// Each rule with its last tick and when it's due again (today when never ticked).
+export function checklistDue(ticks: ChecklistTick[], today: string): ChecklistItem[] {
+  return MANUAL_RULES.map((r) => {
+    const t = ticks.find((x) => x.rule === r.id);
+    const dueOn = t ? addDays(t.doneOn, r.everyDays) : today;
+    return { rule: r.id, doneOn: t?.doneOn ?? null, doneBy: t?.doneBy ?? null, dueOn, due: dueOn <= today };
+  });
+}
 
 export type GrantRow = Pick<AdsStoredRow, "date" | "channel_type" | "cost_micros" | "impressions" | "clicks" | "conversions">;
 

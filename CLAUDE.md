@@ -692,7 +692,16 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   checks on read (`structureChecks`): Quality Score 1 or 2 (no score is exempt), single-word keywords (own brand
   names allowed), 2+ ad groups a campaign, 2+ sitelinks counting the account's, location targeting, the $2.00 max CPC
   under manual bidding and Maximize clicks (USD accounts only; lifted for conversion-based bidding), and 2+ ads an ad
-  group as advice; each lists up to 100 lines to fix. Not yet: daily email warnings, the checklist's reminders.
+  group as advice; each lists up to 100 lines to fix. The hand rules (`MANUAL_RULES`, each with how often it's due:
+  survey yearly, account activity monthly, website every 6 months, conversions every 3) are a checklist: analysts tick
+  one as checked today (`POST /api/google-ads/grants`, JSON only, `{ customerId, rule }`; activity `ads.grants_checked`)
+  into `google_ads_grant_checklist` (migration `20261218_ad_grants_checklist.sql`, RLS-no-policies, the last tick per
+  account and rule with who and when; until it runs the rules show without ticks). Alerts (`lib/ad-grants-alerts.ts`,
+  unit-tested; read by `lib/ad-grants-data.ts`, shared with the page): `runAnomalyChecks` adds, for each marked account,
+  the CTR status (at risk this month: warning; under 5% last month or two in a row: critical), no conversions last month
+  (critical) or none yet after 14 counted days (warning), each failing structure rule (warning) and each checklist rule
+  due (info), on the Anomalies tab (kinds `grants_*`, acknowledgeable, linking to the page), so the daily email lists
+  each once like the other alerts.
 - Campaigns page (`/c/<slug>/search-terms`, sidebar after UTM Builder; `components/search-terms/SearchTermsReport.tsx`):
   `GET /api/google-ads/search-terms` reads the synced terms only (never Google Ads; same account / currency scope as the
   Google Ads tab) and applies `lib/search-term-waste.ts` (pure, unit-tested). A term is flagged with 3+ clicks and
@@ -1173,7 +1182,7 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   changed. The row is written after the response (`after()`); a failure is logged and never fails the change. Covered:
   team invites, role, client and approval changes, removals and joins; Google logins connected (with what they can
   read), allowed to mark key events and disconnected; a client's GA4 property, Search Console site, linked Google Ads
-  accounts and which are Ad Grants accounts, key events marked, the attribution tracking key and extra conversion
+  accounts and which are Ad Grants accounts, Ad Grants checklist ticks, key events marked, the attribution tracking key and extra conversion
   events; Pause and Undo on the
   Campaigns page; clients added, dashboards locked and unlocked, Claude let see a client's Google Ads images or
   stopped; portal links created and turned off, report months
@@ -1267,7 +1276,8 @@ surfaced on `/c/<slug>/measurement/signals` under the `(app)` shell.
   property's last complete day). Google Ads (synced rows only, never a Google Ads request): a campaign's day well above
   the same weekday's median of 6 weeks, a campaign or the whole account that stops spending (paused ones excluded),
   CTR / cost per click / cost per conversion over the last 7 days against the 4 weeks before (CPA ends 2 days early),
-  and conversions at zero for 3+ days while clicks continue. Connections: Google logins to reconnect, lost GA4 access
+  and conversions at zero for 3+ days while clicks continue; for Ad Grants accounts, the program's rules (see Ad
+  Grants Health). Connections: Google logins to reconnect, lost GA4 access
   (403), Ads accounts that can't sync, Ads data older than 36 hours. Alerts resolve on their own once the numbers are
   back to normal. Acknowledge / Reopen (analyst+, not for connection alerts): `POST/DELETE /api/anomalies/ack` saves
   in `anomaly_acks` (migration `20261006_anomaly_acks.sql`, RLS-no-policies, rows kept 180 days); a GA4 shift also

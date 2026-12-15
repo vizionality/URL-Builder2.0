@@ -35,8 +35,9 @@ stored, how it splits into PRs):
 1. The Google Ad Grants page. Part 1 built (December 2026): the Ad Grants switch on the Google Ads setup page and the
    Ad Grants Health page (sidebar) (CTR, conversions and grant use by month from the synced data, plus the rules to check by
    hand). Part 2 built: the account structure checks (Quality Score 1 or 2, single-word keywords, ad groups, sitelinks,
-   location targeting, the $2 cap, ads per ad group as advice), read at each sync. Still to do: daily email warnings
-   and the checklist's ticks and reminders (PR 2), then the Onboarding page (PR 3).
+   location targeting, the $2 cap, ads per ad group as advice), read at each sync. Part 3 built: the hand checklist's
+   ticks with how often each is due, and Ad Grants alerts (CTR, conversions, structure, checklist due) on the Anomalies
+   tab and in the daily email. Next: the Onboarding page (PR 3).
 2. The Onboarding page, nonprofit path first.
 3. Donations from nonprofit CRMs and donation platforms.
 4. Meta paid spend, read-only like Google Ads (LinkedIn later), so paid social shows beside the results.

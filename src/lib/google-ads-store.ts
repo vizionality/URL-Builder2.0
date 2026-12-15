@@ -1,6 +1,6 @@
 // Google Ads tables (migrations 20261005_google_ads.sql,
-// 20261009_google_ads_search_terms.sql, 20261010_media_library.sql, 20261216_ad_grants.sql and
-// 20261217_ad_grants_structure.sql).
+// 20261009_google_ads_search_terms.sql, 20261010_media_library.sql, 20261216_ad_grants.sql,
+// 20261217_ad_grants_structure.sql and 20261218_ad_grants_checklist.sql).
 // Server-only: every read and write goes through the service role. updated_at
 // has no trigger, so every write that changes a row sets it here.
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -20,6 +20,7 @@ import type { AdsStoredRow } from "@/lib/google-ads-report";
 import type { StoredImage, StoredImageDaily, StoredImageLink } from "@/lib/media-library";
 import { containsPhrase, type Negative, type StoredTermRow } from "@/lib/search-term-waste";
 import type { StructureSnapshot } from "@/lib/ad-grants-structure";
+import type { ChecklistTick } from "@/lib/ad-grants";
 
 export type AdsAccountRow = {
   owner_id: string;
@@ -855,4 +856,48 @@ export async function saveGrantStructure(
     .from("google_ads_grant_structure")
     .upsert({ owner_id: ownerId, customer_id: customerId, ...fields, updated_at: now }, { onConflict: "owner_id,customer_id" });
   check(error, STRUCTURE_MIGRATION);
+}
+
+// ---------- Ad Grants checklist (20261218 migration) ----------
+
+export const CHECKLIST_MIGRATION = "20261218_ad_grants_checklist.sql";
+
+// The last tick of each hand-checked rule on an Ad Grants account.
+export async function grantChecklist(ownerId: string, customerId: string): Promise<ChecklistTick[]> {
+  const { data, error } = await createAdminClient()
+    .from("google_ads_grant_checklist")
+    .select("rule, done_on, done_by_email")
+    .eq("owner_id", ownerId)
+    .eq("customer_id", customerId);
+  check(error, CHECKLIST_MIGRATION);
+  return ((data ?? []) as { rule: ChecklistTick["rule"]; done_on: string; done_by_email: string | null }[]).map((r) => ({
+    rule: r.rule,
+    doneOn: String(r.done_on).slice(0, 10),
+    doneBy: r.done_by_email,
+  }));
+}
+
+// Ticks a rule as checked on `doneOn` (replacing the last tick).
+export async function tickGrantChecklist(
+  ownerId: string,
+  customerId: string,
+  rule: ChecklistTick["rule"],
+  doneOn: string,
+  by: { id: string; email: string | null }
+): Promise<void> {
+  const { error } = await createAdminClient()
+    .from("google_ads_grant_checklist")
+    .upsert(
+      {
+        owner_id: ownerId,
+        customer_id: customerId,
+        rule,
+        done_on: doneOn,
+        done_by: by.id,
+        done_by_email: by.email,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "owner_id,customer_id,rule" }
+    );
+  check(error, CHECKLIST_MIGRATION);
 }

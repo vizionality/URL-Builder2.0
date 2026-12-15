@@ -15,6 +15,9 @@ import { loadSignals, persistSignals } from "@/lib/indicators/store";
 import { LOOKBACK_DAYS } from "@/lib/signals-ga4";
 import { Ga4Error, detectKeyMetric, runReportWithMeta } from "@/lib/ga4-api";
 import { AdsSetupError, linkedAccounts, reportRows, type AdsAccountRow } from "@/lib/google-ads-store";
+import { grantData } from "@/lib/ad-grants-data";
+import { grantAnomalies } from "@/lib/ad-grants-alerts";
+import { formatCustomerId } from "@/lib/google-ads-core";
 import { AnomalySetupError, listAnomalyAcks, type AnomalyAck } from "@/lib/anomaly-store";
 import {
   adsAnomalies,
@@ -164,6 +167,33 @@ async function adsPart(ownerId: string, clientId: string): Promise<AdsPart> {
   }
 }
 
+// Ad Grants accounts: each one's months, structure and checklist against the
+// program's rules (synced data only). A failure leaves that account out.
+async function grantsPart(ownerId: string, accounts: AdsAccountRow[]): Promise<Anomaly[]> {
+  const grants = accounts.filter((a) => a.ad_grants && a.backfilled_at);
+  const lists = await Promise.all(
+    grants.map(async (a) => {
+      try {
+        const g = await grantData(ownerId, a, 3);
+        return grantAnomalies({
+          customerId: a.customer_id,
+          label: a.name || formatCustomerId(a.customer_id),
+          path: `/ad-grants?account=${a.customer_id}`,
+          today: g.today,
+          dataEnd: g.dataEnd,
+          check: g.check,
+          structure: g.structure.state === "ok" && g.structure.readAt ? { checks: g.structure.checks, readOn: g.structure.readAt.slice(0, 10) } : null,
+          checklist: g.checklist,
+        });
+      } catch (e) {
+        console.error("anomalies: Ad Grants check failed:", e instanceof Error ? e.message : e);
+        return [];
+      }
+    })
+  );
+  return lists.flat();
+}
+
 // Every check on one client of the account `ownerId`, with who acknowledged
 // what. `logins` lets a caller checking several clients read the account's
 // Google logins once.
@@ -217,7 +247,8 @@ export async function runAnomalyChecks(ownerId: string, client: ClientRecord, lo
     now,
   });
 
-  const all = [...ga4.anomalies, ...ads.anomalies, ...connections];
+  const grants = await grantsPart(ownerId, ads.accounts);
+  const all = [...ga4.anomalies, ...ads.anomalies, ...grants, ...connections];
   const ackById = new Map((acks ?? []).map((a) => [a.anomaly_id, a]));
   for (const a of all) {
     const saved = ackById.get(a.id);

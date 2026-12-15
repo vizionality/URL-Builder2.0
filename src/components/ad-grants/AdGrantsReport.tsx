@@ -10,13 +10,15 @@ import { api, useClientPath } from "@/lib/client-scope";
 import { formatDay } from "@/components/dashboard/DateRangePicker";
 import { formatWhen } from "@/lib/dates";
 import { formatMoney } from "@/lib/google-ads-report";
-import { getCached, setCached } from "@/lib/response-cache";
+import { dropCached, getCached, setCached } from "@/lib/response-cache";
+import { hasRole, useMe } from "@/lib/use-me";
 import {
   CTR_STATUS_TEXT,
   GRANT_DAILY_USD,
   GRANT_LINKS,
   MANUAL_RULES,
   MIN_CTR,
+  type ChecklistItem,
   type ConversionStatus,
   type GrantCheck,
   type GrantMonth,
@@ -37,6 +39,7 @@ type Data =
       dataEnd: string | null;
       updatedAt: string | null;
       structure: StructureState;
+      checklist: ChecklistItem[] | null;
     } & Base &
       GrantCheck);
 
@@ -291,31 +294,7 @@ function Report({ data: d }: { data: Extract<Data, { state: "ok" }> }) {
 
       <StructureCard s={d.structure} />
 
-      <Card title="Rules to check by hand" description="The synced data can't show these. Google's policy has the details.">
-        <ul className="divide-y divide-zinc-100">
-          {MANUAL_RULES.map((r) => (
-            <li key={r.title} className="py-3 first:pt-0 last:pb-0">
-              <p className="font-medium text-zinc-900">{r.title}</p>
-              <p className="mt-0.5 text-sm text-zinc-600">{r.text}</p>
-              <a href={r.href} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs text-green-700 underline">
-                Google&apos;s policy <ExternalLink size={12} aria-hidden />
-              </a>
-            </li>
-          ))}
-        </ul>
-        <p className="mt-4 border-t border-zinc-100 pt-3 text-xs text-zinc-500">
-          Read-only: the app never changes anything in Google Ads. Google reviews the click-through rate once an account is 90 days old. See
-          the{" "}
-          <a href={GRANT_LINKS.policy} target="_blank" rel="noreferrer" className="underline">
-            account management policy
-          </a>{" "}
-          and the{" "}
-          <a href={GRANT_LINKS.compliance} target="_blank" rel="noreferrer" className="underline">
-            compliance guide
-          </a>
-          .
-        </p>
-      </Card>
+      <Checklist key={d.account} account={d.account} items={d.checklist} />
     </div>
   );
 }
@@ -438,5 +417,90 @@ function StructureRow({ c }: { c: StructureCheck }) {
         </details>
       )}
     </li>
+  );
+}
+
+// The rules the synced data can't check: the team ticks each once it's checked,
+// and it's due again after a while (the Anomalies tab and the daily email remind).
+function Checklist({ account, items: initial }: { account: string; items: ChecklistItem[] | null }) {
+  const me = useMe();
+  const canTick = hasRole(me, "analyst");
+  const [items, setItems] = useState(initial);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const tick = async (rule: string) => {
+    setBusy(rule);
+    setError(null);
+    try {
+      const r = await fetch(api("/api/google-ads/grants"), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ customerId: account, rule }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error ?? "Couldn't save the tick.");
+      setItems(d.checklist);
+      dropCached(api("/api/google-ads/grants").split("?")[0]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't save the tick.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <Card title="Rules to check by hand" description="The synced data can't show these. Check each in Google Ads or on the website, then tick it.">
+      {items === null && (
+        <p className="mb-3 text-sm text-zinc-600">An admin needs to run supabase/migrations/20261218_ad_grants_checklist.sql in Supabase to save ticks.</p>
+      )}
+      {error && <p className="mb-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      <ul className="divide-y divide-zinc-100">
+        {MANUAL_RULES.map((r) => {
+          const item = items?.find((i) => i.rule === r.id);
+          return (
+            <li key={r.id} className="flex flex-wrap items-start gap-3 py-3 first:pt-0 last:pb-0">
+              <div className="min-w-0 flex-1">
+                <p className="font-medium text-zinc-900">{r.title}</p>
+                <p className="mt-0.5 text-sm text-zinc-600">{r.text}</p>
+                {item && (
+                  <p className={`mt-1 text-xs ${item.due ? "font-medium text-amber-700" : "text-zinc-500"}`}>
+                    {item.doneOn
+                      ? `Checked ${formatDay(item.doneOn)}${item.doneBy ? ` by ${item.doneBy}` : ""}. ${item.due ? "Due again now" : `Next by ${formatDay(item.dueOn)}`} (${r.every}).`
+                      : `Not confirmed yet. Check it ${r.every}.`}
+                  </p>
+                )}
+                <a href={r.href} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs text-green-700 underline">
+                  Google&apos;s policy <ExternalLink size={12} aria-hidden />
+                </a>
+              </div>
+              {item && canTick && (
+                <button
+                  type="button"
+                  onClick={() => tick(r.id)}
+                  disabled={busy !== null}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
+                >
+                  {busy === r.id ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} aria-hidden />}
+                  {item.due ? "Mark as checked" : "Checked again"}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-4 border-t border-zinc-100 pt-3 text-xs text-zinc-500">
+        Read-only: the app never changes anything in Google Ads. Google reviews the click-through rate once an account is 90 days old. See
+        the{" "}
+        <a href={GRANT_LINKS.policy} target="_blank" rel="noreferrer" className="underline">
+          account management policy
+        </a>{" "}
+        and the{" "}
+        <a href={GRANT_LINKS.compliance} target="_blank" rel="noreferrer" className="underline">
+          compliance guide
+        </a>
+        .
+      </p>
+    </Card>
   );
 }

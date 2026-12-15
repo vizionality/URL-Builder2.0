@@ -18,6 +18,8 @@ import {
   TrendingUp,
   Unplug,
   Wallet,
+  HeartPulse,
+  ListChecks,
 } from "lucide-react";
 import { api, useClientPath } from "@/lib/client-scope";
 import { useMe } from "@/lib/use-me";
@@ -102,6 +104,10 @@ const KIND_ICONS: Record<AnomalyKind, IconType> = {
   ads_cpc_jump: Coins,
   ads_cpa_jump: Coins,
   ads_tracking: Unplug,
+  grants_ctr: HeartPulse,
+  grants_conversions: HeartPulse,
+  grants_structure: HeartPulse,
+  grants_checklist: ListChecks,
   connection_login: PlugZap,
   connection_ga4: PlugZap,
   connection_ads: PlugZap,

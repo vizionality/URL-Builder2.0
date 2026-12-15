@@ -28,6 +28,10 @@ export type AnomalyKind =
   | "ads_cpc_jump"
   | "ads_cpa_jump"
   | "ads_tracking"
+  | "grants_ctr"
+  | "grants_conversions"
+  | "grants_structure"
+  | "grants_checklist"
   | "connection_login"
   | "connection_ga4"
   | "connection_ads"
@@ -77,6 +81,10 @@ const PILLS: Record<AnomalyKind, string> = {
   ads_cpc_jump: "Cost jump",
   ads_cpa_jump: "Cost jump",
   ads_tracking: "Tracking",
+  grants_ctr: "Ad Grants",
+  grants_conversions: "Ad Grants",
+  grants_structure: "Ad Grants",
+  grants_checklist: "Ad Grants",
   connection_login: "Connection",
   connection_ga4: "Connection",
   connection_ads: "Connection",
@@ -139,6 +147,10 @@ const ACKABLE_PREFIXES = new Set([
   "ads_cpc_jump",
   "ads_cpa_jump",
   "ads_tracking",
+  "grants_ctr",
+  "grants_conversions",
+  "grants_structure",
+  "grants_checklist",
 ]);
 const ID_RE = /^[a-z0-9_]+(?::[A-Za-z0-9_.-]{1,64}){1,4}$/;
 export const MAX_ANOMALY_ID = 200;

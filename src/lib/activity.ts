@@ -62,6 +62,8 @@ export type ActivityDetails = {
   "sources.conversion_events": { from: string[]; to: string[] };
   "ads.paused": { source: "term" | "pattern"; keyword: string; match: MatchType; account: RefWithName; campaigns: string[] };
   "ads.undone": { undone: { keyword: string; match: MatchType; campaign: string }[] };
+  // A hand-checked Google Ad Grants rule ticked on Ad Grants Health.
+  "ads.grants_checked": { account: RefWithName; rule: string };
   "clients.created": Nothing;
   "clients.locked": Nothing;
   "clients.unlocked": Nothing;
@@ -322,6 +324,7 @@ const SENTENCES: { [A in ActivityAction]: (d: Details, ctx: Ctx) => string } = {
     d.on === true
       ? `Marked ${adsAccounts([obj(d.account) ?? {}])} as a Google Ad Grants account`
       : `Unmarked ${adsAccounts([obj(d.account) ?? {}])} as a Google Ad Grants account`,
+  "ads.grants_checked": (d) => `Confirmed "${str(d.rule)}" for ${adsAccounts([obj(d.account) ?? {}])}`,
   "sources.key_event": (d) => `Marked ${str(d.event)} as a key event in GA4`,
   "sources.tracking_key": (d) =>
     d.replaced === true ? "Replaced the attribution tracking key (the old snippet stopped sending)" : "Created the attribution tracking key",
