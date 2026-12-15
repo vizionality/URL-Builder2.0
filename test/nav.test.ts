@@ -16,6 +16,7 @@ describe("sidebar items", () => {
       "Campaign Plans",
       "Content",
       "Campaign Performance",
+      "Audiences",
       "Reports",
       "Clients",
       "Signals",

@@ -67,7 +67,8 @@ type Sort = { key: PerformanceSortKey; dir: "asc" | "desc" };
 // A GET report kept per URL (the response cache serves a repeat at once).
 // While a new URL loads, `last` is the previous answer, so the page can stay
 // on screen, dimmed, instead of flashing empty.
-function useReport<T>(url: string, failure: string) {
+// A GET report for a URL, kept in the browser's report cache (shared with the Audiences page).
+export function useReport<T>(url: string, failure: string) {
   const [state, setState] = useState<{ url: string; data: T | null; error: string | null } | null>(null);
   useEffect(() => {
     const cached = getCached<T>(url);

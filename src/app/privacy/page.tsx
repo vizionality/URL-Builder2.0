@@ -174,8 +174,9 @@ export default function PrivacyPage() {
           <strong>Google Analytics, read only</strong> (<code>analytics.readonly</code>): the Analytics
           accounts and properties your Google login can see, so you can pick one for each client, and
           reports for the property you pick: users, sessions, views, engagement, events and key events,
-          revenue, traffic sources and campaigns, landing pages, devices, browsers, screen sizes and
-          locations down to the city.
+          revenue, traffic sources and campaigns, landing pages, devices, browsers, screen sizes,
+          locations down to the city, the audiences set up in the property, and the age, gender and
+          interest groups Google reports (only as totals for each group; Google hides small ones).
         </li>
         <li>
           <strong>Google Analytics, edit</strong> (<code>analytics.edit</code>), asked for separately and

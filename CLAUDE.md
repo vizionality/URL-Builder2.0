@@ -27,7 +27,7 @@ Standing rules from the owner, for every session:
 - Left sidebar: green logo block "UTMBuilder", subtitle "Campaign Tracker".
   Nav items with lucide-react icons (`lib/nav.ts`), in order: Dashboard, UTM Builder, Campaigns, Ad Grants Health,
   Media Library,
-  Impact Test, Campaign Plans, Content, Campaign Performance, Reports, Clients, Signals, Screener, Onboarding,
+  Impact Test, Campaign Plans, Content, Campaign Performance, Audiences, Reports, Clients, Signals, Screener, Onboarding,
   Integrations, Team, Activity (items below a person's role are hidden). Active item highlighted light green, also on the pages an item
   stands for (`activeOn`, `isNavActive`; unit-tested): the UTM Builder on each of its tabs.
 - Top header per page: title + subtitle left; Export and Save buttons right where the page has them (Save = green
@@ -848,6 +848,19 @@ Builder and report pages are per client, under `/c/<slug>/` (see Clients); the p
   events or Google Ads spend), UTM Content and links (GA4 sessions per utm_content, with the links built here for the
   campaign: copy, Open in Content, Open in Bulk Builder for analyst+; a built link with no sessions yet still shows),
   Source / medium, Landing pages and its Google Ads campaigns (Open in the Google Ads tab).
+
+### Audiences (/c/<slug>/audiences)
+- Who visits and converts, for "who gives, and how do we find more like them" (sidebar after Campaign Performance,
+  every role; `/audiences` redirects to the client). `components/audiences/Audiences.tsx`; pure helpers in
+  `lib/audiences.ts` (unit-tested). `GET /api/audiences` (any team member, not share links; up to 3 years; computed on
+  read, never stored): GA4 with the client's bot filter, the dates and the same number of days before
+  (`previousRange`), users, sessions, engaged sessions, key events and revenue for the property's own audiences
+  (`audienceName`, up to 200), age, gender and interests (`userAgeBracket`, `userGender`, `brandingInterest`, top 50),
+  plus the totals. GA4's placeholders ("(other)", "unknown") list last. Audiences count only from the day they were
+  made in GA4, and a visitor can be in several (the page says both). Age, gender and interests need Google signals and
+  GA4 hides small groups: with nothing but placeholders the page says so (`hasDemographics`). Export (CSV, every
+  breakdown). Next (backlog): Google Ads audience results (new read-only reads), then the two together and Campaign
+  Plans.
 
 ### Monthly goals (Clients page and dashboard)
 - Monthly targets per client, each optional: leads (GA4 key events, `detectKeyMetric`), sessions (GA4), Google Ads

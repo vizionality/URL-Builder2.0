@@ -15,6 +15,17 @@ done or newly parked. Last updated Dec 15, 2026.
 
 ## Next
 
+### Audiences page (started Dec 15, 2026)
+
+"Who gives, and how do we find more people like them?" Part 1 built: GA4 audiences, age, gender and interests
+(`/c/<slug>/audiences`). Still to do, each with a plan first:
+- Part 2: Google Ads audience results for paid and Ad Grants accounts (remarketing lists, interest and in-market
+  segments, customer lists, age and gender: spend, clicks, conversions, cost per conversion), new read-only reads in
+  the nightly sync, kept 120 days; privacy policy and `docs/google-verification.md` in the same PR.
+- Part 3: both together (which audiences convert best and which the ads don't use yet, matched by name), "Use in a
+  plan" into a Campaign Plans ad group's audience field, and Claude told the audience names only (no numbers; the
+  owner agreed Dec 15, 2026; the privacy policy says so).
+
 ### 1. Use less Claude (first job in the next session)
 
 - Shorten `CLAUDE.md`. It's about 1,270 lines (about 32,000 tokens), read at the start of every session and by most

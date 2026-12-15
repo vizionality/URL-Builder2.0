@@ -186,7 +186,8 @@ Paste one per scope. Google asks why a narrower scope wouldn't work.
 > UTMBuilder is a reporting dashboard for marketing agencies. After an admin connects Google Analytics, the app lists
 > the GA4 properties the login can access so the admin can pick one for each client, then runs Analytics Data API
 > reports to show users, sessions, key events, traffic sources, campaigns and landing pages in the app's dashboards,
-> monthly client reports, campaign performance table and alerts. Reports are read when a page opens and aren't
+> monthly client reports, campaign performance table and alerts, and, on its Audiences page, the results of the
+> property's own audiences and of Google's age, gender and interest groups (totals per group only). Reports are read when a page opens and aren't
 > stored. This is the narrowest scope that lists properties and reads GA4 reports; the app changes nothing with it.
 
 **`https://www.googleapis.com/auth/analytics.edit`**
