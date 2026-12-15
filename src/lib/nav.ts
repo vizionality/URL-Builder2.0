@@ -30,7 +30,20 @@ export type NavItem = {
   minRole?: Role;
   // Other pages the item stands for, which highlight it too (the UTM Builder's tabs).
   activeOn?: string[];
+  // The sidebar section it sits in (see NAV_SECTIONS).
+  section: NavSection;
 };
+
+// The sidebar's sections, in order: three groups of pages under small headings,
+// then the account's own pages and setup, each under a grey line.
+export type NavSection = "reporting" | "build" | "ads" | "account" | "setup";
+export const NAV_SECTIONS: { id: NavSection; title: string | null }[] = [
+  { id: "reporting", title: "Reporting" },
+  { id: "build", title: "Plan and build" },
+  { id: "ads", title: "Google Ads" },
+  { id: "account", title: null },
+  { id: "setup", title: null },
+];
 
 // The UTM Builder's tabs, under its header like the dashboard's pages
 // (components/UtmTabs.tsx). One sidebar item stands for all four.
@@ -42,7 +55,12 @@ export const UTM_TABS = [
 ];
 
 export const NAV_ITEMS: NavItem[] = [
-  { href: "/dashboard", scoped: true, label: "Dashboard", icon: LayoutDashboard },
+  { href: "/dashboard", scoped: true, label: "Dashboard", icon: LayoutDashboard, section: "reporting" },
+  { href: "/campaign-performance", scoped: true, label: "Campaign Performance", icon: Activity, section: "reporting" },
+  { href: "/audiences", scoped: true, label: "Audiences", icon: UserSearch, section: "reporting" },
+  { href: "/reports", scoped: true, label: "Reports", icon: FileText, section: "reporting" },
+  { href: "/measurement/signals", scoped: true, label: "Signals", icon: LineChart, section: "reporting" },
+  { href: "/screener", scoped: true, label: "Screener", icon: Radar, section: "reporting" },
   {
     href: "/app",
     scoped: true,
@@ -50,24 +68,26 @@ export const NAV_ITEMS: NavItem[] = [
     label: "UTM Builder",
     icon: Link2,
     activeOn: UTM_TABS.map((t) => t.href),
+    section: "build",
   },
-  { href: "/search-terms", scoped: true, label: "Campaigns", icon: Megaphone },
-  { href: "/ad-grants", scoped: true, label: "Ad Grants Health", icon: HeartPulse },
-  { href: "/media", scoped: true, label: "Media Library", icon: Images },
-  { href: "/impact-test", scoped: true, label: "Impact Test", icon: FlaskConical },
-  { href: "/campaign-plans", scoped: true, label: "Campaign Plans", icon: ClipboardList },
-  { href: "/content", scoped: true, label: "Content", icon: SquarePen },
-  { href: "/campaign-performance", scoped: true, label: "Campaign Performance", icon: Activity },
-  { href: "/audiences", scoped: true, label: "Audiences", icon: UserSearch },
-  { href: "/reports", scoped: true, label: "Reports", icon: FileText },
-  { href: "/clients", label: "Clients", icon: Users },
-  { href: "/measurement/signals", scoped: true, label: "Signals", icon: LineChart },
-  { href: "/screener", scoped: true, label: "Screener", icon: Radar },
-  { href: "/onboarding", scoped: true, minRole: "admin", label: "Onboarding", icon: Rocket },
-  { href: "/integrations", scoped: true, minRole: "admin", label: "Integrations", icon: Plug },
-  { href: "/team", minRole: "admin", label: "Team", icon: UsersRound },
-  { href: "/activity", minRole: "admin", label: "Activity", icon: History },
+  { href: "/campaign-plans", scoped: true, label: "Campaign Plans", icon: ClipboardList, section: "build" },
+  { href: "/content", scoped: true, label: "Content", icon: SquarePen, section: "build" },
+  { href: "/media", scoped: true, label: "Media Library", icon: Images, section: "build" },
+  { href: "/impact-test", scoped: true, label: "Impact Test", icon: FlaskConical, section: "build" },
+  { href: "/search-terms", scoped: true, label: "Search Terms", icon: Megaphone, section: "ads" },
+  { href: "/ad-grants", scoped: true, label: "Ad Grants Health", icon: HeartPulse, section: "ads" },
+  { href: "/onboarding", scoped: true, minRole: "admin", label: "Onboarding", icon: Rocket, section: "account" },
+  { href: "/activity", minRole: "admin", label: "Activity", icon: History, section: "account" },
+  { href: "/team", minRole: "admin", label: "Team", icon: UsersRound, section: "account" },
+  { href: "/clients", label: "Clients", icon: Users, section: "account" },
+  { href: "/integrations", scoped: true, minRole: "admin", label: "Integrations", icon: Plug, section: "setup" },
 ];
+
+// The items in each sidebar section, in NAV_SECTIONS order. Sections left
+// empty (by a person's role) are dropped, so no heading or line shows alone.
+export function navSections<T extends Pick<NavItem, "section">>(items: T[]): { id: NavSection; title: string | null; items: T[] }[] {
+  return NAV_SECTIONS.map((sec) => ({ ...sec, items: items.filter((i) => i.section === sec.id) })).filter((g) => g.items.length > 0);
+}
 
 // Whether an item is the page at `path` (client-relative for scoped items):
 // its own page or one it stands for, or a page below one of them. "/campaigns"

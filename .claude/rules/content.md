@@ -11,7 +11,7 @@ paths:
 ### Content (/c/<slug>/content)
 - Drafts on-brand LinkedIn and Facebook posts with Claude, sends them for approval, then they're copied and posted by
   hand (no publishing yet: posting to LinkedIn company pages and Facebook Pages waits for those platforms to approve
-  the apps). Sidebar after Campaign Plans; `/content` redirects to the client. `components/content/ContentStudio.tsx`
+  the apps). Sidebar, Plan and build; `/content` redirects to the client. `components/content/ContentStudio.tsx`
   (the approval box, results and history in `ReviewBox.tsx`); pure helpers in `lib/content.ts` (unit-tested), route
   helpers in `lib/content-api.ts`.
 - Data (migrations `20261011_content.sql` and `20261012_content_approval.sql`, RLS-no-policies, only

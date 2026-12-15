@@ -207,7 +207,7 @@ Paste one per scope. Google asks why a narrower scope wouldn't work.
 **`https://www.googleapis.com/auth/adwords`**
 > Asked for separately, only when an admin connects Google Ads. A nightly sync uses GoogleAdsService.searchStream to
 > read campaign performance, search terms and image assets for the accounts the admin links to a client, shown on
-> the app's Google Ads report, its Campaigns page (search terms that spend without converting) and its Media Library.
+> the app's Google Ads report, its Search Terms page (search terms that spend without converting) and its Media Library.
 > It also reads each audience's results (remarketing and customer lists, interest, in-market and custom segments, age
 > and gender, as totals per group) and the account's audience list names and sizes, for the app's Audiences page;
 > results are kept 120 days.
@@ -242,7 +242,7 @@ app stopped asking for `analytics.edit` up front already allowed it, and step 5 
 6. `webmasters.readonly`: Integrations, Search Console; pick a site; the SEO dashboard.
 7. `adwords`: Integrations, Google Ads, Connect Google Ads (the third consent screen, address bar visible; Google may
    ask for a passkey or 2-Step Verification, which is fine to show). Load Ads accounts, link one, Sync now. The Google
-   Ads tab with data, the Media Library, then the Campaigns page: Pause a term, the confirm dialog listing the
+   Ads tab with data, the Media Library, then the Search Terms page: Pause a term, the confirm dialog listing the
    campaigns, Confirm; the negative keyword in Google Ads; Undo; the keyword gone. Use a test campaign.
 8. Ask AI on a dashboard card and a report summary (data sent to Anthropic, described in the privacy policy). Then a
    campaign plan's Write with Claude panel: as an admin, "Let it see them", the confirm box saying what goes to

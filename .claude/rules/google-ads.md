@@ -13,11 +13,11 @@ paths:
   - "supabase/migrations/*google_ads*.sql"
   - "supabase/migrations/*ad_grants*.sql"
 ---
-<!-- Spec for Google Ads, the Campaigns page and Ad Grants Health, moved word for word from CLAUDE.md; loads when this code is read or edited. -->
+<!-- Spec for Google Ads, the Search Terms page and Ad Grants Health, moved word for word from CLAUDE.md; loads when this code is read or edited. -->
 
-### Google Ads (read-only except Pause on the Campaigns page)
+### Google Ads (read-only except Pause on the Search Terms page)
 - Direct Google Ads API v26 over REST (`lib/google-ads.ts`; pure helpers in `lib/google-ads-core.ts`, unit-tested).
-  Read-only except Pause on the Campaigns page: otherwise only listAccessibleCustomers and searchStream. The one write
+  Read-only except Pause on the Search Terms page: otherwise only listAccessibleCustomers and searchStream. The one write
   is campaignCriteria:mutate (`addNegativeKeyword` / `removeNegativeKeyword`, called only from
   `/api/google-ads/negatives`), sent only when an analyst or admin clicks Pause or Undo there and confirms it in a
   dialog: it adds one negative keyword per campaign, or removes one the app added. Nothing is ever changed
@@ -43,7 +43,7 @@ paths:
   every write that changes a row sets it.
 - Search terms (migration `20261009_google_ads_search_terms.sql`, RLS-no-policies): `google_ads_search_terms` (day x
   campaign x ad group x term x match type, with Google's term status; Performance Max rows have ad_group_id '') and
-  `google_ads_negatives` (negatives added from the Campaigns page: keyword, EXACT / PHRASE, source term / pattern, the
+  `google_ads_negatives` (negatives added from the Search Terms page: keyword, EXACT / PHRASE, source term / pattern, the
   criterion resource name Undo removes, status active / existing (already in Google Ads, never removed) / removed,
   who and when; one live row per campaign + keyword + match type). `google_ads_accounts` gains terms_backfilled_at,
   terms_deep_synced_at, terms_synced_at and terms_error.
@@ -67,7 +67,7 @@ paths:
   before the first sync's 90-day window are left out and a previous period that reaches before it isn't compared.
   Sums, derived metrics (ratios from sums, cost in micros until then), buckets, sorting and formats live in
   `lib/google-ads-report.ts` (unit-tested).
-- Ad Grants Health (`/c/<slug>/ad-grants`, sidebar after Campaigns, every role; `/ad-grants` redirects to the client;
+- Ad Grants Health (`/c/<slug>/ad-grants`, sidebar, Google Ads, every role; `/ad-grants` redirects to the client;
   `lib/ad-grants.ts`, pure, unit-tested; `components/ad-grants/AdGrantsReport.tsx`): admins mark a
   linked account as an Ad Grants account on the setup page (`google_ads_accounts.ad_grants`, migration
   `20261216_ad_grants.sql`; `PATCH /api/google-ads/accounts` with `customerId` and `adGrants`, JSON only; activity
@@ -101,7 +101,7 @@ paths:
   (critical) or none yet after 14 counted days (warning), each failing structure rule (warning) and each checklist rule
   due (info), on the Anomalies tab (kinds `grants_*`, acknowledgeable, linking to the page), so the daily email lists
   each once like the other alerts.
-- Campaigns page (`/c/<slug>/search-terms`, sidebar after UTM Builder; `components/search-terms/SearchTermsReport.tsx`):
+- Search Terms page (`/c/<slug>/search-terms`, sidebar, Google Ads; called the Campaigns page before; `components/search-terms/SearchTermsReport.tsx`):
   `GET /api/google-ads/search-terms` reads the synced terms only (never Google Ads; same account / currency scope as the
   Google Ads tab) and applies `lib/search-term-waste.ts` (pure, unit-tested). A term is flagged with 3+ clicks and
   either no conversions on spend of at least the usual cost per conversion, or a cost per conversion and spend of at

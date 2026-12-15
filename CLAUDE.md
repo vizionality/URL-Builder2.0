@@ -26,10 +26,12 @@ Standing rules from the owner, for every session:
 
 ## Shared layout (match the mockups)
 - Left sidebar: green logo block "UTMBuilder", subtitle "Campaign Tracker".
-  Nav items with lucide-react icons (`lib/nav.ts`), in order: Dashboard, UTM Builder, Campaigns, Ad Grants Health,
-  Media Library,
-  Impact Test, Campaign Plans, Content, Campaign Performance, Audiences, Reports, Clients, Signals, Screener, Onboarding,
-  Integrations, Team, Activity (items below a person's role are hidden). Active item highlighted light green, also on the pages an item
+  Nav items with lucide-react icons (`lib/nav.ts`) in sections (`NAV_SECTIONS`, `navSections`; unit-tested), in
+  order: under small headings, Reporting (Dashboard, Campaign Performance, Audiences, Reports, Signals, Screener), Plan
+  and build (UTM Builder, Campaign Plans, Content, Media Library, Impact Test) and Google Ads (Search Terms, Ad Grants
+  Health); then, each under the same grey line as the profile, Onboarding, Activity, Team, Clients; then
+  Integrations. Items below a person's role are hidden, and so is a section left empty. The sidebar is the window's
+  height and stays put while the page scrolls; its items scroll on their own when the window is short. Active item highlighted light green, also on the pages an item
   stands for (`activeOn`, `isNavActive`; unit-tested): the UTM Builder on each of its tabs.
 - Top header per page: title + subtitle left; Export and Save buttons right where the page has them (Save = green
   primary). A page with several views has a row of tabs under the header (`components/PageTabs.tsx`): the
@@ -48,7 +50,7 @@ true to the code in the same change, as this file was:
 - `content.md`: Content (/content): brand voice, Claude's drafts, approval, posted results.
 - `dashboard.md`: Dashboard (/dashboard) and its tabs: the GA4 report, layouts, Ask AI, AI Overview, Bot Detection and
   the bot filter, Attribution, the Google Ads tab, SEO, Social Media, custom pages, key event suggestions.
-- `google-ads.md`: Google Ads (sync, read-only except Pause / Undo), the Campaigns page (/search-terms) and Ad Grants
+- `google-ads.md`: Google Ads (sync, read-only except Pause / Undo), the Search Terms page (/search-terms) and Ad Grants
   Health (/ad-grants, structure checks, checklist, alerts).
 - `media.md`: Media Library (/media) and Impact Test (/impact-test).
 - `campaign-performance.md`: Campaign Performance (/campaign-performance).

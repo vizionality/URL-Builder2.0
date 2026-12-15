@@ -11,7 +11,7 @@ paths:
 
 ### Media Library (/c/<slug>/media)
 - Every image asset of a client: the images in its Google Ads accounts (synced, read-only) and images the team uploads
-  for other channels (LinkedIn, Meta, email, new variants). Sidebar after Campaigns; `/media` redirects to the client.
+  for other channels (LinkedIn, Meta, email, new variants). Sidebar, Plan and build; `/media` redirects to the client.
   `components/media/MediaLibrary.tsx`; pure helpers in `lib/media-library.ts` (unit-tested).
 - Data (migration `20261010_media_library.sql`, RLS-no-policies): `google_ads_images` (the account's image library:
   name, Google's image URL, size, policy review), `google_ads_image_links` (where each image is set up: Performance Max
@@ -53,7 +53,7 @@ paths:
 - Images: Google's go through the app's image optimizer (`next.config.ts` remotePatterns: tpc.googlesyndication.com
   /simgad only, as the optimizer is public; cached 31 days), then Google's own URL, then a placeholder. Uploads use plain
   `<img>` with their signed URLs (`components/media/Picture.tsx`, shared with Impact Test and Campaign Plans).
-- Impact Test (`/c/<slug>/impact-test`, sidebar after Media Library, `components/media/ImpactTest.tsx`; pure logic in
+- Impact Test (`/c/<slug>/impact-test`, sidebar, Plan and build, `components/media/ImpactTest.tsx`; pure logic in
   `lib/impact-test.ts`, unit-tested; old `/c/<slug>/media/test` links redirect with their query): compare 2 to 6 images
   of one kind (Google Ads images with each other, or uploads with uploads). In the Media Library, "Select to compare"
   (grid or table; `/media?select=1` opens in it, the page's New test) picks them, lettered A to F in pick order, and

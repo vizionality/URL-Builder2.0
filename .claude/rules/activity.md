@@ -7,7 +7,7 @@ paths:
 <!-- Spec for Activity log, moved word for word from CLAUDE.md; loads when this code is read or edited. -->
 
 ## Activity log (/activity)
-- Who changed what across the account, for admins and the owner (sidebar after Team, not client-scoped;
+- Who changed what across the account, for admins and the owner (sidebar, under the line with Onboarding, Team and Clients, not client-scoped;
   `app/(app)/activity/page.tsx`). Pure helpers in `lib/activity.ts` (unit-tested): each action, the details it keeps
   and the sentence it reads as (`describeActivity`). Content drafts and dashboard layouts keep their own history
   (`content_draft_events`, `dashboard_layout_versions`), so they aren't repeated here.
@@ -22,7 +22,7 @@ paths:
   read), allowed to mark key events and disconnected; a client's GA4 property, Search Console site, linked Google Ads
   accounts and which are Ad Grants accounts, Ad Grants checklist ticks, key events marked, the attribution tracking key and extra conversion
   events; Pause and Undo on the
-  Campaigns page; clients added, their organization type and sector, dashboards locked and unlocked, Claude let see a client's Google Ads images or
+  Search Terms page; clients added, their organization type and sector, dashboards locked and unlocked, Claude let see a client's Google Ads images or
   stopped; portal links created and turned off, report months
   shown and hidden in the portal, Bulk Builder projects shared (the Share request carries `client=`); bot filter rules
   added and removed, the filter turned on or off; monthly goals; report summaries written by Claude, edited and

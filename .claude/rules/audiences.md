@@ -9,7 +9,7 @@ paths:
 <!-- Spec for Audiences, moved word for word from CLAUDE.md; loads when this code is read or edited. -->
 
 ### Audiences (/c/<slug>/audiences)
-- Who visits and converts, for "who gives, and how do we find more like them" (sidebar after Campaign Performance,
+- Who visits and converts, for "who gives, and how do we find more like them" (sidebar, Reporting, after Campaign Performance,
   every role; `/audiences` redirects to the client). `components/audiences/Audiences.tsx`; pure helpers in
   `lib/audiences.ts` (unit-tested). `GET /api/audiences` (any team member, not share links; up to 3 years; computed on
   read, never stored): GA4 with the client's bot filter, the dates and the same number of days before

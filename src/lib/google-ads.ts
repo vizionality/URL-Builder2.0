@@ -2,7 +2,7 @@
 // limit (every call is counted and logged, and retried with backoff on rate
 // limits and outages), account discovery, and the daily campaign, search term
 // and image sync. Read-only, except the one change a person can make on the
-// Campaigns page: Pause / Undo adds or removes one negative keyword.
+// Search Terms page: Pause / Undo adds or removes one negative keyword.
 // Server-only. No developer token: Google retired them on 2026-09-09, and API
 // access now comes from the Cloud project that owns the OAuth client.
 import { addDays } from "@/lib/dates";
@@ -580,7 +580,7 @@ async function syncAccountImages(
 export type NegativeChange = { ok: true; resourceName: string | null } | { ok: false; problem: ChangeProblem; message: string };
 
 // The only changes the app makes in Google Ads, and only when a person clicks
-// Pause or Undo on the Campaigns page: one negative keyword added to, or
+// Pause or Undo on the Search Terms page: one negative keyword added to, or
 // removed from, one campaign (one campaignCriteria:mutate operation), with
 // the account's own login. Not retried after an outage, which may have let
 // it through.

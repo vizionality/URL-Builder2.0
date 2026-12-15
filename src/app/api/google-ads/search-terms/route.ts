@@ -20,7 +20,7 @@ import { findPatterns, flagTerms, sumTerms, summarize, termsToShow } from "@/lib
 // Search terms are kept 120 days; a year is plenty.
 const MAX_RANGE_DAYS = 366;
 
-// The Campaigns page: a client's Google Ads search terms in a range, read from
+// The Search Terms page: a client's Google Ads search terms in a range, read from
 // the synced table only (never a Google Ads request), with the ones that look
 // like wasted spend, the word patterns behind them and the negative keywords
 // added from the page. One account, or every linked account in one currency.

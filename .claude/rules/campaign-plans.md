@@ -14,7 +14,7 @@ paths:
 
 ### Campaign Plans (/c/<slug>/campaign-plans)
 - The campaigns a client will run, planned here before they go live: to send the client for approval, then to set
-  them up from. Sidebar after Impact Test; `/campaign-plans` redirects to the client. Pages in
+  them up from. Sidebar, Plan and build; `/campaign-plans` redirects to the client. Pages in
   `components/campaign-plans/`; pure logic, all unit-tested: `lib/campaign-plans.ts` (what a plan holds, cleaning what
   the browser sends, the edit ops, budgets, the list summary, next year's copy), `lib/campaign-plan-specs.ts` (each
   platform's campaign types, their level names and fields, and each ad format's text fields with the platforms'
