@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EMPTY_PROFILE } from "@/lib/onboarding";
-import { LEADS, cleanEventName, mainResultOf, resultMetric, revenueMetric } from "@/lib/main-result";
+import { KEY_EVENT_WORDS, LEADS, cleanEventName, mainResultOf, resultMetric, resultWords, revenueMetric } from "@/lib/main-result";
 
 describe("mainResultOf", () => {
   it("is leads until someone answers, and for the lead types", () => {
@@ -35,5 +35,13 @@ describe("metrics", () => {
     expect(cleanEventName("1donate")).toBeNull();
     expect(cleanEventName("a".repeat(41))).toBeNull();
     expect(cleanEventName(5)).toBeNull();
+  });
+});
+
+describe("resultWords", () => {
+  it("keeps GA4's words for leads and names the others", () => {
+    expect(resultWords(LEADS)).toEqual(KEY_EVENT_WORDS);
+    const np = mainResultOf({ types: ["nonprofit"], main: "nonprofit", sector: null }, "donate");
+    expect(resultWords(np)).toEqual({ label: "Donations", lower: "donations", rate: "Donation rate", short: "Donation rate", one: "donation" });
   });
 });

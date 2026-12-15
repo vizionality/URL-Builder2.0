@@ -8,6 +8,7 @@
 // only the summary is saved (client_reports). lib/client-report-data.ts
 // gathers the numbers; this file shapes them, writes what Claude reads for
 // the summary, and the CSV.
+import { KEY_EVENT_WORDS, type ResultWords } from "@/lib/main-result";
 import { addDays, daysBetween, isIsoDate } from "@/lib/dates";
 import { campaignKey, isPlaceholderCampaign } from "@/lib/campaign-performance";
 import {
@@ -294,7 +295,15 @@ const SCORES: { id: ScoreId; label: string; hint: string; format: ScoreFormat; o
 export type Ga4Comparison = { current: Ga4Totals; previous: Ga4Totals | null; lastYear: Ga4Totals | null };
 
 // The scorecards, revenue only when there's any.
-export function ga4Scores(t: Ga4Comparison): Score[] {
+export function ga4Scores(t: Ga4Comparison, words?: ResultWords): Score[] {
+  const w = words ?? KEY_EVENT_WORDS;
+  const own = w.label !== KEY_EVENT_WORDS.label;
+  const named = (s: (typeof SCORES)[number]) =>
+    s.id === "keyEvents" && own
+      ? { label: w.label, hint: `${w.label} counted in GA4.` }
+      : s.id === "keyEventRate" && own
+        ? { label: w.rate, hint: `${w.label} per session.` }
+        : { label: s.label, hint: s.hint };
   const anyRevenue = [t.current, t.previous, t.lastYear].some((x) => (x?.revenue ?? 0) > 0);
   return SCORES.filter((s) => s.id !== "revenue" || anyRevenue).map((s) => {
     const value = s.of(t.current);
@@ -302,7 +311,7 @@ export function ga4Scores(t: Ga4Comparison): Score[] {
     const lastYear = t.lastYear ? s.of(t.lastYear) : null;
     const delta = (other: number | null): Delta =>
       s.format === "percent" ? rateDelta(value, other) : value == null ? null : countDelta(value, other);
-    return { id: s.id, label: s.label, hint: s.hint, format: s.format, value, previous, lastYear, vsPrevious: delta(previous), vsLastYear: delta(lastYear) };
+    return { id: s.id, ...named(s), format: s.format, value, previous, lastYear, vsPrevious: delta(previous), vsLastYear: delta(lastYear) };
   });
 }
 
@@ -570,6 +579,9 @@ export type MonthlyReport = {
   gsc: ReportGsc | SourceIssue;
   ads: ReportAds | SourceIssue;
   posts: ReportPosts;
+  // What the client's main result is called (Onboarding page); every
+  // keyEvents number counts it. Absent: key events.
+  words?: ResultWords;
 };
 
 // Read for the summary only, never sent to the page.
@@ -620,6 +632,7 @@ const moveList = (ms: GscMove[]) => ms.map((m) => `"${clean(m.key, 70)}" ${int(m
 
 // The data block of the summary prompt: every section the report has, short.
 export function reportDataText(r: MonthlyReport, x: ReportExtras): string {
+  const w = r.words ?? KEY_EVENT_WORDS;
   const p = r.periods;
   const t = r.today;
   const lines: string[] = [];
@@ -641,14 +654,19 @@ export function reportDataText(r: MonthlyReport, x: ReportExtras): string {
       `Google Analytics 4 (bot filter ${g.botFilterOn ? `on: ${g.botRules} rule${g.botRules === 1 ? "" : "s"} leave known bot traffic out` : "off"}):`
     );
     const money = (v: number) => formatMoney(v, g.currency, "text");
-    for (const s of ga4Scores(g.totals)) {
+    for (const s of ga4Scores(g.totals, r.words)) {
       const f = (v: number | null) => (v == null ? "n/a" : s.format === "percent" ? pctText(v) : s.format === "money" ? money(v) : int(v));
-      const label = s.id === "keyEvents" ? "Key events (actions marked as key events in GA4, such as leads)" : s.label;
+      const label =
+        s.id === "keyEvents" && w.label !== KEY_EVENT_WORDS.label
+          ? `${s.label} (the client's main result, counted in GA4)`
+          : s.id === "keyEvents"
+            ? "Key events (actions marked as key events in GA4, such as leads)"
+            : s.label;
       lines.push(compareLine(label, f(s.value), g.totals.previous ? f(s.previous) : null, s.vsPrevious, g.totals.lastYear ? f(s.lastYear) : null, s.vsLastYear));
     }
     if (x.drivers) {
       lines.push(...driverLines("What moved sessions, by breakdown", x.drivers.sessions));
-      lines.push(...driverLines("What moved key events, by breakdown", x.drivers.keyEvents));
+      lines.push(...driverLines(`What moved ${w.lower}, by breakdown`, x.drivers.keyEvents));
       const bots = [...(x.drivers.sessions?.botNotes ?? []), ...(x.drivers.keyEvents?.botNotes ?? [])];
       if (bots.length) lines.push("", `Bot signals: ${[...new Set(bots)].slice(0, 3).map((b) => clean(b, 200)).join(" ")}`);
     }
@@ -738,9 +756,9 @@ export function reportDataText(r: MonthlyReport, x: ReportExtras): string {
   lines.push("");
   if (posts.length) {
     const through = formatDay(p.current.end);
-    lines.push(`Social posts that went out (${posts.length}; results are sessions and key events from each post's tagged link, from the day before it went out through ${through}):`);
+    lines.push(`Social posts that went out (${posts.length}; results are sessions and ${w.lower} from each post's tagged link, from the day before it went out through ${through}):`);
     for (const post of posts.slice(0, 12)) {
-      const res = post.results ? `: ${int(post.results.sessions)} sessions, ${int(post.results.keyEvents)} key events` : "";
+      const res = post.results ? `: ${int(post.results.sessions)} sessions, ${int(post.results.keyEvents)} ${w.lower}` : "";
       const campaign = post.campaign ? ` (campaign ${clean(post.campaign, 60)})` : "";
       lines.push(`- ${formatDay(post.day)}, ${networkName(post.network)}, "${clean(postTitle(post), 80)}"${campaign}${res}`);
     }
@@ -823,6 +841,7 @@ const csvMoney = (v: number | null | undefined) => (v == null ? "" : v.toFixed(2
 // The report as rows of Section, Name, Metric and the three periods' values
 // (empty where a source has nothing), for a spreadsheet.
 export function reportCsv(r: MonthlyReport): Record<string, string>[] {
+  const w = r.words ?? KEY_EVENT_WORDS;
   const p = r.periods;
   const out: Record<string, string>[] = [];
   const row = (section: string, name: string, metric: string, now: string, before: string, lastYear: string) =>
@@ -835,7 +854,7 @@ export function reportCsv(r: MonthlyReport): Record<string, string>[] {
 
   if (r.ga4.state === "ok") {
     const g = r.ga4;
-    for (const s of ga4Scores(g.totals)) {
+    for (const s of ga4Scores(g.totals, r.words)) {
       const f = s.format === "percent" ? csvPct : s.format === "money" ? csvMoney : csvCount;
       row("GA4", "All traffic", s.label, f(s.value), g.totals.previous ? f(s.previous) : "", g.totals.lastYear ? f(s.lastYear) : "");
     }
@@ -843,7 +862,7 @@ export function reportCsv(r: MonthlyReport): Record<string, string>[] {
       for (const t of rows) {
         row(section, t.name, "Sessions", csvCount(t.sessions), csvCount(t.previous?.sessions), "");
         row(section, t.name, "Engaged sessions", csvCount(t.engagedSessions), "", "");
-        row(section, t.name, "Key events", csvCount(t.keyEvents), csvCount(t.previous?.keyEvents), "");
+        row(section, t.name, w.label, csvCount(t.keyEvents), csvCount(t.previous?.keyEvents), "");
       }
     };
     table("Channels", g.channels);
@@ -906,7 +925,7 @@ export function reportCsv(r: MonthlyReport): Record<string, string>[] {
   for (const post of r.posts.posts) {
     const name = `${post.day} ${networkName(post.network)}: ${postTitle(post)}`;
     row("Social posts", name, "Sessions", csvCount(post.results?.sessions), "", "");
-    row("Social posts", name, "Key events", csvCount(post.results?.keyEvents), "", "");
+    row("Social posts", name, w.label, csvCount(post.results?.keyEvents), "", "");
   }
   if (r.posts.linksBuilt.count) row("UTM links built", "Bulk Builder", "Links", String(r.posts.linksBuilt.count), "", "");
   return out;

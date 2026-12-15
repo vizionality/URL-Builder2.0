@@ -11,6 +11,7 @@
 // app chrome or controls, and the client's wording where the screen has the
 // agency's (ForAudience).
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { KEY_EVENT_WORDS, type ResultWords } from "@/lib/main-result";
 import Link from "next/link";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ChevronLeft, ChevronRight, ExternalLink, Loader2, Printer } from "lucide-react";
@@ -469,7 +470,7 @@ export function ReportBody({ report, isAdmin, canBuild, onRetry }: { report: Mon
   const posts = <PostsSection posts={report.posts} periods={report.periods} canBuild={canBuild} onRetry={onRetry} />;
   const noPosts = !report.posts.posts.length && !report.posts.linksBuilt.count;
   return (
-    <>
+    <Words.Provider value={report.words ?? KEY_EVENT_WORDS}>
       {report.goals && report.goals.lines.length > 0 && <GoalsSection goals={report.goals} />}
       {notSetUp(report.ga4) ? <AgencyOnly>{ga4}</AgencyOnly> : ga4}
       {!notSetUp(report.gsc) && <GscSection gsc={report.gsc} periods={report.periods} labels={labels} isAdmin={isAdmin} onRetry={onRetry} />}
@@ -480,7 +481,7 @@ export function ReportBody({ report, isAdmin, canBuild, onRetry }: { report: Mon
           <NotIncluded missing={missing} isAdmin={isAdmin} />
         </AgencyOnly>
       )}
-    </>
+    </Words.Provider>
   );
 }
 
@@ -504,10 +505,13 @@ function GoalsSection({ goals }: { goals: GoalsView }) {
   );
 }
 
+// What the client's main result is called (Onboarding page).
+const Words = createContext<ResultWords>(KEY_EVENT_WORDS);
+
 // ---------- GA4 ----------
 
-function ga4Tiles(g: ReportGa4): TileData[] {
-  return ga4Scores(g.totals).map((s) => {
+function ga4Tiles(g: ReportGa4, words: ResultWords): TileData[] {
+  return ga4Scores(g.totals, words).map((s) => {
     const kind = s.format === "percent" ? "rate" : "count";
     return {
       label: s.label,
@@ -522,6 +526,7 @@ function ga4Tiles(g: ReportGa4): TileData[] {
 type SectionProps = { periods: ReportPeriods; labels: Labels; isAdmin: boolean; onRetry: () => void };
 
 function Ga4Section({ ga4, periods, labels, isAdmin, onRetry }: SectionProps & { ga4: ReportGa4 | SourceIssue }) {
+  const words = useContext(Words);
   if (ga4.state !== "ok") {
     return (
       <Section title="Website traffic" note="Google Analytics 4">
@@ -533,7 +538,7 @@ function Ga4Section({ ga4, periods, labels, isAdmin, onRetry }: SectionProps & {
   const client = `Google Analytics 4${ga4.botFilterOn && ga4.botRules > 0 ? ", with known bot traffic left out" : ""}.`;
   return (
     <Section title="Website traffic" note={<ForAudience agency={agency} client={client} />}>
-      <Tiles tiles={ga4Tiles(ga4)} labels={labels} />
+      <Tiles tiles={ga4Tiles(ga4, words)} labels={labels} />
       <DayChart days={ga4.days} periods={periods} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card title="Channels" description="How visitors arrived, by GA4's default channel group.">
@@ -597,7 +602,9 @@ function DayChart({ days, periods }: { days: ReportGa4["days"]; periods: ReportP
   const points = dayByDay(days.current, days.previous, metric);
   const now = monthLabel(periods.month);
   const before = monthLabel(addMonths(periods.month, -1));
-  const label = DAY_METRICS.find((m) => m.id === metric)?.label ?? "";
+  const words = useContext(Words);
+  const dayMetrics = DAY_METRICS.map((m) => (m.id === "keyEvents" ? { ...m, label: words.label } : m));
+  const label = dayMetrics.find((m) => m.id === metric)?.label ?? "";
   return (
     <Card title="Day by day" description={`Each day of the month against the same day of ${before}.`}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -613,7 +620,7 @@ function DayChart({ days, periods }: { days: ReportGa4["days"]; periods: ReportP
           </li>
         </ul>
         <select value={metric} onChange={(e) => setMetric(e.target.value as DayMetric)} className={`${selectClass} print:hidden`} aria-label="Metric">
-          {DAY_METRICS.map((m) => (
+          {dayMetrics.map((m) => (
             <option key={m.id} value={m.id}>
               {m.label}
             </option>
@@ -664,6 +671,7 @@ function DayTooltip({ active, point, label }: { active?: boolean; point?: DayPoi
 }
 
 function TrafficTable({ rows, name, vs, empty = "No sessions in these days." }: { rows: TableRow[]; name: string; vs: string; empty?: string }) {
+  const words = useContext(Words);
   if (!rows.length) return <p className={emptyText}>{empty}</p>;
   return (
     <div className={tableWrap}>
@@ -680,9 +688,9 @@ function TrafficTable({ rows, name, vs, empty = "No sessions in these days." }: 
               {`vs ${vs}`}
             </th>
             <th scope="col" className={`${th} text-right`}>
-              Key events
+              {words.label}
             </th>
-            <th scope="col" className={`${th} text-right`} title={`Key events vs ${vs}`}>
+            <th scope="col" className={`${th} text-right`} title={`${words.label} vs ${vs}`}>
               {`vs ${vs}`}
             </th>
           </tr>
@@ -966,16 +974,17 @@ function AdsTable({ campaigns, currency, vs }: { campaigns: ReportAdsCampaign[];
 // ---------- Posts and links ----------
 
 function PostsSection({ posts, periods, canBuild, onRetry }: { posts: ReportPosts; periods: ReportPeriods; canBuild: boolean; onRetry: () => void }) {
+  const words = useContext(Words);
   const portal = useContext(PortalReportContext);
   const results = posts.results === "ok";
   const through = dayLabel(periods.current.end);
   const agency = [
     "Drafts marked as posted in Content and the Bulk Builder's Social posts rows with a Posted date.",
-    results ? `Results are GA4 sessions and key events from each post's tagged link, from the day before it went out through ${through}.` : "Results need GA4.",
+    results ? `Results are GA4 sessions and ${words.lower} from each post's tagged link, from the day before it went out through ${through}.` : "Results need GA4.",
   ].join(" ");
   const client = [
     "The posts that went out in these days.",
-    results ? `Sessions and key events come from each post's tracked link, from the day before it went out through ${through}.` : "",
+    results ? `Sessions and ${words.lower} come from each post's tracked link, from the day before it went out through ${through}.` : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -1018,6 +1027,7 @@ function PostsSection({ posts, periods, canBuild, onRetry }: { posts: ReportPost
 }
 
 function PostTable({ posts, results, canBuild }: { posts: ReportPost[]; results: boolean; canBuild: boolean }) {
+  const words = useContext(Words);
   const to = useClientPath();
   const portal = useContext(PortalReportContext);
   if (!posts.length) return <p className={emptyText}>No posts went out in these days.</p>;
@@ -1049,7 +1059,7 @@ function PostTable({ posts, results, canBuild }: { posts: ReportPost[]; results:
                   Sessions
                 </th>
                 <th scope="col" className={`${th} text-right`}>
-                  Key events
+                  {words.label}
                 </th>
               </>
             )}

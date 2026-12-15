@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import type { ResultsState } from "@/lib/content";
 import { contentContext } from "@/lib/content-api";
+import { mainResultOf, resultMetric, resultWords, type MainResult } from "@/lib/main-result";
+import { profileOf } from "@/lib/onboarding";
 import { batchRunReports, detectKeyMetric, runReportWithMeta, type RawRow } from "@/lib/ga4-api";
 import { pageFilterExpr } from "@/lib/ga4-filters";
 import { daysBetween, isIsoDate } from "@/lib/dates";
@@ -57,20 +59,23 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Invalid campaign." }, { status: 400 });
   }
   const range = { startDate, endDate };
+  // The client's main result (Onboarding page) is what the key events columns count.
+  const result = mainResultOf(profileOf(client), client.donation_event);
+  const words = resultWords(result);
   const noStore = { headers: { "cache-control": "no-store" } };
 
   try {
     if (!key) {
-      const [ga4, ads] = await Promise.all([tableGa4(me.id, client.slug, range, req.signal), readAds(me.id, client.id, range, LABEL)]);
-      const body: CampaignPerformanceResponse = { ...range, ...ga4, ads: ads.status, adsCampaigns: adsByName(adsReport(ads, range).campaigns) };
+      const [ga4, ads] = await Promise.all([tableGa4(me.id, client.slug, range, result, req.signal), readAds(me.id, client.id, range, LABEL)]);
+      const body: CampaignPerformanceResponse = { ...range, ...ga4, ads: ads.status, adsCampaigns: adsByName(adsReport(ads, range).campaigns), words };
       return NextResponse.json(body, noStore);
     }
-    const [ga4, ads] = await Promise.all([detailGa4(me.id, client.slug, range, names, req.signal), readAds(me.id, client.id, range, LABEL)]);
+    const [ga4, ads] = await Promise.all([detailGa4(me.id, client.slug, range, names, result, req.signal), readAds(me.id, client.id, range, LABEL)]);
     // This name's Google Ads campaigns, and their days.
     const mine = adsReport(ads, range).campaigns.filter((c) => campaignKey(c.name) === key);
     const ids = new Set(mine.map((c) => `${c.customerId}:${c.campaignId}`));
     const adsDays = mine.length ? adsReport({ ...ads, rows: ads.rows.filter((r) => ids.has(`${r.customer_id}:${r.campaign_id}`)) }, range).daily : [];
-    const body: CampaignDetailResponse = { ...range, ...ga4, ads: ads.status, adsCampaigns: mine, adsDays };
+    const body: CampaignDetailResponse = { ...range, ...ga4, ads: ads.status, adsCampaigns: mine, adsDays, words };
     return NextResponse.json(body, noStore);
   } catch (err) {
     if (req.signal.aborted) return new NextResponse(null, { status: 499 });
@@ -92,12 +97,12 @@ const metricsFor = (keyMetric: string) => ["sessions", "engagedSessions", keyMet
 const bySessions = [{ desc: true, metric: { metricName: "sessions" } }];
 
 // Every campaign in the dates, with GA4's totals over all sessions.
-async function tableGa4(ownerId: string, slug: string, range: Range, signal: AbortSignal): Promise<TablePart> {
+async function tableGa4(ownerId: string, slug: string, range: Range, result: MainResult, signal: AbortSignal): Promise<TablePart> {
   const none = (ga4: ResultsState): TablePart => ({ ga4, currency: null, all: null, notCampaign: null, campaigns: [], truncated: false });
   const access = await ga4Access(ownerId, slug);
   if ("state" in access) return none(access);
   try {
-    const keyMetric = await detectKeyMetric(access.propertyId, access.token, signal);
+    const keyMetric = resultMetric(result, await detectKeyMetric(access.propertyId, access.token, signal));
     const { rows, currencyCode, rowCount, totals } = await runReportWithMeta(
       access.propertyId,
       access.token,
@@ -129,12 +134,19 @@ async function tableGa4(ownerId: string, slug: string, range: Range, signal: Abo
 
 // One campaign (each of its spellings, ignoring case): by utm_content, source
 // / medium, landing page and day.
-async function detailGa4(ownerId: string, slug: string, range: Range, names: string[], signal: AbortSignal): Promise<DetailPart> {
+async function detailGa4(
+  ownerId: string,
+  slug: string,
+  range: Range,
+  names: string[],
+  result: MainResult,
+  signal: AbortSignal
+): Promise<DetailPart> {
   const none = (ga4: ResultsState): DetailPart => ({ ga4, contents: [], sourceMedium: [], pages: [], days: [] });
   const access = await ga4Access(ownerId, slug);
   if ("state" in access) return none(access);
   try {
-    const keyMetric = await detectKeyMetric(access.propertyId, access.token, signal);
+    const keyMetric = resultMetric(result, await detectKeyMetric(access.propertyId, access.token, signal));
     const only = { filter: { fieldName: "sessionCampaignName", inListFilter: { values: names, caseSensitive: false } } };
     const body = (dimensions: string[], limit: number, ordered = true) => ({
       dateRanges: [range],

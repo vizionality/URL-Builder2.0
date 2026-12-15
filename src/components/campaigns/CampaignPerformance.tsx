@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { KEY_EVENT_WORDS, type ResultWords } from "@/lib/main-result";
 import Link from "next/link";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
@@ -97,6 +98,9 @@ export function useReport<T>(url: string, failure: string) {
   return { data: current?.data ?? null, last: state?.data ?? null, error: current?.error ?? null, loading: !current };
 }
 
+// What the client's main result is called (Onboarding page), for every part of the page.
+const Words = createContext<ResultWords>(KEY_EVENT_WORDS);
+
 // Campaign Performance: each campaign's GA4 results with the Google Ads spend
 // of the campaigns with its name, next to the campaigns built here.
 export function CampaignPerformance() {
@@ -143,6 +147,7 @@ export function CampaignPerformance() {
         adsCurrency: d.ads.state === "ok" ? d.ads.currency : null,
         withAds: Boolean(showAds),
         complete,
+        words: d.words,
       })
     );
   }
@@ -194,7 +199,7 @@ export function CampaignPerformance() {
   }
 
   return (
-    <>
+    <Words.Provider value={d?.words ?? KEY_EVENT_WORDS}>
       <Header
         title="Campaign Performance"
         subtitle="GA4 results and Google Ads spend for each campaign"
@@ -208,7 +213,7 @@ export function CampaignPerformance() {
         {body}
       </main>
       {open && d && <CampaignSheet row={open} data={d} complete={complete} canBuild={hasRole(me, "analyst")} onClose={() => setOpenKey(null)} />}
-    </>
+    </Words.Provider>
   );
 }
 
@@ -245,7 +250,7 @@ function Notices({ data, isAdmin, contentFailed }: { data: CampaignPerformanceRe
       {ads.state === "setup" && isAdmin && (
         <Notice>Google Ads spend isn&apos;t shown: the Google Ads tables aren&apos;t set up in the database yet.</Notice>
       )}
-      {cover && <Notice>{coverageText(cover, data.startDate, data.endDate)}</Notice>}
+      {cover && <Notice>{coverageText(cover, data.startDate, data.endDate, (data.words ?? KEY_EVENT_WORDS).one)}</Notice>}
       {ads.state === "ok" && ads.waiting > 0 && (
         <Notice>
           {ads.waiting === 1 ? "1 Google Ads account is" : `${ads.waiting} Google Ads accounts are`}{" "}
@@ -270,18 +275,18 @@ function Notices({ data, isAdmin, contentFailed }: { data: CampaignPerformanceRe
 
 // Why spend doesn't cover every day of the dates, and so cost per key event
 // isn't shown.
-function coverageText(c: AdsCoverage, startDate: string, endDate: string): string {
+function coverageText(c: AdsCoverage, startDate: string, endDate: string, one: string): string {
   if (c.startsLate && c.from > endDate) return `The synced Google Ads data starts ${formatDay(c.from)}, after these dates, so there's no spend to show.`;
   if (c.endsEarly && c.to < startDate) {
-    return `The synced Google Ads data is complete through ${formatDay(c.to)}, before these dates (each night's sync fills in the day before), so spend for them may be partial or missing and cost per key event isn't shown.`;
+    return `The synced Google Ads data is complete through ${formatDay(c.to)}, before these dates (each night's sync fills in the day before), so spend for them may be partial or missing and cost per ${one} isn't shown.`;
   }
   if (c.startsLate && c.endsEarly) {
-    return `The synced Google Ads data covers ${formatDay(c.from)} to ${formatDay(c.to)} of these dates, so spend for the other days is missing or partial and cost per key event isn't shown.`;
+    return `The synced Google Ads data covers ${formatDay(c.from)} to ${formatDay(c.to)} of these dates, so spend for the other days is missing or partial and cost per ${one} isn't shown.`;
   }
   if (c.startsLate) {
-    return `The synced Google Ads data starts ${formatDay(c.from)}, so spend covers ${formatDay(c.from)} to ${formatDay(endDate)} and cost per key event isn't shown. Pick dates from then on to see it.`;
+    return `The synced Google Ads data starts ${formatDay(c.from)}, so spend covers ${formatDay(c.from)} to ${formatDay(endDate)} and cost per ${one} isn't shown. Pick dates from then on to see it.`;
   }
-  return `The synced Google Ads data is complete through ${formatDay(c.to)} (each night's sync fills in the day before), so spend after then may be partial or missing and cost per key event isn't shown. Pick dates through ${formatDay(c.to)} to see it.`;
+  return `The synced Google Ads data is complete through ${formatDay(c.to)} (each night's sync fills in the day before), so spend after then may be partial or missing and cost per ${one} isn't shown. Pick dates through ${formatDay(c.to)} to see it.`;
 }
 
 // The spend tile's note when the synced data doesn't cover every day.
@@ -301,6 +306,7 @@ const TILE_GRID: Record<number, string> = {
 };
 
 function Tiles({ data, rows }: { data: CampaignPerformanceResponse; rows: PerformanceRow[] }) {
+  const words = useContext(Words);
   const ga4Ok = data.ga4.state === "ok";
   const cover = adsCoverage(data.ads, data.startDate, data.endDate);
   const s = summarize(rows, data.ads.state === "ok");
@@ -321,7 +327,7 @@ function Tiles({ data, rows }: { data: CampaignPerformanceResponse; rows: Perfor
       note: `${fmtInt(campaigns.engagedSessions)} engaged sessions`,
     });
     tiles.push({
-      label: "Key events",
+      label: words.label,
       value: fmtInt(campaigns.keyEvents),
       note: `${fmtPct(rate(campaigns.keyEvents, campaigns.sessions))} per session`,
     });
@@ -391,6 +397,7 @@ function CampaignTable({
   adsCurrency: string | null;
   onOpen: (key: string) => void;
 }) {
+  const words = useContext(Words);
   const [pageFor, setPageFor] = useState<{ rows: PerformanceRow[] | null; page: number }>({ rows: null, page: 0 });
   const views = CAMPAIGN_VIEWS.filter((v) => (v.id === "ads" ? showAds : v.id === "other" ? ga4Ok : true));
   const hint = CAMPAIGN_VIEWS.find((v) => v.id === view)?.hint ?? "";
@@ -455,8 +462,8 @@ function CampaignTable({
                     <>
                       {header("sessions", "Sessions")}
                       {header("engagementRate", "Eng. rate", "Engaged sessions out of sessions")}
-                      {header("keyEvents", "Key events")}
-                      {header("keyEventRate", "KE rate", "Key events per session")}
+                      {header("keyEvents", words.label)}
+                      {header("keyEventRate", words.short, `${words.label} per session`)}
                       {showRevenue && header("revenue", "Revenue", "GA4 revenue from the campaign's sessions")}
                     </>
                   )}
@@ -466,9 +473,9 @@ function CampaignTable({
                       {ga4Ok &&
                         header(
                           "costPerKeyEvent",
-                          "Cost / key event",
+                          `Cost / ${words.one}`,
                           complete
-                            ? "Google Ads spend per GA4 key event"
+                            ? `Google Ads spend per GA4 ${words.one}`
                             : "Shown when the synced Google Ads data covers every day of these dates"
                         )}
                     </>
@@ -630,6 +637,7 @@ function CampaignSheet({
   canBuild: boolean;
   onClose: () => void;
 }) {
+  const words = useContext(Words);
   const to = useClientPath();
   // Every spelling GA4 has, the one built here and Google's: the route matches
   // them ignoring case.
@@ -654,14 +662,14 @@ function CampaignSheet({
     stats.push(
       { label: "Sessions", value: fmtInt(row.sessions) },
       { label: "Engagement rate", value: fmtPct(rate(row.engagedSessions, row.sessions)) },
-      { label: "Key events", value: fmtInt(row.keyEvents) },
-      { label: "Key events per session", value: fmtPct(rate(row.keyEvents, row.sessions)) }
+      { label: words.label, value: fmtInt(row.keyEvents) },
+      { label: `${words.label} per session`, value: fmtPct(rate(row.keyEvents, row.sessions)) }
     );
     if (row.revenue > 0) stats.push({ label: "Revenue", value: formatMoney(row.revenue, data.currency, "card") });
   }
   if (row.ads && spend !== null) {
     stats.push({ label: "Google Ads spend", value: formatMoney(spend, adsCurrency, "card") });
-    if (data.ga4.state === "ok") stats.push({ label: "Cost per key event", value: cpk === null ? "-" : formatMoney(cpk, adsCurrency, "card") });
+    if (data.ga4.state === "ok") stats.push({ label: `Cost per ${words.one}`, value: cpk === null ? "-" : formatMoney(cpk, adsCurrency, "card") });
     stats.push({ label: "Clicks (Google Ads)", value: fmtInt(row.ads.clicks) });
   }
 
@@ -792,7 +800,10 @@ function CampaignSheet({
 }
 
 function Trend({ detail, ga4, currency }: { detail: CampaignDetailResponse; ga4: boolean; currency: string | null }) {
-  const metrics = TREND_METRICS.filter((m) => (m.id === "spend" ? detail.adsDays.length > 0 : ga4));
+  const words = useContext(Words);
+  const metrics = TREND_METRICS.filter((m) => (m.id === "spend" ? detail.adsDays.length > 0 : ga4)).map((m) =>
+    m.id === "keyEvents" ? { ...m, label: words.label } : m
+  );
   const [picked, setPicked] = useState<TrendMetric | null>(null);
   const [grainPick, setGrainPick] = useState<TimeGrain | null>(null);
   const metric = picked && metrics.some((m) => m.id === picked) ? picked : (metrics[0]?.id ?? "sessions");
@@ -874,6 +885,7 @@ function Trend({ detail, ga4, currency }: { detail: CampaignDetailResponse; ga4:
 const LINKS_SHOWN = 5;
 
 function ContentTable({ rows, ga4, canBuild }: { rows: ContentPerformance[]; ga4: boolean; canBuild: boolean }) {
+  const words = useContext(Words);
   if (!rows.length) {
     return <p className="py-8 text-center text-sm text-zinc-400">No UTM Content in these dates, and no links built here for this campaign.</p>;
   }
@@ -894,7 +906,7 @@ function ContentTable({ rows, ga4, canBuild }: { rows: ContentPerformance[]; ga4
                   Eng. rate
                 </th>
                 <th scope="col" className={`${th} text-right`}>
-                  Key events
+                  {words.label}
                 </th>
               </>
             )}
@@ -955,6 +967,7 @@ function LinkLine({ link, canBuild }: { link: BuiltLink; canBuild: boolean }) {
 const ROWS_SHOWN = 10;
 
 function MetricsTable({ label, rows, empty }: { label: string; rows: (CampaignMetrics & { name: string })[]; empty: string }) {
+  const words = useContext(Words);
   const [all, setAll] = useState(false);
   if (!rows.length) return <p className="py-8 text-center text-sm text-zinc-400">{empty}</p>;
   const shown = all ? rows : rows.slice(0, ROWS_SHOWN);
@@ -973,7 +986,7 @@ function MetricsTable({ label, rows, empty }: { label: string; rows: (CampaignMe
               Eng. rate
             </th>
             <th scope="col" className={`${th} text-right`}>
-              Key events
+              {words.label}
             </th>
           </tr>
         </thead>

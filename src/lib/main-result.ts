@@ -52,3 +52,16 @@ export function resultMetric(r: MainResult, keyMetric: string): string {
 export function revenueMetric(r: MainResult): string | null {
   return r.kind === "purchases" ? "purchaseRevenue" : null;
 }
+
+// How Reports and Campaign Performance name the result. Leads keep GA4's own
+// words ("Key events"), as before the Onboarding page.
+export type ResultWords = { label: string; lower: string; rate: string; short: string; one: string };
+
+export const KEY_EVENT_WORDS: ResultWords = { label: "Key events", lower: "key events", rate: "Key event rate", short: "KE rate", one: "key event" };
+
+export function resultWords(r: MainResult): ResultWords {
+  if (r.kind === "leads") return KEY_EVENT_WORDS;
+  const one = r.one;
+  const rate = `${one[0].toUpperCase()}${one.slice(1)} rate`;
+  return { label: r.label, lower: r.label.toLowerCase(), rate, short: rate, one };
+}
