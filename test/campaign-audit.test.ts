@@ -11,6 +11,10 @@ import {
   auditSnapshot,
   auditTotals,
   biddingName,
+  campaignUpdate,
+  fixFor,
+  fixValueText,
+  withFix,
   campaignCsv,
   campaignKind,
   campaignRows,
@@ -324,5 +328,48 @@ describe("what Google Ads shows", () => {
     };
     expect(() => campaignRows(old)).not.toThrow();
     expect(() => accountChecks(old, null)).not.toThrow();
+  });
+});
+
+describe("Fix and Undo", () => {
+  const s = auditSnapshot(parts);
+  const brand = s.campaigns[0];
+  const nonBrand = s.campaigns[1];
+
+  it("fixes the location option only where it isn't Presence", () => {
+    expect(fixFor(brand, "presence", s.account, null)).toBeNull();
+    expect(fixFor(nonBrand, "presence", s.account, null)).toEqual({ from: "PRESENCE_OR_INTEREST", to: "PRESENCE" });
+  });
+
+  it("fixes tracking only where nothing tracks the campaign, with the client's template", () => {
+    // The account has a template here, so nothing to fix.
+    expect(fixFor(brand, "tracking", s.account, null)).toBeNull();
+    const bare = { ...s.account, trackingTemplate: null, finalUrlSuffix: null };
+    const untracked = { ...brand, trackingTemplate: null, finalUrlSuffix: null };
+    expect(fixFor(untracked, "tracking", bare, null)).toEqual({ from: "", to: DEFAULT_TRACKING_TEMPLATE });
+    expect(fixFor(untracked, "tracking", bare, "{lpurl}?a=1")).toEqual({ from: "", to: "{lpurl}?a=1" });
+    expect(fixFor({ ...untracked, finalUrlSuffix: "utm_source=google" }, "tracking", bare, null)).toBeNull();
+  });
+
+  it("sends one campaign update with its field mask", () => {
+    expect(campaignUpdate("1234567890", "11", "presence", "PRESENCE")).toEqual({
+      operations: [
+        {
+          update: { resourceName: "customers/1234567890/campaigns/11", geoTargetTypeSetting: { positiveGeoTargetType: "PRESENCE" } },
+          updateMask: "geo_target_type_setting.positive_geo_target_type",
+        },
+      ],
+    });
+    expect(campaignUpdate("1234567890", "11", "tracking", "")).toEqual({
+      operations: [{ update: { resourceName: "customers/1234567890/campaigns/11", trackingUrlTemplate: "" }, updateMask: "tracking_url_template" }],
+    });
+  });
+
+  it("shows a change in the snapshot straight away, and reads values in plain words", () => {
+    const after = withFix(s, "11", "presence", "PRESENCE");
+    expect(campaignRows(after)[1].cells["Location: presence"].result).toBe("pass");
+    expect(withFix(s, "11", "tracking", "").campaigns[1].trackingTemplate).toBeNull();
+    expect(fixValueText("presence", "PRESENCE_OR_INTEREST")).toBe("Presence or interest");
+    expect(fixValueText("tracking", "")).toBe("none");
   });
 });

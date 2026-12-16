@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Loader2, RefreshCw } from "lucide-react";
+import { Loader2, RefreshCw, Wrench } from "lucide-react";
 import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
 import { Notice, accountName, initialAccount } from "@/components/dashboard/GoogleAdsReport";
@@ -10,8 +10,11 @@ import { api, useClientPath } from "@/lib/client-scope";
 import { downloadCsv } from "@/lib/csv";
 import { formatWhen } from "@/lib/dates";
 import { hasRole, useMe } from "@/lib/use-me";
+import { useEscape } from "@/lib/use-escape";
 import {
   CAMPAIGN_COLUMNS,
+  FIX_LABEL,
+  type FixKind,
   MAX_TEMPLATE_CHARS,
   RESULT_LABEL,
   accountCsv,
@@ -38,7 +41,32 @@ type Data =
       checks: AccountCheck[];
       campaigns: CampaignRow[];
       totals: { pass: number; fail: number; review: number };
+      canFix?: boolean;
+      fixable?: Record<string, Partial<Record<FixKind, { from: string; to: string }>>>;
+      fixes?: FixEntry[];
     } & Template);
+
+type FixEntry = {
+  id: string;
+  campaignId: string;
+  campaign: string;
+  setting: string;
+  from: string;
+  to: string;
+  status: "applied" | "undone";
+  by: string | null;
+  at: string;
+  undoneBy: string | null;
+  undoneAt: string | null;
+};
+
+// The column each fix belongs to.
+const FIX_COLUMN: Record<FixKind, (typeof CAMPAIGN_COLUMNS)[number]> = { presence: "Location: presence", tracking: "Tracking set" };
+
+// What the confirm asks about: a fix on some campaigns, or undoing one change.
+type Pending =
+  | { kind: "fix"; fix: FixKind; campaigns: { id: string; name: string; from: string; to: string }[] }
+  | { kind: "undo"; entry: FixEntry };
 
 const CHIP: Record<Cell["result"], string> = {
   pass: "bg-green-50 text-green-700",
@@ -83,6 +111,9 @@ export function CampaignAudit() {
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [applying, setApplying] = useState(false);
+  const [outcome, setOutcome] = useState<{ ok: boolean; text: string }[] | null>(null);
 
   const load = useCallback(() => {
     fetch(api(`/api/google-ads/audit${account ? `?account=${account}` : ""}`))
@@ -116,6 +147,49 @@ export function CampaignAudit() {
   }
 
   const ok = data?.state === "ok" ? data : null;
+
+  // Every campaign a fix applies to, for the "Fix all" buttons and the Fix links.
+  const fixList = (fix: FixKind, only?: string) =>
+    (ok?.campaigns ?? [])
+      .filter((c) => (!only || c.id === only) && ok?.fixable?.[c.id]?.[fix])
+      .map((c) => ({ id: c.id, name: c.name, ...ok!.fixable![c.id]![fix]! }));
+  const askFix = (fix: FixKind, only?: string) => {
+    const campaigns = fixList(fix, only);
+    if (campaigns.length) setPending({ kind: "fix", fix, campaigns });
+  };
+
+  async function confirmPending() {
+    if (!pending || !ok) return;
+    setApplying(true);
+    try {
+      if (pending.kind === "fix") {
+        const d = await fetch(api("/api/google-ads/audit"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "fix", customerId: ok.account, kind: pending.fix, campaignIds: pending.campaigns.map((c) => c.id) }),
+        }).then(readJson);
+        setOutcome(
+          (d.results as { campaign: string; ok: boolean; message?: string }[]).map((r) => ({
+            ok: r.ok,
+            text: r.ok ? `${r.campaign}: changed.` : `${r.campaign}: not changed. ${r.message ?? ""}`,
+          }))
+        );
+      } else {
+        await fetch(api("/api/google-ads/audit"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "undo", fixId: pending.entry.id }),
+        }).then(readJson);
+        setOutcome([{ ok: true, text: `${pending.entry.campaign}: ${pending.entry.setting.toLowerCase()} put back to ${pending.entry.from}.` }]);
+      }
+      load();
+    } catch (e) {
+      setOutcome([{ ok: false, text: e instanceof Error ? e.message : "Nothing was changed." }]);
+    } finally {
+      setApplying(false);
+      setPending(null);
+    }
+  }
   function exportCsv() {
     if (!ok) return;
     const name = (ok.accountName || ok.account).replace(/[^\w-]+/g, "-").toLowerCase();
@@ -189,7 +263,38 @@ export function CampaignAudit() {
                   </button>
                 ))}
               </div>
-              {tab === "account" ? <AccountTable rows={ok.checks} /> : <CampaignTable rows={ok.campaigns} />}
+              {outcome && (
+                <div className="space-y-1 rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm">
+                  {outcome.map((o, i) => (
+                    <p key={i} className={o.ok ? "text-green-700" : "text-red-700"}>
+                      {o.text}
+                    </p>
+                  ))}
+                  <button type="button" onClick={() => setOutcome(null)} className="text-xs text-zinc-500 underline">
+                    Close
+                  </button>
+                </div>
+              )}
+              {tab === "account" ? (
+                <AccountTable rows={ok.checks} />
+              ) : (
+                <>
+                  {ok.canFix && (fixList("presence").length > 0 || fixList("tracking").length > 0) && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {(["presence", "tracking"] as const).map((f) =>
+                        fixList(f).length ? (
+                          <button key={f} type="button" onClick={() => askFix(f)} className={secondary}>
+                            <Wrench size={14} /> Fix {FIX_LABEL[f].toLowerCase()} ({fixList(f).length})
+                          </button>
+                        ) : null
+                      )}
+                      <span className="text-xs text-zinc-500">Changes the setting in Google Ads after you confirm. Each change can be undone.</span>
+                    </div>
+                  )}
+                  <CampaignTable rows={ok.campaigns} fixable={ok.canFix ? ok.fixable : undefined} onFix={askFix} />
+                </>
+              )}
+              {ok.fixes && ok.fixes.length > 0 && <FixesCard fixes={ok.fixes} onUndo={(entry) => setPending({ kind: "undo", entry })} />}
             </>
           )
         )}
@@ -201,7 +306,7 @@ export function CampaignAudit() {
   return (
     <>
       <Header title="Campaign Audit" subtitle="Google Ads settings checked against the team's audit list" onExport={ok ? exportCsv : undefined} />
-      <main className="flex-1 px-4 py-6 sm:px-6">
+      <main className="flex-1 px-4 py-6 sm:px-6" inert={pending !== null}>
         {data && "account" in data && (
           <div className="mb-6 flex flex-wrap items-center gap-3">
             {data.accounts.length > 1 && (
@@ -225,7 +330,75 @@ export function CampaignAudit() {
         )}
         {body}
       </main>
+      {pending && <ConfirmDialog pending={pending} busy={applying} onCancel={() => setPending(null)} onConfirm={confirmPending} />}
     </>
+  );
+}
+
+function ConfirmDialog({ pending, busy, onCancel, onConfirm }: { pending: Pending; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
+  useEscape(onCancel, !busy);
+  const title =
+    pending.kind === "fix"
+      ? `Change the ${FIX_LABEL[pending.fix].toLowerCase()} in ${pending.campaigns.length === 1 ? "1 campaign" : `${pending.campaigns.length} campaigns`}?`
+      : `Undo this change?`;
+  const lines =
+    pending.kind === "fix"
+      ? pending.campaigns.map((c) => ({ key: c.id, name: c.name, change: `${c.from} to ${c.to}` }))
+      : [{ key: pending.entry.id, name: pending.entry.campaign, change: `${pending.entry.to} back to ${pending.entry.from}` }];
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" role="dialog" aria-modal="true" aria-label={title}>
+      <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-5 shadow-lg">
+        <h2 className="text-base font-semibold text-zinc-900">{title}</h2>
+        <p className="mt-1 text-sm text-zinc-600">This changes the live campaign in the client&apos;s Google Ads account. Nothing else is changed.</p>
+        <ul className="mt-3 divide-y divide-zinc-100 rounded-md border border-zinc-200">
+          {lines.map((l) => (
+            <li key={l.key} className="px-3 py-2 text-sm">
+              <span className="block font-medium text-zinc-900">{l.name}</span>
+              <span className="block break-all text-xs text-zinc-600">
+                {pending.kind === "fix" ? FIX_LABEL[pending.fix] : pending.entry.setting}: {l.change}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-4 flex justify-end gap-2">
+          <button type="button" onClick={onCancel} disabled={busy} className={secondary}>
+            Cancel
+          </button>
+          <button type="button" onClick={onConfirm} disabled={busy} className={primary}>
+            {busy ? <Loader2 size={14} className="animate-spin" /> : null}
+            {pending.kind === "fix" ? "Change in Google Ads" : "Undo in Google Ads"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FixesCard({ fixes, onUndo }: { fixes: FixEntry[]; onUndo: (f: FixEntry) => void }) {
+  return (
+    <Card title="Changes made from this page" description="Each Fix, newest first. Undo puts the old setting back.">
+      <ul className="divide-y divide-zinc-100">
+        {fixes.map((f) => (
+          <li key={f.id} className="flex flex-wrap items-start gap-x-4 gap-y-1 py-2 text-sm first:pt-0 last:pb-0">
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium text-zinc-900">{f.campaign}</span>
+              <span className="block break-all text-xs text-zinc-600">
+                {f.setting}: {f.from} to {f.to}
+              </span>
+              <span className="block text-xs text-zinc-400">
+                {[f.by, formatWhen(f.at)].filter(Boolean).join(", ")}
+                {f.status === "undone" ? `. Undone${f.undoneBy ? ` by ${f.undoneBy}` : ""}${f.undoneAt ? `, ${formatWhen(f.undoneAt)}` : ""}` : ""}
+              </span>
+            </span>
+            {f.status === "applied" && (
+              <button type="button" onClick={() => onUndo(f)} className={secondary}>
+                Undo
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 
@@ -247,7 +420,15 @@ function AccountTable({ rows }: { rows: AccountCheck[] }) {
   );
 }
 
-function CampaignTable({ rows }: { rows: CampaignRow[] }) {
+function CampaignTable({
+  rows,
+  fixable,
+  onFix,
+}: {
+  rows: CampaignRow[];
+  fixable?: Record<string, Partial<Record<FixKind, { from: string; to: string }>>>;
+  onFix: (fix: FixKind, campaignId: string) => void;
+}) {
   if (!rows.length) return <Card><p className="text-sm text-zinc-500">No enabled campaigns.</p></Card>;
   return (
     <Card>
@@ -255,7 +436,7 @@ function CampaignTable({ rows }: { rows: CampaignRow[] }) {
         <table className="min-w-full text-sm">
           <thead>
             <tr className="border-b border-zinc-200 text-left text-xs uppercase tracking-wide text-zinc-500">
-              <th className="sticky left-0 bg-white py-2 pr-4 font-medium">Campaign</th>
+              <th className="sticky left-0 z-10 bg-white py-2 pr-4 font-medium">Campaign</th>
               {CAMPAIGN_COLUMNS.map((c) => (
                 <th key={c} className="whitespace-nowrap px-2 py-2 font-medium">
                   {c}
@@ -266,7 +447,7 @@ function CampaignTable({ rows }: { rows: CampaignRow[] }) {
           <tbody>
             {rows.map((r) => (
               <tr key={r.id} className="border-b border-zinc-100 last:border-0">
-                <td className="sticky left-0 max-w-[16rem] bg-white py-2 pr-4">
+                <td className="sticky left-0 z-10 max-w-[16rem] bg-white py-2 pr-4">
                   <span className="block truncate font-medium text-zinc-900" title={r.name}>
                     {r.name}
                   </span>
@@ -274,11 +455,19 @@ function CampaignTable({ rows }: { rows: CampaignRow[] }) {
                     {[plain(r.channel), r.kind !== "other" ? r.kind : null].filter(Boolean).join(", ")}
                   </span>
                 </td>
-                {CAMPAIGN_COLUMNS.map((c) => (
-                  <td key={c} className="whitespace-nowrap px-2 py-2">
-                    <Chip c={r.cells[c]} />
-                  </td>
-                ))}
+                {CAMPAIGN_COLUMNS.map((c) => {
+                  const fix = (["presence", "tracking"] as const).find((f) => FIX_COLUMN[f] === c && fixable?.[r.id]?.[f]);
+                  return (
+                    <td key={c} className="whitespace-nowrap px-2 py-2">
+                      <Chip c={r.cells[c]} />
+                      {fix && (
+                        <button type="button" onClick={() => onFix(fix, r.id)} className="ml-1 text-xs font-medium text-green-700 underline">
+                          Fix
+                        </button>
+                      )}
+                    </td>
+                  );
+                })}
               </tr>
             ))}
           </tbody>

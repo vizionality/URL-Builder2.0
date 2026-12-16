@@ -13,7 +13,7 @@ The app asks for these Google permissions (`src/lib/google-oauth.ts`):
 | `analytics.readonly` | Listing GA4 properties and every GA4 report | Sensitive (check on Data Access) |
 | `analytics.edit` | Only "Mark as key event", asked for the first time someone marks one | Sensitive (check on Data Access) |
 | `webmasters.readonly` | Search Console sites and the SEO dashboard | Sensitive (check on Data Access) |
-| `adwords` | Google Ads sync; Pause / Undo negatives | Sensitive or restricted: see below |
+| `adwords` | Google Ads sync; Pause / Undo negatives; Campaign Audit Fix / Undo | Sensitive or restricted: see below |
 | `openid`, `email` | Which Google login is connected | Not sensitive |
 
 Google shows each scope's category on the Data Access page. Its Ads documentation (updated 2026-12-02) calls
@@ -223,9 +223,12 @@ Paste one per scope. Google asks why a narrower scope wouldn't work.
 > When an admin allows it for a client, a campaign plan can ask Claude to pick which of those images suit its ad
 > groups: Claude gets small copies of the images with their names, sizes and the campaign and ad group each runs in,
 > never their results, and the plan (and the client's review link for it) shows the images picked.
-> The Google Ads API has only this scope, so there's nothing narrower. The one write: when an analyst clicks Pause
-> on a search term and confirms a dialog listing the campaigns, the app adds that negative keyword with
-> CampaignCriterionService; Undo removes only negatives the app added. Nothing is changed automatically.
+> The Google Ads API has only this scope, so there's nothing narrower. Two writes, each only after a person clicks
+> and confirms a dialog listing the campaigns: Pause on a search term adds that negative keyword with
+> CampaignCriterionService (Undo removes only negatives the app added); and an admin's Fix on the Campaign Audit
+> changes one campaign setting with CampaignService (the location option to Presence, or a missing tracking template
+> to the agency's expected one), recorded with the old value so Undo can put it back. Nothing is changed
+> automatically.
 
 ## Demo video
 

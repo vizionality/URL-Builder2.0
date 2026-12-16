@@ -83,7 +83,7 @@ import {
 } from "@/lib/google-ads-store";
 import { ADS_SCOPE, TokenRefreshError, getAccessTokenInfo } from "@/lib/google-oauth";
 import { STRUCTURE_QUERIES, structureSnapshot, type StructurePart } from "@/lib/ad-grants-structure";
-import { AUDIT_FALLBACKS, AUDIT_PART_LABEL, AUDIT_QUERIES, auditSnapshot, type AuditPart } from "@/lib/campaign-audit";
+import { AUDIT_FALLBACKS, AUDIT_PART_LABEL, AUDIT_QUERIES, auditSnapshot, campaignUpdate, type AuditPart, type FixKind } from "@/lib/campaign-audit";
 import { AUDIENCE_PARTS, USER_LIST_QUERY, audienceQuery, toAudienceRows, toUserLists } from "@/lib/ads-audiences";
 import { getGoogleAccount, listGoogleAccounts, markNeedsReconnect, rememberScopes, type GoogleAccount } from "@/lib/google-accounts";
 
@@ -632,11 +632,32 @@ async function syncAccountImages(
 export type NegativeChange = { ok: true; resourceName: string | null } | { ok: false; problem: ChangeProblem; message: string };
 
 // The only changes the app makes in Google Ads, and only when a person clicks
-// Pause or Undo on the Search Terms page: one negative keyword added to, or
-// removed from, one campaign (one campaignCriteria:mutate operation), with
-// the account's own login. Not retried after an outage, which may have let
-// it through.
-async function mutateCampaignCriteria(account: AdsAccountRow, body: unknown): Promise<{ ok: true; json: unknown } | Extract<NegativeChange, { ok: false }>> {
+// and confirms: Pause or Undo on the Search Terms page (one negative keyword
+// added to, or removed from, one campaign: campaignCriteria:mutate), and Fix
+// or Undo on the Campaign Audit (one campaign's location option or tracking
+// template: campaigns:mutate, admins). One operation a request, with the
+// account's own login. Not retried after an outage, which may have let it
+// through.
+async function mutateCampaignCriteria(account: AdsAccountRow, body: unknown) {
+  return mutateAds(account, "campaignCriteria", body);
+}
+
+// Sets one setting on one campaign (Campaign Audit's Fix and Undo).
+export async function updateCampaignSetting(
+  account: AdsAccountRow,
+  campaignId: string,
+  kind: FixKind,
+  value: string
+): Promise<{ ok: true } | Extract<NegativeChange, { ok: false }>> {
+  const r = await mutateAds(account, "campaigns", campaignUpdate(account.customer_id, campaignId, kind, value));
+  return r.ok ? { ok: true } : r;
+}
+
+async function mutateAds(
+  account: AdsAccountRow,
+  service: "campaignCriteria" | "campaigns",
+  body: unknown
+): Promise<{ ok: true; json: unknown } | Extract<NegativeChange, { ok: false }>> {
   const fail = (problem: ChangeProblem, email?: string | null) => ({ ok: false as const, problem, message: changeProblemMessage(problem, email) });
   const login = await getGoogleAccount(account.owner_id, account.google_account_id).catch(() => null);
   if (!login) return fail("needs_reconnect");
@@ -645,7 +666,7 @@ async function mutateCampaignCriteria(account: AdsAccountRow, body: unknown): Pr
   if (!access.hasAds) return fail("missing_scope", login.email);
   try {
     const json = await adsRequest(
-      `/customers/${account.customer_id}/campaignCriteria:mutate`,
+      `/customers/${account.customer_id}/${service}:mutate`,
       access.token,
       { loginCustomerId: account.login_customer_id, body, retryTransient: false },
       { kind: "mutate", purpose: "interactive", ownerId: account.owner_id, customerId: account.customer_id }
