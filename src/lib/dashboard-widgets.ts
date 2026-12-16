@@ -39,6 +39,15 @@ export const WIDGETS: WidgetDef[] = [
     category: "Summary",
     size: "full",
   },
+  // GA4's ecommerce events (view_item, add_to_cart, begin_checkout, purchase) and
+  // purchases per session; under the Summary by default for e-commerce clients.
+  {
+    id: "ecommerce",
+    title: "Ecommerce summary",
+    description: "View item, add to cart, begin checkout and purchase, with the purchase conversion rate.",
+    category: "Conversions",
+    size: "full",
+  },
   { id: "monthly", title: "Monthly Overview", description: "This year vs last year by month, metric switchable.", category: "Traffic", size: "full" },
   { id: "channel", title: "Channel Group", description: "Pie of a metric by default channel group.", category: "Acquisition", size: "third" },
   { id: "states", title: "Top States", description: "Top 8 regions by a chosen metric.", category: "Geography", size: "third" },
@@ -90,7 +99,7 @@ export const DEFAULT_LAYOUT: string[] = [
 // Widgets served by /api/ga4/widgets rather than the overview/breakdowns routes.
 export const EXTRA_WIDGET_IDS = [
   "sc.bounceRate", "sc.pagesPerSession", "sc.engagedSessions", "sc.eventCount", "sc.keyEvents",
-  "device", "newVsReturning", "browser", "countries", "cities", "hourOfDay", "pageTitles", "campaigns",
+  "ecommerce", "device", "newVsReturning", "browser", "countries", "cities", "hourOfDay", "pageTitles", "campaigns",
 ];
 // Widgets served by /api/ga4/widgets: the extras above plus every chart-type widget.
 export function extraParts(layout: string[]): string[] {

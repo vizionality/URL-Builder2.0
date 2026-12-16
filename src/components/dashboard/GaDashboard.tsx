@@ -1,5 +1,6 @@
 "use client";
 
+import { useClientList } from "@/lib/use-client-list";
 import { api, useClientPath, useClientSlug } from "@/lib/client-scope";
 import { atLeast } from "@/lib/roles";
 import { hasRole, useMe } from "@/lib/use-me";
@@ -258,7 +259,12 @@ export function GaDashboard({
 } = {}) {
   const layoutPage: LayoutPage = customPage ? { kind: "custom", id: customPage.id } : aiOnly ? { kind: "ai" } : { kind: "main" };
   const layoutQuery = layoutPageQuery(layoutPage);
-  const defaultLayout = defaultLayoutFor(layoutPage);
+  // An e-commerce client (Onboarding) starts with the Ecommerce summary under the Summary.
+  const slugForDefault = useClientSlug();
+  const clientList = useClientList();
+  const ecommerceClient =
+    clientList && "clients" in clientList ? clientList.clients.find((c) => c.slug === slugForDefault)?.ecommerce === true : false;
+  const defaultLayout = useMemo(() => defaultLayoutFor(layoutPage, { ecommerce: ecommerceClient }), [layoutPage.kind, ecommerceClient]); // eslint-disable-line react-hooks/exhaustive-deps
   const badPageId = customPage != null && !isPageId(customPage.id);
   // A custom page as the account's page list has it: undefined until the
   // layout loads (or when the list couldn't be read), null when it isn't there.

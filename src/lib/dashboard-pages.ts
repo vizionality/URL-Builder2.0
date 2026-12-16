@@ -53,8 +53,13 @@ const EMPTY: string[] = [];
 const AI_DEFAULT = DEFAULT_LAYOUT.filter((id) => id !== "goals");
 
 // What a page shows until someone customizes it: a custom page starts empty.
-export function defaultLayoutFor(page: LayoutPage): string[] {
-  return page.kind === "custom" ? EMPTY : page.kind === "ai" ? AI_DEFAULT : DEFAULT_LAYOUT;
+// The page's starting layout. An e-commerce client's (Onboarding) also has the
+// Ecommerce summary right under the Summary scorecards.
+export function defaultLayoutFor(page: LayoutPage, o: { ecommerce?: boolean } = {}): string[] {
+  const base = page.kind === "custom" ? EMPTY : page.kind === "ai" ? AI_DEFAULT : DEFAULT_LAYOUT;
+  if (!o.ecommerce || page.kind === "custom") return base;
+  const at = base.findIndex((id) => !id.startsWith("sc."));
+  return at < 0 ? [...base, "ecommerce"] : [...base.slice(0, at), "ecommerce", ...base.slice(at)];
 }
 
 // The saved page list, read defensively (the browser saves it): valid ids,

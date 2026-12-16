@@ -27,7 +27,8 @@ paths:
   Each says done or links to where it's done; "N of M required steps done".
 - What the answers change so far: the nonprofit steps, the Google Ads setup page's "Google Ad Grants account" box
   (nonprofits only, or an account already marked, so it can be unmarked), the SEO tab's Google and Google Maps
-  cards and the report's Google Maps section (sector Home services), the sidebar (Ad Grants Health only for a client whose types
+  cards and the report's Google Maps section (sector Home services), the Ecommerce summary in the default dashboard
+  (E-commerce), the sidebar (Ad Grants Health only for a client whose types
   include Nonprofit: `nonprofit` on `GET /api/clients`, one shared copy in `lib/use-client-list.ts`, reloaded when
   this page saves), and Claude in Campaign Plans gets a line about the
   organization (`profileText`: Ad Grants campaigns for a nonprofit, Shopping and Performance Max for e-commerce,

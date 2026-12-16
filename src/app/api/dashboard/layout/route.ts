@@ -2,6 +2,7 @@ import { forbidUnless, getAppUser } from "@/lib/team";
 import { requestUser } from "@/lib/portal";
 import { NextRequest, NextResponse } from "next/server";
 import { getClientBySlug } from "@/lib/clients";
+import { profileOf } from "@/lib/onboarding";
 import { atLeast } from "@/lib/roles";
 import { deleteLayoutAndHistory, getLayout, recordVersion, resetLayout, saveLayout } from "@/lib/dashboard-layout-store";
 import { sanitizeLayout } from "@/lib/dashboard-widgets";
@@ -40,7 +41,7 @@ async function owner(req: NextRequest) {
     page,
     propertyId,
     legacyKey: legacyLayoutKey(client.property_id, page) ?? propertyId,
-    defaultLayout: defaultLayoutFor(page),
+    defaultLayout: defaultLayoutFor(page, { ecommerce: profileOf(client).types.includes("ecommerce") }),
     locked: Boolean(client.layout_locked),
   };
 }
