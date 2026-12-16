@@ -99,14 +99,14 @@ export function ExtraWidgetCard({ id, state }: { id: string; state: ExtraState }
 
 function ListPie({ data }: { data: ListData }) {
   return (
-    <div className="h-72 w-full">
+    <div className="h-80 w-full">
       <ResponsiveContainer width="100%" height="100%">
         <PieChart>
-          <Pie data={data.rows} dataKey="value" nameKey="label" cx="45%" cy="50%" outerRadius={90}>
+          <Pie data={data.rows} dataKey="value" nameKey="label" cx="50%" cy="50%" outerRadius="80%">
             {data.rows.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
           </Pie>
           <Tooltip />
-          <Legend layout="vertical" align="right" verticalAlign="middle" wrapperStyle={{ fontSize: 11 }} />
+          <Legend layout="horizontal" align="center" verticalAlign="bottom" wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
         </PieChart>
       </ResponsiveContainer>
     </div>

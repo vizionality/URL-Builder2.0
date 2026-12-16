@@ -120,6 +120,10 @@ stored, how it splits into PRs):
 
 ## Parked
 
+### Ask AI for a chart: next steps (built Dec 16)
+- Let Claude add filters (a channel, campaign or page) to the card it picks, and offer Google Ads metrics from the
+  synced data. Today it picks only from the GA4 chart menu.
+
 ### Screener rebuild (on hold since Dec 15)
 
 The review found today's Screener mostly noise. On a client's daily Google Ads clicks per campaign, judged for each

@@ -22,7 +22,7 @@ function check(error: { code?: string } | null): void {
 export type AiUsageRow = {
   owner_id: string;
   user_id: string | null;
-  feature: "initiative_suggestions" | "report_summary" | "plan_outline" | "plan_copy" | "plan_rewrite" | "plan_fix" | "plan_images";
+  feature: "initiative_suggestions" | "dashboard_chart" | "report_summary" | "plan_outline" | "plan_copy" | "plan_rewrite" | "plan_fix" | "plan_images";
   status: "ok" | "refused" | "cut";
   model: string;
   input_tokens: number;

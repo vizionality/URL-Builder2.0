@@ -332,6 +332,11 @@ export default function PrivacyPage() {
           around those dates.
         </li>
         <li>
+          <strong>Ask AI for a chart</strong> in an empty space on a dashboard: only the chart you describe
+          and the list of charts and metrics the dashboard offers. No numbers: the chart Claude picks is drawn
+          from Google Analytics by the Service.
+        </li>
+        <li>
           <strong>Report summaries</strong>: a summary of the month&rsquo;s numbers from Google Analytics,
           Search Console and Google Ads, the client&rsquo;s goals and the posts that went out.
         </li>

@@ -168,6 +168,17 @@ paths:
   suggestions, report summaries and Campaign Plans through `lib/ai-budget.ts`) and
   10 asks a minute per person; admins see the month's spend in the bubble's header and each answer's cost; nobody
   else sees costs. Any signed-in team member (viewers too), never share links. No Search Console data yet.
+- Ask AI for a chart: an empty slot (`GapSlot`) offers "or ask AI for a chart" to analysts and admins who can edit
+  the layout (not when it's locked for them, not on share links). They describe a chart ("conversion rate on a line
+  chart", up to 300 characters); `POST /api/ai/chart` (JSON only, analyst+, 10 a minute per person, the shared AI
+  budget, ai_usage feature `dashboard_chart`) sends only that text and the dashboard's menu of chart types, metrics
+  and breakdowns (`CHART_SYSTEM`, `lib/ai-chart.ts`, unit-tested) to Claude (effort low), never GA4 numbers. Claude
+  answers with one JSON object (chart, metric, dimension, grain); `chartAnswer` checks it against the menu and
+  returns a catalog card (`ChartPick`: id, title, the card's metric and grain), or the reason it can't with the
+  closest card. The card fills the slot at its width with its metric and grain set; a card already on the dashboard
+  isn't added twice, and a note from Claude shows above the cards until dismissed. Conversion rate is GA4's
+  key event rate (`keyEventRate`, sessionKeyEventRate); the catalog also has the user key event rate, revenue and
+  purchases. Filters and Google Ads metrics aren't offered yet.
 - AI Overview (/dashboard/ai): the same GA4 report (`components/dashboard/GaDashboard.tsx`, `aiOnly`)
   limited to sessions from AI assistants: every request carries `ai=1`, which `lib/ga4-filters.ts` turns
   into a case-insensitive regex on sessionSource (`AI_SOURCE_PATTERNS`: chatgpt, openai, perplexity,
