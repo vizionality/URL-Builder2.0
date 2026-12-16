@@ -139,7 +139,12 @@ export default function PrivacyPage() {
         they give it and the competitor&rsquo;s public Facebook page, Google advertiser or website, and, each
         time they click Refresh, that competitor&rsquo;s public ads from the Meta Ad Library and the Google
         Ads Transparency Center (text, images, links and dates). We read them through SearchApi, which gets
-        only those names, IDs and websites, never anything about you, your clients or their data.
+        only those names, IDs and websites. To suggest competitors, the Service lists a client&rsquo;s top
+        Google Ads search terms of the last 30 days (or, without any, asks Claude for likely searches from the
+        client&rsquo;s name, website, sector and its homepage&rsquo;s title and description) for your team to
+        edit; only when someone clicks Find who advertises are those searches, up to 5, and the area they
+        type sent to SearchApi, which runs them on Google and returns the ads shown. Nothing else about you,
+        your clients or their data goes to SearchApi.
       </p>
 
       <h2>How we use information</h2>
@@ -346,6 +351,10 @@ export default function PrivacyPage() {
           from Google Analytics by the Service.
         </li>
         <li>
+          <strong>Competitor suggestions</strong>, when a client has no Google Ads search terms: the
+          client&rsquo;s name, website and sector, and its homepage&rsquo;s title and description.
+        </li>
+        <li>
           <strong>Report summaries</strong>: a summary of the month&rsquo;s numbers from Google Analytics,
           Search Console and Google Ads, the client&rsquo;s goals and the posts that went out.
         </li>
@@ -382,7 +391,7 @@ export default function PrivacyPage() {
             <li>Google Cloud (BigQuery): attribution tracking data</li>
             <li>Anthropic: AI features</li>
             <li>Resend: the daily email (your email address and what the email lists)</li>
-            <li>SearchApi: reading competitors&rsquo; public ads for Competitor Ads (only their names, IDs and websites)</li>
+            <li>SearchApi: reading competitors&rsquo; public ads for Competitor Ads (their names, IDs and websites, and the searches and area your team sends to find them)</li>
             <li>Cloudflare: bot checks on the sign-in forms</li>
           </ul>
         </li>
