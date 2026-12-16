@@ -1,23 +1,12 @@
 import { after, NextRequest, NextResponse } from "next/server";
 import { forbidUnless, getAppUser } from "@/lib/team";
+import { atLeast } from "@/lib/roles";
 import { clientParam, getClientBySlug } from "@/lib/clients";
 import { isJsonRequest } from "@/lib/request-guard";
 import { rateLimit } from "@/lib/rate-limit";
 import { recordActivity } from "@/lib/activity-store";
 import { todayUtc } from "@/lib/dates";
-import {
-  GOOGLE_NUM,
-  META_PAGES,
-  cleanDomain,
-  googleAd,
-  isGoogleAdvertiserId,
-  isMetaPageId,
-  mergeAds,
-  metaAd,
-  summarize,
-  type AdPlatform,
-  type CompetitorAd,
-} from "@/lib/competitor-ads";
+import { cleanDomain, isGoogleAdvertiserId, isMetaPageId, summarize } from "@/lib/competitor-ads";
 import {
   CompetitorsSetupError,
   MAX_COMPETITORS,
@@ -25,17 +14,16 @@ import {
   getCompetitor,
   listCompetitors,
   removeCompetitor,
-  saveCompetitorAds,
+  setWatch,
+  watchOn,
+  WatchSetupError,
   type CompetitorRow,
 } from "@/lib/competitors-store";
-import { SearchApiError, searchApi, searchApiConfigured } from "@/lib/searchapi";
+import { searchApiConfigured } from "@/lib/searchapi";
+import { libraries, refreshCompetitor } from "@/lib/competitor-refresh";
 
 export const maxDuration = 60;
 
-const libraries = (c: CompetitorRow): AdPlatform[] => [
-  ...(c.meta_page_id ? (["meta"] as const) : []),
-  ...(c.google_advertiser_id || c.google_domain ? (["google"] as const) : []),
-];
 const view = (c: CompetitorRow, today: string) => {
   const ads = c.ads ?? [];
   return {
@@ -48,6 +36,8 @@ const view = (c: CompetitorRow, today: string) => {
     fetchedAt: c.fetched_at,
     error: c.fetch_error,
     ads,
+    newAds: c.new_ads ?? [],
+    newAdsOn: c.new_ads_on ?? null,
     summary: c.fetched_at ? summarize(ads, today, libraries(c)) : null,
   };
 };
@@ -60,61 +50,21 @@ export async function GET(req: NextRequest) {
   const client = await getClientBySlug(me.id, clientParam(req)).catch(() => null);
   if (!client) return NextResponse.json({ error: "Client not found." }, { status: 404 });
   try {
-    const rows = await listCompetitors(me.id, client.id);
+    const [rows, watch] = await Promise.all([listCompetitors(me.id, client.id), watchOn(me.id, client.id).catch(() => false)]);
     const today = todayUtc();
-    return NextResponse.json({ state: "ok", configured: searchApiConfigured(), today, competitors: rows.map((c) => view(c, today)) });
+    return NextResponse.json({
+      state: "ok",
+      configured: searchApiConfigured(),
+      today,
+      // The weekly watch: on, off, or "setup" before its migration runs.
+      watch: watch === null ? "setup" : watch ? "on" : "off",
+      canWatch: atLeast(me.role, "admin"),
+      competitors: rows.map((c) => view(c, today)),
+    });
   } catch (e) {
     if (e instanceof CompetitorsSetupError) return NextResponse.json({ state: "setup", error: e.message });
     return NextResponse.json({ error: "Couldn't load competitors." }, { status: 503 });
   }
-}
-
-// Reads a competitor's active ads from both libraries (a few SearchApi requests).
-async function readAds(c: CompetitorRow, signal: AbortSignal): Promise<{ ads: CompetitorAd[]; error: string | null; failed: AdPlatform[] }> {
-  const today = todayUtc();
-  const found: (CompetitorAd | null)[] = [];
-  const errors: string[] = [];
-  const failed: AdPlatform[] = [];
-  if (c.meta_page_id) {
-    try {
-      let token = "";
-      for (let page = 0; page < META_PAGES; page++) {
-        const body = await searchApi(
-          token
-            ? { engine: "meta_ad_library", next_page_token: token }
-            : { engine: "meta_ad_library", page_id: c.meta_page_id, active_status: "active", country: "ALL" },
-          signal
-        );
-        const ads = Array.isArray(body.ads) ? body.ads : [];
-        found.push(...ads.map((a) => metaAd(a, today)));
-        const next = (body.pagination as { next_page_token?: unknown } | undefined)?.next_page_token;
-        if (typeof next !== "string" || !next) break;
-        token = next;
-      }
-    } catch (e) {
-      failed.push("meta");
-      errors.push(`Meta: ${e instanceof SearchApiError ? e.message : "couldn't read the library."}`);
-    }
-  }
-  if (c.google_advertiser_id || c.google_domain) {
-    try {
-      const body = await searchApi(
-        {
-          engine: "google_ads_transparency_center",
-          ...(c.google_advertiser_id ? { advertiser_id: c.google_advertiser_id } : { domain: c.google_domain ?? "" }),
-          time_period: "last_30_days",
-          num: String(GOOGLE_NUM),
-        },
-        signal
-      );
-      const ads = Array.isArray(body.ad_creatives) ? body.ad_creatives : [];
-      found.push(...ads.map((a) => googleAd(a, today)));
-    } catch (e) {
-      failed.push("google");
-      errors.push(`Google: ${e instanceof SearchApiError ? e.message : "couldn't read the library."}`);
-    }
-  }
-  return { ads: mergeAds(found), error: errors.length ? errors.join(" ") : null, failed };
 }
 
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -158,6 +108,21 @@ export async function POST(req: NextRequest) {
       );
       after(() => recordActivity(me, "clients.competitor_added", { name }, client));
       return NextResponse.json({ competitor: view(row, today) });
+    }
+
+    // The weekly watch for this client (admins).
+    if (body.action === "watch") {
+      const deniedAdmin = forbidUnless(me, "admin");
+      if (deniedAdmin) return deniedAdmin;
+      const on = body.on === true;
+      try {
+        await setWatch(me.id, client.id, on, me.email || null);
+      } catch (e) {
+        if (e instanceof WatchSetupError) return NextResponse.json({ error: e.message }, { status: 503 });
+        throw e;
+      }
+      after(() => recordActivity(me, on ? "clients.competitor_watch_on" : "clients.competitor_watch_off", {}, client));
+      return NextResponse.json({ watch: on ? "on" : "off" });
     }
 
     // Several suggestions at once: each by name and website (Google only).
@@ -206,12 +171,7 @@ export async function POST(req: NextRequest) {
       if (!limit.allowed) return NextResponse.json({ error: "Too many refreshes. Wait a minute." }, { status: 429 });
       const row = await getCompetitor(me.id, client.id, id);
       if (!row) return NextResponse.json({ error: "Competitor not found." }, { status: 404 });
-      const read = await readAds(row, req.signal);
-      // A library that didn't answer keeps its ads from the last refresh; when
-      // none answered, the whole list stays as it was, with the error.
-      const kept = (row.ads ?? []).filter((a) => read.failed.includes(a.platform));
-      const none = read.failed.length === libraries(row).length;
-      await saveCompetitorAds(me.id, row.id, none ? null : mergeAds([...read.ads, ...kept]), read.error);
+      await refreshCompetitor(me.id, row, req.signal);
       const fresh = await getCompetitor(me.id, client.id, id);
       return NextResponse.json({ competitor: fresh ? view(fresh, today) : null });
     }

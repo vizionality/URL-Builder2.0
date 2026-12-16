@@ -7,6 +7,7 @@ done or newly parked. Last updated Dec 15, 2026.
 
 - Domain move, steps 5 and 6: redirect (308) `utmbuilder.vizionality.com` to `app.vizionality.com` and finish the
   switch (`docs/google-verification.md`, "Move the app to app.vizionality.com").
+- Competitor Ads weekly watch: run `supabase/migrations/20261225_competitor_watch.sql` in Supabase.
 - Competitor Ads: sign up at searchapi.io, add SEARCHAPI_API_KEY in Vercel and redeploy, and run
   `supabase/migrations/20261223_competitors.sql` in Supabase.
 - Supabase Auth: set up custom SMTP, so sign-up and password emails come from your own domain.

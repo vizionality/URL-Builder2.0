@@ -34,7 +34,7 @@ type Competitor = {
 };
 type Data =
   | { state: "setup"; error: string }
-  | { state: "ok"; configured: boolean; today: string; competitors: Competitor[] };
+  | { state: "ok"; configured: boolean; today: string; watch: "on" | "off" | "setup"; canWatch: boolean; competitors: Competitor[] };
 
 const LIB: Record<AdPlatform, string> = { meta: "Meta", google: "Google" };
 const btn = "inline-flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50";
@@ -120,6 +120,21 @@ export function CompetitorAds() {
     setBusy(null);
   }
 
+  // The weekly watch (admins): re-reads every competitor each week; new
+  // launches go to the Anomalies tab and the daily email.
+  async function toggleWatch(on: boolean) {
+    setBusy("watch");
+    setActionError(null);
+    try {
+      const d = await post("watch", { on });
+      setData((cur) => (cur?.state === "ok" ? { ...cur, watch: d.watch } : cur));
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : "Couldn't change the watch.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function remove(c: Competitor) {
     setBusy("remove");
     setActionError(null);
@@ -199,6 +214,26 @@ export function CompetitorAds() {
                 </button>
               )}
             </div>
+
+            {list.length > 0 && (
+              <div className="flex flex-wrap items-center gap-3 rounded-lg border border-zinc-200 bg-white px-4 py-3 text-sm">
+                <label className="inline-flex items-center gap-2 font-medium text-zinc-800">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 accent-green-600"
+                    checked={data.watch === "on"}
+                    disabled={!data.canWatch || data.watch === "setup" || busy !== null}
+                    onChange={(e) => toggleWatch(e.target.checked)}
+                  />
+                  Watch these competitors weekly
+                </label>
+                <span className="text-zinc-500">
+                  {data.watch === "setup"
+                    ? "An admin needs to run supabase/migrations/20261225_competitor_watch.sql in Supabase first."
+                    : `Each competitor is read again every week (about ${list.length * 2} SearchApi searches a week). New ads show on the Anomalies tab and in the daily email.${data.canWatch ? "" : " Admins turn this on."}`}
+                </span>
+              </div>
+            )}
 
             {adding && canEdit && (
               <AddCompetitor

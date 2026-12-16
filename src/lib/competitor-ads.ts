@@ -133,6 +133,16 @@ export function googleAd(raw: unknown, today: string): CompetitorAd | null {
   };
 }
 
+// New launches: ads in this read that the read before didn't have and that
+// started no earlier than 2 days before it (so an ad that only moved into the
+// pages read isn't called new). None on a first read.
+export function newLaunches(before: CompetitorAd[] | null, beforeAt: string | null, now: CompetitorAd[]): CompetitorAd[] {
+  if (!before || !beforeAt) return [];
+  const had = new Set(before.map((a) => `${a.platform}:${a.id}`));
+  const from = new Date(Date.parse(beforeAt) - 2 * DAY_MS).toISOString().slice(0, 10);
+  return now.filter((a) => !had.has(`${a.platform}:${a.id}`) && a.start != null && a.start >= from).slice(0, 50);
+}
+
 // Newest first, each ad once, at most MAX_ADS.
 export function mergeAds(ads: (CompetitorAd | null)[]): CompetitorAd[] {
   const seen = new Set<string>();

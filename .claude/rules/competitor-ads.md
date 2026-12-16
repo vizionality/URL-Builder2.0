@@ -27,6 +27,18 @@ paths:
   `clients.competitor_added` / `clients.competitor_removed`. `GET /api/competitors/search?kind=meta|google&q=`
   (analyst+, 20 a minute): pages from `meta_ad_library_page_search`, advertisers and websites from
   `google_ads_transparency_center_advertiser_search`, to pick when adding.
+- Weekly watch (migration `20261225_competitor_watch.sql`, RLS-no-policies, only `lib/competitors-store.ts` queries
+  it; until it runs the switch says to run it, and refreshes still save): admins turn it on per client with "Watch
+  these competitors weekly" (`POST /api/competitors` action `watch`, `competitor_watch` row per client, activity
+  `clients.competitor_watch_on` / `_off`). Vercel Cron calls `/api/cron/competitors` daily at 11:00 UTC (before the
+  daily email) with `CRON_SECRET`: every watched client's competitors last read 6.5 days ago or more, oldest first,
+  are read again (`refreshCompetitor` in `lib/competitor-refresh.ts`, shared with Refresh) until 30 seconds in; the
+  rest wait a day. Every read (Refresh or the watch) keeps the ads that are new since the read before
+  (`newLaunches`: not in it, and started no earlier than 2 days before it; none on a first read) in
+  `competitors.new_ads` / `new_ads_on` (`saveNewAds`, skipped before the migration). `runAnomalyChecks` turns reads
+  of the last 7 days with launches into one info alert per competitor and read (`launchAnomalies` in
+  `lib/competitor-alerts.ts`, kind `competitor_new_ads`, source and platform `competitors`, ackable, linking to the
+  page), so the Anomalies tab and the daily email list them like other alerts.
 - `lib/competitor-ads.ts` (pure, unit-tested): `metaAd` / `googleAd` keep id, first and last shown dates, days,
   active, format, placements, text, headline, button, landing page, image and the library link (web addresses only);
   `mergeAds`, `isLongRunning` (active 90+ days: a sign it works, as the libraries show no spend or results),

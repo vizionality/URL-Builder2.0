@@ -3,6 +3,8 @@
 // its settled signals stored like the Signals tab does), the synced Google Ads
 // rows (never a request to Google Ads), the connections, and who acknowledged
 // what. Server-only; the detectors themselves are pure, in lib/anomaly-detect.ts.
+import { LAUNCH_ALERT_DAYS, launchAnomalies } from "@/lib/competitor-alerts";
+import { recentLaunches } from "@/lib/competitors-store";
 import type { ClientRecord } from "@/lib/clients";
 import { getGa4Connection } from "@/lib/ga4-connection";
 import { TokenRefreshError, getAccessToken } from "@/lib/google-oauth";
@@ -169,6 +171,16 @@ async function adsPart(ownerId: string, clientId: string): Promise<AdsPart> {
 
 // Ad Grants accounts: each one's months, structure and checklist against the
 // program's rules (synced data only). A failure leaves that account out.
+// Competitor Ads' new launches of the last week (any read: Refresh or the weekly watch).
+async function launchesPart(ownerId: string, clientId: string): Promise<Anomaly[]> {
+  try {
+    return launchAnomalies(await recentLaunches(ownerId, clientId, addDays(todayUtc(), -LAUNCH_ALERT_DAYS)));
+  } catch (e) {
+    console.error("anomalies: competitor launches unavailable:", e instanceof Error ? e.message : e);
+    return [];
+  }
+}
+
 async function grantsPart(ownerId: string, accounts: AdsAccountRow[]): Promise<Anomaly[]> {
   const grants = accounts.filter((a) => a.ad_grants && a.backfilled_at);
   const lists = await Promise.all(
@@ -247,8 +259,8 @@ export async function runAnomalyChecks(ownerId: string, client: ClientRecord, lo
     now,
   });
 
-  const grants = await grantsPart(ownerId, ads.accounts);
-  const all = [...ga4.anomalies, ...ads.anomalies, ...grants, ...connections];
+  const [grants, launches] = await Promise.all([grantsPart(ownerId, ads.accounts), launchesPart(ownerId, client.id)]);
+  const all = [...ga4.anomalies, ...ads.anomalies, ...grants, ...launches, ...connections];
   const ackById = new Map((acks ?? []).map((a) => [a.anomaly_id, a]));
   for (const a of all) {
     const saved = ackById.get(a.id);

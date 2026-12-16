@@ -23,7 +23,7 @@ paths:
   typed shows in quotes with "(client)", or as "the client" when it reads like a link or an address:
   `clientNameText`) and the launch
   reminders of Approved and Live plans that nobody ticked (every day, up to 7 days late); new alerts from the
-  Anomalies tab's checks (`runAnomalyChecks`; not acknowledged, not connection alerts), each listed in one email only:
+  Anomalies tab's checks (`runAnomalyChecks`, competitors' new ads included; not acknowledged, not connection alerts), each listed in one email only:
   one an email of the last 30 days listed counts as still open (a line, not listed again); and for admins and the
   owner, the connection alerts (Google logins to reconnect, lost GA4
   access, Ads accounts that can't sync or whose data is old; one login counts once). Up to 5 of each per client, then

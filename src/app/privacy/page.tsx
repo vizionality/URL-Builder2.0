@@ -139,7 +139,9 @@ export default function PrivacyPage() {
         they give it and the competitor&rsquo;s public Facebook page, Google advertiser or website, and, each
         time they click Refresh, that competitor&rsquo;s public ads from the Meta Ad Library and the Google
         Ads Transparency Center (text, images, links and dates). We read them through SearchApi, which gets
-        only those names, IDs and websites. To suggest competitors, the Service lists a client&rsquo;s top
+        only those names, IDs and websites. When an admin turns on the weekly watch for a client, the
+        Service reads that client&rsquo;s competitors this way once a week on its own, and keeps the ads that
+        are new since the read before (for the alerts and the daily email) until the next read. To suggest competitors, the Service lists a client&rsquo;s top
         Google Ads search terms of the last 30 days (or, without any, asks Claude for likely searches from the
         client&rsquo;s name, website, sector and its homepage&rsquo;s title and description) for your team to
         edit; only when someone clicks Find who advertises are those searches, up to 5, and the area they
