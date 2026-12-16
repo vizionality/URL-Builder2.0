@@ -44,15 +44,18 @@ paths:
   Landing Pages, and Conversions (by default as separate 50/50 table and trend cards, `<section>.table` /
   `<section>.trend`; the combined full-width card stays in the catalog), each a paginated table plus a trend with a Day/Week/Month/Quarter
   grain (rolled up in the browser; total users is bucketed by GA4 since users can't be summed).
+  Table headings sort (`SortHeader`, `lib/table-sort.ts`, unit-tested): numbers highest first, text A to Z, a second
+  click flips it, missing values last, back to page one; also on the catalog's table cards. Chart cards (trends, time
+  charts, pies) fill their card (`Card fill`) when a taller card in the row stretches it.
 - Monthly goals card (widget `goals`, after the scorecards in the Google Analytics page's default layout, not AI
   Overview's): the client's goals for a month and their pacing, with its own month picker (see Monthly goals). Not on
   share links, no Ask AI.
 - Data: `/api/ga4/overview` (scorecards, monthly, channel, states, geo, filter options) and
   `/api/ga4/breakdowns` (sources, pages, conversions). Per-user OAuth, computed on read.
   Pure formatters live in `lib/report.ts` (unit-tested).
-- Filters: search-and-select multi-selects (medium, campaign, source, page path) plus
-  cross-filters set by clicking a chart (source/medium cells, landing page, channel slice,
-  Top States bar), shown as removable chips. Shared parsing in `lib/ga4-filters.ts`.
+- Filters: search-and-select multi-selects (medium, session default channel group, campaign, source, page path)
+  plus cross-filters set by clicking a chart (source/medium cells, landing page, channel slice, which ticks the
+  channel group dropdown, Top States bar), shown as removable chips. Shared parsing in `lib/ga4-filters.ts`.
   The dropdown lists load with the report once per date range (`options=1`). A selected value a list doesn't
   have (set by clicking a chart, or not among the top values) stays listed and ticked, so opening and closing
   the dropdown keeps it (`lib/multi-select.ts`, unit-tested).

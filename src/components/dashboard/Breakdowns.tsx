@@ -30,6 +30,8 @@ import {
 } from "@/lib/report";
 import { MetricSelect } from "@/components/dashboard/MetricSelect";
 import { getCached, setCached } from "@/lib/response-cache";
+import { nextSort, sortRows, type TableSort } from "@/lib/table-sort";
+import { SortHeader } from "@/components/SortHeader";
 
 const LINE_COLORS = ["#12b795", "#3b82f6", "#f59e0b", "#ec4899", "#8b5cf6"];
 const BAR = "#12b795";
@@ -106,7 +108,7 @@ function TrendLines({
     return <p className="py-10 text-center text-sm text-zinc-400">No trend data in this range.</p>;
   }
   return (
-    <div className="flex h-full min-h-72 w-full flex-col">
+    <div className="flex min-h-72 w-full flex-1 flex-col">
       <GrainSelect value={selected} onChange={onGrain} label={label} />
       {/* Absolute fill gives the chart a definite height to measure. */}
       <div className="relative min-h-64 flex-1">
@@ -190,6 +192,15 @@ function Pager({
     </div>
   );
 }
+type SrcKey = "source" | "medium" | "users" | "change" | "engagementRate" | "avgDuration";
+type LpKey = "page" | "sessions" | "engagementRate";
+type CvKey = "event" | "count" | "change";
+const TEXT_KEYS = new Set(["source", "medium", "page", "event"]);
+const srcValue = (k: SrcKey) => (s: Breakdowns["sources"][number]) =>
+  k === "change" ? pctDelta(s.users, s.prev) ?? undefined : s[k];
+const cvValue = (k: CvKey) => (c: Breakdowns["conversions"][number]) =>
+  k === "change" ? pctDelta(c.count, c.prev) ?? undefined : c[k];
+
 // Key events are covered by the Conversions card below.
 const NO_KEY_EVENTS: BreakdownMetric[] = ["keyEvents"];
 // Engagement rate, or a dash for an older cached response without it.
@@ -244,6 +255,10 @@ export function Breakdowns({
   // Total users can't be summed from days, so GA4 buckets that trend (a refetch);
   // everything else rolls up in the browser.
   const serverGrain = sourceMetric === "totalUsers" ? srcGrain : "day";
+  // Clicked table headings (null: the report's own order).
+  const [srcSort, setSrcSort] = useState<TableSort<SrcKey>>(null);
+  const [lpSort, setLpSort] = useState<TableSort<LpKey>>(null);
+  const [cvSort, setCvSort] = useState<TableSort<CvKey>>(null);
   const [pages, setPages] = useState<{ data: Breakdowns | null; src: number; lp: number }>({ data: null, src: 0, lp: 0 });
   const [state, setState] = useState<{ loading: boolean; error: string | null; data: Breakdowns | null }>(
     { loading: false, error: null, data: null }
@@ -311,8 +326,21 @@ export function Breakdowns({
 
   const maxPage = Math.max(0, ...d.landingPages.map((p) => p.sessions));
   const fresh = pages.data === d;
-  const src = slicePage(d.sources, fresh ? pages.src : 0);
-  const lp = slicePage(d.landingPages, fresh ? pages.lp : 0);
+  const sources = srcSort ? sortRows(d.sources, srcValue(srcSort.key), srcSort.dir) : d.sources;
+  const landing = lpSort ? sortRows(d.landingPages, (p) => p[lpSort.key], lpSort.dir) : d.landingPages;
+  const conversions = cvSort ? sortRows(d.conversions, cvValue(cvSort.key), cvSort.dir) : d.conversions;
+  const src = slicePage(sources, fresh ? pages.src : 0);
+  const lp = slicePage(landing, fresh ? pages.lp : 0);
+  // A new sort starts the table back at page one.
+  const sortSrc = (k: SrcKey) => {
+    setSrcSort((cur) => nextSort(cur, k, TEXT_KEYS.has(k)));
+    setPages({ data: d, src: 0, lp: lp.page });
+  };
+  const sortLp = (k: LpKey) => {
+    setLpSort((cur) => nextSort(cur, k, TEXT_KEYS.has(k)));
+    setPages({ data: d, src: src.page, lp: 0 });
+  };
+  const sortCv = (k: CvKey) => setCvSort((cur) => nextSort(cur, k, TEXT_KEYS.has(k)));
   const goTo = (which: "src" | "lp", n: number) =>
     setPages({ data: d, src: src.page, lp: lp.page, [which]: n });
   const convData = bucketTrend(d.conversionTrend.data, convGrain);
@@ -340,12 +368,12 @@ export function Breakdowns({
       <table className="w-full">
         <thead>
           <tr className="border-b border-zinc-200">
-            <th className={th}>Source</th>
-            <th className={th}>Medium</th>
-            <th className={`${th} text-right`}>{metricLabel(sourceMetric)}</th>
-            <th className={`${th} text-right`}>%Δ</th>
-            <th className={`${th} text-right`}>Engagement rate</th>
-            <th className={`${th} text-right`}>Avg session duration</th>
+            <SortHeader label="Source" sortKey="source" sort={srcSort} onSort={sortSrc} className={th} />
+            <SortHeader label="Medium" sortKey="medium" sort={srcSort} onSort={sortSrc} className={th} />
+            <SortHeader label={metricLabel(sourceMetric)} sortKey="users" sort={srcSort} onSort={sortSrc} className={`${th} text-right`} right />
+            <SortHeader label="%Δ" sortKey="change" sort={srcSort} onSort={sortSrc} className={`${th} text-right`} right />
+            <SortHeader label="Engagement rate" sortKey="engagementRate" sort={srcSort} onSort={sortSrc} className={`${th} text-right`} right />
+            <SortHeader label="Avg session duration" sortKey="avgDuration" sort={srcSort} onSort={sortSrc} className={`${th} text-right`} right />
           </tr>
         </thead>
         <tbody>
@@ -384,9 +412,9 @@ export function Breakdowns({
       <table className="w-full">
         <thead>
           <tr className="border-b border-zinc-200">
-            <th className={th}>Landing page</th>
-            <th className={th}>Sessions</th>
-            <th className={`${th} text-right`}>Engagement</th>
+            <SortHeader label="Landing page" sortKey="page" sort={lpSort} onSort={sortLp} className={th} />
+            <SortHeader label="Sessions" sortKey="sessions" sort={lpSort} onSort={sortLp} className={th} />
+            <SortHeader label="Engagement" sortKey="engagementRate" sort={lpSort} onSort={sortLp} className={`${th} text-right`} right />
           </tr>
         </thead>
         <tbody>
@@ -419,13 +447,13 @@ export function Breakdowns({
         <table className="w-full">
           <thead>
             <tr className="border-b border-zinc-200">
-              <th className={th}>Event name</th>
-              <th className={th}>Count</th>
-              <th className={`${th} text-right`}>%Δ</th>
+              <SortHeader label="Event name" sortKey="event" sort={cvSort} onSort={sortCv} className={th} />
+              <SortHeader label="Count" sortKey="count" sort={cvSort} onSort={sortCv} className={th} />
+              <SortHeader label="%Δ" sortKey="change" sort={cvSort} onSort={sortCv} className={`${th} text-right`} right />
             </tr>
           </thead>
           <tbody>
-            {d.conversions.map((c) => (
+            {conversions.map((c) => (
               <tr key={c.event} className="border-b border-zinc-100">
                 <td className={td}>{c.event}</td>
                 <td className={`${td} w-[50%]`}><CellBar value={c.count} max={maxConv} /></td>
@@ -442,7 +470,7 @@ export function Breakdowns({
       {d.conversionTrend.data.length === 0 ? (
         <p className="py-10 text-center text-sm text-zinc-400">No conversions in this range.</p>
       ) : (
-        <div className="flex h-full min-h-72 w-full flex-col">
+        <div className="flex min-h-72 w-full flex-1 flex-col">
           <GrainSelect value={convGrain} onChange={setConvGrain} label="Conversions time grain" />
           <div className="relative min-h-64 flex-1">
           <div className="absolute inset-0">
@@ -465,9 +493,9 @@ export function Breakdowns({
     </>
   );
 
-  const card = (title: string, description: string | undefined, body: React.ReactNode, top?: React.ReactNode) => (
+  const card = (title: string, description: string | undefined, body: React.ReactNode, top?: React.ReactNode, fill?: boolean) => (
     <div className={dim}>
-      <Card title={title} description={description}>
+      <Card title={title} description={description} fill={fill}>
         {top}
         {body}
       </Card>
@@ -487,10 +515,10 @@ export function Breakdowns({
     conversions: card("Conversions", undefined, sideBySide(cvTableEl, cvTrendEl)),
     // Split: table and trend as their own cards (50/50 by default).
     "sources.table": card("Top Traffic Sources", srcDescription, srcTableEl, srcMetricSelect),
-    "sources.trend": card("Top Traffic Sources trend", `Top sources by ${metricLabel(sourceMetric).toLowerCase()}, over time.`, srcTrendEl),
+    "sources.trend": card("Top Traffic Sources trend", `Top sources by ${metricLabel(sourceMetric).toLowerCase()}, over time.`, srcTrendEl, undefined, true),
     "pages.table": card("Landing Pages", "Click a page to filter.", pgTableEl),
-    "pages.trend": card("Landing Pages trend", "Top landing pages by sessions, over time.", pgTrendEl),
+    "pages.trend": card("Landing Pages trend", "Top landing pages by sessions, over time.", pgTrendEl, undefined, true),
     "conversions.table": card("Conversions", "Key events with % change.", cvTableEl),
-    "conversions.trend": card("Conversions trend", "Key events over time.", cvTrendEl),
+    "conversions.trend": card("Conversions trend", "Key events over time.", cvTrendEl, undefined, true),
   });
 }

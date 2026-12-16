@@ -151,7 +151,8 @@ true to the code in the same change, as this file was:
   (`test/jsx-text-spaces.test.ts` fails on it).
 - Cards (`components/Card.tsx`) fit their content: no h-full on Card, which stretches every card in a page's main to the
   page's height. A row whose cards share the tallest one's height stretches them itself: a grid stretches its own
-  cells, and a dashboard cell (`SortableWidget`) or a wrapped grid item sets h-full on the `[data-card]` inside.
+  cells, and a dashboard cell (`SortableWidget`) or a wrapped grid item sets h-full on the `[data-card]` inside. A
+  chart that should grow with its card passes `fill` (the content becomes a flex column) and sits in a `flex-1` box.
 - Privacy policy (`app/privacy/page.tsx`) stays true to the code: what the app collects, each Google permission and
   the one thing `analytics.edit` and `adwords` may change, what's stored and for how long, and where data goes
   (providers, Anthropic, Resend, tags). A change that adds any of these updates the policy in the same PR, and a new

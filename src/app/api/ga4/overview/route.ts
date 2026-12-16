@@ -164,6 +164,7 @@ export async function GET(request: Request) {
       plan.push(["camp", optionList("sessionCampaignName", 100)]);
       plan.push(["src", optionList("sessionSource", 100)]);
       plan.push(["page", optionList("pagePath", 200)]);
+      plan.push(["chan", optionList("sessionDefaultChannelGroup", 50)]);
     }
 
     // Batch calls of five, two at a time.
@@ -171,7 +172,7 @@ export async function GET(request: Request) {
     const got = (key: string): RawRow[] => results[plan.findIndex(([k]) => k === key)] ?? [];
     const [scoreRes, leadRes, channelRes, statesRes, monthlyRes, returningRes, geoRes] =
       ["score", "lead", "channel", "states", "monthly", "returning", "geo"].map(got);
-    const [medRes, campRes, srcRes, pageRes] = ["med", "camp", "src", "page"].map(got);
+    const [medRes, campRes, srcRes, pageRes, chanRes] = ["med", "camp", "src", "page", "chan"].map(got);
 
     // Scorecards: match rows by their dateRange dimension value.
     const byRange = (rows: RawRow[], range: string) =>
@@ -245,7 +246,7 @@ export async function GET(request: Request) {
       topStates,
       geo,
       monthly,
-      filters: wantOptions ? { mediums: names(medRes), campaigns: names(campRes), sources: names(srcRes), pages: names(pageRes) } : null,
+      filters: wantOptions ? { mediums: names(medRes), campaigns: names(campRes), sources: names(srcRes), pages: names(pageRes), channels: names(chanRes) } : null,
       range: { startDate: start, endDate: end },
       ranAt: new Date().toISOString(),
     });
