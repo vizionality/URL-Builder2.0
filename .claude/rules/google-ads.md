@@ -120,10 +120,14 @@ paths:
   `{ action: "run", customerId }`, the interactive budget). Scored on read (`GET /api/google-ads/audit`, any team
   member, not share links; never a Google Ads request): the Account tab (`accountChecks`: auto-tagging, call
   reporting, the tracking template against the client's expected one, optimization score 80%+, enhanced conversions
-  to check by hand, business logo and name, one enabled primary conversion action, its window) and the Campaigns tab
+  to check by hand, business logo and name (pass on the account, review when only some campaigns have it), one enabled
+  primary conversion action, each primary action's windows; Google's hidden conversion actions are left out; the
+  tracking template is review instead of fail when final URL suffixes carry UTMs) and the Campaigns tab
   (`campaignRows`, enabled campaigns: underscores in the name, Search partners on for brand and off for non-brand,
-  Display off and optimized ad rotation on Search, no end date, presence for locations and exclusions, automated
-  bidding, a tracking template on the campaign or account, no ad schedule, languages and locations counted). Brand,
+  Display off and optimized ad rotation on Search, no end date, presence for locations (Google no longer offers the
+  exclusion option), automated bidding (named as Google Ads names it, `biddingName`), tracking (a template or UTMs in
+  the final URL suffix, on the campaign or account), no ad schedule, languages, and locations counted with radius
+  targets, or those on its ad groups when the campaign has none, as Demand Gen sets them). Brand,
   non-brand and competitor by name (`NAMING`, `campaignKind`). Results Pass, Fail, Review, N/A; totals; Export (CSV
   of the tab shown). The expected tracking template is per client (`clients.audit_tracking_template`, null for
   `DEFAULT_TRACKING_TEMPLATE`; admins set it on the page, `{ action: "template" }`; activity

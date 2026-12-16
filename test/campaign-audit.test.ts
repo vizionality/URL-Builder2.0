@@ -10,6 +10,7 @@ import {
   accountCsv,
   auditSnapshot,
   auditTotals,
+  biddingName,
   campaignCsv,
   campaignKind,
   campaignRows,
@@ -133,7 +134,7 @@ describe("auditSnapshot", () => {
   const s = auditSnapshot(parts);
 
   it("reads the account and each campaign", () => {
-    expect(s.account).toEqual({ name: "Sample", autoTagging: true, trackingTemplate: DEFAULT_TRACKING_TEMPLATE, optimizationScore: 0.72, callReporting: true });
+    expect(s.account).toEqual({ name: "Sample", autoTagging: true, trackingTemplate: DEFAULT_TRACKING_TEMPLATE, optimizationScore: 0.72, callReporting: true, finalUrlSuffix: null });
     expect(s.campaigns.map((c) => c.id)).toEqual(["10", "11", "12"]);
     expect(s.campaigns[0]).toMatchObject({ searchPartners: true, display: false, endDate: null, languages: 1, locations: 1, adSchedule: false });
     expect(s.campaigns[1]).toMatchObject({ endDate: "2026-12-31", adSchedule: true, trackingTemplate: "{lpurl}?x=1" });
@@ -189,10 +190,11 @@ describe("accountChecks", () => {
     expect(c["Call reporting off"].result).toBe("review");
     expect(c["Account tracking template"].result).toBe("pass");
     expect(c["Optimization score 80% or more"]).toEqual({ result: "fail", text: "72%" });
-    expect(c["Business logo"].result).toBe("pass");
-    expect(c["Business name"].result).toBe("pass");
+    // The logo is on one campaign of three only; the name is on the account.
+    expect(c["Business logo"]).toEqual({ result: "review", text: "1 of 3 campaigns" });
+    expect(c["Business name"]).toEqual({ result: "pass", text: "Account" });
     expect(c["One primary conversion action"].result).toBe("pass");
-    expect(c["Conversion window (primary)"].text).toBe("30 day click, 1 day view");
+    expect(c["Conversion windows (primary)"].text).toBe("1 to check");
   });
 
   it("compares the template with the client's own", () => {
@@ -213,7 +215,7 @@ describe("campaignRows", () => {
     expect(r.kind).toBe("brand");
     const failing = Object.entries(r.cells).filter(([, c]) => c.result === "fail").map(([k]) => k);
     expect(failing).toEqual([]);
-    expect(r.cells["Tracking set"].text).toBe("Account");
+    expect(r.cells["Tracking set"].text).toBe("Template, account");
   });
 
   it("flags a non-brand campaign's problems", () => {
@@ -227,7 +229,8 @@ describe("campaignRows", () => {
     expect(c["Location: presence"].result).toBe("fail");
     expect(c["Automated bidding"].result).toBe("fail");
     expect(c["No ad schedule"].result).toBe("fail");
-    expect(c["Tracking set"].text).toBe("Campaign");
+    expect(c["Tracking set"].text).toBe("Template, campaign");
+    expect(c["Automated bidding"].text).toBe("manual CPC");
   });
 
   it("leaves Search-only checks out of other channels", () => {
@@ -251,5 +254,75 @@ describe("plain", () => {
   it("writes Google's codes in plain words", () => {
     expect(plain("ROTATE_INDEFINITELY")).toBe("rotate indefinitely");
     expect(plain(null)).toBe("");
+  });
+});
+
+describe("what Google Ads shows", () => {
+  const base = { ...parts, customer: [{ customer: { autoTaggingEnabled: true } }] };
+
+  it("counts radius targets, and locations set on ad groups", () => {
+    const s = auditSnapshot({
+      ...base,
+      criteria: [
+        { campaign: { id: "10" }, campaignCriterion: { type: "LOCATION", location: { geoTargetConstant: "g/1" } } },
+        { campaign: { id: "10" }, campaignCriterion: { type: "PROXIMITY" } },
+        { campaign: { id: "10" }, campaignCriterion: { type: "PROXIMITY" } },
+      ],
+      ad_group_criteria: [
+        { adGroup: { id: "200" }, adGroupCriterion: { type: "LOCATION" } },
+        { adGroup: { id: "200" }, adGroupCriterion: { type: "LOCATION" } },
+        { adGroup: { id: "200" }, adGroupCriterion: { type: "LOCATION", negative: true } },
+      ],
+      ad_groups: [{ campaign: { id: "12" }, adGroup: { id: "200", name: "Video" } }],
+    });
+    const rows = campaignRows(s);
+    expect(rows[0].cells.Locations.text).toBe("3");
+    expect(rows[2].cells.Locations.text).toBe("2 on ad groups");
+    expect(rows[1].cells.Locations.text).toBe("0");
+  });
+
+  it("leaves Google's hidden conversion actions out and lists each primary window", () => {
+    const s = auditSnapshot({
+      ...base,
+      conversions: [
+        { conversionAction: { name: "Request Quote", status: "ENABLED", primaryForGoal: true, clickThroughLookbackWindowDays: 90, viewThroughLookbackWindowDays: 1 } },
+        { conversionAction: { name: "Calls from ads", status: "ENABLED", primaryForGoal: true, clickThroughLookbackWindowDays: 30 } },
+        { conversionAction: { name: "Smart campaign map clicks", status: "HIDDEN", primaryForGoal: true, clickThroughLookbackWindowDays: 30, viewThroughLookbackWindowDays: 30 } },
+      ],
+    });
+    expect(s.conversions).toHaveLength(2);
+    const c = accountChecks(s, null).find((x) => x.check === "Conversion windows (primary)")!;
+    expect(c.cell.text).toBe("2 to check");
+    expect(c.note).toBe("Request Quote: 90 day click, 1 day view; Calls from ads: 30 day click, no view window");
+    expect(AUDIT_QUERIES.conversions).toContain("conversion_action.status != 'HIDDEN'");
+  });
+
+  it("counts UTMs in a final URL suffix as tracking", () => {
+    const s = auditSnapshot({
+      ...base,
+      campaigns: [{ campaign: { id: "10", name: "Brand", advertisingChannelType: "SEARCH", finalUrlSuffix: "utm_source=google&utm_medium=cpc" } }],
+    });
+    expect(campaignRows(s)[0].cells["Tracking set"]).toEqual({ result: "pass", text: "UTM suffix, campaign" });
+    const t = accountChecks(s, null).find((x) => x.check === "Account tracking template")!;
+    expect(t.cell).toEqual({ result: "review", text: "None, UTMs in final URL suffixes" });
+    const none = auditSnapshot({ ...base, campaigns: [{ campaign: { id: "11", name: "x" } }] });
+    expect(campaignRows(none)[0].cells["Tracking set"]).toEqual({ result: "fail", text: "None" });
+  });
+
+  it("names bid strategies as Google Ads does", () => {
+    expect(biddingName("TARGET_SPEND")).toBe("maximize clicks");
+    expect(biddingName("MAXIMIZE_CONVERSIONS")).toBe("maximize conversions");
+    expect(biddingName(null)).toBe("");
+  });
+
+  it("reads a snapshot saved before these fields existed", () => {
+    const s = auditSnapshot(parts);
+    const old = {
+      ...s,
+      account: { ...s.account, finalUrlSuffix: undefined },
+      campaigns: s.campaigns.map((c) => ({ ...c, finalUrlSuffix: undefined, adGroupLocations: undefined })),
+    };
+    expect(() => campaignRows(old)).not.toThrow();
+    expect(() => accountChecks(old, null)).not.toThrow();
   });
 });

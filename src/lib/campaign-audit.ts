@@ -91,6 +91,7 @@ export const AUDIT_QUERIES: Record<AuditPart, string> = {
       "customer.tracking_url_template",
       "customer.optimization_score",
       "customer.call_reporting_setting.call_reporting_enabled",
+      "customer.final_url_suffix",
     ],
     "customer"
   ),
@@ -108,6 +109,7 @@ export const AUDIT_QUERIES: Record<AuditPart, string> = {
       "campaign.geo_target_type_setting.negative_geo_target_type",
       "campaign.tracking_url_template",
       "campaign.optimization_score",
+      "campaign.final_url_suffix",
     ],
     "campaign",
     [LIVE_CAMPAIGN]
@@ -122,7 +124,7 @@ export const AUDIT_QUERIES: Record<AuditPart, string> = {
       "campaign_criterion.location.geo_target_constant",
     ],
     "campaign_criterion",
-    [LIVE_CAMPAIGN, notRemoved("campaign_criterion.status"), "campaign_criterion.type IN ('LANGUAGE', 'LOCATION', 'AD_SCHEDULE')"]
+    [LIVE_CAMPAIGN, notRemoved("campaign_criterion.status"), "campaign_criterion.type IN ('LANGUAGE', 'LOCATION', 'PROXIMITY', 'AD_SCHEDULE')"]
   ),
   ad_groups: gaql(
     ["campaign.id", "ad_group.id", "ad_group.name", "ad_group.type", "ad_group.targeting_setting.target_restrictions"],
@@ -170,7 +172,8 @@ export const AUDIT_QUERIES: Record<AuditPart, string> = {
       "conversion_action.category",
     ],
     "conversion_action",
-    [notRemoved("conversion_action.status")]
+    // Hidden actions are Google's own (Google Ads doesn't list them).
+    [notRemoved("conversion_action.status"), "conversion_action.status != 'HIDDEN'"]
   ),
 };
 export const AUDIT_FALLBACKS: Partial<Record<AuditPart, string>> = {
@@ -184,6 +187,8 @@ export type AuditSnapshot = {
     trackingTemplate: string | null;
     optimizationScore: number | null;
     callReporting: boolean;
+    // Absent in snapshots read before it was added.
+    finalUrlSuffix?: string | null;
   };
   campaigns: {
     id: string;
@@ -196,10 +201,14 @@ export type AuditSnapshot = {
     geoPositive: string | null;
     geoNegative: string | null;
     trackingTemplate: string | null;
+    finalUrlSuffix?: string | null;
     endDate: string | null;
     adSchedule: boolean;
     languages: number;
+    // Locations and radius targets on the campaign; when it has none, the most
+    // any of its ad groups targets (Demand Gen sets them there).
     locations: number;
+    adGroupLocations?: number;
   }[];
   adGroups: {
     campaignId: string;
@@ -257,6 +266,7 @@ export function auditSnapshot(parts: Record<AuditPart, Json[]>): AuditSnapshot {
     trackingTemplate: str(cust.trackingUrlTemplate),
     optimizationScore: num(cust.optimizationScore),
     callReporting: bool(obj(cust.callReportingSetting)?.callReportingEnabled),
+    finalUrlSuffix: str(cust.finalUrlSuffix),
   };
 
   const ends = new Map<string, string | null>();
@@ -273,9 +283,28 @@ export function auditSnapshot(parts: Record<AuditPart, Json[]>): AuditSnapshot {
     const x = crit.get(id) ?? { schedule: false, languages: 0, locations: 0 };
     if (c.type === "AD_SCHEDULE") x.schedule = true;
     if (c.type === "LANGUAGE" && str(obj(c.language)?.languageConstant)) x.languages++;
-    if (c.type === "LOCATION" && !bool(c.negative) && str(obj(c.location)?.geoTargetConstant)) x.locations++;
+    if ((c.type === "LOCATION" || c.type === "PROXIMITY") && !bool(c.negative)) x.locations++;
     crit.set(id, x);
   }
+  // Locations set on ad groups: the most any ad group of each campaign targets.
+  const groupCampaign = new Map<string, string>();
+  for (const r of parts.ad_groups) {
+    const g = idOf(r, "adGroup");
+    const c = idOf(r, "campaign");
+    if (g && c) groupCampaign.set(g, c);
+  }
+  const groupLocations = new Map<string, number>();
+  for (const r of parts.ad_group_criteria) {
+    const g = idOf(r, "adGroup");
+    const c = obj(r.adGroupCriterion);
+    if (g && c && (c.type === "LOCATION" || c.type === "PROXIMITY") && !bool(c.negative)) groupLocations.set(g, (groupLocations.get(g) ?? 0) + 1);
+  }
+  const campaignGroupLocations = new Map<string, number>();
+  for (const [g, n] of groupLocations) {
+    const c = groupCampaign.get(g);
+    if (c) campaignGroupLocations.set(c, Math.max(campaignGroupLocations.get(c) ?? 0, n));
+  }
+
   const campaigns: AuditSnapshot["campaigns"] = [];
   for (const r of parts.campaigns) {
     const c = obj(r.campaign);
@@ -295,10 +324,12 @@ export function auditSnapshot(parts: Record<AuditPart, Json[]>): AuditSnapshot {
       geoPositive: str(geo.positiveGeoTargetType),
       geoNegative: str(geo.negativeGeoTargetType),
       trackingTemplate: str(c.trackingUrlTemplate),
+      finalUrlSuffix: str(c.finalUrlSuffix),
       endDate: ends.get(id) ?? null,
       adSchedule: x.schedule,
       languages: x.languages,
       locations: x.locations,
+      adGroupLocations: campaignGroupLocations.get(id) ?? 0,
     });
   }
 
@@ -370,7 +401,7 @@ export function auditSnapshot(parts: Record<AuditPart, Json[]>): AuditSnapshot {
   const conversions: AuditSnapshot["conversions"] = [];
   for (const r of parts.conversions) {
     const a = obj(r.conversionAction);
-    if (!a) continue;
+    if (!a || a.status === "HIDDEN") continue;
     conversions.push({
       name: str(a.name) ?? str(a.id) ?? "",
       status: str(a.status),
@@ -394,6 +425,11 @@ const cell = (result: Result, text = ""): Cell => ({ result, text });
 const passIf = (ok: boolean, text = ""): Cell => cell(ok ? "pass" : "fail", text);
 // Google's codes in plain words ("ROTATE_INDEFINITELY" to "rotate indefinitely").
 export const plain = (v: string | null) => (v ? v.replace(/_/g, " ").toLowerCase() : "");
+// Bid strategies as Google Ads names them where the API's name differs.
+const BIDDING_NAME: Record<string, string> = { TARGET_SPEND: "maximize clicks", MANUAL_CPC: "manual CPC", TARGET_CPA: "target CPA", TARGET_ROAS: "target ROAS", TARGET_CPV: "target CPV", TARGET_CPM: "target CPM" };
+export const biddingName = (v: string | null) => (v ? (BIDDING_NAME[v] ?? plain(v)) : "");
+const windowText = (c: { clickDays: number | null; viewDays: number | null }) =>
+  `${c.clickDays ?? "?"} day click, ${c.viewDays ? `${c.viewDays} day view` : "no view window"}`;
 const pct = (v: number | null) => (v === null ? "n/a" : `${Math.round(v * 100)}%`);
 
 // The template the client expects (blank means the default).
@@ -407,13 +443,23 @@ const sameTemplate = (a: string, b: string) => a.trim().replace(/\s+/g, "") === 
 
 export type AccountCheck = { check: string; cell: Cell; note: string };
 
+// Set on the account, else on some campaigns only (it then shows on those
+// campaigns' ads only), else missing.
+function assetCheck(s: AuditSnapshot, type: string): Cell {
+  if (s.accountAssets[type]) return cell("pass", "Account");
+  const on = s.campaigns.filter((c) => s.campaignAssets[c.id]?.[type]).length;
+  return on ? cell("review", `${on} of ${s.campaigns.length} campaigns`) : cell("fail", "Missing");
+}
+
+const hasUtm = (v: string | null | undefined) => Boolean(v && /utm_/i.test(v));
+
 export function accountChecks(s: AuditSnapshot, expectedTemplate: string | null): AccountCheck[] {
   const expected = expectedTemplate ?? DEFAULT_TRACKING_TEMPLATE;
   const a = s.account;
-  const types = new Set([...Object.keys(s.accountAssets), ...Object.values(s.campaignAssets).flatMap((m) => Object.keys(m))]);
   const primaries = s.conversions.filter((c) => c.primary);
   const enabled = primaries.filter((c) => c.status === "ENABLED");
   const tmpl = a.trackingTemplate;
+  const suffixes = hasUtm(a.finalUrlSuffix) || s.campaigns.some((c) => hasUtm(c.finalUrlSuffix));
   return [
     { check: "Auto-tagging on", cell: passIf(a.autoTagging, a.autoTagging ? "On" : "Off"), note: "GA4 needs it to see Google Ads clicks." },
     {
@@ -423,7 +469,13 @@ export function accountChecks(s: AuditSnapshot, expectedTemplate: string | null)
     },
     {
       check: "Account tracking template",
-      cell: !tmpl ? cell("fail", "None") : sameTemplate(tmpl, expected) ? cell("pass", tmpl) : cell("review", tmpl),
+      cell: !tmpl
+        ? suffixes
+          ? cell("review", "None, UTMs in final URL suffixes")
+          : cell("fail", "None")
+        : sameTemplate(tmpl, expected)
+          ? cell("pass", tmpl)
+          : cell("review", tmpl),
       note: `Expected: ${expected}`,
     },
     {
@@ -432,12 +484,12 @@ export function accountChecks(s: AuditSnapshot, expectedTemplate: string | null)
       note: "Google's own score of the account's settings.",
     },
     { check: "Enhanced conversions", cell: cell("review", "Check in Google Ads"), note: "The API doesn't say for web conversions." },
-    { check: "Business logo", cell: passIf(types.has("BUSINESS_LOGO"), types.has("BUSINESS_LOGO") ? "Set" : "Missing"), note: "" },
-    { check: "Business name", cell: passIf(types.has("BUSINESS_NAME"), types.has("BUSINESS_NAME") ? "Set" : "Missing"), note: "" },
+    { check: "Business logo", cell: assetCheck(s, "BUSINESS_LOGO"), note: "Best set on the account, so every campaign shows it." },
+    { check: "Business name", cell: assetCheck(s, "BUSINESS_NAME"), note: "Best set on the account, so every campaign shows it." },
     {
       check: "One primary conversion action",
       cell: enabled.length === 1 ? cell("pass", "1") : cell("review", String(enabled.length)),
-      note: `${enabled.length} primary and enabled, of ${s.conversions.length} in all.`,
+      note: `${enabled.length} primary and enabled, of ${s.conversions.length} in all (Google's hidden ones left out).`,
     },
     {
       check: "Primary conversions enabled",
@@ -445,9 +497,11 @@ export function accountChecks(s: AuditSnapshot, expectedTemplate: string | null)
       note: "",
     },
     {
-      check: "Conversion window (primary)",
-      cell: cell("review", primaries.length ? `${primaries[0].clickDays ?? "?"} day click, ${primaries[0].viewDays ?? "?"} day view` : "n/a"),
-      note: "Check it suits how long the client's customers take to decide.",
+      check: "Conversion windows (primary)",
+      cell: cell("review", enabled.length ? `${enabled.length} to check` : "n/a"),
+      note: enabled.length
+        ? enabled.map((c) => `${c.name}: ${windowText(c)}`).join("; ")
+        : "Check they suit how long the client's customers take to decide.",
     },
   ];
 }
@@ -468,7 +522,6 @@ export const CAMPAIGN_COLUMNS = [
   "No end date",
   "Ad rotation",
   "Location: presence",
-  "Exclusion: presence",
   "Automated bidding",
   "Tracking set",
   "No ad schedule",
@@ -481,6 +534,7 @@ export type CampaignRow = { id: string; name: string; channel: string | null; ki
 
 export function campaignRows(s: AuditSnapshot): CampaignRow[] {
   const accountTemplate = s.account.trackingTemplate;
+  const accountSuffix = hasUtm(s.account.finalUrlSuffix);
   return s.campaigns.map((c) => {
     const kind = campaignKind(c.name);
     const search = c.channel === "SEARCH";
@@ -503,12 +557,19 @@ export function campaignRows(s: AuditSnapshot): CampaignRow[] {
         "No end date": c.endDate ? cell("fail", c.endDate) : cell("pass"),
         "Ad rotation": search ? passIf(c.rotation === "OPTIMIZE", plain(c.rotation)) : cell("na"),
         "Location: presence": passIf(c.geoPositive === "PRESENCE"),
-        "Exclusion: presence": passIf(c.geoNegative === "PRESENCE"),
-        "Automated bidding": passIf(c.bidding !== "MANUAL_CPC", plain(c.bidding)),
-        "Tracking set": passIf(Boolean(c.trackingTemplate || accountTemplate), c.trackingTemplate ? "Campaign" : accountTemplate ? "Account" : "None"),
+        "Automated bidding": passIf(c.bidding !== "MANUAL_CPC", biddingName(c.bidding)),
+        "Tracking set": c.trackingTemplate
+          ? cell("pass", "Template, campaign")
+          : hasUtm(c.finalUrlSuffix)
+            ? cell("pass", "UTM suffix, campaign")
+            : accountTemplate
+              ? cell("pass", "Template, account")
+              : accountSuffix
+                ? cell("pass", "UTM suffix, account")
+                : cell("fail", "None"),
         "No ad schedule": passIf(!c.adSchedule),
         Languages: cell("info", c.languages ? String(c.languages) : "All"),
-        Locations: cell("info", String(c.locations)),
+        Locations: cell("info", c.locations ? String(c.locations) : c.adGroupLocations ? `${c.adGroupLocations} on ad groups` : "0"),
       },
     };
   });
