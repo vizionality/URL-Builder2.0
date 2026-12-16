@@ -77,6 +77,7 @@ import {
   NEW_PREFIX,
   layoutBlocks,
   overviewParts,
+  GROUP_TITLES,
   WIDGET_BY_ID,
 } from "@/lib/dashboard-widgets";
 import { defaultLayoutFor, isPageId, layoutPageQuery, type LayoutPage } from "@/lib/dashboard-pages";
@@ -156,6 +157,11 @@ const EXTRA_SCORE_LABELS: Record<string, string> = {
   "sc.engagedSessions": "Engaged sessions",
   "sc.eventCount": "Event count",
   "sc.keyEvents": "Key events",
+  "sc.itemViews": "View item",
+  "sc.addToCarts": "Add to cart",
+  "sc.checkouts": "Begin checkout",
+  "sc.purchases": "Purchase",
+  "sc.purchaseRate": "Purchase conversion rate",
 };
 // One summary scorecard by widget id.
 function ScorecardFor({
@@ -1242,7 +1248,7 @@ export function GaDashboard({
                   {blocks.map((block) =>
                     block.kind === "scorecards" ? (
                       <div key={`sc-${block.ids[0]}`} className="lg:col-span-12">
-                        <Card title="Summary">
+                        <Card title={GROUP_TITLES[block.group]}>
                           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
                             {block.ids.map((id) => (
                               <SortableWidget
@@ -1253,7 +1259,7 @@ export function GaDashboard({
                                 askOpen={ask?.id === id}
                                 askAt="bottom"
                               >
-                                {s && <ScorecardFor id={id} s={s} extras={extras.data} />}
+                                {(s || EXTRA_SCORE_LABELS[id]) && <ScorecardFor id={id} s={s as Scorecards} extras={extras.data} />}
                               </SortableWidget>
                             ))}
                           </div>

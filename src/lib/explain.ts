@@ -18,7 +18,8 @@ import type { ContentPost } from "@/lib/content";
 export type ExplainMetricId =
   | "views" | "totalUsers" | "newUsers" | "returningUsers" | "sessions" | "engagedSessions"
   | "engagementRate" | "bounceRate" | "avgDuration" | "viewsPerSession"
-  | "keyEvents" | "eventCount" | "generateLead";
+  | "keyEvents" | "eventCount" | "generateLead"
+  | "itemViews" | "addToCarts" | "checkouts" | "purchases" | "purchaseRate";
 
 export type ExplainFormat = "number" | "percent" | "duration" | "decimal";
 
@@ -61,6 +62,15 @@ export const EXPLAIN_METRICS: ExplainMetric[] = [
     id: "generateLead", label: "Generate Lead", noun: "Generate lead events", kind: "count", format: "number",
     ga: ["eventCount"], extra: { field: "eventName", value: "generate_lead" },
   },
+  // The Ecommerce summary row.
+  { id: "itemViews", label: "View item", noun: "Item views", kind: "count", format: "number", ga: ["itemViewEvents"] },
+  { id: "addToCarts", label: "Add to cart", noun: "Add to carts", kind: "count", format: "number", ga: ["addToCarts"] },
+  { id: "checkouts", label: "Begin checkout", noun: "Checkouts", kind: "count", format: "number", ga: ["checkouts"] },
+  { id: "purchases", label: "Purchase", noun: "Purchases", kind: "count", format: "number", ga: ["ecommercePurchases"] },
+  {
+    id: "purchaseRate", label: "Purchase conversion rate", noun: "Purchase conversion rate", kind: "ratio", format: "percent",
+    ga: ["ecommercePurchases", "sessions"],
+  },
 ];
 
 const METRIC_BY_ID = new Map(EXPLAIN_METRICS.map((m) => [m.id, m]));
@@ -101,6 +111,8 @@ export function partsOf(id: ExplainMetricId, v: Vals): Parts {
       return { num: g("averageSessionDuration") * g("sessions"), den: g("sessions") };
     case "viewsPerSession":
       return { num: g("screenPageViews"), den: g("sessions") };
+    case "purchaseRate":
+      return { num: g("ecommercePurchases"), den: g("sessions") };
     default:
       return { num: g(explainMetric(id).ga[0]), den: 0 };
   }
@@ -238,6 +250,11 @@ const SCORECARD_METRICS: Record<string, ExplainMetricId> = {
   "sc.engagedSessions": "engagedSessions",
   "sc.eventCount": "eventCount",
   "sc.keyEvents": "keyEvents",
+  "sc.itemViews": "itemViews",
+  "sc.addToCarts": "addToCarts",
+  "sc.checkouts": "checkouts",
+  "sc.purchases": "purchases",
+  "sc.purchaseRate": "purchaseRate",
 };
 
 // The metric dropdowns the dashboard keeps per card.

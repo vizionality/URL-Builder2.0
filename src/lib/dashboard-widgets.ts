@@ -20,7 +20,12 @@ export type WidgetDef = {
   chart?: ChartType;
   // Generated per chart type (lib/chart-widgets); listed only when that type is picked.
   generated?: boolean;
+  // Scorecards that share their own row instead of the Summary.
+  group?: ScorecardGroup;
 };
+
+export type ScorecardGroup = "summary" | "ecommerce";
+export const GROUP_TITLES: Record<ScorecardGroup, string> = { summary: "Summary", ecommerce: "Ecommerce summary" };
 
 export const WIDGETS: WidgetDef[] = [
   { id: "sc.views", title: "Views", description: "Page and screen views, with % change.", category: "Summary", size: "scorecard" },
@@ -37,15 +42,6 @@ export const WIDGETS: WidgetDef[] = [
     title: "Monthly goals",
     description: "Leads, sessions and Google Ads targets for the month, and where each is heading.",
     category: "Summary",
-    size: "full",
-  },
-  // GA4's ecommerce events (view_item, add_to_cart, begin_checkout, purchase) and
-  // purchases per session; under the Summary by default for e-commerce clients.
-  {
-    id: "ecommerce",
-    title: "Ecommerce summary",
-    description: "View item, add to cart, begin checkout and purchase, with the purchase conversion rate.",
-    category: "Conversions",
     size: "full",
   },
   { id: "monthly", title: "Monthly Overview", description: "This year vs last year by month, metric switchable.", category: "Traffic", size: "full" },
@@ -68,6 +64,12 @@ export const WIDGETS: WidgetDef[] = [
   { id: "sc.engagedSessions", title: "Engaged sessions", description: "Sessions over 10s, with a key event, or 2+ views.", category: "Summary", size: "scorecard" },
   { id: "sc.eventCount", title: "Event count", description: "All events fired, with % change.", category: "Summary", size: "scorecard" },
   { id: "sc.keyEvents", title: "Key events", description: "All key events, with % change.", category: "Conversions", size: "scorecard" },
+  // The Ecommerce summary row (its own row, under the Summary by default for e-commerce clients).
+  { id: "sc.itemViews", title: "View item", description: "view_item events, with % change.", category: "Conversions", size: "scorecard", group: "ecommerce" },
+  { id: "sc.addToCarts", title: "Add to cart", description: "add_to_cart events, with % change.", category: "Conversions", size: "scorecard", group: "ecommerce" },
+  { id: "sc.checkouts", title: "Begin checkout", description: "begin_checkout events, with % change.", category: "Conversions", size: "scorecard", group: "ecommerce" },
+  { id: "sc.purchases", title: "Purchase", description: "purchase events, with % change.", category: "Conversions", size: "scorecard", group: "ecommerce" },
+  { id: "sc.purchaseRate", title: "Purchase conversion rate", description: "Purchases per session, with % change.", category: "Conversions", size: "scorecard", group: "ecommerce" },
   { id: "device", title: "Device category", description: "Sessions by desktop, mobile and tablet.", category: "Traffic", size: "third" },
   { id: "newVsReturning", title: "New vs returning", description: "Users split into new and returning.", category: "Traffic", size: "third" },
   { id: "browser", title: "Browsers", description: "Top browsers by sessions.", category: "Traffic", size: "third" },
@@ -99,7 +101,8 @@ export const DEFAULT_LAYOUT: string[] = [
 // Widgets served by /api/ga4/widgets rather than the overview/breakdowns routes.
 export const EXTRA_WIDGET_IDS = [
   "sc.bounceRate", "sc.pagesPerSession", "sc.engagedSessions", "sc.eventCount", "sc.keyEvents",
-  "ecommerce", "device", "newVsReturning", "browser", "countries", "cities", "hourOfDay", "pageTitles", "campaigns",
+  "sc.itemViews", "sc.addToCarts", "sc.checkouts", "sc.purchases", "sc.purchaseRate",
+  "device", "newVsReturning", "browser", "countries", "cities", "hourOfDay", "pageTitles", "campaigns",
 ];
 // Widgets served by /api/ga4/widgets: the extras above plus every chart-type widget.
 export function extraParts(layout: string[]): string[] {
@@ -182,6 +185,12 @@ function explicitSpan(id: string): boolean {
 
 // A scorecard belongs to the Summary row unless it was placed on its own
 // (dropped into an empty slot), which gives it a width.
+// The row a scorecard shares: the Summary, or its own group's.
+export function groupOf(id: string): ScorecardGroup {
+  return WIDGET_BY_ID.get(id)?.group ?? "summary";
+}
+export const ECOMMERCE_SCORECARDS = WIDGETS.filter((w) => w.group === "ecommerce").map((w) => w.id);
+
 export function inSummary(id: string, spans: Spans): boolean {
   return WIDGET_BY_ID.get(id)?.size === "scorecard" && spans[id] == null;
 }
@@ -209,7 +218,7 @@ export function spanOf(id: string, spans: Spans): number {
 }
 
 export type LayoutBlock =
-  | { kind: "scorecards"; ids: string[] }
+  | { kind: "scorecards"; group: ScorecardGroup; ids: string[] }
   | { kind: "widget"; id: string }
   | { kind: "gap"; id: string };
 
@@ -219,7 +228,7 @@ export type LayoutBlock =
 // its own, is its own block.
 export function layoutBlocks(layout: string[], spans: Spans = {}): LayoutBlock[] {
   const out: LayoutBlock[] = [];
-  let summary: { kind: "scorecards"; ids: string[] } | null = null;
+  const rows = new Map<ScorecardGroup, { kind: "scorecards"; group: ScorecardGroup; ids: string[] }>();
   for (const id of layout) {
     if (isGap(id)) {
       out.push({ kind: "gap", id });
@@ -228,8 +237,14 @@ export function layoutBlocks(layout: string[], spans: Spans = {}): LayoutBlock[]
     const def = WIDGET_BY_ID.get(id);
     if (!def) continue;
     if (inSummary(id, spans)) {
-      if (summary) summary.ids.push(id);
-      else out.push((summary = { kind: "scorecards", ids: [id] }));
+      const group = groupOf(id);
+      const row = rows.get(group);
+      if (row) row.ids.push(id);
+      else {
+        const block = { kind: "scorecards" as const, group, ids: [id] };
+        rows.set(group, block);
+        out.push(block);
+      }
     } else {
       out.push({ kind: "widget", id });
     }
@@ -312,7 +327,7 @@ export function packRows(ids: string[], spans: Spans): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let used = 0;
-  let summaryPlaced = false;
+  const placed = new Set<ScorecardGroup>();
   const close = () => {
     if (row.length) rows.push(row);
     row = [];
@@ -320,12 +335,13 @@ export function packRows(ids: string[], spans: Spans): string[][] {
   };
   for (const id of ids) {
     if (inSummary(id, spans)) {
-      if (summaryPlaced) {
-        // Later scorecards join the Summary row wherever they sit; they take no width here.
+      const group = groupOf(id);
+      if (placed.has(group)) {
+        // Later scorecards join their row (Summary or its own group's) wherever they sit; they take no width here.
         row.push(id);
         continue;
       }
-      summaryPlaced = true;
+      placed.add(group);
       close();
       rows.push([id]);
       continue;
