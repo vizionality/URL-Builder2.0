@@ -132,3 +132,145 @@ export async function saveMetaClientAccounts(ownerId: string, clientId: string, 
   );
   check(error);
 }
+
+// ---------- Nightly sync (part 2) ----------
+
+export type MetaSyncStatus = "pending" | "ok" | "reconnect" | "no_access" | "rate_limited" | "error";
+
+export type MetaSyncState = {
+  ad_account_id: string;
+  synced_at: string | null;
+  full_synced_at: string | null;
+  status: MetaSyncStatus;
+  error_code: string | null;
+};
+
+export type MetaAccountToSync = { ownerId: string; adAccountId: string; timeZone: string | null; state: MetaSyncState | null };
+
+// Every linked ad account (once, whichever clients show it), least recently
+// synced first.
+export async function metaAccountsToSync(): Promise<MetaAccountToSync[]> {
+  const db = createAdminClient();
+  const { data: links, error } = await db.from("meta_ad_account_links").select("owner_id, ad_account_id, time_zone").limit(10000);
+  check(error);
+  const { data: states, error: e2 } = await db
+    .from("meta_ads_sync")
+    .select("owner_id, ad_account_id, synced_at, full_synced_at, status, error_code")
+    .limit(10000);
+  check(e2);
+  const byKey = new Map<string, MetaAccountToSync>();
+  for (const l of links ?? []) {
+    const key = `${l.owner_id}:${l.ad_account_id}`;
+    if (!byKey.has(key)) byKey.set(key, { ownerId: l.owner_id, adAccountId: l.ad_account_id, timeZone: l.time_zone, state: null });
+  }
+  for (const s of states ?? []) {
+    const a = byKey.get(`${s.owner_id}:${s.ad_account_id}`);
+    if (a) a.state = s as MetaSyncState;
+  }
+  return [...byKey.values()].sort((a, b) => (a.state?.synced_at ?? "").localeCompare(b.state?.synced_at ?? ""));
+}
+
+export async function metaSyncStates(ownerId: string, ids: string[]): Promise<MetaSyncState[]> {
+  if (!ids.length) return [];
+  const { data, error } = await createAdminClient()
+    .from("meta_ads_sync")
+    .select("ad_account_id, synced_at, full_synced_at, status, error_code")
+    .eq("owner_id", ownerId)
+    .in("ad_account_id", ids);
+  check(error);
+  return (data ?? []) as MetaSyncState[];
+}
+
+export async function saveMetaSyncState(
+  ownerId: string,
+  adAccountId: string,
+  patch: { status: MetaSyncStatus; error_code?: string | null; synced_at?: string; full_synced_at?: string }
+): Promise<void> {
+  const { error } = await createAdminClient()
+    .from("meta_ads_sync")
+    .upsert({ owner_id: ownerId, ad_account_id: adAccountId, error_code: null, ...patch }, { onConflict: "owner_id,ad_account_id" });
+  check(error);
+}
+
+export type MetaDailyInput = {
+  date: string;
+  campaignId: string;
+  campaignName: string;
+  objective: string | null;
+  spend: number;
+  impressions: number;
+  reach: number;
+  clicks: number;
+  linkClicks: number;
+  leads: number;
+  purchases: number;
+  purchaseValue: number;
+  actions: Record<string, number>;
+};
+
+// Replaces the account's rows in [since, until] with these (a campaign that no
+// longer has results there loses its old rows).
+export async function replaceMetaDaily(
+  ownerId: string,
+  adAccountId: string,
+  since: string,
+  until: string,
+  rows: MetaDailyInput[]
+): Promise<void> {
+  const db = createAdminClient();
+  const now = new Date().toISOString();
+  for (let i = 0; i < rows.length; i += 500) {
+    const { error } = await db.from("meta_ads_campaign_daily").upsert(
+      rows.slice(i, i + 500).map((r) => ({
+        owner_id: ownerId,
+        ad_account_id: adAccountId,
+        date: r.date,
+        campaign_id: r.campaignId,
+        campaign_name: r.campaignName,
+        objective: r.objective,
+        spend: r.spend,
+        impressions: r.impressions,
+        reach: r.reach,
+        clicks: r.clicks,
+        link_clicks: r.linkClicks,
+        leads: r.leads,
+        purchases: r.purchases,
+        purchase_value: r.purchaseValue,
+        actions: r.actions,
+        updated_at: now,
+      })),
+      { onConflict: "owner_id,ad_account_id,date,campaign_id" }
+    );
+    check(error);
+  }
+  // Rows in the window this sync didn't write are stale.
+  const { error } = await db
+    .from("meta_ads_campaign_daily")
+    .delete()
+    .eq("owner_id", ownerId)
+    .eq("ad_account_id", adAccountId)
+    .gte("date", since)
+    .lte("date", until)
+    .lt("updated_at", now);
+  check(error);
+}
+
+// Deletes the results and sync state of ad accounts no client shows any more.
+export async function pruneUnlinkedMeta(): Promise<number> {
+  const db = createAdminClient();
+  const { data: links, error } = await db.from("meta_ad_account_links").select("owner_id, ad_account_id").limit(10000);
+  check(error);
+  const linked = new Set((links ?? []).map((l) => `${l.owner_id}:${l.ad_account_id}`));
+  const { data: states, error: e2 } = await db.from("meta_ads_sync").select("owner_id, ad_account_id").limit(10000);
+  check(e2);
+  let removed = 0;
+  for (const s of states ?? []) {
+    if (linked.has(`${s.owner_id}:${s.ad_account_id}`)) continue;
+    const del = await db.from("meta_ads_campaign_daily").delete().eq("owner_id", s.owner_id).eq("ad_account_id", s.ad_account_id);
+    check(del.error);
+    const del2 = await db.from("meta_ads_sync").delete().eq("owner_id", s.owner_id).eq("ad_account_id", s.ad_account_id);
+    check(del2.error);
+    removed++;
+  }
+  return removed;
+}

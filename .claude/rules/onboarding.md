@@ -62,3 +62,14 @@ paths:
   (admins) saves the client's ad accounts (up to 20, only ones the login can read now) in meta_ad_account_links;
   DELETE (admins with every client) deletes the stored token and keeps the links for a reconnect. Each is in the
   Activity log.
+- Meta Ads nightly sync (`/api/cron/meta-ads`, vercel.json 10:30 UTC, after Google Ads; `lib/meta-sync.ts`,
+  `lib/meta-insights.ts`; migration `20261228_meta_ads_sync.sql`): first deletes the results and sync state of ad
+  accounts no client shows (`pruneUnlinkedMeta`), then, for about 45 seconds, least recently synced first, reads
+  each linked account's daily campaign results from the Insights API (GET, level=campaign, time_increment=1, in
+  30-day pieces, in the account's time zone): 90 days the first time, 30 once a week (Meta adds conversions for up
+  to 28 days), else the last 7. Rows (meta_ads_campaign_daily: spend, impressions, reach, clicks, link clicks,
+  leads, purchases and purchase value, each counted once from the first matching action type, plus every action
+  type) replace the window's rows. meta_ads_sync keeps each account's status (pending, ok, reconnect, no_access,
+  rate_limited, error with Meta's code); a refused login marks it to reconnect, Meta's rate limit ends the run.
+  Saving newly linked accounts fills them straight away with the time left. The setup page shows each account's
+  sync status.

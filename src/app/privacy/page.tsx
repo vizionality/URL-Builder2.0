@@ -110,6 +110,12 @@ export default function PrivacyPage() {
           pick them, we read the list of ad accounts the login can see when the setup page opens, without
           storing it.
         </li>
+        <li>
+          Each linked ad account&rsquo;s results, copied into our database every night so reports load
+          quickly: per campaign and day, its name and objective, spend, impressions, reach, clicks, link
+          clicks, and the actions Meta counted (such as leads and purchases, with purchase value). Ads, their
+          text and images, and anything about the people who saw them are not read.
+        </li>
       </ul>
       <p>
         We use this only to show your team the client&rsquo;s ad results in the Service. We never sell it,
@@ -510,7 +516,8 @@ export default function PrivacyPage() {
         <li>Competitor Ads: a competitor&rsquo;s ads until the next Refresh replaces them, and the competitor until your team removes it.</li>
         <li>
           Meta: the token until an admin disconnects Meta or reconnects (which replaces it), and which ad
-          accounts each client shows until your team changes them or the client is deleted.
+          accounts each client shows until your team changes them or the client is deleted. An ad
+          account&rsquo;s copied results are deleted at the next nightly sync once no client shows it.
         </li>
         <li>Server logs: a short period set by our hosting provider.</li>
       </ul>

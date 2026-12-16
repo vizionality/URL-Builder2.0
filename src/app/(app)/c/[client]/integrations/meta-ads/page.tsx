@@ -10,8 +10,10 @@ import { useMe } from "@/lib/use-me";
 import { atLeast } from "@/lib/roles";
 import { metaResultMessage } from "@/lib/meta-core";
 import { useInBrowser } from "@/lib/use-in-browser";
+import { formatWhen } from "@/lib/dates";
 
-type Linked = { id: string; name: string | null; currency: string | null; timeZone: string | null };
+type SyncInfo = { status: string; syncedAt: string | null; code: string | null } | null;
+type Linked = { id: string; name: string | null; currency: string | null; timeZone: string | null; sync?: SyncInfo };
 type Found = { id: string; name: string; currency: string | null; timeZone: string | null; business: string | null; active: boolean };
 
 type Status = {
@@ -86,7 +88,7 @@ export default function MetaAdsIntegrationPage() {
         {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         {setupNeeded ? (
           <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
-            Meta Ads isn&apos;t set up in the database yet. Run supabase/migrations/20261227_meta_ads.sql in Supabase, then refresh.
+            Meta Ads isn&apos;t set up in the database yet. Run supabase/migrations/20261227_meta_ads.sql and 20261228_meta_ads_sync.sql in Supabase, then refresh.
           </p>
         ) : !status ? (
           !error && (
@@ -197,6 +199,25 @@ function Connection({
   );
 }
 
+// How an account's nightly sync is going, under its name.
+function SyncNote({ sync }: { sync: SyncInfo | undefined }) {
+  if (!sync) return null;
+  const when = formatWhen(sync.syncedAt);
+  const [text, warn] =
+    sync.status === "ok"
+      ? [`Synced ${when}`, false]
+      : sync.status === "pending"
+        ? ["Waiting for the first sync (tonight, or right after Save)", false]
+        : sync.status === "reconnect"
+          ? ["Not syncing: reconnect Meta", true]
+          : sync.status === "no_access"
+            ? ["Not syncing: this Meta login can't read its results", true]
+            : sync.status === "rate_limited"
+              ? ["Meta asked us to slow down; tries again tonight", true]
+              : [`Last sync failed${sync.code ? ` (code ${sync.code})` : ""}; tries again tonight`, true];
+  return <span className={`block text-xs ${warn ? "text-amber-700" : "text-zinc-500"}`}>{text}</span>;
+}
+
 function LinkedList({ linked }: { linked: Linked[] }) {
   return (
     <Card title="This client's ad accounts">
@@ -208,6 +229,7 @@ function LinkedList({ linked }: { linked: Linked[] }) {
             <li key={a.id} className="py-2">
               <span className="font-medium text-zinc-800">{a.name ?? `Ad account ${a.id}`}</span>{" "}
               <span className="text-zinc-500">({a.id})</span>
+              <SyncNote sync={a.sync} />
             </li>
           ))}
         </ul>
@@ -260,7 +282,7 @@ function Picker({
         body: JSON.stringify({ accounts: [...chosen] }),
       }).then(readJson);
       onSaved(d.linked ?? []);
-      setNote({ ok: true, text: "Saved." });
+      setNote({ ok: true, text: "Saved. New accounts are filled with the last 90 days." });
     } catch (e) {
       setNote({ ok: false, text: e instanceof Error ? e.message : "Couldn't save." });
     } finally {
@@ -302,6 +324,7 @@ function Picker({
                 <span className="font-medium text-zinc-800">{a.name ?? `Ad account ${a.id}`}</span>{" "}
                 <span className="text-zinc-500">({a.id})</span>
                 <span className="ml-2 text-xs text-amber-700">This login can no longer read it</span>
+                <SyncNote sync={a.sync} />
               </span>
             </li>
           ))}
@@ -313,6 +336,7 @@ function Picker({
                 <span className="block text-xs text-zinc-500">
                   {[a.business, a.currency, a.timeZone, a.active ? null : "Not active"].filter(Boolean).join(" · ")}
                 </span>
+                <SyncNote sync={status.linked.find((l) => l.id === a.id)?.sync} />
               </span>
             </li>
           ))}

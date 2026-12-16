@@ -12,12 +12,16 @@ import {
   getMetaConnection,
   linkedMetaAccounts,
   markMetaReconnect,
+  metaAccountsToSync,
+  metaSyncStates,
   saveMetaClientAccounts,
+  type LinkedMetaAccount,
   type MetaConnection,
 } from "@/lib/meta-store";
 import { daysLeft, isAdAccountId } from "@/lib/meta-core";
+import { syncMetaAccounts } from "@/lib/meta-sync";
 
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 async function context(req: NextRequest, role: "viewer" | "admin") {
   const me = await getAppUser();
@@ -64,6 +68,22 @@ async function discover(me: AppUser, conn: MetaConnection, appSecret: string) {
   }
 }
 
+// The client's linked accounts with how their sync is going (null before the
+// sync migration has run).
+async function withSync(ownerId: string, linked: LinkedMetaAccount[]) {
+  const states = await metaSyncStates(
+    ownerId,
+    linked.map((a) => a.id)
+  ).catch((e) => {
+    if (e instanceof MetaSetupError) return null;
+    throw e;
+  });
+  return linked.map((a) => {
+    const s = states?.find((x) => x.ad_account_id === a.id);
+    return { ...a, sync: states ? { status: s?.status ?? "pending", syncedAt: s?.synced_at ?? null, code: s?.error_code ?? null } : null };
+  });
+}
+
 // Status for everyone on the client; with ?discover=1 (admins), every ad
 // account the Meta login can read, for the picker.
 export async function GET(req: NextRequest) {
@@ -80,7 +100,7 @@ export async function GET(req: NextRequest) {
       needsReconnect: Boolean(conn?.needsReconnect),
       login: admin ? (conn?.metaUserName ?? null) : null,
       daysLeft: conn ? daysLeft(conn.expiresAt) : null,
-      linked,
+      linked: await withSync(me.id, linked),
     };
     if (req.nextUrl.searchParams.get("discover") !== "1" || !admin || !conn || "missing" in cfg) {
       return NextResponse.json(base);
@@ -131,7 +151,15 @@ export async function PUT(req: NextRequest) {
     const added = chosen.filter((a) => !before.some((b) => b.id === a.id)).map(ref);
     const removed = before.filter((b) => !ids.includes(b.id)).map(ref);
     if (added.length || removed.length) recordActivity(me, "sources.meta_accounts", { added, removed }, client);
-    return NextResponse.json({ linked: await linkedMetaAccounts(me.id, client.id) });
+    // Fills newly linked accounts straight away (90 days) with the time left;
+    // the nightly sync picks up anything that doesn't fit.
+    if (added.length) {
+      const todo = (await metaAccountsToSync().catch(() => [])).filter(
+        (a) => a.ownerId === me.id && added.some((x) => x.id === a.adAccountId) && !a.state?.synced_at
+      );
+      await syncMetaAccounts(todo, 35_000).catch((e) => console.error("meta: first sync failed:", e instanceof Error ? e.message : e));
+    }
+    return NextResponse.json({ linked: await withSync(me.id, await linkedMetaAccounts(me.id, client.id)) });
   } catch (e) {
     return setupError(e);
   }
