@@ -70,6 +70,7 @@ export const WIDGETS: WidgetDef[] = [
   { id: "sc.checkouts", title: "Begin checkout", description: "begin_checkout events, with % change.", category: "Conversions", size: "scorecard", group: "ecommerce" },
   { id: "sc.purchases", title: "Purchase", description: "purchase events, with % change.", category: "Conversions", size: "scorecard", group: "ecommerce" },
   { id: "sc.purchaseRate", title: "Purchase conversion rate", description: "Purchases per session, with % change.", category: "Conversions", size: "scorecard", group: "ecommerce" },
+  { id: "sc.addToCartRate", title: "Add to cart rate", description: "Add to carts per session, with % change.", category: "Conversions", size: "scorecard", group: "ecommerce" },
   { id: "device", title: "Device category", description: "Sessions by desktop, mobile and tablet.", category: "Traffic", size: "third" },
   { id: "newVsReturning", title: "New vs returning", description: "Users split into new and returning.", category: "Traffic", size: "third" },
   { id: "browser", title: "Browsers", description: "Top browsers by sessions.", category: "Traffic", size: "third" },
@@ -101,7 +102,7 @@ export const DEFAULT_LAYOUT: string[] = [
 // Widgets served by /api/ga4/widgets rather than the overview/breakdowns routes.
 export const EXTRA_WIDGET_IDS = [
   "sc.bounceRate", "sc.pagesPerSession", "sc.engagedSessions", "sc.eventCount", "sc.keyEvents",
-  "sc.itemViews", "sc.addToCarts", "sc.checkouts", "sc.purchases", "sc.purchaseRate",
+  "sc.itemViews", "sc.addToCarts", "sc.checkouts", "sc.purchases", "sc.purchaseRate", "sc.addToCartRate",
   "device", "newVsReturning", "browser", "countries", "cities", "hourOfDay", "pageTitles", "campaigns",
 ];
 // Widgets served by /api/ga4/widgets: the extras above plus every chart-type widget.
