@@ -47,6 +47,13 @@ paths:
   Table headings sort (`SortHeader`, `lib/table-sort.ts`, unit-tested): numbers highest first, text A to Z, a second
   click flips it, missing values last, back to page one; also on the catalog's table cards. Chart cards (trends, time
   charts, pies) fill their card (`Card fill`) when a taller card in the row stretches it.
+- Ecommerce summary (widget `ecommerce`, full width, in the catalog under Conversions): GA4's View item
+  (`itemViewEvents`), Add to cart (`addToCarts`), Begin checkout (`checkouts`) and Purchase (`ecommercePurchases`),
+  each with its change vs the earlier period and the share of the step before, then the Purchase conversion rate
+  (purchases per session), from one `/api/ga4/widgets` report (`parseFunnel`, `lib/extra-widgets.ts`, unit-tested).
+  For a client whose Onboarding types include E-commerce, the default layout of the Google Analytics and AI Overview
+  pages has it right under the Summary scorecards (`defaultLayoutFor(page, { ecommerce })`, `ecommerce` on
+  `GET /api/clients`); a layout already saved keeps what it has (add it from Customize, or Reset to default).
 - Monthly goals card (widget `goals`, after the scorecards in the Google Analytics page's default layout, not AI
   Overview's): the client's goals for a month and their pacing, with its own month picker (see Monthly goals). Not on
   share links, no Ask AI.

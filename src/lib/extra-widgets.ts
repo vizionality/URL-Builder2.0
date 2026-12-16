@@ -19,7 +19,37 @@ export type ListData = {
 };
 // A table with named columns.
 export type TableData = { kind: "table"; columns: string[]; rows: { label: string; values: number[] }[] };
-export type WidgetData = ScoreData | ListData | TableData;
+// The ecommerce funnel: GA4's item views, add to carts, checkouts and
+// purchases, then purchases per session, each with the previous period.
+export type FunnelData = {
+  kind: "funnel";
+  steps: { label: string; value: number; prev: number }[];
+  rate: { value: number | null; prev: number | null };
+};
+export type WidgetData = ScoreData | ListData | TableData | FunnelData;
+
+export const FUNNEL_STEPS = [
+  { metric: "itemViewEvents", label: "View item" },
+  { metric: "addToCarts", label: "Add to cart" },
+  { metric: "checkouts", label: "Begin checkout" },
+  { metric: "ecommercePurchases", label: "Purchase" },
+] as const;
+
+// Purchases per session (null without sessions).
+const perSession = (purchases: number, sessions: number) => (sessions > 0 ? purchases / sessions : null);
+
+export function parseFunnel(rows: RawRow[]): FunnelData {
+  const at = (range: string) => rows.find((r) => r.dimensionValues?.some((d) => d.value === range));
+  const cur = at("date_range_0");
+  const pre = at("date_range_1");
+  const get = (r: RawRow | undefined, i: number) => (r ? mv(r, i) : 0);
+  const n = FUNNEL_STEPS.length;
+  return {
+    kind: "funnel",
+    steps: FUNNEL_STEPS.map((s, i) => ({ label: s.label, value: get(cur, i), prev: get(pre, i) })),
+    rate: { value: perSession(get(cur, n - 1), get(cur, n)), prev: perSession(get(pre, n - 1), get(pre, n)) },
+  };
+}
 
 type Spec = { body: (c: Ctx) => unknown; parse: (rows: RawRow[]) => WidgetData };
 
@@ -85,6 +115,10 @@ export const EXTRA_SPECS: Record<string, Spec> = {
   "sc.engagedSessions": score(name("engagedSessions"), "number"),
   "sc.eventCount": score(name("eventCount"), "number"),
   "sc.keyEvents": score((c) => c.keyMetric, "number"),
+  ecommerce: {
+    body: (c) => ({ dateRanges: c.withPrev, metrics: [...FUNNEL_STEPS.map((s) => ({ name: s.metric })), { name: "sessions" }], ...c.filter }),
+    parse: parseFunnel,
+  },
   device: list("deviceCategory", "sessions", 10),
   newVsReturning: list("newVsReturning", "totalUsers", 5),
   browser: list("browser", "sessions", 8),

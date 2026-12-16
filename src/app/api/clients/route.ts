@@ -31,6 +31,8 @@ export async function GET() {
         homeServices: profileOf(c).sector === "home_services",
         // No type yet: admins are asked to finish Onboarding.
         typed: profileOf(c).types.length > 0,
+        // E-commerce clients get the Ecommerce summary in their default dashboard.
+        ecommerce: profileOf(c).types.includes("ecommerce"),
       })),
     });
   } catch (err) {

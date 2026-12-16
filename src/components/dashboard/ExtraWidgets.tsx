@@ -15,14 +15,14 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, TrendingDown, TrendingUp } from "lucide-react";
 import { Card } from "@/components/Card";
 import { SortHeader } from "@/components/SortHeader";
 import { nextSort, sortRows, type TableSort } from "@/lib/table-sort";
-import { compact } from "@/lib/report";
+import { compact, pctDelta } from "@/lib/report";
 import { getCached, setCached } from "@/lib/response-cache";
 import { WIDGET_BY_ID } from "@/lib/dashboard-widgets";
-import type { ListData, TableData, WidgetData } from "@/lib/extra-widgets";
+import type { FunnelData, ListData, TableData, WidgetData } from "@/lib/extra-widgets";
 
 const GREEN = "#12b795";
 const PIE_COLORS = ["#12b795", "#f59e0b", "#3b82f6", "#ec4899", "#22c55e", "#8b5cf6", "#14b8a6", "#eab308"];
@@ -87,6 +87,8 @@ export function ExtraWidgetCard({ id, state }: { id: string; state: ExtraState }
     body = data.rows.length === 0
       ? <p className="py-10 text-center text-sm text-zinc-400">No data in this range.</p>
       : PIE_WIDGETS.has(id) ? <ListPie data={data} /> : id === "hourOfDay" ? <HourBars data={data} /> : <ListBars data={data} />;
+  } else if (data.kind === "funnel") {
+    body = <Funnel data={data} />;
   } else if (data.kind === "table") {
     body = <PagedTable data={data} labelHeader={id === "campaigns" ? "Campaign" : "Page title"} />;
   } else {
@@ -215,6 +217,52 @@ function PagedTable({ data, labelHeader }: { data: TableData; labelHeader: strin
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function Change({ value }: { value: number | null }) {
+  if (value == null) return <span className="text-xs text-zinc-400">-</span>;
+  const up = value >= 0;
+  return (
+    <span className={`inline-flex items-center gap-0.5 text-xs font-medium ${up ? "text-green-600" : "text-red-600"}`}>
+      {up ? <TrendingUp size={12} aria-hidden /> : <TrendingDown size={12} aria-hidden />}
+      {Math.abs(value).toFixed(1)}%
+    </span>
+  );
+}
+
+// Ecommerce summary: each step with its change and how many of the step before
+// made it, then purchases per session.
+function Funnel({ data }: { data: FunnelData }) {
+  const tiles = data.steps.map((s, i) => {
+    const before = i > 0 ? data.steps[i - 1].value : 0;
+    return {
+      label: s.label,
+      value: compact(s.value),
+      change: pctDelta(s.value, s.prev),
+      note: i > 0 && before > 0 ? `${((s.value / before) * 100).toFixed(1)}% of ${data.steps[i - 1].label.toLowerCase()}` : null,
+    };
+  });
+  const rate = data.rate.value;
+  tiles.push({
+    label: "Purchase conversion rate",
+    value: rate == null ? "-" : `${(rate * 100).toFixed(2)}%`,
+    change: rate != null && data.rate.prev ? pctDelta(rate, data.rate.prev) : null,
+    note: "Purchases per session",
+  });
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      {tiles.map((t) => (
+        <div key={t.label} className="rounded-xl border border-zinc-200 p-4">
+          <p className="text-sm text-zinc-500">{t.label}</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums text-zinc-900">{t.value}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <Change value={t.change} />
+            {t.note && <span className="text-xs text-zinc-400">{t.note}</span>}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
