@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { advertisersFrom, brandWords, cleanPhrase, pageSummary, phrasesAnswer, phrasesPrompt, seedPhrases } from "@/lib/competitor-suggest";
+import { AREAS_QUERY, areaTargets as areaTargetsOf, campaignAreas, geoNamesQuery, advertisersFrom, brandWords, cleanPhrase, pageSummary, phrasesAnswer, phrasesPrompt, seedPhrases } from "@/lib/competitor-suggest";
 
 describe("the searches to check", () => {
   const brand = brandWords("Hilltop Patio", "https://www.hilltoppatio.com");
@@ -70,5 +70,44 @@ describe("who advertises", () => {
       ["yardco.com", "YardCo", 2, ["patio furniture", "fire pits"]],
       ["firepitplace.com", "firepitplace.com", 1, ["fire pits"]],
     ]);
+  });
+});
+
+describe("areas from the client's campaigns", () => {
+  const rows = [
+    { campaign: { id: "1" }, campaignCriterion: { location: { geoTargetConstant: "geoTargetConstants/1023191" } } },
+    { campaign: { id: "2" }, campaignCriterion: { location: { geoTargetConstant: "geoTargetConstants/1023191" } } },
+    { campaign: { id: "2" }, campaignCriterion: { location: { geoTargetConstant: "geoTargetConstants/2840" } } },
+    { campaign: { id: "3" }, campaignCriterion: { location: { geoTargetConstant: "geoTargetConstants/1' OR 1=1" } } },
+    { campaign: { id: "4" }, campaignCriterion: {} },
+  ];
+
+  it("counts each targeted place's campaigns and builds a safe names query", () => {
+    const t = (areaTargetsOf(rows));
+    expect(t).toEqual([
+      { geo: "geoTargetConstants/1023191", campaigns: 2 },
+      { geo: "geoTargetConstants/2840", campaigns: 1 },
+    ]);
+    expect(geoNamesQuery(t.map((x) => x.geo))).toBe(
+      "SELECT geo_target_constant.resource_name, geo_target_constant.canonical_name, geo_target_constant.target_type FROM geo_target_constant WHERE geo_target_constant.resource_name IN ('geoTargetConstants/1023191', 'geoTargetConstants/2840')"
+    );
+    expect(geoNamesQuery(["geoTargetConstants/1' OR 1=1"])).toBeNull();
+  });
+
+  it("names the places, countries last", () => {
+    const geoRows = [
+      { geoTargetConstant: { resourceName: "geoTargetConstants/2840", canonicalName: "United States", targetType: "Country" } },
+      { geoTargetConstant: { resourceName: "geoTargetConstants/1023191", canonicalName: "Providence,Rhode Island,United States", targetType: "City" } },
+    ];
+    expect(campaignAreas(areaTargetsOf(rows), geoRows)).toEqual([
+      { name: "Providence,Rhode Island,United States", type: "City", campaigns: 2 },
+      { name: "United States", type: "Country", campaigns: 1 },
+    ]);
+  });
+
+  it("selects every field it filters on", () => {
+    for (const f of ["campaign.status", "campaign_criterion.status", "campaign_criterion.type", "campaign_criterion.negative"]) {
+      expect(AREAS_QUERY.split(" FROM ")[0]).toContain(f);
+    }
   });
 });

@@ -83,6 +83,7 @@ import {
 } from "@/lib/google-ads-store";
 import { ADS_SCOPE, TokenRefreshError, getAccessTokenInfo } from "@/lib/google-oauth";
 import { STRUCTURE_QUERIES, structureSnapshot, type StructurePart } from "@/lib/ad-grants-structure";
+import { AREAS_QUERY, areaTargets, campaignAreas, geoNamesQuery, type CampaignArea } from "@/lib/competitor-suggest";
 import { AUDIT_FALLBACKS, AUDIT_PART_LABEL, AUDIT_QUERIES, auditSnapshot, campaignUpdate, type AuditPart, type FixKind } from "@/lib/campaign-audit";
 import { AUDIENCE_PARTS, USER_LIST_QUERY, audienceQuery, toAudienceRows, toUserLists } from "@/lib/ads-audiences";
 import { getGoogleAccount, listGoogleAccounts, markNeedsReconnect, rememberScopes, type GoogleAccount } from "@/lib/google-accounts";
@@ -488,6 +489,25 @@ export async function syncAudit(account: AdsAccountRow, token: string, purpose: 
       e instanceof AdsApiError ? `${reading ? `${AUDIT_PART_LABEL[reading]}: ` : ""}${errorDetail(e)}` : "Saving the audit failed.";
     await saveAuditSnapshot(ownerId, customerId, { error: detail }).catch(() => {});
     return { stopRun: e instanceof AdsApiError && STOP_RUN.has(statusForKind(e.kind)), error: detail };
+  }
+}
+
+// Competitor Ads' area: the places an account's enabled campaigns target, by
+// Google's name. Two SELECT-only reads with the account's own login (interactive
+// budget); nothing in the account changes.
+export async function readCampaignAreas(account: AdsAccountRow): Promise<{ areas: CampaignArea[]; error?: string }> {
+  const login = await getGoogleAccount(account.owner_id, account.google_account_id).catch(() => null);
+  if (!login) return { areas: [], error: "The Google login for this account was removed." };
+  const access = await adsAccess(account.owner_id, login);
+  if ("problem" in access || !access.hasAds) return { areas: [], error: "Couldn't reach Google Ads with this account's login." };
+  const call: Call = { kind: "audit", purpose: "interactive", ownerId: account.owner_id, customerId: account.customer_id };
+  try {
+    const targets = areaTargets(await searchStream(account.customer_id, AREAS_QUERY, access.token, account.login_customer_id, call));
+    const q = geoNamesQuery(targets.map((t) => t.geo));
+    if (!q) return { areas: [] };
+    return { areas: campaignAreas(targets, await searchStream(account.customer_id, q, access.token, account.login_customer_id, call)) };
+  } catch (e) {
+    return { areas: [], error: e instanceof AdsApiError ? errorDetail(e) : "Couldn't read the campaigns' locations." };
   }
 }
 

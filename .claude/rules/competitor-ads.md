@@ -44,5 +44,9 @@ paths:
   seconds, 300 KB). The team edits them and adds an optional area. POST (JSON only, 4 a minute) runs each search,
   up to 5, on Google through SearchApi (engine `google`, `optimization_strategy=ads`, `location` = the area) and
   ranks the advertisers in `ads[]` by how many searches they showed on (`advertisersFrom`; the client's own site and
-  followed websites left out). Use fills the name and website. The panel says the searches and area go to SearchApi
-  before the click, and the privacy policy says so. Not yet: TikTok and LinkedIn, Google ad images, a Google Sheets export.
+  followed websites left out). Use fills the name and website. "Use areas from my campaigns" (`GET
+  /api/competitors/areas`, analyst+, 4 a minute) reads, for up to 3 linked accounts, the places enabled campaigns
+  target (`readCampaignAreas` in `lib/google-ads.ts`: two SELECT-only reads, call kind `audit`, interactive budget;
+  `AREAS_QUERY`, `areaTargets`, `geoNamesQuery`, `campaignAreas`: location targets only, by Google's canonical
+  name, which SearchApi takes as `location`; countries last) as chips that fill the area. The privacy policy says the
+  searches and area go to SearchApi (the panel no longer says it, at the owner's request). Not yet: TikTok and LinkedIn, Google ad images, a Google Sheets export.
