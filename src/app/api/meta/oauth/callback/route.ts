@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAppUser } from "@/lib/team";
 import { atLeast } from "@/lib/roles";
-import { ADS_READ, exchangeMetaCode, fetchMetaUser, grantedPermissions, metaConfig } from "@/lib/meta-api";
+import { canReadAds, exchangeMetaCode, fetchMetaUser, grantedPermissions, metaConfig } from "@/lib/meta-api";
 import { getMetaConnection, saveMetaConnection } from "@/lib/meta-store";
 import { metaSetupPath, type MetaResult } from "@/lib/meta-core";
 import { recordActivity } from "@/lib/activity-store";
@@ -38,7 +38,7 @@ export async function GET(req: NextRequest) {
   try {
     const { token, expiresAt } = await exchangeMetaCode(cfg, code);
     const granted = await grantedPermissions(token, cfg.appSecret);
-    if (!granted.includes(ADS_READ)) return done("missing_permission");
+    if (!canReadAds(granted)) return done("missing_permission");
     const metaUser = await fetchMetaUser(token, cfg.appSecret);
     const before = await getMetaConnection(user.id).catch(() => null);
     await saveMetaConnection(user.id, user.sessionUserId, metaUser, token, expiresAt);

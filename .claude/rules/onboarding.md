@@ -49,10 +49,11 @@ paths:
   goes (clients and Google Ads accounts using it then point at no login) and so does the default connection when
   it is the same login; the confirm says every client and Ads account using it stops getting data.
 - Meta Ads (/integrations/meta-ads), read-only: one Meta login per account, through Facebook Login for Business
-  with the configuration in META_CONFIG_ID (ads_read only; no scope is sent, never ads_management or
-  business_management). `/api/meta/oauth/start` (admins) puts a random state in a cookie and the client to land back
+  with the configuration in META_CONFIG_ID (ads_read and ads_management since Dec 16, 2026; no scope is sent,
+  never business_management). Reporting only: every call is a GET, and no code creates, edits or deletes ads
+  unless the owner asks; the token could change ads, so it stays encrypted and on the server. `/api/meta/oauth/start` (admins) puts a random state in a cookie and the client to land back
   on; `/api/meta/oauth/callback` (admins) checks the state, exchanges the code on the server for a long-lived token
-  (about 60 days), checks ads_read was granted and stores the token encrypted (AES-256-GCM, META_TOKEN_KEY,
+  (about 60 days), checks ads_read or ads_management was granted (`canReadAds`) and stores the token encrypted (AES-256-GCM, META_TOKEN_KEY,
   `lib/meta-crypto.ts`) in meta_connections (`lib/meta-store.ts`, the only file that queries the Meta tables).
   Every Graph API call (`lib/meta-api.ts`, GRAPH_VERSION) is a GET from the server with appsecret_proof; Meta's
   error messages aren't kept. A refused token (code 190) marks the login to reconnect. `/api/meta/accounts`: GET

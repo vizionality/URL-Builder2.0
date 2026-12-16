@@ -28,7 +28,7 @@ export function metaResultMessage(result: string | null): { ok: boolean; text: s
     case "missing_permission":
       return {
         ok: false,
-        text: "Meta didn't grant ads_read, which the app needs to read ad results. Connect again and leave it ticked.",
+        text: "Meta didn't grant access to ad accounts, which the app needs to read ad results. Connect again and leave the ads permissions ticked.",
       };
     case "forbidden":
       return { ok: false, text: "Only admins can connect Meta." };

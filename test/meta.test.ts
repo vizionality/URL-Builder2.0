@@ -5,6 +5,7 @@ import {
   GRAPH_VERSION,
   MetaApiError,
   appSecretProof,
+  canReadAds,
   exchangeMetaCode,
   listMetaAdAccounts,
   metaAuthUrl,
@@ -15,6 +16,7 @@ import {
 } from "@/lib/meta-api";
 import { daysLeft, isAdAccountId, metaResultMessage, metaSetupPath } from "@/lib/meta-core";
 import { describeActivity } from "@/lib/activity";
+import { readFileSync } from "node:fs";
 
 const KEY = randomBytes(32).toString("base64");
 const CFG: MetaConfig = { appId: "1234567", appSecret: "shh", configId: "7654321", redirectUri: "https://app.test/api/meta/oauth/callback" };
@@ -193,5 +195,20 @@ describe("Meta helpers", () => {
     expect(describeActivity("sources.meta_disconnected", { login: null }, null)).toBe(
       "Disconnected the Meta login; Meta ad results stop updating"
     );
+  });
+});
+
+describe("reporting only", () => {
+  it("accepts either ads permission for reading", () => {
+    expect(canReadAds(["ads_read"])).toBe(true);
+    expect(canReadAds(["ads_management", "public_profile"])).toBe(true);
+    expect(canReadAds(["public_profile", "business_management"])).toBe(false);
+  });
+
+  it("only ever sends GET requests to Meta", () => {
+    const src = readFileSync("src/lib/meta-api.ts", "utf8");
+    expect(src).not.toMatch(/method:\s*"(POST|PUT|PATCH|DELETE)"/);
+    expect(src.match(/fetch\(/g)).toHaveLength(1);
+    expect(src).toMatch(/fetch\(url, \{ method: "GET"/);
   });
 });
