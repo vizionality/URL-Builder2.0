@@ -20,6 +20,7 @@ import {
   Wallet,
   HeartPulse,
   ListChecks,
+  Binoculars,
 } from "lucide-react";
 import { api, useClientPath } from "@/lib/client-scope";
 import { useMe } from "@/lib/use-me";
@@ -108,6 +109,7 @@ const KIND_ICONS: Record<AnomalyKind, IconType> = {
   grants_conversions: HeartPulse,
   grants_structure: HeartPulse,
   grants_checklist: ListChecks,
+  competitor_new_ads: Binoculars,
   connection_login: PlugZap,
   connection_ga4: PlugZap,
   connection_ads: PlugZap,
@@ -123,10 +125,20 @@ const TONES = {
   acknowledged: { bar: "bg-zinc-300", tile: "bg-zinc-100 text-zinc-500", pill: "bg-zinc-100 text-zinc-600 ring-zinc-500/20" },
 };
 
+// Competitor Ads has no product logo: the sidebar's binoculars in a green tile.
+function CompetitorsIcon({ className }: { className?: string }) {
+  return (
+    <span className={`inline-flex items-center justify-center rounded-md bg-green-50 text-green-700 ${className ?? ""}`}>
+      <Binoculars className="h-3/5 w-3/5" aria-hidden />
+    </span>
+  );
+}
+
 const PLATFORMS: Record<AnomalyPlatform, { label: string; Icon: ComponentType<{ className?: string }> }> = {
   ga4: { label: "Google Analytics", Icon: GoogleAnalyticsIcon },
   google_ads: { label: "Google Ads", Icon: GoogleAdsIcon },
   search_console: { label: "Search Console", Icon: SearchConsoleIcon },
+  competitors: { label: "Competitor Ads", Icon: CompetitorsIcon },
 };
 
 function AnomalyCard({

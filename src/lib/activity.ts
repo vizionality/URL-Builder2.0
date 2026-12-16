@@ -72,6 +72,9 @@ export type ActivityDetails = {
   // Competitor Ads: a competitor followed for the client, or no longer.
   "clients.competitor_added": { name: string };
   "clients.competitor_removed": { name: string };
+  // Competitor Ads' weekly watch turned on or off for the client.
+  "clients.competitor_watch_on": Nothing;
+  "clients.competitor_watch_off": Nothing;
   "clients.locked": Nothing;
   "clients.unlocked": Nothing;
   // An admin let Claude see the client's Google Ads images when it picks
@@ -345,6 +348,8 @@ const SENTENCES: { [A in ActivityAction]: (d: Details, ctx: Ctx) => string } = {
   },
   "clients.competitor_added": (d) => `Added ${quote(str(d.name))} to Competitor Ads`,
   "clients.competitor_removed": (d) => `Removed ${quote(str(d.name))} from Competitor Ads`,
+  "clients.competitor_watch_on": () => "Turned on the weekly competitor watch",
+  "clients.competitor_watch_off": () => "Turned off the weekly competitor watch",
   "ads.audit_fixed": (d) =>
     `Changed the ${str(d.setting).toLowerCase()} to ${quote(str(d.to))} in ${campaignsText(strs(d.campaigns))} (${adsAccounts([obj(d.account) ?? {}])})`,
   "ads.paused": (d) => {

@@ -21,6 +21,9 @@ export type CompetitorRow = {
   google_advertiser_id: string | null;
   google_domain: string | null;
   ads: CompetitorAd[] | null;
+  // From the weekly watch migration (missing before it runs).
+  new_ads?: CompetitorAd[] | null;
+  new_ads_on?: string | null;
   fetched_at: string | null;
   fetch_error: string | null;
   created_at: string;
@@ -83,6 +86,71 @@ export async function removeCompetitor(ownerId: string, clientId: string, id: st
     .maybeSingle();
   check(error);
   return (data as CompetitorRow | null) ?? null;
+}
+
+export class WatchSetupError extends Error {
+  constructor() {
+    super("Run supabase/migrations/20261225_competitor_watch.sql in Supabase to turn on the weekly watch.");
+    this.name = "WatchSetupError";
+  }
+}
+const missing = (error: { code?: string } | null) => ["42P01", "PGRST205", "PGRST204", "42703"].includes(error?.code ?? "");
+
+// New launches from a refresh, on their own so a refresh still saves before
+// the watch migration runs (false then).
+export async function saveNewAds(ownerId: string, id: string, ads: CompetitorAd[], on: string): Promise<boolean> {
+  const { error } = await createAdminClient()
+    .from("competitors")
+    .update(ads.length ? { new_ads: ads, new_ads_on: on } : { new_ads: null, new_ads_on: null })
+    .eq("owner_id", ownerId)
+    .eq("id", id);
+  if (missing(error)) return false;
+  if (error) throw error;
+  return true;
+}
+
+// The client's recent launches (for alerts): competitors with new ads on or after the day.
+export async function recentLaunches(ownerId: string, clientId: string, since: string): Promise<Pick<CompetitorRow, "id" | "name" | "new_ads" | "new_ads_on">[]> {
+  const { data, error } = await createAdminClient()
+    .from("competitors")
+    .select("id, name, new_ads, new_ads_on")
+    .eq("owner_id", ownerId)
+    .eq("client_id", clientId)
+    .gte("new_ads_on", since)
+    .limit(MAX_COMPETITORS);
+  if (missing(error)) return [];
+  if (error) throw error;
+  return (data ?? []) as Pick<CompetitorRow, "id" | "name" | "new_ads" | "new_ads_on">[];
+}
+
+// The weekly watch: on for a client, or not (null when the migration hasn't run).
+export async function watchOn(ownerId: string, clientId: string): Promise<boolean | null> {
+  const { data, error } = await createAdminClient()
+    .from("competitor_watch")
+    .select("client_id")
+    .eq("owner_id", ownerId)
+    .eq("client_id", clientId)
+    .maybeSingle();
+  if (missing(error)) return null;
+  if (error) throw error;
+  return Boolean(data);
+}
+
+export async function setWatch(ownerId: string, clientId: string, on: boolean, by: string | null): Promise<void> {
+  const admin = createAdminClient();
+  const { error } = on
+    ? await admin.from("competitor_watch").upsert({ owner_id: ownerId, client_id: clientId, enabled_by_email: by, enabled_at: new Date().toISOString() })
+    : await admin.from("competitor_watch").delete().eq("owner_id", ownerId).eq("client_id", clientId);
+  if (missing(error)) throw new WatchSetupError();
+  if (error) throw error;
+}
+
+// Every watched client, across accounts (the weekly cron).
+export async function watchedClients(): Promise<{ owner_id: string; client_id: string }[]> {
+  const { data, error } = await createAdminClient().from("competitor_watch").select("owner_id, client_id").limit(1000);
+  if (missing(error)) return [];
+  if (error) throw error;
+  return (data ?? []) as { owner_id: string; client_id: string }[];
 }
 
 // A refresh: the new list, or (ads null) only the error, keeping the last list.

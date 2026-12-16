@@ -2,11 +2,11 @@
 // the helpers the page and the routes share (labels, sorting, filters, ids,
 // dates). Pure and unit-tested; the detectors are in lib/anomaly-detect.ts.
 
-export type AnomalySource = "ga4" | "google_ads" | "connection";
+export type AnomalySource = "ga4" | "google_ads" | "competitors" | "connection";
 export type AnomalySeverity = "critical" | "warning" | "info";
 export type AnomalyStatus = "active" | "resolved";
 // Which product's logo the card shows.
-export type AnomalyPlatform = "ga4" | "google_ads" | "search_console";
+export type AnomalyPlatform = "ga4" | "google_ads" | "search_console" | "competitors";
 
 export type Ga4MetricId = "sessions" | "conversions" | "conversionRate";
 
@@ -32,6 +32,7 @@ export type AnomalyKind =
   | "grants_conversions"
   | "grants_structure"
   | "grants_checklist"
+  | "competitor_new_ads"
   | "connection_login"
   | "connection_ga4"
   | "connection_ads"
@@ -85,6 +86,7 @@ const PILLS: Record<AnomalyKind, string> = {
   grants_conversions: "Ad Grants",
   grants_structure: "Ad Grants",
   grants_checklist: "Ad Grants",
+  competitor_new_ads: "New ads",
   connection_login: "Connection",
   connection_ga4: "Connection",
   connection_ads: "Connection",
@@ -98,6 +100,7 @@ export function anomalyPill(a: Pick<Anomaly, "kind" | "status">): string {
 export const SOURCE_LABELS: Record<AnomalySource, string> = {
   ga4: "Google Analytics",
   google_ads: "Google Ads",
+  competitors: "Competitors",
   connection: "Connections",
 };
 
@@ -151,6 +154,7 @@ const ACKABLE_PREFIXES = new Set([
   "grants_conversions",
   "grants_structure",
   "grants_checklist",
+  "competitor_new_ads",
 ]);
 const ID_RE = /^[a-z0-9_]+(?::[A-Za-z0-9_.-]{1,64}){1,4}$/;
 export const MAX_ANOMALY_ID = 200;

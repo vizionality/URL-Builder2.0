@@ -41,7 +41,8 @@ surfaced on `/c/<slug>/measurement/signals` under the `(app)` shell.
   the same weekday's median of 6 weeks, a campaign or the whole account that stops spending (paused ones excluded),
   CTR / cost per click / cost per conversion over the last 7 days against the 4 weeks before (CPA ends 2 days early),
   and conversions at zero for 3+ days while clicks continue; for Ad Grants accounts, the program's rules (see Ad
-  Grants Health). Connections: Google logins to reconnect, lost GA4 access
+  Grants Health). Competitors: new ads a followed competitor launched, from reads of the last 7 days (see Competitor
+  Ads). Connections: Google logins to reconnect, lost GA4 access
   (403), Ads accounts that can't sync, Ads data older than 36 hours. Alerts resolve on their own once the numbers are
   back to normal. Acknowledge / Reopen (analyst+, not for connection alerts): `POST/DELETE /api/anomalies/ack` saves
   in `anomaly_acks` (migration `20261006_anomaly_acks.sql`, RLS-no-policies, rows kept 180 days); a GA4 shift also
