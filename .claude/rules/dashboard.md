@@ -52,7 +52,8 @@ paths:
   each with its change vs the earlier period and the share of the step before, then the Purchase conversion rate
   (purchases per session), from one `/api/ga4/widgets` report (`parseFunnel`, `lib/extra-widgets.ts`, unit-tested).
   For a client whose Onboarding types include E-commerce, the default layout of the Google Analytics and AI Overview
-  pages has it right under the Summary scorecards (`defaultLayoutFor(page, { ecommerce })`, `ecommerce` on
+  pages has it right under the Summary scorecards and leaves out the Generate Lead scorecard
+  (`defaultLayoutFor(page, { ecommerce })`, `ecommerce` on
   `GET /api/clients`); a layout already saved keeps what it has (add it from Customize, or Reset to default).
 - Monthly goals card (widget `goals`, after the scorecards in the Google Analytics page's default layout, not AI
   Overview's): the client's goals for a month and their pacing, with its own month picker (see Monthly goals). Not on

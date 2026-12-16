@@ -37,6 +37,8 @@ describe("Ecommerce summary", () => {
     const first = main.findIndex((id) => !id.startsWith("sc."));
     expect(main[first]).toBe("ecommerce");
     expect(main[first + 1]).toBe("goals");
+    expect(main).not.toContain("sc.generateLead");
+    expect(defaultLayoutFor({ kind: "main" })).toContain("sc.generateLead");
     expect(defaultLayoutFor({ kind: "ai" }, { ecommerce: true })).toContain("ecommerce");
     expect(defaultLayoutFor({ kind: "main" })).toEqual(DEFAULT_LAYOUT);
     expect(defaultLayoutFor({ kind: "custom", id: "abc12345" }, { ecommerce: true })).toEqual([]);
