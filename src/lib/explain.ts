@@ -19,7 +19,7 @@ export type ExplainMetricId =
   | "views" | "totalUsers" | "newUsers" | "returningUsers" | "sessions" | "engagedSessions"
   | "engagementRate" | "bounceRate" | "avgDuration" | "viewsPerSession"
   | "keyEvents" | "eventCount" | "generateLead"
-  | "itemViews" | "addToCarts" | "checkouts" | "purchases" | "purchaseRate";
+  | "itemViews" | "addToCarts" | "checkouts" | "purchases" | "purchaseRate" | "addToCartRate";
 
 export type ExplainFormat = "number" | "percent" | "duration" | "decimal";
 
@@ -71,6 +71,7 @@ export const EXPLAIN_METRICS: ExplainMetric[] = [
     id: "purchaseRate", label: "Purchase conversion rate", noun: "Purchase conversion rate", kind: "ratio", format: "percent",
     ga: ["ecommercePurchases", "sessions"],
   },
+  { id: "addToCartRate", label: "Add to cart rate", noun: "Add to cart rate", kind: "ratio", format: "percent", ga: ["addToCarts", "sessions"] },
 ];
 
 const METRIC_BY_ID = new Map(EXPLAIN_METRICS.map((m) => [m.id, m]));
@@ -113,6 +114,8 @@ export function partsOf(id: ExplainMetricId, v: Vals): Parts {
       return { num: g("screenPageViews"), den: g("sessions") };
     case "purchaseRate":
       return { num: g("ecommercePurchases"), den: g("sessions") };
+    case "addToCartRate":
+      return { num: g("addToCarts"), den: g("sessions") };
     default:
       return { num: g(explainMetric(id).ga[0]), den: 0 };
   }
@@ -255,6 +258,7 @@ const SCORECARD_METRICS: Record<string, ExplainMetricId> = {
   "sc.checkouts": "checkouts",
   "sc.purchases": "purchases",
   "sc.purchaseRate": "purchaseRate",
+  "sc.addToCartRate": "addToCartRate",
 };
 
 // The metric dropdowns the dashboard keeps per card.

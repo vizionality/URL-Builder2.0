@@ -162,6 +162,7 @@ const EXTRA_SCORE_LABELS: Record<string, string> = {
   "sc.checkouts": "Begin checkout",
   "sc.purchases": "Purchase",
   "sc.purchaseRate": "Purchase conversion rate",
+  "sc.addToCartRate": "Add to cart rate",
 };
 // One summary scorecard by widget id.
 function ScorecardFor({

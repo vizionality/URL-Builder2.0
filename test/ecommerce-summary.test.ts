@@ -13,11 +13,12 @@ const ctx = { current: [], withPrev: [{ startDate: "a", endDate: "b" }], keyMetr
 
 describe("Ecommerce summary", () => {
   it("is five scorecards served with the other extra widgets", () => {
-    expect(ECOMMERCE_SCORECARDS).toEqual(["sc.itemViews", "sc.addToCarts", "sc.checkouts", "sc.purchases", "sc.purchaseRate"]);
+    expect(ECOMMERCE_SCORECARDS).toEqual(["sc.itemViews", "sc.addToCarts", "sc.checkouts", "sc.purchases", "sc.purchaseRate", "sc.addToCartRate"]);
     for (const id of ECOMMERCE_SCORECARDS) expect(EXTRA_WIDGET_IDS).toContain(id);
     const metric = (id: string) => (EXTRA_SPECS[id].body(ctx) as { metrics: { name: string }[] }).metrics.map((m) => m.name);
     expect(metric("sc.itemViews")).toEqual(["itemViewEvents"]);
     expect(metric("sc.purchaseRate")).toEqual(["ecommercePurchases", "sessions"]);
+    expect(metric("sc.addToCartRate")).toEqual(["addToCarts", "sessions"]);
   });
 
   it("works out purchases per session as a percent", () => {
@@ -28,7 +29,7 @@ describe("Ecommerce summary", () => {
   it("keeps its own row, apart from the Summary", () => {
     const layout = ["sc.views", "sc.sessions", ...ECOMMERCE_SCORECARDS, "goals"];
     const blocks = layoutBlocks(layout);
-    expect(blocks.map((b) => (b.kind === "scorecards" ? `${b.group}:${b.ids.length}` : b.kind))).toEqual(["summary:2", "ecommerce:5", "widget"]);
+    expect(blocks.map((b) => (b.kind === "scorecards" ? `${b.group}:${b.ids.length}` : b.kind))).toEqual(["summary:2", "ecommerce:6", "widget"]);
     expect(normalizeLayout(layout, {}).ids).toEqual(layout);
     // A summary scorecard added later still joins the Summary row.
     expect(layoutBlocks([...layout, "sc.newUsers"])[0]).toEqual({ kind: "scorecards", group: "summary", ids: ["sc.views", "sc.sessions", "sc.newUsers"] });
@@ -37,8 +38,8 @@ describe("Ecommerce summary", () => {
   it("sits under the Summary in an e-commerce client's default dashboard, without Generate Lead", () => {
     const main = defaultLayoutFor({ kind: "main" }, { ecommerce: true });
     const first = main.indexOf("sc.itemViews");
-    expect(main.slice(first, first + 5)).toEqual(ECOMMERCE_SCORECARDS);
-    expect(main[first + 5]).toBe("goals");
+    expect(main.slice(first, first + 6)).toEqual(ECOMMERCE_SCORECARDS);
+    expect(main[first + 6]).toBe("goals");
     expect(main).not.toContain("sc.generateLead");
     expect(defaultLayoutFor({ kind: "main" })).toEqual(DEFAULT_LAYOUT);
     expect(defaultLayoutFor({ kind: "ai" }, { ecommerce: true })).toContain("sc.purchaseRate");
@@ -52,5 +53,7 @@ describe("Ecommerce summary", () => {
     expect(metricInQuestion("why did purchases drop in october")).toBe("purchases");
     expect(metricInQuestion("what happened to add to carts last week")).toBe("addToCarts");
     expect(metricInQuestion("purchase conversion rate in Q3")).toBe("purchaseRate");
+    expect(metricInQuestion("why is the add to cart rate down")).toBe("addToCartRate");
+    expect(askMetricFor("sc.addToCartRate")).toBe("addToCartRate");
   });
 });

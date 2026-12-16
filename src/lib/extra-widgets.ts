@@ -39,10 +39,10 @@ function score(metric: (c: Ctx) => string, format: ScoreData["format"], scale = 
   };
 }
 
-// Purchases per session, as a percent, with the previous period.
-function purchaseRate(): Spec {
+// An event per session (purchases, add to carts), as a percent, with the previous period.
+function perSessionRate(metric: string): Spec {
   return {
-    body: (c) => ({ dateRanges: c.withPrev, metrics: [{ name: "ecommercePurchases" }, { name: "sessions" }], ...c.filter }),
+    body: (c) => ({ dateRanges: c.withPrev, metrics: [{ name: metric }, { name: "sessions" }], ...c.filter }),
     parse: (rows) => {
       const at = (range: string) => rows.find((r) => r.dimensionValues?.some((d) => d.value === range));
       const rate = (r: RawRow | undefined) => (r && mv(r, 1) > 0 ? (mv(r, 0) / mv(r, 1)) * 100 : 0);
@@ -102,7 +102,8 @@ export const EXTRA_SPECS: Record<string, Spec> = {
   "sc.addToCarts": score(name("addToCarts"), "number"),
   "sc.checkouts": score(name("checkouts"), "number"),
   "sc.purchases": score(name("ecommercePurchases"), "number"),
-  "sc.purchaseRate": purchaseRate(),
+  "sc.purchaseRate": perSessionRate("ecommercePurchases"),
+  "sc.addToCartRate": perSessionRate("addToCarts"),
   device: list("deviceCategory", "sessions", 10),
   newVsReturning: list("newVsReturning", "totalUsers", 5),
   browser: list("browser", "sessions", 8),
