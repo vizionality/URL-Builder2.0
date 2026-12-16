@@ -143,7 +143,7 @@ export default function PrivacyPage() {
         Google Ads search terms of the last 30 days (or, without any, asks Claude for likely searches from the
         client&rsquo;s name, website, sector and its homepage&rsquo;s title and description) for your team to
         edit; only when someone clicks Find who advertises are those searches, up to 5, and the area they
-        type sent to SearchApi, which runs them on Google and returns the ads shown. Nothing else about you,
+        type or pick from the places the client&rsquo;s Google Ads campaigns target sent to SearchApi, which runs them on Google and returns the ads shown. Nothing else about you,
         your clients or their data goes to SearchApi.
       </p>
 

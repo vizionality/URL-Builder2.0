@@ -154,3 +154,62 @@ export function advertisersFrom(results: { phrase: string; ads: unknown }[], exc
     .slice(0, 15)
     .map((a) => ({ domain: a.domain, name: a.name, count: a.count, phrases: a.phrases, title: a.title }));
 }
+
+// The areas a client's campaigns target, for Suggest competitors' area: each
+// enabled campaign's location targets (radius targets have no place name, so
+// they're left out), named as Google names them ("Providence,Rhode Island,United
+// States"), which is also how SearchApi takes a location.
+const GEO = /^geoTargetConstants\/[0-9]{1,15}$/;
+export const MAX_AREA_IDS = 100;
+export const AREAS_QUERY =
+  "SELECT campaign.id, campaign_criterion.location.geo_target_constant, campaign.status, campaign_criterion.status, " +
+  "campaign_criterion.type, campaign_criterion.negative FROM campaign_criterion WHERE campaign.status = 'ENABLED' AND " +
+  "campaign_criterion.status != 'REMOVED' AND campaign_criterion.type = 'LOCATION' AND campaign_criterion.negative = FALSE";
+
+type Row = Record<string, unknown>;
+const o = (v: unknown): Row => (v && typeof v === "object" && !Array.isArray(v) ? (v as Row) : {});
+
+// Location ids and how many campaigns target each, most first.
+export function areaTargets(rows: Row[]): { geo: string; campaigns: number }[] {
+  const by = new Map<string, Set<string>>();
+  for (const r of rows) {
+    const geo = o(o(o(r).campaignCriterion).location).geoTargetConstant;
+    const campaign = String(o(o(r).campaign).id ?? "");
+    if (typeof geo !== "string" || !GEO.test(geo)) continue;
+    (by.get(geo) ?? by.set(geo, new Set()).get(geo)!).add(campaign);
+  }
+  return [...by.entries()].map(([geo, c]) => ({ geo, campaigns: c.size })).sort((a, b) => b.campaigns - a.campaigns || a.geo.localeCompare(b.geo)).slice(0, MAX_AREA_IDS);
+}
+
+export function geoNamesQuery(geos: string[]): string | null {
+  const ids = geos.filter((g) => GEO.test(g));
+  if (!ids.length) return null;
+  return (
+    "SELECT geo_target_constant.resource_name, geo_target_constant.canonical_name, geo_target_constant.target_type " +
+    `FROM geo_target_constant WHERE geo_target_constant.resource_name IN (${ids.map((g) => `'${g}'`).join(", ")})`
+  );
+}
+
+export type CampaignArea = { name: string; type: string; campaigns: number };
+
+// Each targeted place by name; countries last (too broad for a local search).
+export function campaignAreas(targets: { geo: string; campaigns: number }[], geoRows: Row[]): CampaignArea[] {
+  const names = new Map<string, { name: string; type: string }>();
+  for (const r of geoRows) {
+    const g = o(o(r).geoTargetConstant);
+    if (typeof g.resourceName === "string" && typeof g.canonicalName === "string" && g.canonicalName.trim()) {
+      names.set(g.resourceName, { name: g.canonicalName.trim().slice(0, 120), type: typeof g.targetType === "string" ? g.targetType : "" });
+    }
+  }
+  const by = new Map<string, CampaignArea>();
+  for (const t of targets) {
+    const n = names.get(t.geo);
+    if (!n) continue;
+    const cur = by.get(n.name) ?? { name: n.name, type: n.type, campaigns: 0 };
+    cur.campaigns += t.campaigns;
+    by.set(n.name, cur);
+  }
+  return [...by.values()].sort(
+    (a, b) => Number(a.type === "Country") - Number(b.type === "Country") || b.campaigns - a.campaigns || a.name.localeCompare(b.name)
+  );
+}

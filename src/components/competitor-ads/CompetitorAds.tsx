@@ -371,7 +371,25 @@ function Suggest({ configured, onPick }: { configured: boolean; onPick: (a: Adve
   const [area, setArea] = useState("");
   const [found, setFound] = useState<Advertiser[] | null>(null);
   const [searched, setSearched] = useState(0);
-  const [busy, setBusy] = useState<"phrases" | "find" | null>(null);
+  const [busy, setBusy] = useState<"phrases" | "find" | "areas" | null>(null);
+  // The places the client's campaigns target (null until asked).
+  const [areas, setAreas] = useState<{ name: string; campaigns: number }[] | null>(null);
+  const [areasNote, setAreasNote] = useState<string | null>(null);
+
+  async function loadAreas() {
+    setBusy("areas");
+    setError(null);
+    try {
+      const d = await fetch(api("/api/competitors/areas")).then(readJson);
+      setAreas(d.areas ?? []);
+      setAreasNote(d.note ?? null);
+      if (d.areas?.length && !area.trim()) setArea(d.areas[0].name);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't read the campaigns' areas.");
+    } finally {
+      setBusy(null);
+    }
+  }
   const [error, setError] = useState<string | null>(null);
 
   async function start() {
@@ -442,14 +460,34 @@ function Suggest({ configured, onPick }: { configured: boolean; onPick: (a: Adve
             <span className="text-zinc-700">Area (optional)</span>
             <input value={area} onChange={(e) => setArea(e.target.value)} maxLength={80} placeholder="e.g. Providence, Rhode Island" className={`${input} mt-1`} />
           </label>
+          {areas === null ? (
+            <button type="button" onClick={loadAreas} disabled={busy !== null} className="inline-flex items-center gap-1.5 text-sm font-medium text-green-700 hover:underline disabled:opacity-50">
+              {busy === "areas" && <Loader2 size={14} className="animate-spin" aria-hidden />}
+              Use areas from my campaigns
+            </button>
+          ) : areas.length === 0 ? (
+            <p className="text-xs text-zinc-500">{areasNote ?? "No areas found in the campaigns."}</p>
+          ) : (
+            <div className="flex flex-wrap gap-1.5">
+              {areas.map((a) => (
+                <button
+                  key={a.name}
+                  type="button"
+                  onClick={() => setArea(a.name)}
+                  title={`${a.campaigns} ${a.campaigns === 1 ? "campaign" : "campaigns"}`}
+                  className={`rounded-full border px-2.5 py-0.5 text-xs ${area === a.name ? "border-green-600 bg-green-50 text-green-800" : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50"}`}
+                >
+                  {a.name.replace(/,United States$/, "")}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="flex items-center gap-2">
             <button type="button" className={primary} disabled={busy !== null || count === 0} onClick={find}>
               {busy === "find" ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Search size={14} aria-hidden />}
               {busy === "find" ? "Searching Google…" : "Find who advertises"}
             </button>
-            <span className="text-xs text-zinc-500">{Math.min(count, 5)} SearchApi {Math.min(count, 5) === 1 ? "search" : "searches"}</span>
           </div>
-          <p className="text-xs text-zinc-500">These searches and the area go to SearchApi, which runs them on Google. Nothing else is sent.</p>
         </>
       )}
       {error && <p className="text-rose-700">{error}</p>}
