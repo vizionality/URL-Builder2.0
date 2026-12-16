@@ -44,7 +44,10 @@ paths:
   seconds, 300 KB). The team edits them and adds an optional area. POST (JSON only, 4 a minute) runs each search,
   up to 5, on Google through SearchApi (engine `google`, `optimization_strategy=ads`, `location` = the area) and
   ranks the advertisers in `ads[]` by how many searches they showed on (`advertisersFrom`; the client's own site and
-  followed websites left out). Use fills the name and website. "Use areas from my campaigns" (`GET
+  followed websites left out). Use fills the name and website. Ticking several (up to 10, Select all) and Add
+  selected sends `add_many` (`POST /api/competitors`: each by name and website only, Google ads; already followed
+  websites skipped, the 20 cap kept, one activity entry each), then the page refreshes them one at a time and stops
+  at the first problem (such as the refresh limit), saying how many are left. "Use areas from my campaigns" (`GET
   /api/competitors/areas`, analyst+, 4 a minute) reads, for up to 3 linked accounts, the places enabled campaigns
   target (`readCampaignAreas` in `lib/google-ads.ts`: two SELECT-only reads, call kind `audit`, interactive budget;
   `AREAS_QUERY`, `areaTargets`, `geoNamesQuery`, `campaignAreas`: location targets only, by Google's canonical
