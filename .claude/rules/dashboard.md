@@ -53,7 +53,7 @@ paths:
 - Data: `/api/ga4/overview` (scorecards, monthly, channel, states, geo, filter options) and
   `/api/ga4/breakdowns` (sources, pages, conversions). Per-user OAuth, computed on read.
   Pure formatters live in `lib/report.ts` (unit-tested).
-- Filters: search-and-select multi-selects (medium, session default channel group, campaign, source, page path)
+- Filters: search-and-select multi-selects (medium, channel: the session default channel group, campaign, source, page path)
   plus cross-filters set by clicking a chart (source/medium cells, landing page, channel slice, which ticks the
   channel group dropdown, Top States bar), shown as removable chips. Shared parsing in `lib/ga4-filters.ts`.
   The dropdown lists load with the report once per date range (`options=1`). A selected value a list doesn't
