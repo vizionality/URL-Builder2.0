@@ -147,6 +147,15 @@ export default function PrivacyPage() {
         your clients or their data goes to SearchApi.
       </p>
 
+      <p>
+        <strong>Who ranks for your searches.</strong>{" "}
+        For a client whose sector is Home services, when someone on your team clicks Refresh on the SEO tab,
+        the Service takes the client&rsquo;s top 5 Search Console searches of the last 28 days (leaving out
+        its own name) and sends those searches, and the area your team types, to SearchApi, which runs them
+        on Google and returns the first page of results. We keep those searches and results until the next
+        Refresh. Nothing else from Search Console goes to SearchApi.
+      </p>
+
       <h2>How we use information</h2>
       <ul>
         <li>
@@ -256,7 +265,8 @@ export default function PrivacyPage() {
           Google Analytics and Search Console data is read from Google when you open a page and isn&rsquo;t
           stored, except for the names and IDs of the properties and sites you pick, values you choose to
           import into UTM Options, AI answers and report summaries (which quote numbers), the alerts the
-          Service finds, and the record of what each daily email listed.
+          Service finds, the record of what each daily email listed, and, for Home services clients, the
+          top 5 Search Console searches saved with who ranks for them.
         </li>
         <li>Google Ads data is copied into our database every night so reports load quickly.</li>
         <li>
