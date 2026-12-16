@@ -133,6 +133,15 @@ export default function PrivacyPage() {
         on those pages. The tags set their own cookies.
       </p>
 
+      <p>
+        <strong>Competitor Ads.</strong>{" "}
+        When someone on your team follows a competitor, we save the name
+        they give it and the competitor&rsquo;s public Facebook page, Google advertiser or website, and, each
+        time they click Refresh, that competitor&rsquo;s public ads from the Meta Ad Library and the Google
+        Ads Transparency Center (text, images, links and dates). We read them through SearchApi, which gets
+        only those names, IDs and websites, never anything about you, your clients or their data.
+      </p>
+
       <h2>How we use information</h2>
       <ul>
         <li>
@@ -373,6 +382,7 @@ export default function PrivacyPage() {
             <li>Google Cloud (BigQuery): attribution tracking data</li>
             <li>Anthropic: AI features</li>
             <li>Resend: the daily email (your email address and what the email lists)</li>
+            <li>SearchApi: reading competitors&rsquo; public ads for Competitor Ads (only their names, IDs and websites)</li>
             <li>Cloudflare: bot checks on the sign-in forms</li>
           </ul>
         </li>
@@ -440,6 +450,7 @@ export default function PrivacyPage() {
           your account and checked each client: until your account is deleted.
         </li>
         <li>Attribution tracking data: 2 years.</li>
+        <li>Competitor Ads: a competitor&rsquo;s ads until the next Refresh replaces them, and the competitor until your team removes it.</li>
         <li>Server logs: a short period set by our hosting provider.</li>
       </ul>
       <p>

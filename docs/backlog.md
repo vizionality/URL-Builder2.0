@@ -7,6 +7,8 @@ done or newly parked. Last updated Dec 15, 2026.
 
 - Domain move, steps 5 and 6: redirect (308) `utmbuilder.vizionality.com` to `app.vizionality.com` and finish the
   switch (`docs/google-verification.md`, "Move the app to app.vizionality.com").
+- Competitor Ads: sign up at searchapi.io, add SEARCHAPI_API_KEY in Vercel and redeploy, and run
+  `supabase/migrations/20261223_competitors.sql` in Supabase.
 - Supabase Auth: set up custom SMTP, so sign-up and password emails come from your own domain.
 - Google Cloud: check whether the OAuth consent screen is in Testing or In production.
 - Submit the app for Google's verification (`docs/google-verification.md`).
@@ -119,6 +121,10 @@ stored, how it splits into PRs):
   account, which How we work rules out today: the owner's call later.
 
 ## Parked
+
+### Competitor Ads: next steps (built Dec 16)
+- Add TikTok and LinkedIn (SearchApi didn't cover them when built), Google ad images (the creative endpoint), and a
+  Google Sheets export. Verify the first real refresh: field names follow SearchApi's docs, checked only against them.
 
 ### Ask AI for a chart: next steps (built Dec 16)
 - Let Claude add filters (a channel, campaign or page) to the card it picks, and offer Google Ads metrics from the
