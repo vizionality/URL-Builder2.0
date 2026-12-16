@@ -27,6 +27,8 @@ export async function GET() {
         gscSiteUrl: c.gsc_site_url,
         // Nonprofits get Ad Grants Health in the sidebar.
         nonprofit: isNonprofit(profileOf(c)),
+        // Home services clients get the SEO tab's competitors and local rankings.
+        homeServices: profileOf(c).sector === "home_services",
       })),
     });
   } catch (err) {

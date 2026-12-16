@@ -129,6 +129,17 @@ paths:
   `GET /api/gsc/report` (totals + previous period, daily, queries, pages, countries, devices). Pure helpers
   in `lib/gsc-report.ts` (unit-tested), API calls in `lib/gsc.ts`.
 
+- Who ranks for your searches (SEO tab, below the report, only for clients whose Onboarding sector is Home services,
+  `homeServices` on the client list; not on share links; `components/dashboard/SeoCompetitors.tsx`): `GET
+  /api/seo/competitors` (any team member; never a SearchApi request) reads the last refresh from `search_snapshots`
+  (kind `seo_competitors`, migration `20261224_search_snapshots.sql`, RLS-no-policies, only
+  `lib/search-snapshots-store.ts` queries it; until it runs, the card says to run it). `POST` (JSON only, analyst+,
+  3 a minute) takes the top 5 non-brand Search Console queries of the 28 days ending 2 days ago (`topQueries`, by
+  clicks then impressions, `brandWords`) and searches each on Google through SearchApi (engine `google`, `location`
+  = the optional area, which "Use areas from my campaigns" can fill) and keeps each query's first 10 organic results
+  (`rankingFor`, with where the client's own site shows). The card: the sites that show on the most searches
+  (`rivals`: searches, best and average spot) and each query's top 5 with the client's spot and Search Console's
+  average position. `lib/seo-competitors.ts` is pure and unit-tested. The privacy policy says what goes to SearchApi.
 - Key event suggestions: when Conversions is empty, the card lists the property's own events that look like
   conversions (`lib/key-event-suggestions.ts`, unit-tested rules) with a "Mark as key event" button.
   `GET /api/ga4/key-events` (events + suggestions), `POST` creates the key event via the Admin API (needs Editor
