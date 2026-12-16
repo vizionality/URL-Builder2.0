@@ -34,6 +34,12 @@ function setupError(e: unknown) {
   throw e;
 }
 
+// Meta's error code (and subcode) for the page: numbers only, never Meta's text.
+function metaErrorRef(e: MetaApiError): string {
+  if (e.code === null) return `HTTP ${e.status}`;
+  return `code ${e.code}${e.subcode !== null ? `, subcode ${e.subcode}` : ""}`;
+}
+
 // Reads the ad accounts the login can see; a refused token is marked so the
 // page (and later the sync) asks to reconnect.
 async function discover(me: AppUser, conn: MetaConnection, appSecret: string) {
@@ -53,7 +59,7 @@ async function discover(me: AppUser, conn: MetaConnection, appSecret: string) {
           ? "Meta asked us to slow down. Try again in a few minutes."
           : e.kind === "permission"
             ? "Meta refused to list ad accounts for this login. Check it still has access in Business Settings."
-            : "Couldn't reach Meta. Try again in a moment.",
+            : `Meta returned an error (${metaErrorRef(e)}). Try again in a moment, and if it keeps happening, send this code to support.`,
     };
   }
 }

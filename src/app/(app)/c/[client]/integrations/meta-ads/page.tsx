@@ -275,7 +275,7 @@ function Picker({
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by name, ID or business"
+            placeholder="Search by name or ID"
             className="min-w-0 flex-1 rounded-lg border border-zinc-200 px-3 py-1.5 sm:max-w-xs"
           />
           <button
