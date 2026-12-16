@@ -8,6 +8,7 @@
 // only the summary is saved (client_reports). lib/client-report-data.ts
 // gathers the numbers; this file shapes them, writes what Claude reads for
 // the summary, and the CSV.
+import type { LocalRanking, LocalSummary } from "@/lib/local-rankings";
 import { addDays, daysBetween, isIsoDate } from "@/lib/dates";
 import { campaignKey, isPlaceholderCampaign } from "@/lib/campaign-metrics";
 import {
@@ -569,7 +570,11 @@ export type MonthlyReport = {
   gsc: ReportGsc | SourceIssue;
   ads: ReportAds | SourceIssue;
   posts: ReportPosts;
+  // Home services clients: the latest Google Maps read (SEO tab's Refresh), whenever it was.
+  local?: ReportLocal | null;
 };
+
+export type ReportLocal = { readAt: string; area: string | null; rankings: LocalRanking[]; summary: LocalSummary };
 
 // Read for the summary only, never sent to the page.
 export type ReportExtras = {

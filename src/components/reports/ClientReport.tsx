@@ -10,6 +10,7 @@
 // (PortalReportContext). The page prints as the copy to send the client: no
 // app chrome or controls, and the client's wording where the screen has the
 // agency's (ForAudience).
+import { Stars, areaLabel } from "@/components/dashboard/LocalRankings";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -36,6 +37,7 @@ import {
   type DayPoint,
   type GscRowView,
   type MonthlyReport,
+  type ReportLocal,
   type ReportAds,
   type ReportAdsCampaign,
   type ReportGa4,
@@ -473,6 +475,7 @@ export function ReportBody({ report, isAdmin, canBuild, onRetry }: { report: Mon
       {report.goals && report.goals.lines.length > 0 && <GoalsSection goals={report.goals} />}
       {notSetUp(report.ga4) ? <AgencyOnly>{ga4}</AgencyOnly> : ga4}
       {!notSetUp(report.gsc) && <GscSection gsc={report.gsc} periods={report.periods} labels={labels} isAdmin={isAdmin} onRetry={onRetry} />}
+      {report.local && <LocalSection local={report.local} />}
       {!notSetUp(report.ads) && <AdsSection ads={report.ads} periods={report.periods} labels={labels} isAdmin={isAdmin} onRetry={onRetry} />}
       {noPosts ? <AgencyOnly>{posts}</AgencyOnly> : posts}
       {missing.length > 0 && (
@@ -707,6 +710,54 @@ function TrafficTable({ rows, name, vs, empty = "No sessions in these days." }: 
         </tbody>
       </table>
     </div>
+  );
+}
+
+// ---------- Google Maps (Home services) ----------
+
+function LocalSection({ local }: { local: ReportLocal }) {
+  const s = local.summary;
+  const read = new Date(local.readAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  return (
+    <Section title="Google Maps" note={`Read on ${read}${local.area ? ` for ${areaLabel(local.area)}` : ""}, for the top searches from Google search.`}>
+      <Card>
+        <p className="mb-3 text-sm text-zinc-700">
+          Found on {s.found} of {s.searches} searches{s.bestPosition ? `, best spot ${s.bestPosition}` : ""}
+          {s.rating != null && (
+            <>
+              {" · "}
+              <Stars rating={s.rating} reviews={s.reviews} />
+            </>
+          )}
+        </p>
+        <table className="w-full">
+          <thead>
+            <tr className="border-b border-zinc-200">
+              <th scope="col" className={`${th} text-left`}>Search</th>
+              <th scope="col" className={`${th} text-right`}>Spot</th>
+              <th scope="col" className={`${th} text-left`}>Top business</th>
+            </tr>
+          </thead>
+          <tbody>
+            {local.rankings.map((q) => (
+              <tr key={q.query} className="border-b border-zinc-100">
+                <td className="py-2 pr-3 text-left text-sm text-zinc-700">{q.query}</td>
+                <td className={td}>{q.yourPosition ?? "Not in top 20"}</td>
+                <td className="py-2 pr-3 text-left text-sm text-zinc-700">
+                  {q.top[0] ? (
+                    <span className="inline-flex flex-wrap items-center gap-2">
+                      {q.top[0].title} <Stars rating={q.top[0].rating} reviews={q.top[0].reviews} />
+                    </span>
+                  ) : (
+                    "-"
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Card>
+    </Section>
   );
 }
 
