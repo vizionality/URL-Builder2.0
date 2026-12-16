@@ -29,7 +29,7 @@ Standing rules from the owner, for every session:
 - Left sidebar: green logo block "UTMBuilder", subtitle "Campaign Tracker".
   Nav items with lucide-react icons (`lib/nav.ts`) in sections (`NAV_SECTIONS`, `navSections`; unit-tested), in
   order: under small headings, Reporting (Dashboard, Campaign Performance, Audiences, Reports, Signals, Screener), Plan
-  and build (UTM Builder, Campaign Plans, Content, Media Library, Impact Test) and Google Ads (Search Terms, Ad Grants
+  and build (UTM Builder, Campaign Plans, Content, Media Library, Impact Test, Competitor Ads) and Google Ads (Search Terms, Ad Grants
   Health only for a client whose Onboarding types include Nonprofit, `onlyFor`, Campaign Audit); then, each under the same grey line as the profile, Onboarding, Activity, Team, Clients; then
   Integrations. Items below a person's role are hidden, and so is a section left empty. The sidebar is the window's
   height and stays put while the page scrolls; its items scroll on their own when the window is short. Active item highlighted light green, also on the pages an item
@@ -55,6 +55,7 @@ true to the code in the same change, as this file was:
   Health (/ad-grants, structure checks, checklist, alerts) and Campaign Audit (/campaign-audit).
 - `media.md`: Media Library (/media) and Impact Test (/impact-test).
 - `campaign-performance.md`: Campaign Performance (/campaign-performance).
+- `competitor-ads.md`: Competitor Ads (/competitor-ads): competitors' public ads through SearchApi.
 - `audiences.md`: Audiences (/audiences): GA4 audiences, Google Ads audience results, suggestions.
 - `goals.md`: Monthly goals (Clients page and dashboard).
 - `reports.md`: Reports (/reports): the monthly report, Claude's summary, print, the portal's monthly reports.
@@ -114,6 +115,7 @@ true to the code in the same change, as this file was:
   AI, Ask AI, Content, report summaries and Campaign Plans. AI_MONTHLY_BUDGET_USD: optional, their shared spending
   cap per account per month (default 20). CRON_SECRET: Vercel sends it to cron routes (Google Ads nightly sync, the
   daily email). GOOGLE_ADS_DAILY_OPS: optional, the Cloud project's Google Ads operations a day (default 2880, Explorer).
+  SEARCHAPI_API_KEY: Competitor Ads (competitors' public ads through SearchApi; without it no ads are read).
   RESEND_API_KEY and EMAIL_FROM (e.g. `UTMBuilder <digest@yourdomain.com>`, on a domain verified in Resend): the daily
   email; without both, nothing is sent.
 

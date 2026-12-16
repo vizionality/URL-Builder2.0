@@ -69,6 +69,9 @@ export type ActivityDetails = {
   // Fix on the Campaign Audit: one setting changed on these campaigns.
   "ads.audit_fixed": { account: RefWithName; setting: string; to: string; campaigns: string[] };
   "clients.created": Nothing;
+  // Competitor Ads: a competitor followed for the client, or no longer.
+  "clients.competitor_added": { name: string };
+  "clients.competitor_removed": { name: string };
   "clients.locked": Nothing;
   "clients.unlocked": Nothing;
   // An admin let Claude see the client's Google Ads images when it picks
@@ -340,6 +343,8 @@ const SENTENCES: { [A in ActivityAction]: (d: Details, ctx: Ctx) => string } = {
     const to = strs(d.to);
     return to.length ? `Set the extra attribution conversion events to ${listOf(to, 5)}` : "Removed the extra attribution conversion events";
   },
+  "clients.competitor_added": (d) => `Added ${quote(str(d.name))} to Competitor Ads`,
+  "clients.competitor_removed": (d) => `Removed ${quote(str(d.name))} from Competitor Ads`,
   "ads.audit_fixed": (d) =>
     `Changed the ${str(d.setting).toLowerCase()} to ${quote(str(d.to))} in ${campaignsText(strs(d.campaigns))} (${adsAccounts([obj(d.account) ?? {}])})`,
   "ads.paused": (d) => {

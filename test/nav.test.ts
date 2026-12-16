@@ -18,6 +18,7 @@ describe("sidebar items", () => {
       "Content",
       "Media Library",
       "Impact Test",
+      "Competitor Ads",
       "Search Terms",
       "Ad Grants Health",
       "Campaign Audit",
@@ -34,14 +35,14 @@ describe("sidebar items", () => {
     const groups = (items: typeof NAV_ITEMS) => navSections(items).map((g) => [g.title, g.items.map((i) => i.label)]);
     expect(groups(NAV_ITEMS)).toEqual([
       ["Reporting", ["Dashboard", "Campaign Performance", "Audiences", "Reports", "Signals", "Screener"]],
-      ["Plan and build", ["UTM Builder", "Campaign Plans", "Content", "Media Library", "Impact Test"]],
+      ["Plan and build", ["UTM Builder", "Campaign Plans", "Content", "Media Library", "Impact Test", "Competitor Ads"]],
       ["Google Ads", ["Search Terms", "Ad Grants Health", "Campaign Audit"]],
       [null, ["Onboarding", "Activity", "Team", "Clients"]],
       [null, ["Integrations"]],
     ]);
     // A viewer has no UTM Builder, Clients alone under the line and no setup section.
     const viewer = groups(NAV_ITEMS.filter((i) => !i.minRole || i.minRole === "viewer"));
-    expect(viewer[1]).toEqual(["Plan and build", ["Campaign Plans", "Content", "Media Library", "Impact Test"]]);
+    expect(viewer[1]).toEqual(["Plan and build", ["Campaign Plans", "Content", "Media Library", "Impact Test", "Competitor Ads"]]);
     expect(viewer.slice(3)).toEqual([[null, ["Clients"]]]);
   });
 

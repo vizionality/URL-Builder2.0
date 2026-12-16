@@ -19,6 +19,7 @@ import {
   ClipboardList,
   HeartPulse,
   ClipboardCheck,
+  Binoculars,
 } from "lucide-react";
 
 export type NavItem = {
@@ -77,6 +78,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/content", scoped: true, label: "Content", icon: SquarePen, section: "build" },
   { href: "/media", scoped: true, label: "Media Library", icon: Images, section: "build" },
   { href: "/impact-test", scoped: true, label: "Impact Test", icon: FlaskConical, section: "build" },
+  { href: "/competitor-ads", scoped: true, label: "Competitor Ads", icon: Binoculars, section: "build" },
   { href: "/search-terms", scoped: true, label: "Search Terms", icon: Megaphone, section: "ads" },
   { href: "/ad-grants", scoped: true, label: "Ad Grants Health", icon: HeartPulse, section: "ads", onlyFor: "nonprofit" },
   { href: "/campaign-audit", scoped: true, label: "Campaign Audit", icon: ClipboardCheck, section: "ads" },
