@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AREAS_QUERY, areaTargets as areaTargetsOf, campaignAreas, geoNamesQuery, advertisersFrom, brandWords, cleanPhrase, pageSummary, phrasesAnswer, phrasesPrompt, seedPhrases } from "@/lib/competitor-suggest";
+import { sortAreas, AREAS_QUERY, areaTargets as areaTargetsOf, campaignAreas, geoNamesQuery, advertisersFrom, brandWords, cleanPhrase, pageSummary, phrasesAnswer, phrasesPrompt, seedPhrases } from "@/lib/competitor-suggest";
 
 describe("the searches to check", () => {
   const brand = brandWords("Hilltop Patio", "https://www.hilltoppatio.com");
@@ -109,5 +109,18 @@ describe("areas from the client's campaigns", () => {
     for (const f of ["campaign.status", "campaign_criterion.status", "campaign_criterion.type", "campaign_criterion.negative"]) {
       expect(AREAS_QUERY.split(" FROM ")[0]).toContain(f);
     }
+  });
+});
+
+describe("area order", () => {
+  it("puts cities and regions first, then postal codes, states and countries", () => {
+    const areas = [
+      { name: "United States", type: "Country", campaigns: 9 },
+      { name: "01451,Massachusetts,United States", type: "Postal Code", campaigns: 3 },
+      { name: "Massachusetts,United States", type: "State", campaigns: 5 },
+      { name: "Worcester,Massachusetts,United States", type: "City", campaigns: 1 },
+      { name: "Boston MA DMA", type: "DMA Region", campaigns: 2 },
+    ];
+    expect(sortAreas(areas).map((a) => a.type)).toEqual(["DMA Region", "City", "Postal Code", "State", "Country"]);
   });
 });
