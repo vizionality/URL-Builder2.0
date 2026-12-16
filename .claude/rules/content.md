@@ -81,3 +81,8 @@ paths:
   nobody else sees costs. Claude gets until 8 seconds before the route's 60-second limit; a call stopped there keeps
   the drafts it finished, and its cost counts either way (a call cut off part way at the most it can have cost, all
   the output it was allowed, as its thinking isn't counted until the end: `cutUsage`).
+- Find customer questions (under Key points; `components/CustomerQuestions.tsx`, shared with Campaign Plans): `GET
+  /api/questions?q=<topic>` (analyst+, 10 a minute) searches the topic, up to 120 characters, on Google through
+  SearchApi and returns up to 10 "People also ask" questions and 10 related searches (`questionsFrom`,
+  `lib/customer-questions.ts`, unit-tested). Ticked ones are added after the key points (`questionsBlock`, within its
+  limit), so Claude answers them in the next draft. Nothing is saved; only the topic goes to SearchApi.

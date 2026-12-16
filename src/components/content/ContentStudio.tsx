@@ -7,6 +7,8 @@
 // drafts and send them for approval; approvers approve them or send them
 // back with a note; writers then mark them as posted and follow their GA4
 // results. Viewers read and copy the saved ones.
+import { CustomerQuestions } from "@/components/CustomerQuestions";
+import { questionsBlock } from "@/lib/customer-questions";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Check, Loader2, Plus, Search, Send, Sparkles, SlidersHorizontal } from "lucide-react";
@@ -601,6 +603,7 @@ function Composer({
             className={inputClass}
             placeholder="Facts, results, offers or dates to include. Claude won't make any up: it leaves [placeholders] instead."
           />
+          <CustomerQuestions topic={topic} onAdd={(q, s) => setPoints((cur) => questionsBlock(cur, q, s, MAX_POINTS))} />
         </div>
         <div className="grid content-start gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
