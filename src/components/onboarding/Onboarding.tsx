@@ -8,7 +8,8 @@ import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
 import { api, useClientPath, useClientSlug } from "@/lib/client-scope";
 import { hasRole, useMe } from "@/lib/use-me";
-import { ORG_TYPES, PROFILE_MIGRATION, SECTORS, setupProgress, type OrgProfile, type OrgType, type SetupStep } from "@/lib/onboarding";
+import { PROFILE_MIGRATION, setupProgress, type OrgProfile, type SetupStep } from "@/lib/onboarding";
+import { OrgProfileFields } from "@/components/onboarding/OrgProfileFields";
 
 type Data = { client: { name: string; domain: string | null }; profile: OrgProfile; profileSetup: boolean; steps: SetupStep[] };
 
@@ -108,18 +109,10 @@ function ProfileCard({ profile, setup, onSaved }: { profile: OrgProfile; setup: 
   const me = useMe();
   const canEdit = hasRole(me, "admin");
   const slug = useClientSlug();
-  const [types, setTypes] = useState<OrgType[]>(profile.types);
-  const [main, setMain] = useState<OrgType | null>(profile.main);
-  const [sector, setSector] = useState<string>(profile.sector ?? "");
+  const [value, setValue] = useState<OrgProfile>(profile);
+  const { types, main, sector } = value;
   const [saving, setSaving] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
-
-  const toggle = (id: OrgType) => {
-    const next = types.includes(id) ? types.filter((t) => t !== id) : [...types, id];
-    setTypes(next);
-    if (!next.includes(main as OrgType)) setMain(next[0] ?? null);
-    else if (!main) setMain(id);
-  };
 
   const save = async () => {
     setSaving(true);
@@ -150,41 +143,7 @@ function ProfileCard({ profile, setup, onSaved }: { profile: OrgProfile; setup: 
         description="Pick every type that fits and mark the main one. A nonprofit gets the Google Ad Grants steps, and Claude suggests campaigns to suit in Campaign Plans."
       >
         {!setup && <p className="mb-3 text-sm text-zinc-600">An admin needs to run supabase/migrations/{PROFILE_MIGRATION} in Supabase to save this.</p>}
-        <fieldset disabled={!canEdit || !setup} className="space-y-2">
-          <legend className="sr-only">Organization type</legend>
-          {ORG_TYPES.map((t) => (
-            <div key={t.id} className="flex flex-wrap items-center gap-3 rounded-md border border-zinc-200 px-3 py-2">
-              <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2">
-                <input type="checkbox" className="mt-1 accent-green-600" checked={types.includes(t.id)} onChange={() => toggle(t.id)} />
-                <span>
-                  <span className="block text-sm font-medium text-zinc-900">{t.label}</span>
-                  <span className="block text-xs text-zinc-500">{t.text}</span>
-                </span>
-              </label>
-              {types.includes(t.id) && types.length > 1 && (
-                <label className="flex items-center gap-1.5 text-xs text-zinc-600">
-                  <input type="radio" name="main" className="accent-green-600" checked={main === t.id} onChange={() => setMain(t.id)} />
-                  Main
-                </label>
-              )}
-            </div>
-          ))}
-          <label className="block pt-2 text-sm font-medium text-zinc-900">
-            Sector
-            <select
-              value={sector}
-              onChange={(e) => setSector(e.target.value)}
-              className="mt-1 block w-full max-w-xs rounded-md border border-zinc-200 bg-white px-2 py-1.5 text-sm font-normal text-zinc-900 focus:border-green-500 focus:outline-none"
-            >
-              <option value="">Not set</option>
-              {SECTORS.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        </fieldset>
+        <OrgProfileFields value={value} onChange={setValue} disabled={!canEdit || !setup} />
         {canEdit && setup && (
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <button type="button" onClick={save} disabled={saving || !types.length} className={button}>

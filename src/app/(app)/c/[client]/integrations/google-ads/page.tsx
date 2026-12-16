@@ -5,7 +5,8 @@ import { AlertTriangle, CheckCircle2, Clock, Loader2, Plug, RefreshCw, Search } 
 import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
 import { BackToIntegrations } from "@/components/integrations/IntegrationIcons";
-import { api } from "@/lib/client-scope";
+import { api, useClientSlug } from "@/lib/client-scope";
+import { useClientList } from "@/lib/use-client-list";
 import { useMe } from "@/lib/use-me";
 import { atLeast } from "@/lib/roles";
 import { MAX_LINKED_ACCOUNTS, adsStatusMessage, formatCustomerId, isLinkable, type DiscoveredAccount } from "@/lib/google-ads-core";
@@ -180,6 +181,10 @@ function LinkedAccounts({
   const [syncing, setSyncing] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [grantSaving, setGrantSaving] = useState<string | null>(null);
+  // Ad Grants is for nonprofits: the box shows for them, or on an account already marked (to unmark it).
+  const slug = useClientSlug();
+  const list = useClientList();
+  const nonprofit = list && "clients" in list ? list.clients.find((c) => c.slug === slug)?.nonprofit === true : false;
   const [grantError, setGrantError] = useState<string | null>(null);
 
   // Marks an account as a Google Ad Grants account (only the app's own record:
@@ -264,7 +269,7 @@ function LinkedAccounts({
                 <p className="mt-0.5 text-xs text-zinc-400">
                   {[a.currencyCode, a.timeZone, a.loginEmail && `Read with ${a.loginEmail}`].filter(Boolean).join(" · ")}
                 </p>
-                {isAdmin && a.adGrants !== null ? (
+                {isAdmin && a.adGrants !== null && (nonprofit || a.adGrants) ? (
                   <label className="mt-2 inline-flex items-center gap-2 text-sm text-zinc-700">
                     <input
                       type="checkbox"
@@ -291,7 +296,7 @@ function LinkedAccounts({
           })}
         </ul>
       )}
-      {isAdmin && status.accounts.length > 0 && (
+      {isAdmin && status.accounts.length > 0 && (nonprofit || status.accounts.some((a) => a.adGrants)) && (
         <p className="mt-3 text-xs text-zinc-500">
           {status.accounts.some((a) => a.adGrants === null)
             ? "To mark Google Ad Grants accounts, run supabase/migrations/20261216_ad_grants.sql in Supabase, then refresh."

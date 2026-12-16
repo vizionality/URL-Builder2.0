@@ -6,7 +6,7 @@
 // reloads it after a change (Onboarding saving a client's organization type).
 import { useEffect, useSyncExternalStore } from "react";
 
-export type ClientListItem = { slug: string; name: string; domain: string | null; propertyId: string | null; nonprofit?: boolean; homeServices?: boolean };
+export type ClientListItem = { slug: string; name: string; domain: string | null; propertyId: string | null; nonprofit?: boolean; homeServices?: boolean; typed?: boolean };
 export type ClientList = { clients: ClientListItem[]; canAdd: boolean } | { error: string };
 
 let state: ClientList | null = null;
