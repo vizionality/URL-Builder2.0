@@ -14,7 +14,7 @@ paths:
   runs now, from the public Meta Ad Library and Google Ads Transparency Center, read through SearchApi
   (`lib/searchapi.ts`, `SEARCHAPI_API_KEY`, sent as a Bearer header in a JSON POST, 25-second timeout; errors become
   plain messages, `searchApiMessage`). SearchApi gets only the competitor's page ID, advertiser ID, website or the
-  name typed in a search, never client data. Checks never call it: tests use shaped fixtures.
+  name typed in a search, and, for suggestions, the searches and area the team sends (see below). Checks never call it: tests use shaped fixtures.
 - Data (migration `20261223_competitors.sql`, RLS-no-policies, only `lib/competitors-store.ts` queries it):
   `competitors` per owner + client (up to 20): the name, a Facebook page (id, name) and/or a Google advertiser ID or
   website, and the last refresh's ads (compact `CompetitorAd` list, at most 300) with when and any error. Until the
@@ -34,4 +34,15 @@ paths:
   formats, Google formats, a library with no ads) and `adsCsv`. The page: competitor chips, Add (search both
   libraries or type a website), Refresh and Remove (analysts and up), scorecards, what they don't run, filters
   (library, long-running, new), sort (longest running, newest) and ad cards with the image, days and links;
-  Export (CSV) writes the ads shown. Not yet: TikTok and LinkedIn, Google ad images, a Google Sheets export.
+  Export (CSV) writes the ads shown.
+- Suggest competitors (in Add; `lib/competitor-suggest.ts`, pure, unit-tested; `/api/competitors/suggest`, analyst+):
+  GET (6 a minute, no SearchApi request) lists up to 5 searches: the client's top non-brand Google Ads search terms
+  of the last 30 days (`seedPhrases`: clicks plus 5 per conversion, two words or more first, `brandWords` from the
+  client's name and domain), or without any, one Claude call (effort low, the shared AI budget, ai_usage feature
+  `competitor_phrases`; `PHRASES_SYSTEM`, `phrasesAnswer`) with the client's name, domain, sector and its homepage's
+  title and description (`pageSummary`, read in one pass; fetched over https from the client's own domain, 6
+  seconds, 300 KB). The team edits them and adds an optional area. POST (JSON only, 4 a minute) runs each search,
+  up to 5, on Google through SearchApi (engine `google`, `optimization_strategy=ads`, `location` = the area) and
+  ranks the advertisers in `ads[]` by how many searches they showed on (`advertisersFrom`; the client's own site and
+  followed websites left out). Use fills the name and website. The panel says the searches and area go to SearchApi
+  before the click, and the privacy policy says so. Not yet: TikTok and LinkedIn, Google ad images, a Google Sheets export.

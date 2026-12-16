@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ExternalLink, Loader2, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { ExternalLink, Loader2, Plus, RefreshCw, Search, Sparkles, Trash2, X } from "lucide-react";
 import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
 import { api } from "@/lib/client-scope";
@@ -360,6 +360,121 @@ function AdCard({ ad, today }: { ad: CompetitorAd; today: string }) {
 }
 
 type Found = { id: string; name: string; detail: string };
+type Advertiser = { domain: string; name: string; count: number; phrases: string[]; title: string };
+
+// Suggest competitors: the client's searches (its Google Ads search terms, or
+// Claude's from its website), then who advertises on them on Google.
+function Suggest({ configured, onPick }: { configured: boolean; onPick: (a: Advertiser) => void }) {
+  const [open, setOpen] = useState(false);
+  const [phrases, setPhrases] = useState("");
+  const [source, setSource] = useState<string | null>(null);
+  const [area, setArea] = useState("");
+  const [found, setFound] = useState<Advertiser[] | null>(null);
+  const [searched, setSearched] = useState(0);
+  const [busy, setBusy] = useState<"phrases" | "find" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function start() {
+    setOpen(true);
+    setBusy("phrases");
+    setError(null);
+    try {
+      const d = await fetch(api("/api/competitors/suggest")).then(readJson);
+      setPhrases((d.phrases ?? []).join("\n"));
+      setSource(
+        d.source === "ads"
+          ? "From this client's top Google Ads searches (last 30 days)."
+          : d.source === "ai"
+            ? "Claude's guess from the client's website. Edit them to match what customers search."
+            : (d.note ?? "Type the searches customers use, one per line.")
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't suggest searches.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function find() {
+    setBusy("find");
+    setError(null);
+    try {
+      const d = await fetch(api("/api/competitors/suggest"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phrases: phrases.split("\n"), area }),
+      }).then(readJson);
+      setFound(d.advertisers ?? []);
+      setSearched(d.searched ?? 0);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The search failed.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  if (!open) {
+    return (
+      <button type="button" className={btn} onClick={start} disabled={!configured}>
+        <Sparkles size={14} aria-hidden /> Suggest competitors
+      </button>
+    );
+  }
+  const count = phrases.split("\n").filter((p) => p.trim()).length;
+  return (
+    <div className="space-y-3 rounded-lg border border-zinc-200 bg-zinc-50 p-4 text-sm">
+      <div className="flex items-center justify-between">
+        <span className="font-medium text-zinc-800">Suggest competitors</span>
+        <button type="button" aria-label="Close suggestions" onClick={() => setOpen(false)} className="text-zinc-500 hover:text-zinc-800">
+          <X size={14} aria-hidden />
+        </button>
+      </div>
+      {busy === "phrases" ? (
+        <p className="flex items-center gap-2 text-zinc-500"><Loader2 size={14} className="animate-spin" aria-hidden /> Finding the searches to check…</p>
+      ) : (
+        <>
+          <label className="block">
+            <span className="text-zinc-700">Searches to check (one per line, up to 5)</span>
+            <textarea value={phrases} onChange={(e) => setPhrases(e.target.value)} rows={5} maxLength={500} className={`${input} mt-1 font-mono`} />
+          </label>
+          {source && <p className="text-xs text-zinc-500">{source}</p>}
+          <label className="block">
+            <span className="text-zinc-700">Area (optional)</span>
+            <input value={area} onChange={(e) => setArea(e.target.value)} maxLength={80} placeholder="e.g. Providence, Rhode Island" className={`${input} mt-1`} />
+          </label>
+          <div className="flex items-center gap-2">
+            <button type="button" className={primary} disabled={busy !== null || count === 0} onClick={find}>
+              {busy === "find" ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Search size={14} aria-hidden />}
+              {busy === "find" ? "Searching Google…" : "Find who advertises"}
+            </button>
+            <span className="text-xs text-zinc-500">{Math.min(count, 5)} SearchApi {Math.min(count, 5) === 1 ? "search" : "searches"}</span>
+          </div>
+          <p className="text-xs text-zinc-500">These searches and the area go to SearchApi, which runs them on Google. Nothing else is sent.</p>
+        </>
+      )}
+      {error && <p className="text-rose-700">{error}</p>}
+      {found && (
+        found.length === 0 ? (
+          <p className="text-zinc-500">No ads showed on those searches. Try broader searches or another area.</p>
+        ) : (
+          <ul className="divide-y divide-zinc-200 rounded-md border border-zinc-200 bg-white">
+            {found.map((a) => (
+              <li key={a.domain} className="flex items-center gap-3 px-3 py-2">
+                <div className="min-w-0 flex-1">
+                  <span className="block truncate font-medium text-zinc-900">{a.name}</span>
+                  <span className="block truncate text-xs text-zinc-500" title={a.phrases.join(", ")}>
+                    {a.domain} · ads on {a.count} of {searched} searches
+                  </span>
+                </div>
+                <button type="button" className={btn} onClick={() => onPick(a)}>Use</button>
+              </li>
+            ))}
+          </ul>
+        )
+      )}
+    </div>
+  );
+}
 
 function AddCompetitor({
   configured,
@@ -397,6 +512,14 @@ function AddCompetitor({
   return (
     <Card title="Add a competitor">
       <div className="space-y-4">
+        <Suggest
+          configured={configured}
+          onPick={(a) => {
+            setName(a.name);
+            setGoogle(null);
+            setDomain(a.domain);
+          }}
+        />
         <label className="block text-sm">
           <span className="font-medium text-zinc-700">Name</span>
           <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="e.g. Acme Outdoor" className={`${input} mt-1`} />
