@@ -1,0 +1,36 @@
+import { NextResponse } from "next/server";
+import { cronAuthorized } from "@/lib/cron-auth";
+import { MetaSetupError, metaAccountsToSync, pruneUnlinkedMeta } from "@/lib/meta-store";
+import { syncMetaAccounts } from "@/lib/meta-sync";
+
+export const maxDuration = 60;
+export const dynamic = "force-dynamic";
+
+// Nightly Meta Ads sync (after the Google Ads one): first deletes the results of
+// ad accounts no client shows any more, then reads every linked account's
+// daily campaign results from Meta (GET only), least recently synced first,
+// for about 45 seconds; whatever is left goes first the next night.
+export async function GET(req: Request) {
+  if (!process.env.CRON_SECRET) return NextResponse.json({ error: "CRON_SECRET is not set." }, { status: 500 });
+  if (!cronAuthorized(req)) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+  try {
+    const pruned = await pruneUnlinkedMeta();
+    const accounts = await metaAccountsToSync();
+    const { outcomes, remaining } = await syncMetaAccounts(accounts, 45_000);
+    const summary = {
+      pruned,
+      accounts: accounts.length,
+      synced: outcomes.length,
+      ok: outcomes.filter((o) => o.status === "ok").length,
+      rows: outcomes.reduce((n, o) => n + o.rows, 0),
+      problems: outcomes.filter((o) => o.status !== "ok").map((o) => ({ adAccountId: o.adAccountId, status: o.status })),
+      remaining,
+    };
+    console.log("meta-ads cron:", JSON.stringify(summary));
+    return NextResponse.json(summary);
+  } catch (e) {
+    if (e instanceof MetaSetupError) return NextResponse.json({ error: e.message }, { status: 500 });
+    console.error("meta-ads cron failed:", e instanceof Error ? e.message : e);
+    return NextResponse.json({ error: "Sync failed." }, { status: 500 });
+  }
+}

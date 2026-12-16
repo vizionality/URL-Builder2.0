@@ -112,8 +112,8 @@ true to the code in the same change, as this file was:
 - Server-only: SUPABASE_SERVICE_ROLE_KEY. GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET (GOOGLE_OAUTH_REDIRECT_URI
   optional). BIGQUERY_SA_KEY (BIGQUERY_PROJECT_ID optional): attribution storage. ANTHROPIC_API_KEY: Campaign Creator
   AI, Ask AI, Content, report summaries and Campaign Plans. AI_MONTHLY_BUDGET_USD: optional, their shared spending
-  cap per account per month (default 20). CRON_SECRET: Vercel sends it to cron routes (Google Ads nightly sync, the
-  competitor watch, the daily email). GOOGLE_ADS_DAILY_OPS: optional, the Cloud project's Google Ads operations a day (default 2880, Explorer).
+  cap per account per month (default 20). CRON_SECRET: Vercel sends it to cron routes (Google Ads nightly sync, the Meta Ads nightly sync,
+  the competitor watch, the daily email). GOOGLE_ADS_DAILY_OPS: optional, the Cloud project's Google Ads operations a day (default 2880, Explorer).
   SEARCHAPI_API_KEY: Competitor Ads (competitors' public ads through SearchApi; without it no ads are read).
   META_APP_ID, META_APP_SECRET, META_CONFIG_ID (the Login for Business configuration), META_REDIRECT_URI and
   META_TOKEN_KEY (encrypts the stored Meta token): Meta Ads, read-only.
