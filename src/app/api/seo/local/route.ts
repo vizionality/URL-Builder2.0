@@ -10,7 +10,7 @@ import { GscAccessError, searchAnalytics } from "@/lib/gsc";
 import { profileOf } from "@/lib/onboarding";
 import { brandWords, MAX_AREA_CHARS } from "@/lib/competitor-suggest";
 import { topQueries } from "@/lib/seo-competitors";
-import { localRanking, localSummary, mapsQuery, type LocalRanking } from "@/lib/local-rankings";
+import { localRanking, localSummary, mapsQuery, moveUpAdvice, type Listing, type LocalRanking } from "@/lib/local-rankings";
 import { getSnapshot, saveSnapshot, SnapshotsSetupError } from "@/lib/search-snapshots-store";
 import { SearchApiError, searchApi, searchApiConfigured } from "@/lib/searchapi";
 
@@ -28,8 +28,12 @@ export async function GET(req: NextRequest) {
   if (!client) return NextResponse.json({ error: "Client not found." }, { status: 404 });
   if (!homeServices(client)) return NextResponse.json({ state: "off" });
   try {
-    const row = await getSnapshot<Data>(me.id, client.id, "local_rankings");
+    const [row, listingRow] = await Promise.all([
+      getSnapshot<Data>(me.id, client.id, "local_rankings"),
+      getSnapshot<Listing>(me.id, client.id, "local_listing").catch(() => null),
+    ]);
     const rankings = row?.data?.rankings ?? [];
+    const listing = listingRow?.data ?? null;
     return NextResponse.json({
       state: "ok",
       configured: searchApiConfigured(),
@@ -37,7 +41,9 @@ export async function GET(req: NextRequest) {
       fetchedAt: row?.fetched_at ?? null,
       error: row?.error ?? null,
       rankings,
-      summary: localSummary(rankings),
+      listing,
+      summary: localSummary(rankings, listing),
+      advice: moveUpAdvice(rankings, listing, row?.area ?? null),
     });
   } catch (e) {
     if (e instanceof SnapshotsSetupError) return NextResponse.json({ state: "setup", error: e.message });
@@ -77,13 +83,14 @@ export async function POST(req: NextRequest) {
   }
   if (!queries.length) return NextResponse.json({ error: "Search Console has no non-brand searches for this site in the last 28 days." }, { status: 400 });
 
+  const listing = (await getSnapshot<Listing>(me.id, client.id, "local_listing").catch(() => null))?.data ?? null;
   const found = new Map<string, LocalRanking>();
   let lastError = "";
   await Promise.all(
     queries.map(async (q) => {
       try {
         const data = await searchApi({ engine: "google_maps", q: mapsQuery(q.query, area) }, req.signal);
-        found.set(q.query, localRanking(q.query, data.local_results, client));
+        found.set(q.query, localRanking(q.query, data.local_results, { name: client.name, domain: client.domain, listing }));
       } catch (e) {
         lastError = e instanceof SearchApiError ? e.message : "The search failed.";
       }

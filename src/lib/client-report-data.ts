@@ -23,7 +23,7 @@ import { ContentSetupError, postedInRange } from "@/lib/content-store";
 import { MAX_DRAFTS_PER_CLIENT, resultsFrom } from "@/lib/content";
 import { readClientData } from "@/lib/client-data-store";
 import { getSnapshot } from "@/lib/search-snapshots-store";
-import { localSummary, type LocalRanking } from "@/lib/local-rankings";
+import { localSummary, moveUpAdvice, type Listing, type LocalRanking } from "@/lib/local-rankings";
 import { profileOf } from "@/lib/onboarding";
 import { bulkSocialPosts, contentSocialPosts, dayPosted, socialPostResults, type PostTotals } from "@/lib/social-report";
 import {
@@ -132,10 +132,16 @@ export async function loadReport(o: LoadOptions): Promise<LoadedReport | null> {
 // read, or the table missing). Never a SearchApi request.
 async function readLocal(o: LoadOptions): Promise<MonthlyReport["local"]> {
   if (profileOf(o.client).sector !== "home_services") return null;
-  const row = await getSnapshot<{ rankings: LocalRanking[] }>(o.ownerId, o.client.id, "local_rankings").catch(() => null);
+  const [row, listingRow] = await Promise.all([
+    getSnapshot<{ rankings: LocalRanking[] }>(o.ownerId, o.client.id, "local_rankings").catch(() => null),
+    getSnapshot<Listing>(o.ownerId, o.client.id, "local_listing").catch(() => null),
+  ]);
   const rankings = row?.data?.rankings ?? [];
   if (!row?.fetched_at || !rankings.length) return null;
-  return { readAt: row.fetched_at, area: row.area, rankings, summary: localSummary(rankings) };
+  const listing = listingRow?.data ?? null;
+  // The 3 most useful steps; "pick your listing" is the agency's, not the client's.
+  const advice = moveUpAdvice(rankings, listing, row.area).filter((a) => a.id !== "listing").slice(0, 3);
+  return { readAt: row.fetched_at, area: row.area, rankings, summary: localSummary(rankings, listing), advice };
 }
 
 // ---------- GA4 ----------

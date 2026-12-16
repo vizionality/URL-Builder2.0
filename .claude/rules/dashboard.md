@@ -146,6 +146,17 @@ paths:
   in the search, `mapsQuery`) and keeps each one's first 20 places (`localRanking`: the client found by website,
   else by every word of its name; rating, reviews; top 5 kept) with `localSummary` (found on how many, best spot,
   rating and reviews). `lib/local-rankings.ts` is pure and unit-tested. The monthly report shows the latest read.
+  The search (`mapsQuery`): "near me" and the like are taken out, and the area is added unless the search already
+  names a place (`namesPlace`: it ends in a state's code, or has a word of the area in it). Your listing (analyst+;
+  `/api/seo/local/listing`: GET finds candidates by name and the area on Maps, one SearchApi search, 6 a minute;
+  POST saves the one picked as `search_snapshots` kind `local_listing`, migration `20261226_local_listing.sql`, or
+  clears it): once picked, every read matches the client by Google's place ID (`listingFrom`, `cleanListing`),
+  else by website or every word of its name. How to move up (`moveUpAdvice`, only what the read's numbers back,
+  linked to Google's local ranking help, `LOCAL_GUIDE`): pick your listing; not in the first 20 anywhere (a profile
+  checklist); reviews (the median of the top 3 where the client isn't in the top 3, when it has under 60% of it);
+  rating (0.2 or more under their median); category (the type 3+ of the businesses above it share that its listing
+  lacks); distance (10+ miles from those businesses' average location, with its best search); and service words
+  (repair, replacement, installation and the like in searches where it isn't in the top 3, and not in any where it is).
 - Key event suggestions: when Conversions is empty, the card lists the property's own events that look like
   conversions (`lib/key-event-suggestions.ts`, unit-tested rules) with a "Mark as key event" button.
   `GET /api/ga4/key-events` (events + suggestions), `POST` creates the key event via the Admin API (needs Editor

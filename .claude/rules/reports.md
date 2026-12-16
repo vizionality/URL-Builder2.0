@@ -32,7 +32,8 @@ paths:
 - Google Maps (Home services clients only, after Google search): the latest "Your place on Google Maps" read from the
   SEO tab, whenever it was, with its date and area (`readLocal` in `lib/client-report-data.ts`, `local` on the report,
   never a SearchApi request): found on how many searches, best spot, rating and reviews, and each search's spot with
-  the top business. Not in the summary or the CSV.
+  the top business, then up to 3 "How to move up" steps (`moveUpAdvice`, without "pick your listing"). Not in the
+  summary or the CSV.
 - Summary at the top: `client_reports` (migration `20261015_client_reports.sql`, RLS-no-policies, only
   `lib/client-report-store.ts` queries it), one per client and month: the text (up to 6,000 characters), who wrote or
   edited it and when, and the last day of data it was written from (a note says when the report has run on since).
