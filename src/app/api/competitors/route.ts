@@ -160,6 +160,36 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ competitor: view(row, today) });
     }
 
+    // Several suggestions at once: each by name and website (Google only).
+    if (body.action === "add_many") {
+      const items = Array.isArray(body.items) ? body.items.slice(0, 10) : [];
+      const existing = await listCompetitors(me.id, client.id);
+      const have = new Set(existing.map((c) => c.google_domain).filter(Boolean));
+      const room = MAX_COMPETITORS - existing.length;
+      const added: CompetitorRow[] = [];
+      for (const raw of items) {
+        if (added.length >= room) break;
+        const it = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+        const domain = cleanDomain(it.googleDomain);
+        const name = text(it.name, 120) || domain || "";
+        if (!domain || !name || have.has(domain)) continue;
+        have.add(domain);
+        added.push(
+          await addCompetitor(me.id, client.id, { name, meta_page_id: null, meta_page_name: null, google_advertiser_id: null, google_domain: domain }, me.email || null)
+        );
+      }
+      if (!added.length) {
+        return NextResponse.json(
+          { error: room <= 0 ? `Up to ${MAX_COMPETITORS} competitors per client.` : "Those are already followed." },
+          { status: 400 }
+        );
+      }
+      after(() => {
+        for (const c of added) recordActivity(me, "clients.competitor_added", { name: c.name }, client);
+      });
+      return NextResponse.json({ competitors: added.map((c) => view(c, today)), skipped: items.length - added.length });
+    }
+
     const id = text(body.id, 40);
     if (!/^[0-9a-f-]{36}$/.test(id)) return NextResponse.json({ error: "Competitor not found." }, { status: 404 });
 

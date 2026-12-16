@@ -102,6 +102,24 @@ export function CompetitorAds() {
     }
   }
 
+  // After adding several: read each one's ads in turn; stop at the first
+  // problem (such as the refresh limit) and say what's left.
+  async function refreshEach(cs: Competitor[]) {
+    setBusy("refresh");
+    setActionError(null);
+    for (let i = 0; i < cs.length; i++) {
+      try {
+        const d = await post("refresh", { id: cs[i].id });
+        if (d.competitor) replace(d.competitor);
+      } catch (e) {
+        const left = cs.length - i;
+        setActionError(`${e instanceof Error ? e.message : "Refresh failed."} ${left} still to read: click Refresh on each in a minute.`);
+        break;
+      }
+    }
+    setBusy(null);
+  }
+
   async function remove(c: Competitor) {
     setBusy("remove");
     setActionError(null);
@@ -186,6 +204,14 @@ export function CompetitorAds() {
               <AddCompetitor
                 configured={data.configured}
                 onClose={() => setAdding(false)}
+                onAddMany={async (items) => {
+                  const d = await post("add_many", { items });
+                  const added: Competitor[] = d.competitors ?? [];
+                  setData((cur) => (cur?.state === "ok" ? { ...cur, competitors: [...cur.competitors, ...added] } : cur));
+                  if (added[0]) setPicked(added[0].id);
+                  setAdding(false);
+                  if (data.configured) void refreshEach(added);
+                }}
                 onAdd={async (payload) => {
                   const d = await post("add", payload);
                   setData((cur) => (cur?.state === "ok" ? { ...cur, competitors: [...cur.competitors, d.competitor] } : cur));
@@ -364,7 +390,29 @@ type Advertiser = { domain: string; name: string; count: number; phrases: string
 
 // Suggest competitors: the client's searches (its Google Ads search terms, or
 // Claude's from its website), then who advertises on them on Google.
-function Suggest({ configured, onPick }: { configured: boolean; onPick: (a: Advertiser) => void }) {
+function Suggest({
+  configured,
+  onPick,
+  onAddMany,
+}: {
+  configured: boolean;
+  onPick: (a: Advertiser) => void;
+  onAddMany: (list: Advertiser[]) => Promise<void>;
+}) {
+  // Suggestions ticked to add together (by website).
+  const [ticked, setTicked] = useState<string[]>([]);
+  const [adding, setAdding] = useState(false);
+  const toggle = (d: string) => setTicked((cur) => (cur.includes(d) ? cur.filter((x) => x !== d) : cur.length >= 10 ? cur : [...cur, d]));
+  async function addTicked(list: Advertiser[]) {
+    setAdding(true);
+    setError(null);
+    try {
+      await onAddMany(list.filter((a) => ticked.includes(a.domain)));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't add them.");
+      setAdding(false);
+    }
+  }
   const [open, setOpen] = useState(false);
   const [phrases, setPhrases] = useState("");
   const [source, setSource] = useState<string | null>(null);
@@ -506,6 +554,14 @@ function Suggest({ configured, onPick }: { configured: boolean; onPick: (a: Adve
           <ul className="divide-y divide-zinc-200 rounded-md border border-zinc-200 bg-white">
             {found.map((a) => (
               <li key={a.domain} className="flex items-center gap-3 px-3 py-2">
+                <input
+                  type="checkbox"
+                  checked={ticked.includes(a.domain)}
+                  onChange={() => toggle(a.domain)}
+                  disabled={!ticked.includes(a.domain) && ticked.length >= 10}
+                  aria-label={`Select ${a.name}`}
+                  className="h-4 w-4 accent-green-600"
+                />
                 <div className="min-w-0 flex-1">
                   <span className="block truncate font-medium text-zinc-900">{a.name}</span>
                   <span className="block truncate text-xs text-zinc-500" title={a.phrases.join(", ")}>
@@ -527,6 +583,22 @@ function Suggest({ configured, onPick }: { configured: boolean; onPick: (a: Adve
           </ul>
         )
       )}
+      {found && found.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className={primary} disabled={ticked.length === 0 || adding} onClick={() => addTicked(found)}>
+            {adding ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Plus size={14} aria-hidden />}
+            {adding ? "Adding…" : ticked.length ? `Add ${ticked.length} selected` : "Add selected"}
+          </button>
+          <button
+            type="button"
+            className="text-sm font-medium text-green-700 hover:underline"
+            onClick={() => setTicked(ticked.length ? [] : found.slice(0, 10).map((a) => a.domain))}
+          >
+            {ticked.length ? "Clear" : "Select all"}
+          </button>
+          <span className="text-xs text-zinc-500">Added by website (Google ads); add a Facebook page with Use.</span>
+        </div>
+      )}
     </div>
   );
 }
@@ -535,10 +607,12 @@ function AddCompetitor({
   configured,
   onClose,
   onAdd,
+  onAddMany,
 }: {
   configured: boolean;
   onClose: () => void;
   onAdd: (payload: Record<string, unknown>) => Promise<void>;
+  onAddMany: (items: { name: string; googleDomain: string }[]) => Promise<void>;
 }) {
   const [name, setName] = useState("");
   const [meta, setMeta] = useState<Found | null>(null);
@@ -571,6 +645,7 @@ function AddCompetitor({
       <div className="space-y-4">
         <Suggest
           configured={configured}
+          onAddMany={(list) => onAddMany(list.map((a) => ({ name: a.name, googleDomain: a.domain })))}
           onPick={(a) => {
             setName(a.name);
             setGoogle(null);
