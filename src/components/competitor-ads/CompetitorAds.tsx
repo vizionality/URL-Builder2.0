@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExternalLink, Loader2, Plus, RefreshCw, Search, Sparkles, Trash2, X } from "lucide-react";
 import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
@@ -370,6 +370,9 @@ function Suggest({ configured, onPick }: { configured: boolean; onPick: (a: Adve
   const [source, setSource] = useState<string | null>(null);
   const [area, setArea] = useState("");
   const [found, setFound] = useState<Advertiser[] | null>(null);
+  // The suggestion last used (its row says so), and whether every area chip shows.
+  const [used, setUsed] = useState<string | null>(null);
+  const [allAreas, setAllAreas] = useState(false);
   const [searched, setSearched] = useState(0);
   const [busy, setBusy] = useState<"phrases" | "find" | "areas" | null>(null);
   // The places the client's campaigns target (null until asked).
@@ -469,7 +472,7 @@ function Suggest({ configured, onPick }: { configured: boolean; onPick: (a: Adve
             <p className="text-xs text-zinc-500">{areasNote ?? "No areas found in the campaigns."}</p>
           ) : (
             <div className="flex flex-wrap gap-1.5">
-              {areas.map((a) => (
+              {(allAreas ? areas : areas.slice(0, 12)).map((a) => (
                 <button
                   key={a.name}
                   type="button"
@@ -477,9 +480,14 @@ function Suggest({ configured, onPick }: { configured: boolean; onPick: (a: Adve
                   title={`${a.campaigns} ${a.campaigns === 1 ? "campaign" : "campaigns"}`}
                   className={`rounded-full border px-2.5 py-0.5 text-xs ${area === a.name ? "border-green-600 bg-green-50 text-green-800" : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50"}`}
                 >
-                  {a.name.replace(/,United States$/, "")}
+                  {a.name.replace(/,United States$/, "").replace(/,/g, ", ")}
                 </button>
               ))}
+              {areas.length > 12 && (
+                <button type="button" onClick={() => setAllAreas((v) => !v)} className="px-1 text-xs font-medium text-green-700 hover:underline">
+                  {allAreas ? "Show fewer" : `Show all ${areas.length}`}
+                </button>
+              )}
             </div>
           )}
           <div className="flex items-center gap-2">
@@ -504,7 +512,16 @@ function Suggest({ configured, onPick }: { configured: boolean; onPick: (a: Adve
                     {a.domain} · ads on {a.count} of {searched} searches
                   </span>
                 </div>
-                <button type="button" className={btn} onClick={() => onPick(a)}>Use</button>
+                <button
+                  type="button"
+                  className={used === a.domain ? `${btn} border-green-600 text-green-700` : btn}
+                  onClick={() => {
+                    setUsed(a.domain);
+                    onPick(a);
+                  }}
+                >
+                  {used === a.domain ? "Added below" : "Use"}
+                </button>
               </li>
             ))}
           </ul>
@@ -527,6 +544,8 @@ function AddCompetitor({
   const [meta, setMeta] = useState<Found | null>(null);
   const [google, setGoogle] = useState<Found | null>(null);
   const [domain, setDomain] = useState("");
+  const [flash, setFlash] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -555,12 +574,27 @@ function AddCompetitor({
           onPick={(a) => {
             setName(a.name);
             setGoogle(null);
+            setMeta(null);
             setDomain(a.domain);
+            setFlash(true);
+            // The form is below the list: bring it into view and point at it.
+            requestAnimationFrame(() => {
+              nameRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+              nameRef.current?.focus({ preventScroll: true });
+            });
+            window.setTimeout(() => setFlash(false), 2000);
           }}
         />
         <label className="block text-sm">
           <span className="font-medium text-zinc-700">Name</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="e.g. Acme Outdoor" className={`${input} mt-1`} />
+          <input
+            ref={nameRef}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={120}
+            placeholder="e.g. Acme Outdoor"
+            className={`${input} mt-1 transition-shadow ${flash ? "ring-2 ring-green-500" : ""}`}
+          />
         </label>
         <Finder
           kind="meta"

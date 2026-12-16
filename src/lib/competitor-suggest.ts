@@ -192,6 +192,15 @@ export function geoNamesQuery(geos: string[]): string | null {
 
 export type CampaignArea = { name: string; type: string; campaigns: number };
 
+// Places a local search reads best in first: cities and regions, then postal
+// codes, then states, then countries (too broad).
+const AREA_RANK: Record<string, number> = { "Postal Code": 1, State: 2, Province: 2, Country: 3 };
+export function sortAreas<T extends CampaignArea>(areas: T[]): T[] {
+  return [...areas].sort(
+    (a, b) => (AREA_RANK[a.type] ?? 0) - (AREA_RANK[b.type] ?? 0) || b.campaigns - a.campaigns || a.name.localeCompare(b.name)
+  );
+}
+
 // Each targeted place by name; countries last (too broad for a local search).
 export function campaignAreas(targets: { geo: string; campaigns: number }[], geoRows: Row[]): CampaignArea[] {
   const names = new Map<string, { name: string; type: string }>();
@@ -209,7 +218,5 @@ export function campaignAreas(targets: { geo: string; campaigns: number }[], geo
     cur.campaigns += t.campaigns;
     by.set(n.name, cur);
   }
-  return [...by.values()].sort(
-    (a, b) => Number(a.type === "Country") - Number(b.type === "Country") || b.campaigns - a.campaigns || a.name.localeCompare(b.name)
-  );
+  return sortAreas([...by.values()]);
 }

@@ -4,7 +4,7 @@ import { clientParam, getClientBySlug } from "@/lib/clients";
 import { rateLimit } from "@/lib/rate-limit";
 import { linkedAccounts } from "@/lib/google-ads-store";
 import { readCampaignAreas } from "@/lib/google-ads";
-import type { CampaignArea } from "@/lib/competitor-suggest";
+import { sortAreas, type CampaignArea } from "@/lib/competitor-suggest";
 
 export const maxDuration = 60;
 // Accounts read per click (two Google Ads reads each).
@@ -32,9 +32,7 @@ export async function GET(req: NextRequest) {
       by.set(a.name, cur);
     }
   }
-  const areas = [...by.values()]
-    .sort((a, b) => Number(a.type === "Country") - Number(b.type === "Country") || b.campaigns - a.campaigns || a.name.localeCompare(b.name))
-    .slice(0, 30);
+  const areas = sortAreas([...by.values()]).slice(0, 100);
   const error = results.find((r) => r.error)?.error;
   return NextResponse.json({
     areas,
