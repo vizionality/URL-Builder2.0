@@ -94,13 +94,14 @@ export default function PrivacyPage() {
       <h3>Data from your Meta ad accounts</h3>
       <p>
         Connecting Meta is optional. An admin on your team logs in with Facebook Login for Business, which
-        asks Meta only for the <code>ads_read</code> permission: reading ad accounts and their results. We
-        never ask for permission to create, change or delete ads, and we never do. Meta shows the permission
-        before anyone agrees. We keep:
+        asks Meta for the <code>ads_read</code> and <code>ads_management</code> permissions. We use them only
+        to read ad accounts and their results: we never create, change or delete ads. Meta shows the
+        permissions before anyone agrees. We keep:
       </p>
       <ul>
         <li>
-          The access token Meta gives us, encrypted on our servers with a key only our servers hold, with the
+          The access token Meta gives us (which, because of <code>ads_management</code>, could change ads,
+          so we treat it as sensitive), encrypted on our servers with a key only our servers hold, with the
           Meta login&rsquo;s ID and name and when the token runs out (about 60 days). It is never sent to
           your browser, and each request to Meta is signed with our app secret.
         </li>

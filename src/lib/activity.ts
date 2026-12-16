@@ -57,7 +57,7 @@ export type ActivityDetails = {
   "sources.ads_accounts": { login: string; added: RefWithName[]; removed: RefWithName[] };
   // An admin marked a linked Google Ads account as a Google Ad Grants account, or unmarked it.
   "sources.ad_grants": { account: RefWithName; on: boolean };
-  // Meta: the account's Meta login (read-only, ads_read) and each client's ad accounts.
+  // Meta: the account's Meta login (used read-only) and each client's ad accounts.
   "sources.meta_connected": { login: string | null; again: boolean };
   "sources.meta_disconnected": { login: string | null };
   "sources.meta_accounts": { added: RefWithName[]; removed: RefWithName[] };

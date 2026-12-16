@@ -33,7 +33,7 @@ async function readJson(r: Response) {
   return d;
 }
 
-// Meta Ads setup: the account's Meta login (read-only, ads_read) and which ad
+// Meta Ads setup: the account's Meta login (used read-only) and which ad
 // accounts this client shows. Nothing is ever changed in Meta.
 export default function MetaAdsIntegrationPage() {
   const me = useMe();
@@ -142,8 +142,8 @@ function Connection({
     <Card title="Meta login">
       <div className="space-y-3 text-sm text-zinc-600">
         <p>
-          The app reads ad spend and results with one Meta login for your account, and only asks Meta for{" "}
-          <code className="rounded bg-zinc-100 px-1">ads_read</code>. It can&apos;t create, change or delete ads.
+          The app reads ad spend and results with one Meta login for your account. Meta asks the login to allow reading and
+          managing ads, but the app only reads: it never creates, changes or deletes ads.
         </p>
         {!status.configured ? (
           <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-800">

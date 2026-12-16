@@ -3,7 +3,10 @@ import { createHmac } from "node:crypto";
 // Meta (Facebook) Graph API over REST, read-only. Every call is a GET, made by
 // the server with appsecret_proof; the app secret and tokens never reach the
 // browser. The login is Facebook Login for Business: the configuration in
-// META_CONFIG_ID asks only for ads_read (no scope is sent).
+// META_CONFIG_ID asks for ads_read and ads_management (no scope is sent; the
+// owner added ads_management on Dec 16, 2026). The app still only reports:
+// nothing here creates, edits or deletes ads, and a stored token, which could
+// change ads, stays encrypted on the server.
 
 // Meta's current version (Graph and Marketing API v26.0, July 2026). Meta
 // supports each version for about two years: bump it here.
@@ -11,6 +14,12 @@ export const GRAPH_VERSION = "v26.0";
 const GRAPH = `https://graph.facebook.com/${GRAPH_VERSION}`;
 const DIALOG = `https://www.facebook.com/${GRAPH_VERSION}/dialog/oauth`;
 export const ADS_READ = "ads_read";
+export const ADS_MANAGEMENT = "ads_management";
+
+// Either permission lets the app read ad results (ads_management includes reading).
+export function canReadAds(granted: string[]): boolean {
+  return granted.includes(ADS_READ) || granted.includes(ADS_MANAGEMENT);
+}
 
 export type MetaConfig = { appId: string; appSecret: string; configId: string; redirectUri: string };
 
