@@ -3,7 +3,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const SNAPSHOTS_MIGRATION = "20261224_search_snapshots.sql";
-export type SnapshotKind = "seo_competitors" | "local_rankings";
+export type SnapshotKind = "seo_competitors" | "local_rankings" | "local_listing";
 export type SnapshotRow<T> = { data: T | null; area: string | null; fetched_at: string | null; error: string | null };
 
 export class SnapshotsSetupError extends Error {
@@ -15,7 +15,7 @@ export class SnapshotsSetupError extends Error {
 
 function check(error: { code?: string } | null): void {
   if (!error) return;
-  if (["42P01", "PGRST205", "PGRST204", "42703"].includes(error.code ?? "")) throw new SnapshotsSetupError();
+  if (["42P01", "PGRST205", "PGRST204", "42703", "23514"].includes(error.code ?? "")) throw new SnapshotsSetupError();
   throw error;
 }
 
@@ -53,4 +53,9 @@ export async function saveSnapshot<T>(ownerId: string, clientId: string, kind: S
     const { error: e2 } = await admin.from("search_snapshots").insert({ owner_id: ownerId, client_id: clientId, kind, area, error: err });
     check(e2);
   }
+}
+
+export async function deleteSnapshot(ownerId: string, clientId: string, kind: SnapshotKind) {
+  const { error } = await createAdminClient().from("search_snapshots").delete().eq("owner_id", ownerId).eq("client_id", clientId).eq("kind", kind);
+  check(error);
 }

@@ -10,7 +10,7 @@
 // (PortalReportContext). The page prints as the copy to send the client: no
 // app chrome or controls, and the client's wording where the screen has the
 // agency's (ForAudience).
-import { Stars, areaLabel } from "@/components/dashboard/LocalRankings";
+import { MoveUp, Stars, areaLabel } from "@/components/dashboard/LocalRankings";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -757,6 +757,7 @@ function LocalSection({ local }: { local: ReportLocal }) {
           </tbody>
         </table>
       </Card>
+      {local.advice && local.advice.length > 0 && <MoveUp advice={local.advice} />}
     </Section>
   );
 }

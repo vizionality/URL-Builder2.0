@@ -158,7 +158,10 @@ export default function PrivacyPage() {
         Refresh. Nothing else from Search Console goes to SearchApi. The same 5 searches, each with the area
         your team types, also go to SearchApi for Google Maps when someone clicks Refresh on &ldquo;Your
         place on Google Maps&rdquo;; we keep the businesses listed (names, ratings, review counts and
-        websites) until the next Refresh, and the monthly report shows the latest read.
+        websites) until the next Refresh, and the monthly report shows the latest read. To pick the
+        client&rsquo;s own Google listing, the name your team types and the area go to SearchApi, and we keep
+        the listing picked (its Google ID, name, address, categories, rating, review count and location)
+        until your team changes or clears it.
       </p>
 
       <h2>How we use information</h2>
