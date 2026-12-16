@@ -24,7 +24,6 @@ const bool = (v: unknown): boolean => v === true || v === "true";
 // The tracking template an account is expected to have, unless the client sets
 // its own on the page.
 export const DEFAULT_TRACKING_TEMPLATE = "{lpurl}?utm_source=google&utm_medium=cpc&utm_campaign={_campaign}&utm_term={keyword}";
-export const MAX_TEMPLATE_CHARS = 2000;
 
 // Campaign kinds by name, for the checks that depend on them (Search partners).
 export const NAMING = {
@@ -432,13 +431,6 @@ const windowText = (c: { clickDays: number | null; viewDays: number | null }) =>
   `${c.clickDays ?? "?"} day click, ${c.viewDays ? `${c.viewDays} day view` : "no view window"}`;
 const pct = (v: number | null) => (v === null ? "n/a" : `${Math.round(v * 100)}%`);
 
-// The template the client expects (blank means the default).
-export function cleanTemplate(v: unknown): string | null {
-  if (typeof v !== "string") return null;
-  const t = v.trim().slice(0, MAX_TEMPLATE_CHARS);
-  return t || null;
-}
-
 const sameTemplate = (a: string, b: string) => a.trim().replace(/\s+/g, "") === b.trim().replace(/\s+/g, "");
 
 export type AccountCheck = { check: string; cell: Cell; note: string };
@@ -556,7 +548,7 @@ export function campaignRows(s: AuditSnapshot): CampaignRow[] {
         "Display off": search ? passIf(!c.display, c.display ? "On" : "Off") : cell("na"),
         "No end date": c.endDate ? cell("fail", c.endDate) : cell("pass"),
         "Ad rotation": search ? passIf(c.rotation === "OPTIMIZE", plain(c.rotation)) : cell("na"),
-        "Location: presence": passIf(c.geoPositive === "PRESENCE"),
+        "Location: presence": passIf(c.geoPositive === "PRESENCE", c.geoPositive === "PRESENCE" || canFixCampaign(c.channel) ? "" : "change in Google Ads"),
         "Automated bidding": passIf(c.bidding !== "MANUAL_CPC", biddingName(c.bidding)),
         "Tracking set": c.trackingTemplate
           ? cell("pass", "Template, campaign")
@@ -566,7 +558,7 @@ export function campaignRows(s: AuditSnapshot): CampaignRow[] {
               ? cell("pass", "Template, account")
               : accountSuffix
                 ? cell("pass", "UTM suffix, account")
-                : cell("fail", "None"),
+                : cell("fail", canFixCampaign(c.channel) ? "None" : "None, change in Google Ads"),
         "No ad schedule": passIf(!c.adSchedule),
         Languages: cell("info", c.languages ? String(c.languages) : "All"),
         Locations: cell("info", c.locations ? String(c.locations) : c.adGroupLocations ? `${c.adGroupLocations} on ad groups` : "0"),
@@ -600,11 +592,12 @@ export function campaignCsv(rows: CampaignRow[]): Record<string, string>[] {
   });
 }
 
-// ---------- Fix and Undo (the audit's only writes) ----------
+// ---------- Fix (the audit's only write) ----------
 // After an admin clicks Fix and confirms, the app changes one setting on each
 // campaign listed (one campaigns:mutate operation each): the location option
 // to Presence, or a missing tracking template to the client's expected one.
-// Undo puts the value it replaced back. Nothing else is ever changed.
+// Each change is recorded with the value it replaced. Nothing else is ever
+// changed.
 
 export type FixKind = "presence" | "tracking";
 export const FIX_KINDS: FixKind[] = ["presence", "tracking"];
@@ -617,6 +610,10 @@ export const FIX_LABEL: Record<FixKind, string> = {
 
 export const isFixKind = (v: unknown): v is FixKind => v === "presence" || v === "tracking";
 
+// Google doesn't let apps change Video campaigns (MUTATE_NOT_ALLOWED): no Fix
+// for them; their failing cells say to change it in Google Ads.
+export const canFixCampaign = (channel: string | null) => channel !== "VIDEO";
+
 // What Fix would set on a campaign, with what it replaces; null when the
 // check passes (nothing to fix).
 export function fixFor(
@@ -625,6 +622,7 @@ export function fixFor(
   accountSnapshot: AuditSnapshot["account"],
   expectedTemplate: string | null
 ): { from: string; to: string } | null {
+  if (!canFixCampaign(c.channel)) return null;
   if (kind === "presence") return c.geoPositive && c.geoPositive !== "PRESENCE" ? { from: c.geoPositive, to: "PRESENCE" } : null;
   const tracked = c.trackingTemplate || hasUtm(c.finalUrlSuffix) || accountSnapshot.trackingTemplate || hasUtm(accountSnapshot.finalUrlSuffix);
   return tracked ? null : { from: "", to: expectedTemplate ?? DEFAULT_TRACKING_TEMPLATE };

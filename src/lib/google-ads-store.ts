@@ -933,12 +933,6 @@ export async function auditFixes(ownerId: string, customerId: string, limit = 10
   return (data ?? []) as AuditFixRow[];
 }
 
-export async function auditFix(ownerId: string, id: string): Promise<AuditFixRow | null> {
-  const { data, error } = await createAdminClient().from("google_ads_audit_fixes").select(FIX_COLUMNS).eq("owner_id", ownerId).eq("id", id).maybeSingle();
-  check(error, AUDIT_FIX_MIGRATION);
-  return (data as AuditFixRow | null) ?? null;
-}
-
 export async function insertAuditFix(row: {
   owner_id: string;
   customer_id: string;
@@ -951,15 +945,6 @@ export async function insertAuditFix(row: {
   applied_by_email: string | null;
 }): Promise<void> {
   const { error } = await createAdminClient().from("google_ads_audit_fixes").insert(row);
-  check(error, AUDIT_FIX_MIGRATION);
-}
-
-export async function markAuditFixUndone(ownerId: string, id: string, email: string | null): Promise<void> {
-  const { error } = await createAdminClient()
-    .from("google_ads_audit_fixes")
-    .update({ status: "undone", undone_by_email: email, undone_at: new Date().toISOString() })
-    .eq("owner_id", ownerId)
-    .eq("id", id);
   check(error, AUDIT_FIX_MIGRATION);
 }
 

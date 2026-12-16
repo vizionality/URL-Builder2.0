@@ -66,9 +66,8 @@ export type ActivityDetails = {
   "ads.undone": { undone: { keyword: string; match: MatchType; campaign: string }[] };
   // A hand-checked Google Ad Grants rule ticked on Ad Grants Health.
   "ads.grants_checked": { account: RefWithName; rule: string };
-  // Fix and Undo on the Campaign Audit: one setting changed on these campaigns.
+  // Fix on the Campaign Audit: one setting changed on these campaigns.
   "ads.audit_fixed": { account: RefWithName; setting: string; to: string; campaigns: string[] };
-  "ads.audit_undone": { account: RefWithName; setting: string; to: string; campaign: string };
   "clients.created": Nothing;
   "clients.locked": Nothing;
   "clients.unlocked": Nothing;
@@ -343,8 +342,6 @@ const SENTENCES: { [A in ActivityAction]: (d: Details, ctx: Ctx) => string } = {
   },
   "ads.audit_fixed": (d) =>
     `Changed the ${str(d.setting).toLowerCase()} to ${quote(str(d.to))} in ${campaignsText(strs(d.campaigns))} (${adsAccounts([obj(d.account) ?? {}])})`,
-  "ads.audit_undone": (d) =>
-    `Undid a Campaign Audit fix: put the ${str(d.setting).toLowerCase()} of ${str(d.campaign) || "a campaign"} back to ${quote(str(d.to))}`,
   "ads.paused": (d) => {
     const what = d.source === "pattern" ? "the pattern" : "the search term";
     return `Paused ${what} ${quote(str(d.keyword))} in ${campaignsText(strs(d.campaigns))} (${matchText(d.match)} match negative keyword)`;

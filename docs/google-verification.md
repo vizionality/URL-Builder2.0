@@ -13,7 +13,7 @@ The app asks for these Google permissions (`src/lib/google-oauth.ts`):
 | `analytics.readonly` | Listing GA4 properties and every GA4 report | Sensitive (check on Data Access) |
 | `analytics.edit` | Only "Mark as key event", asked for the first time someone marks one | Sensitive (check on Data Access) |
 | `webmasters.readonly` | Search Console sites and the SEO dashboard | Sensitive (check on Data Access) |
-| `adwords` | Google Ads sync; Pause / Undo negatives; Campaign Audit Fix / Undo | Sensitive or restricted: see below |
+| `adwords` | Google Ads sync; Pause / Undo negatives; Campaign Audit Fix | Sensitive or restricted: see below |
 | `openid`, `email` | Which Google login is connected | Not sensitive |
 
 Google shows each scope's category on the Data Access page. Its Ads documentation (updated 2026-12-02) calls
@@ -227,7 +227,7 @@ Paste one per scope. Google asks why a narrower scope wouldn't work.
 > and confirms a dialog listing the campaigns: Pause on a search term adds that negative keyword with
 > CampaignCriterionService (Undo removes only negatives the app added); and an admin's Fix on the Campaign Audit
 > changes one campaign setting with CampaignService (the location option to Presence, or a missing tracking template
-> to the agency's expected one), recorded with the old value so Undo can put it back. Nothing is changed
+> to the agency's expected one), recorded with the old value. Nothing is changed
 > automatically.
 
 ## Demo video
