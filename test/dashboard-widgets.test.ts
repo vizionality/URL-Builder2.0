@@ -16,7 +16,7 @@ describe("dashboard layout", () => {
   it("keeps every scorecard in one Summary row, where the first one sits", () => {
     expect(layoutBlocks(["monthly", "sc.views", "sc.sessions", "geo", "sc.newUsers"])).toEqual([
       { kind: "widget", id: "monthly" },
-      { kind: "scorecards", ids: ["sc.views", "sc.sessions", "sc.newUsers"] },
+      { kind: "scorecards", group: "summary", ids: ["sc.views", "sc.sessions", "sc.newUsers"] },
       { kind: "widget", id: "geo" },
     ]);
   });
@@ -189,7 +189,7 @@ describe("standalone scorecards", () => {
     const { layoutBlocks, parseLayout, serializeLayout } = await import("@/lib/dashboard-widgets");
     const spans = { "sc.keyEvents": 12 };
     expect(layoutBlocks(["sc.views", "monthly", "sc.keyEvents"], spans)).toEqual([
-      { kind: "scorecards", ids: ["sc.views"] },
+      { kind: "scorecards", group: "summary", ids: ["sc.views"] },
       { kind: "widget", id: "monthly" },
       { kind: "widget", id: "sc.keyEvents" },
     ]);

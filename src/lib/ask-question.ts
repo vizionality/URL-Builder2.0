@@ -316,6 +316,11 @@ const METRIC_WORDS: { re: RegExp; id: ExplainMetricId }[] = [
   { re: /\bkey events?\b|\bconversions?\b(?! rate)/g, id: "keyEvents" },
   { re: /\bleads\b(?! to\b)|\bgenerate[ _]leads?\b|\blead (?:forms?|events?)\b|\bform (?:fills|submissions)\b/g, id: "generateLead" },
   { re: /\bevent count\b|\btotal events\b/g, id: "eventCount" },
+  { re: /\bpurchase (?:conversion )?rate\b|\b(?:ecommerce|store) conversion rate\b/g, id: "purchaseRate" },
+  { re: /\bpurchases\b|\borders\b/g, id: "purchases" },
+  { re: /\badd(?:s|ed)? to carts?\b|\badd to carts\b/g, id: "addToCarts" },
+  { re: /\b(?:begin |began |started )?checkouts?\b/g, id: "checkouts" },
+  { re: /\b(?:item|product) views\b|\bview item\b/g, id: "itemViews" },
   { re: /\bsessions\b|\bvisits\b/g, id: "sessions" },
   { re: /\bpage ?views\b|\bscreen ?views\b|\bviews\b/g, id: "views" },
 ];

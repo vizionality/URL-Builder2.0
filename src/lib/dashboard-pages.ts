@@ -1,4 +1,4 @@
-import { DEFAULT_LAYOUT } from "@/lib/dashboard-widgets";
+import { DEFAULT_LAYOUT, ECOMMERCE_SCORECARDS } from "@/lib/dashboard-widgets";
 
 // The Dashboard's pages that keep a widget layout: the Google Analytics page,
 // AI Overview and the custom pages made from the More menu. Pure, shared by
@@ -61,7 +61,7 @@ export function defaultLayoutFor(page: LayoutPage, o: { ecommerce?: boolean } = 
   if (!o.ecommerce || page.kind === "custom") return base;
   const ids = base.filter((id) => id !== "sc.generateLead");
   const at = ids.findIndex((id) => !id.startsWith("sc."));
-  return at < 0 ? [...ids, "ecommerce"] : [...ids.slice(0, at), "ecommerce", ...ids.slice(at)];
+  return at < 0 ? [...ids, ...ECOMMERCE_SCORECARDS] : [...ids.slice(0, at), ...ECOMMERCE_SCORECARDS, ...ids.slice(at)];
 }
 
 // The saved page list, read defensively (the browser saves it): valid ids,

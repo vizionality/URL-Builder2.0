@@ -1,46 +1,56 @@
 import { describe, expect, it } from "vitest";
-import { EXTRA_SPECS, parseFunnel } from "@/lib/extra-widgets";
+import { EXTRA_SPECS } from "@/lib/extra-widgets";
 import { defaultLayoutFor } from "@/lib/dashboard-pages";
-import { DEFAULT_LAYOUT, EXTRA_WIDGET_IDS, WIDGET_BY_ID } from "@/lib/dashboard-widgets";
+import { DEFAULT_LAYOUT, ECOMMERCE_SCORECARDS, EXTRA_WIDGET_IDS, layoutBlocks, normalizeLayout } from "@/lib/dashboard-widgets";
+import { askMetricFor, partsOf, valueOf } from "@/lib/explain";
+import { metricInQuestion } from "@/lib/ask-question";
 
 const row = (range: string, values: number[]) => ({
   dimensionValues: [{ value: range }],
   metricValues: values.map((v) => ({ value: String(v) })),
 });
+const ctx = { current: [], withPrev: [{ startDate: "a", endDate: "b" }], keyMetric: "keyEvents", filter: {} };
 
 describe("Ecommerce summary", () => {
-  it("asks GA4 for the four ecommerce steps and sessions, with the previous period", () => {
-    const body = EXTRA_SPECS.ecommerce.body({ current: [], withPrev: [{ startDate: "a", endDate: "b" }], keyMetric: "keyEvents", filter: {} }) as { metrics: { name: string }[] };
-    expect(body.metrics.map((m) => m.name)).toEqual(["itemViewEvents", "addToCarts", "checkouts", "ecommercePurchases", "sessions"]);
+  it("is five scorecards served with the other extra widgets", () => {
+    expect(ECOMMERCE_SCORECARDS).toEqual(["sc.itemViews", "sc.addToCarts", "sc.checkouts", "sc.purchases", "sc.purchaseRate"]);
+    for (const id of ECOMMERCE_SCORECARDS) expect(EXTRA_WIDGET_IDS).toContain(id);
+    const metric = (id: string) => (EXTRA_SPECS[id].body(ctx) as { metrics: { name: string }[] }).metrics.map((m) => m.name);
+    expect(metric("sc.itemViews")).toEqual(["itemViewEvents"]);
+    expect(metric("sc.purchaseRate")).toEqual(["ecommercePurchases", "sessions"]);
   });
 
-  it("reads each step and purchases per session", () => {
-    const d = parseFunnel([row("date_range_0", [1200, 300, 120, 30, 6000]), row("date_range_1", [1000, 250, 100, 20, 5000])]);
-    expect(d.steps).toEqual([
-      { label: "View item", value: 1200, prev: 1000 },
-      { label: "Add to cart", value: 300, prev: 250 },
-      { label: "Begin checkout", value: 120, prev: 100 },
-      { label: "Purchase", value: 30, prev: 20 },
-    ]);
-    expect(d.rate).toEqual({ value: 0.005, prev: 0.004 });
-    expect(parseFunnel([]).rate).toEqual({ value: null, prev: null });
+  it("works out purchases per session as a percent", () => {
+    const d = EXTRA_SPECS["sc.purchaseRate"].parse([row("date_range_0", [30, 6000]), row("date_range_1", [20, 5000])]);
+    expect(d).toEqual({ kind: "score", value: 0.5, prev: 0.4, format: "percent" });
   });
 
-  it("is a catalog card served with the other extra widgets", () => {
-    expect(WIDGET_BY_ID.get("ecommerce")?.size).toBe("full");
-    expect(EXTRA_WIDGET_IDS).toContain("ecommerce");
-    expect(DEFAULT_LAYOUT).not.toContain("ecommerce");
+  it("keeps its own row, apart from the Summary", () => {
+    const layout = ["sc.views", "sc.sessions", ...ECOMMERCE_SCORECARDS, "goals"];
+    const blocks = layoutBlocks(layout);
+    expect(blocks.map((b) => (b.kind === "scorecards" ? `${b.group}:${b.ids.length}` : b.kind))).toEqual(["summary:2", "ecommerce:5", "widget"]);
+    expect(normalizeLayout(layout, {}).ids).toEqual(layout);
+    // A summary scorecard added later still joins the Summary row.
+    expect(layoutBlocks([...layout, "sc.newUsers"])[0]).toEqual({ kind: "scorecards", group: "summary", ids: ["sc.views", "sc.sessions", "sc.newUsers"] });
   });
 
-  it("sits under the Summary in an e-commerce client's default dashboard", () => {
+  it("sits under the Summary in an e-commerce client's default dashboard, without Generate Lead", () => {
     const main = defaultLayoutFor({ kind: "main" }, { ecommerce: true });
-    const first = main.findIndex((id) => !id.startsWith("sc."));
-    expect(main[first]).toBe("ecommerce");
-    expect(main[first + 1]).toBe("goals");
+    const first = main.indexOf("sc.itemViews");
+    expect(main.slice(first, first + 5)).toEqual(ECOMMERCE_SCORECARDS);
+    expect(main[first + 5]).toBe("goals");
     expect(main).not.toContain("sc.generateLead");
-    expect(defaultLayoutFor({ kind: "main" })).toContain("sc.generateLead");
-    expect(defaultLayoutFor({ kind: "ai" }, { ecommerce: true })).toContain("ecommerce");
     expect(defaultLayoutFor({ kind: "main" })).toEqual(DEFAULT_LAYOUT);
+    expect(defaultLayoutFor({ kind: "ai" }, { ecommerce: true })).toContain("sc.purchaseRate");
     expect(defaultLayoutFor({ kind: "custom", id: "abc12345" }, { ecommerce: true })).toEqual([]);
+  });
+
+  it("has Ask AI on each card", () => {
+    expect(askMetricFor("sc.addToCarts")).toBe("addToCarts");
+    expect(askMetricFor("sc.purchaseRate")).toBe("purchaseRate");
+    expect(valueOf("purchaseRate", partsOf("purchaseRate", { ecommercePurchases: 30, sessions: 6000 }))).toBe(0.005);
+    expect(metricInQuestion("why did purchases drop in october")).toBe("purchases");
+    expect(metricInQuestion("what happened to add to carts last week")).toBe("addToCarts");
+    expect(metricInQuestion("purchase conversion rate in Q3")).toBe("purchaseRate");
   });
 });
