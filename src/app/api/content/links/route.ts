@@ -4,7 +4,7 @@ import { contentContext, contentFailure } from "@/lib/content-api";
 import { ContentSetupError, draftLinks } from "@/lib/content-store";
 
 // The client's posts marked as posted in Content, with the tagged links that
-// went out (the Bulk Builder's Social posts project, Campaign Performance), and
+// went out (the Bulk Builder's Social posts project), and
 // every draft's utm_content with its link (the Bulk Builder warns when a row
 // reuses one). Any team member who can see the client, never shared links.
 export async function GET(req: Request) {

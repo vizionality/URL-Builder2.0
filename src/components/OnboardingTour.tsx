@@ -26,7 +26,7 @@ type Step = {
 
 // The guided walkthrough shown to a user the first time they sign in. It
 // starts on the UTM Builder, spotlighting its features, goes through its tabs
-// in order, then ends on Campaign Performance. Completing or skipping
+// in order, ending on UTM Options. Completing or skipping
 // records the flag (localStorage + Supabase) so it never auto-runs again.
 const STEPS: Step[] = [
   {
@@ -106,15 +106,7 @@ const STEPS: Step[] = [
     path: "/options",
     selector: '[data-tour="options-lists"]',
     title: "Manage your values",
-    body: "Add or remove Sources, Mediums and Campaigns. These populate the dropdowns in the Bulk Builder, keeping your tracking consistent.",
-    placement: "top",
-  },
-  // Campaign Performance
-  {
-    path: "/campaign-performance",
-    selector: '[data-tour="campaigns-table"]',
-    title: "See how campaigns perform",
-    body: "Connect Google Analytics on the Integrations page, and each campaign you've built shows its GA4 sessions, engagement and key events here, with Google Ads spend once an account is linked. Click a campaign to compare its links. That's the tour. Happy tracking!",
+    body: "Add or remove Sources, Mediums and Campaigns. These populate the dropdowns in the Bulk Builder, keeping your tracking consistent. That's the tour. Happy tracking!",
     placement: "top",
   },
 ];

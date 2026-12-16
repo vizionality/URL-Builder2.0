@@ -242,7 +242,7 @@ app stopped asking for `analytics.edit` up front already allowed it, and step 5 
 2. Sign in to the app.
 3. Integrations, Google Analytics, Connect. Show the consent screen with the address bar and the permissions listed
    (Analytics and Search Console, read only), then Allow.
-4. `analytics.readonly`: pick a property, then the Dashboard showing GA4 data, Campaign Performance and a monthly
+4. `analytics.readonly`: pick a property, then the Dashboard showing GA4 data and a monthly
    report.
 5. `analytics.edit`: on a property with no key events, the Conversions card's suggestions; click "Mark as key event";
    the card says Google needs to allow it once; "Allow in Google" opens the second consent screen (address bar

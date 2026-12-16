@@ -23,7 +23,7 @@ import {
   type PlanResultRow,
   type PlanResultsResponse,
 } from "@/lib/campaign-plan-results";
-import type { CampaignMetrics } from "@/lib/campaign-performance";
+import type { CampaignMetrics } from "@/lib/campaign-metrics";
 import type { PlanRecord } from "@/lib/campaign-plan-store";
 
 export type ResultsLoad = { ok: true; data: PlanResultsResponse } | { ok: false; error: string; setup: boolean };
@@ -146,7 +146,7 @@ function noticesOf(r: PlanResultsResponse): string[] {
   else if (r.ga4.state === "error") out.push(r.ga4.message ?? "GA4 couldn't be read. Try again.");
   else if (r.ga4Cut) {
     out.push(
-      "GA4 has more rows for this plan's campaign names and dates than the app reads at once, so some days are left out and the GA4 numbers here are low. Campaign Performance shows each campaign in full for a shorter range."
+      "GA4 has more rows for this plan's campaign names and dates than the app reads at once, so some days are left out and the GA4 numbers here are low. Pick a shorter range to see every day."
     );
   }
   const google = r.rows.some((x) => x.platform === "google");

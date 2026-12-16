@@ -6,7 +6,7 @@ import { Loader2 } from "lucide-react";
 import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
 import { DateRangePicker, formatDay, resolveRange, type DateValue } from "@/components/dashboard/DateRangePicker";
-import { useReport } from "@/components/campaigns/CampaignPerformance";
+import { useReport } from "@/lib/use-report";
 import { api, useClientPath } from "@/lib/client-scope";
 import { downloadCsv } from "@/lib/csv";
 import { localToday } from "@/lib/dates";

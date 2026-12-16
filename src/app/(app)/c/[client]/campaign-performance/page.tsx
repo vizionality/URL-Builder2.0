@@ -1,5 +1,8 @@
-import { CampaignPerformance } from "@/components/campaigns/CampaignPerformance";
+import { redirect } from "next/navigation";
 
-export default function CampaignPerformancePage() {
-  return <CampaignPerformance />;
+// Campaign Performance (once Campaign Sessions) was removed on Dec 17, 2026;
+// older links open the client's Dashboard.
+export default async function RemovedCampaignPage({ params }: { params: Promise<{ client: string }> }) {
+  const { client } = await params;
+  redirect(`/c/${encodeURIComponent(client)}/dashboard`);
 }

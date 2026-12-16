@@ -35,5 +35,5 @@ paths:
   them together.
 - Testimonials (`lib/marketing/testimonials.ts`) show only once real ones are added. Never invent quotes.
 - Onboarding: `components/OnboardingTour.tsx` walks a new person through the UTM Builder and its tabs (Bulk Builder,
-  Campaign Creator, UTM Options), then Campaign Performance, the first time they sign in; finishing or skipping saves
+  Campaign Creator, UTM Options) the first time they sign in; finishing or skipping saves
   `tour_completed_v1` in their user metadata (and a flag in the browser).

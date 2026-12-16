@@ -53,7 +53,7 @@ paths:
   Undo posted first; DELETE answers 409 with the draft as it is), Write your own, Export (CSV, with the approval steps
   and results); `?draft=<id>` opens one. Saves send the version they read (`expectedUpdatedAt`); if someone changed it
   since, the sheet shows their version (409). `GET /api/content`, `GET /api/content/links` (the posted drafts' tagged
-  links and every draft's utm_content, for the Bulk Builder and Campaign Performance), `PUT /api/content/voice`, `POST /
+  links and every draft's utm_content, for the Bulk Builder), `PUT /api/content/voice`, `POST /
   PATCH / DELETE /api/content/drafts` (JSON only). Viewers read and copy; share links get nothing.
 - Approval: writers (analyst+) write and send drafts; approvers are admins, the owner and anyone with "Can approve
   content" on the Team page (viewers too, who approve without editing), on the clients they can see. Send for approval
