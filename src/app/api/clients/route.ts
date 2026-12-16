@@ -29,6 +29,8 @@ export async function GET() {
         nonprofit: isNonprofit(profileOf(c)),
         // Home services clients get the SEO tab's competitors and local rankings.
         homeServices: profileOf(c).sector === "home_services",
+        // No type yet: admins are asked to finish Onboarding.
+        typed: profileOf(c).types.length > 0,
       })),
     });
   } catch (err) {
@@ -49,6 +51,9 @@ export async function POST(req: NextRequest) {
   if (!name) return NextResponse.json({ error: "Name is required." }, { status: 400 });
   const str = (v: unknown, max = 200) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
   const domain = str(body.domain);
+  // What kind of organization it is, picked in the wizard: the client's pages show the tools that fit.
+  const profile = cleanProfile(body.profile);
+  if (!profile || !profile.types.length) return NextResponse.json({ error: "Pick what kind of organization this is." }, { status: 400 });
   try {
     const [plan, existing] = await Promise.all([getPlan(user.id), listClients(user.id)]);
     if (!canAddClient(plan, existing.length)) {
@@ -67,6 +72,9 @@ export async function POST(req: NextRequest) {
       property_name: account ? str(body.propertyName) : null,
       gsc_google_account_id: gscAccount?.id ?? null,
       gsc_site_url: gscAccount ? str(body.gscSiteUrl, 500) : null,
+      org_types: profile.types,
+      main_org_type: profile.main,
+      sector: profile.sector,
     });
     recordActivity(user, "clients.created", {}, c);
     return NextResponse.json({ client: { slug: c.slug, name: c.name } });

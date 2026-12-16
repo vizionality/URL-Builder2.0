@@ -9,6 +9,8 @@ import { Card } from "@/components/Card";
 import { GoogleAnalyticsIcon, SearchConsoleIcon } from "@/components/integrations/IntegrationIcons";
 import { siteLabel } from "@/lib/gsc-report";
 import { matchSite } from "@/lib/site-match";
+import { EMPTY_PROFILE, orgLabel, sectorLabel, type OrgProfile } from "@/lib/onboarding";
+import { OrgProfileFields } from "@/components/onboarding/OrgProfileFields";
 
 type Account = {
   id: string;
@@ -24,11 +26,13 @@ type Draft = {
   website: string;
   property: { accountId: string; id: string; name: string } | null;
   site: { accountId: string; url: string } | null;
+  // What kind of organization it is: decides which tools its pages show.
+  profile: OrgProfile;
 };
 
 const DRAFT_KEY = "addClientDraft";
-const EMPTY: Draft = { step: 0, name: "", website: "", property: null, site: null };
-const STEPS = ["Client", "Google Analytics", "Search Console", "Review"];
+const EMPTY: Draft = { step: 0, name: "", website: "", property: null, site: null, profile: EMPTY_PROFILE };
+const STEPS = ["Client", "Organization", "Google Analytics", "Search Console", "Review"];
 const inputClass =
   "w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500";
 
@@ -36,11 +40,20 @@ const inputClass =
 function loadDraft(): Draft {
   try {
     const raw = sessionStorage.getItem(DRAFT_KEY);
-    return raw ? { ...EMPTY, ...JSON.parse(raw) } : EMPTY;
+    if (!raw) return EMPTY;
+    const d = { ...EMPTY, ...JSON.parse(raw) } as Draft;
+    // A draft from before the Organization step can't skip it.
+    return d.profile?.types?.length ? d : { ...d, profile: EMPTY_PROFILE, step: Math.min(d.step, 1) };
   } catch {
     return EMPTY;
   }
 }
+
+// "E-commerce (main), B2C · Retail" for the review.
+const profileText = (p: OrgProfile) =>
+  [p.types.map((t) => `${orgLabel(t)}${p.types.length > 1 && p.main === t ? " (main)" : ""}`).join(", "), p.sector ? sectorLabel(p.sector) : ""]
+    .filter(Boolean)
+    .join(" · ") || "Not set";
 
 // Add client wizard (agency mode): name and website, GA4 property from any
 // connected Google login, the matching Search Console site, then create.
@@ -102,7 +115,7 @@ export default function AddClientPage() {
       const hit = match ? allSites.find((s) => s.url === match) : undefined;
       if (hit) site = hit;
     }
-    update({ step: 2, site });
+    update({ step: 3, site });
   }
 
   async function create() {
@@ -119,6 +132,7 @@ export default function AddClientPage() {
         propertyName: draft.property?.name,
         gscGoogleAccountId: draft.site?.accountId,
         gscSiteUrl: draft.site?.url,
+        profile: draft.profile,
       }),
     }).catch(() => null);
     const d = await r?.json().catch(() => ({}));
@@ -207,6 +221,24 @@ export default function AddClientPage() {
           )}
 
           {draft.step === 1 && (
+            <Card
+              title="What kind of organization is this?"
+              description="Pick every type that fits and mark the main one. The client's pages show the tools that fit: Google Ad Grants for a nonprofit, Google Maps rankings for home services, and so on."
+            >
+              <OrgProfileFields value={draft.profile} onChange={(profile) => update({ profile })} />
+              <div className="mt-4 flex justify-end gap-2 border-t border-zinc-100 pt-4">
+                <button type="button" onClick={() => update({ step: 0 })} className="inline-flex items-center gap-1 rounded-md border border-zinc-200 px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-50">
+                  <ChevronLeft className="h-4 w-4" /> Back
+                </button>
+                <button type="button" onClick={() => update({ step: 2 })} disabled={!draft.profile.types.length}
+                  className="rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50">
+                  Next
+                </button>
+              </div>
+            </Card>
+          )}
+
+          {draft.step === 2 && (
             <Card title="Google Analytics property" description="Properties from every Google account you've connected.">
               <div className="mb-3 flex items-center gap-2 rounded-md border border-zinc-200 px-2 py-1.5">
                 <Search className="h-4 w-4 text-zinc-400" />
@@ -258,7 +290,7 @@ export default function AddClientPage() {
                   </a>
                 )}
                 <div className="flex gap-2">
-                  <button type="button" onClick={() => update({ step: 0 })} className="inline-flex items-center gap-1 rounded-md border border-zinc-200 px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-50">
+                  <button type="button" onClick={() => update({ step: 1 })} className="inline-flex items-center gap-1 rounded-md border border-zinc-200 px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-50">
                     <ChevronLeft className="h-4 w-4" /> Back
                   </button>
                   <button type="button" onClick={goToSites} className="rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700">
@@ -269,7 +301,7 @@ export default function AddClientPage() {
             </Card>
           )}
 
-          {draft.step === 2 && (
+          {draft.step === 3 && (
             <Card title="Search Console site" description="Sites from every connected Google account. The one matching the website is picked for you.">
               {!data ? (
                 <p className="flex items-center gap-2 py-4 text-sm text-zinc-400"><Loader2 size={14} className="animate-spin" /> Loading sites…</p>
@@ -297,28 +329,29 @@ export default function AddClientPage() {
                 </ul>
               )}
               <div className="mt-4 flex justify-end gap-2 border-t border-zinc-100 pt-4">
-                <button type="button" onClick={() => update({ step: 1 })} className="inline-flex items-center gap-1 rounded-md border border-zinc-200 px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-50">
+                <button type="button" onClick={() => update({ step: 2 })} className="inline-flex items-center gap-1 rounded-md border border-zinc-200 px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-50">
                   <ChevronLeft className="h-4 w-4" /> Back
                 </button>
-                <button type="button" onClick={() => update({ step: 3 })} className="rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700">
+                <button type="button" onClick={() => update({ step: 4 })} className="rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700">
                   {draft.site ? "Next" : "Skip for now"}
                 </button>
               </div>
             </Card>
           )}
 
-          {draft.step === 3 && (
+          {draft.step === 4 && (
             <Card title="Review">
               <dl className="divide-y divide-zinc-100 text-sm">
                 <div className="flex justify-between gap-4 py-2"><dt className="text-zinc-500">Client</dt><dd className="font-medium text-zinc-900">{draft.name}</dd></div>
                 <div className="flex justify-between gap-4 py-2"><dt className="text-zinc-500">Website</dt><dd className="text-zinc-800">{draft.website || "Not set"}</dd></div>
+                <div className="flex justify-between gap-4 py-2"><dt className="text-zinc-500">Organization</dt><dd className="text-right text-zinc-800">{profileText(draft.profile)}</dd></div>
                 <div className="flex justify-between gap-4 py-2"><dt className="text-zinc-500">GA4 property</dt><dd className="text-zinc-800">{draft.property ? `${draft.property.name} (${draft.property.id})` : "Not set"}</dd></div>
                 <div className="flex justify-between gap-4 py-2"><dt className="text-zinc-500">Search Console</dt><dd className="text-zinc-800">{draft.site ? siteLabel(draft.site.url) : "Not set"}</dd></div>
               </dl>
               <p className="mt-3 text-xs text-zinc-400">You can change the property and site later on the client&apos;s Integrations page.</p>
               {saveError && <p className="mt-3 text-sm text-red-600">{saveError}</p>}
               <div className="mt-4 flex justify-end gap-2 border-t border-zinc-100 pt-4">
-                <button type="button" onClick={() => update({ step: 2 })} className="inline-flex items-center gap-1 rounded-md border border-zinc-200 px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-50">
+                <button type="button" onClick={() => update({ step: 3 })} className="inline-flex items-center gap-1 rounded-md border border-zinc-200 px-3 py-2 text-sm text-zinc-700 hover:bg-zinc-50">
                   <ChevronLeft className="h-4 w-4" /> Back
                 </button>
                 <button type="button" onClick={create} disabled={saving}

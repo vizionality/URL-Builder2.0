@@ -52,7 +52,9 @@ paths:
   copies each user's login and points existing clients at it). Each client stores `google_account_id`
   (GA4) and `gsc_google_account_id` (Search Console); `getGa4Connection` reads with those logins.
   Connecting a new email only adds a google_accounts row, never replaces the default login.
-- Add client wizard (`/clients/new`): name + website, GA4 property from any login (grouped, searchable,
+- Add client wizard (`/clients/new`): name + website, what kind of organization it is (the types and sector, as on
+  Onboarding, `components/onboarding/OrgProfileFields.tsx`; required: `POST /api/clients` answers 400 without a
+  type and saves it with the client), GA4 property from any login (grouped, searchable,
   "Connect another Google account" returns to the wizard via OAuth `?return=clients-new`, draft kept in
   sessionStorage), Search Console site auto-matched to the website (`lib/site-match.ts`, unit-tested),
   review, create. `GET /api/google-accounts` lists each login's properties and sites.
