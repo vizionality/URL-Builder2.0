@@ -104,7 +104,7 @@ type Overview = {
   geo: { region: string; values: MetricValues }[];
   monthly: { month: string; current: Record<MonthlyMetric, number>; previousYear: Record<MonthlyMetric, number> }[];
   // Present only when requested with options=1.
-  filters: { mediums: FilterOption[]; campaigns: FilterOption[]; sources?: FilterOption[]; pages?: FilterOption[] } | null;
+  filters: { mediums: FilterOption[]; campaigns: FilterOption[]; sources?: FilterOption[]; pages?: FilterOption[]; channels?: FilterOption[] } | null;
   range: { startDate: string; endDate: string };
 };
 
@@ -350,7 +350,7 @@ export function GaDashboard({
   // Dropdown lists load once per date range and persist across filter changes
   // (they don't depend on the filters), which saves four GA4 requests per
   // change. The dates they were loaded for:
-  const [options, setOptions] = useState<{ mediums: FilterOption[]; campaigns: FilterOption[]; sources?: FilterOption[]; pages?: FilterOption[] } | null>(null);
+  const [options, setOptions] = useState<{ mediums: FilterOption[]; campaigns: FilterOption[]; sources?: FilterOption[]; pages?: FilterOption[]; channels?: FilterOption[] } | null>(null);
   const optionsRange = useRef<string | null>(null);
   const [retry, setRetry] = useState(0);
 
@@ -751,7 +751,7 @@ export function GaDashboard({
     ...campaign.map((v) => ({ label: "Campaign", value: v, clear: () => setCampaign(campaign.filter((x) => x !== v)) })),
     ...source.map((v) => ({ label: "Source", value: v, clear: () => setSource(source.filter((x) => x !== v)) })),
     ...page.map((v) => ({ label: "Page path", value: v, clear: () => setPage(page.filter((x) => x !== v)) })),
-    ...channel.map((v) => ({ label: "Channel", value: v, clear: () => setChannel([]) })),
+    ...channel.map((v) => ({ label: "Channel", value: v, clear: () => setChannel(channel.filter((x) => x !== v)) })),
     ...landing.map((v) => ({ label: "Landing page", value: v, clear: () => setLanding([]) })),
     ...region.map((v) => ({ label: "State", value: v, clear: () => setRegion([]) })),
   ];
@@ -765,6 +765,7 @@ export function GaDashboard({
   const campaigns = options?.campaigns ?? [];
   const sources = options?.sources ?? [];
   const pages = options?.pages ?? [];
+  const channels = options?.channels ?? [];
 
   const monthlyLabel = MONTHLY_OPTIONS.find((o) => o.id === monthlyMetric)!.label;
   // Switching the metric is instant: every metric arrives with the report.
@@ -933,6 +934,7 @@ export function GaDashboard({
         {/* Filters */}
         <div className="mb-6 flex flex-wrap items-center gap-2">
           <MultiSelect label="Session medium" options={mediums} selected={medium} onChange={setMedium} />
+          <MultiSelect label="Session default channel group" options={channels} selected={channel} onChange={setChannel} />
           <MultiSelect label="Session campaign" options={campaigns} selected={campaign} onChange={setCampaign} />
           <MultiSelect label="Session source" options={sources} selected={source} onChange={setSource} />
           <MultiSelect label="Page path" options={pages} selected={page} onChange={setPage} />

@@ -31,6 +31,8 @@ import usStates from "us-atlas/states-10m.json";
 import canadaProvinces from "@/data/canada-provinces.json";
 import { ArrowLeft, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { Card } from "@/components/Card";
+import { SortHeader } from "@/components/SortHeader";
+import { nextSort, sortRows, type TableSort } from "@/lib/table-sort";
 import { bucketLabel, compact, formatDuration, shade, TIME_GRAINS, type TimeGrain } from "@/lib/report";
 import {
   CHART_METRICS,
@@ -125,7 +127,7 @@ export function ChartWidgetCard({
 
   return (
     <div className={`h-full transition-opacity ${loading && data ? "opacity-60" : ""}`}>
-      <Card title={title} description={def.description}>
+      <Card title={title} description={def.description} fill>
         <div className="-mt-2 mb-3 flex flex-wrap items-center gap-2">
           {timed && (
             <select
@@ -193,7 +195,9 @@ function TimeChart({
     </>
   );
   return (
-    <div className="h-64 w-full">
+    // Fills the card when its row makes it taller (absolute fill gives the chart a height to measure).
+    <div className="relative min-h-64 w-full flex-1">
+      <div className="absolute inset-0">
       <ResponsiveContainer width="100%" height="100%">
         {kind === "bar" ? (
           <BarChart data={rows} margin={{ top: 8, right: 8, bottom: 4, left: 0 }}>
@@ -212,6 +216,7 @@ function TimeChart({
           </LineChart>
         )}
       </ResponsiveContainer>
+      </div>
     </div>
   );
 }
@@ -229,7 +234,9 @@ function StackChart({
 }) {
   if (rows.length === 0) return <Empty />;
   return (
-    <div className="h-64 w-full">
+    // Fills the card when its row makes it taller (absolute fill gives the chart a height to measure).
+    <div className="relative min-h-64 w-full flex-1">
+      <div className="absolute inset-0">
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={rows} margin={{ top: 8, right: 8, bottom: 4, left: 0 }}>
           <CartesianGrid stroke="#f1f5f4" vertical={false} />
@@ -251,13 +258,16 @@ function StackChart({
           ))}
         </AreaChart>
       </ResponsiveContainer>
+      </div>
     </div>
   );
 }
 
 function Round({ data, donut, format }: { data: ListData; donut: boolean; format: MetricFormat }) {
   return (
-    <div className="h-80 w-full">
+    // Fills the card when its row makes it taller (absolute fill gives the chart a height to measure).
+    <div className="relative min-h-80 w-full flex-1">
+      <div className="absolute inset-0">
       <ResponsiveContainer width="100%" height="100%">
         <PieChart>
           <Pie
@@ -276,13 +286,16 @@ function Round({ data, donut, format }: { data: ListData; donut: boolean; format
           <Legend layout="horizontal" align="center" verticalAlign="bottom" wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
         </PieChart>
       </ResponsiveContainer>
+      </div>
     </div>
   );
 }
 
 function HBars({ data, format, label }: { data: ListData; format: MetricFormat; label: string }) {
   return (
-    <div className="h-72 w-full">
+    // Fills the card when its row makes it taller (absolute fill gives the chart a height to measure).
+    <div className="relative min-h-72 w-full flex-1">
+      <div className="absolute inset-0">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data.rows} layout="vertical" margin={{ top: 4, right: 16, bottom: 4, left: 8 }}>
           <CartesianGrid stroke="#f1f5f4" horizontal={false} />
@@ -292,6 +305,7 @@ function HBars({ data, format, label }: { data: ListData; format: MetricFormat; 
           <Bar name={label} dataKey="value" fill={GREEN} radius={[0, 3, 3, 0]} isAnimationActive={false} />
         </BarChart>
       </ResponsiveContainer>
+      </div>
     </div>
   );
 }
@@ -597,18 +611,29 @@ const td = "py-2 pr-3 text-sm text-zinc-700";
 
 function PagedTable({ data, labelHeader }: { data: TableData; labelHeader: string }) {
   const [pageFor, setPageFor] = useState<{ data: TableData | null; page: number }>({ data: null, page: 0 });
+  // A clicked heading: "label", or a column's index.
+  const [sort, setSort] = useState<TableSort>(null);
+  const sorted = sort
+    ? sortRows(data.rows, (r) => (sort.key === "label" ? r.label : r.values[Number(sort.key)]), sort.dir)
+    : data.rows;
+  const onSort = (key: string) => {
+    setSort((cur) => nextSort(cur, key, key === "label"));
+    setPageFor({ data, page: 0 });
+  };
   const count = Math.max(1, Math.ceil(data.rows.length / PER_PAGE));
   const page = pageFor.data === data ? Math.min(pageFor.page, count - 1) : 0;
   const start = page * PER_PAGE;
-  const rows = data.rows.slice(start, start + PER_PAGE);
+  const rows = sorted.slice(start, start + PER_PAGE);
   if (data.rows.length === 0) return <Empty />;
   return (
     <div className="overflow-x-auto">
       <table className="w-full">
         <thead>
           <tr className="border-b border-zinc-200">
-            <th className={th}>{labelHeader}</th>
-            {data.columns.map((c) => <th key={c} className={`${th} text-right`}>{c}</th>)}
+            <SortHeader label={labelHeader} sortKey="label" sort={sort} onSort={onSort} className={th} />
+            {data.columns.map((c, j) => (
+              <SortHeader key={c} label={c} sortKey={String(j)} sort={sort} onSort={onSort} className={`${th} text-right`} right />
+            ))}
           </tr>
         </thead>
         <tbody>

@@ -17,6 +17,8 @@ import {
 } from "recharts";
 import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { Card } from "@/components/Card";
+import { SortHeader } from "@/components/SortHeader";
+import { nextSort, sortRows, type TableSort } from "@/lib/table-sort";
 import { compact } from "@/lib/report";
 import { getCached, setCached } from "@/lib/response-cache";
 import { WIDGET_BY_ID } from "@/lib/dashboard-widgets";
@@ -157,18 +159,29 @@ const td = "py-2 pr-3 text-sm text-zinc-700";
 
 function PagedTable({ data, labelHeader }: { data: TableData; labelHeader: string }) {
   const [pageFor, setPageFor] = useState<{ data: TableData | null; page: number }>({ data: null, page: 0 });
+  // A clicked heading: "label", or a column's index.
+  const [sort, setSort] = useState<TableSort>(null);
+  const sorted = sort
+    ? sortRows(data.rows, (r) => (sort.key === "label" ? r.label : r.values[Number(sort.key)]), sort.dir)
+    : data.rows;
+  const onSort = (key: string) => {
+    setSort((cur) => nextSort(cur, key, key === "label"));
+    setPageFor({ data, page: 0 });
+  };
   const count = Math.max(1, Math.ceil(data.rows.length / PER_PAGE));
   const page = pageFor.data === data ? Math.min(pageFor.page, count - 1) : 0;
   const start = page * PER_PAGE;
-  const rows = data.rows.slice(start, start + PER_PAGE);
+  const rows = sorted.slice(start, start + PER_PAGE);
   if (data.rows.length === 0) return <p className="py-10 text-center text-sm text-zinc-400">No data in this range.</p>;
   return (
     <div className="overflow-x-auto">
       <table className="w-full">
         <thead>
           <tr className="border-b border-zinc-200">
-            <th className={th}>{labelHeader}</th>
-            {data.columns.map((c) => <th key={c} className={`${th} text-right`}>{c}</th>)}
+            <SortHeader label={labelHeader} sortKey="label" sort={sort} onSort={onSort} className={th} />
+            {data.columns.map((c, j) => (
+              <SortHeader key={c} label={c} sortKey={String(j)} sort={sort} onSort={onSort} className={`${th} text-right`} right />
+            ))}
           </tr>
         </thead>
         <tbody>
