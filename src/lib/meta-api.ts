@@ -58,7 +58,8 @@ export class MetaApiError extends Error {
   constructor(
     readonly kind: MetaErrorKind,
     readonly code: number | null,
-    readonly status: number
+    readonly status: number,
+    readonly subcode: number | null = null
   ) {
     // Meta's own message isn't kept: it can quote what was sent.
     super(`Meta returned an error (${code ?? status}).`);
@@ -79,10 +80,11 @@ export function metaErrorKind(code: number | null, status: number): MetaErrorKin
 async function getJson(url: URL): Promise<Record<string, unknown>> {
   const res = await fetch(url, { method: "GET", cache: "no-store", signal: AbortSignal.timeout(20_000) });
   const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  const err = body.error as { code?: unknown } | undefined;
+  const err = body.error as { code?: unknown; error_subcode?: unknown } | undefined;
   if (!res.ok || err) {
     const code = typeof err?.code === "number" ? err.code : null;
-    throw new MetaApiError(metaErrorKind(code, res.status), code, res.status);
+    const subcode = typeof err?.error_subcode === "number" ? err.error_subcode : null;
+    throw new MetaApiError(metaErrorKind(code, res.status), code, res.status, subcode);
   }
   return body;
 }
@@ -188,7 +190,9 @@ export async function listMetaAdAccounts(
   let after: string | null = null;
   for (let page = 0; page < MAX_PAGES; page++) {
     const params: Record<string, string> = {
-      fields: "account_id,name,currency,timezone_name,account_status,business{name}",
+      // Not the account's business: reading it needs business_management,
+      // which the app doesn't ask for.
+      fields: "account_id,name,currency,timezone_name,account_status",
       limit: "100",
     };
     if (after) params.after = after;

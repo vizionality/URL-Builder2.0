@@ -57,7 +57,8 @@ paths:
   `lib/meta-crypto.ts`) in meta_connections (`lib/meta-store.ts`, the only file that queries the Meta tables).
   Every Graph API call (`lib/meta-api.ts`, GRAPH_VERSION) is a GET from the server with appsecret_proof; Meta's
   error messages aren't kept. A refused token (code 190) marks the login to reconnect. `/api/meta/accounts`: GET
-  the status (everyone on the client) and, with `?discover=1` (admins), every ad account the login can read; PUT
+  the status (everyone on the client) and, with `?discover=1` (admins), every ad account the login can read (ID, name, currency, time zone and status; not its business, which needs
+  business_management; an unexpected Meta error shows its code and subcode, never its text); PUT
   (admins) saves the client's ad accounts (up to 20, only ones the login can read now) in meta_ad_account_links;
   DELETE (admins with every client) deletes the stored token and keeps the links for a reconnect. Each is in the
   Activity log.

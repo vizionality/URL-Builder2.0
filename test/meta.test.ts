@@ -141,6 +141,7 @@ describe("Graph API reads", () => {
       ["222", "Two", false, null],
     ]);
     expect(urls).toHaveLength(2);
+    expect(urls[0].searchParams.get("fields")).not.toContain("business");
     for (const u of urls) {
       expect(u.pathname).toBe(`/${GRAPH_VERSION}/me/adaccounts`);
       expect(u.searchParams.get("appsecret_proof")).toBe(appSecretProof("TOKEN", "SECRET"));
@@ -156,6 +157,12 @@ describe("Graph API reads", () => {
     expect(err).toBeInstanceOf(MetaApiError);
     expect(err.kind).toBe("auth");
     expect(err.message).not.toContain("EAAB");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ error: { code: 100, error_subcode: 33 } }), { status: 400 }))
+    );
+    const other = await listMetaAdAccounts("T", "S").catch((e) => e);
+    expect([other.kind, other.code, other.subcode]).toEqual(["other", 100, 33]);
     expect(metaErrorKind(200, 400)).toBe("permission");
     expect(metaErrorKind(17, 400)).toBe("rate");
     expect(metaErrorKind(80004, 400)).toBe("rate");
