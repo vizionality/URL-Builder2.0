@@ -56,6 +56,7 @@ import { ExtraWidgetCard, useExtraWidgets } from "@/components/dashboard/ExtraWi
 import { ChartWidgetCard, formatMetric } from "@/components/dashboard/ChartWidget";
 import { CHART_WIDGET_BY_ID, isChartWidget, METRIC_PICK_CHARTS, TIME_CHART_TYPES, type ChartData } from "@/lib/chart-widgets";
 import type { WidgetData } from "@/lib/extra-widgets";
+import type { ChartPick } from "@/lib/ai-chart";
 import {
   DASHBOARD_DROP,
   dropWithSpans,
@@ -610,6 +611,35 @@ export function GaDashboard({
       return next;
     });
   }, []);
+  // Ask AI for a chart: Claude picks a card from the menu; it fills this space
+  // at the space's width, with the card's metric and grain set.
+  const [aiChartNote, setAiChartNote] = useState<string | null>(null);
+  const aiChart = useCallback(
+    async (gap: string, request: string): Promise<string | null> => {
+      if (!layout || !canEdit) return "This dashboard can't be changed right now.";
+      try {
+        const r = await fetch(api("/api/ai/chart"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ request }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.pick) return d.error ?? "Couldn't create the chart. Try again.";
+        const pick = d.pick as ChartPick;
+        if (layout.includes(pick.id)) return `"${pick.title}" is already on this dashboard.`;
+        const next = dropWithSpans(layout, spans, `${NEW_PREFIX}${pick.id}`, gap);
+        if (next.ids === layout) return "Couldn't add the chart here. Try another empty space.";
+        if (pick.metric) setChartMetric(pick.id, pick.metric);
+        if (pick.grain) setChartGrain(pick.id, pick.grain);
+        persistLayout(next.ids, next.spans);
+        setAiChartNote(pick.note ? `${pick.title}: ${pick.note}` : null);
+        return null;
+      } catch {
+        return "Couldn't reach the server. Try again.";
+      }
+    },
+    [layout, spans, canEdit, persistLayout, setChartMetric, setChartGrain]
+  );
   // Request id for a chart widget: carries its metric and grain when the card has them.
   const chartRequestId = useCallback(
     (id: string) => {
@@ -960,6 +990,15 @@ export function GaDashboard({
           </div>
         )}
 
+        {aiChartNote && (
+          <div className="-mt-3 mb-4 flex items-start gap-2 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900" role="status">
+            <span className="flex-1">{aiChartNote}</span>
+            <button type="button" onClick={() => setAiChartNote(null)} aria-label="Dismiss" className="text-sky-700 hover:text-sky-900">
+              <X size={14} aria-hidden />
+            </button>
+          </div>
+        )}
+
         {!readOnly && botFilter.enabled && botFilter.rules.length > 0 && (
           <div className="-mt-3 mb-4 flex flex-wrap items-center gap-2 text-xs">
             <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 ${rawTraffic ? "border-zinc-200 bg-zinc-50 text-zinc-500" : "border-red-200 bg-red-50 text-red-800"}`}>
@@ -1071,23 +1110,23 @@ export function GaDashboard({
                 channel: (
               <Card title="Channel Group" description={`${metricLabel(channelMetric)} by default channel group. Click a slice to filter.`}>
                 <MetricSelect value={channelMetric} onChange={setChannelMetric} label="Channel Group metric" />
-                <div className="h-72 w-full">
+                <div className="h-80 w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
                       <Pie
                         data={channelData}
                         dataKey="value"
                         nameKey="name"
-                        cx="45%"
+                        cx="50%"
                         cy="50%"
-                        outerRadius={90}
+                        outerRadius="80%"
                         className="cursor-pointer"
                         onClick={(e) => e?.name != null && pickChannel(String(e.name))}
                       >
                         {channelData.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
                       </Pie>
                       <Tooltip />
-                      <Legend layout="vertical" align="right" verticalAlign="middle" wrapperStyle={{ fontSize: 11 }} />
+                      <Legend layout="horizontal" align="center" verticalAlign="bottom" wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
                     </PieChart>
                   </ResponsiveContainer>
                 </div>
@@ -1218,6 +1257,7 @@ export function GaDashboard({
                         id={block.id}
                         span={spanOf(block.id, spans)}
                         onAdd={openCustomize}
+                        onAiChart={canEdit ? (request) => aiChart(block.id, request) : undefined}
                         onRemove={
                           // A slot at the end of its row is just the row's free space.
                           rowLast.has(block.id) ? undefined : () => dropGap(block.id)

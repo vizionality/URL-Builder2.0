@@ -197,16 +197,32 @@ export function GapSlot({
   span,
   onAdd,
   onRemove,
+  onAiChart,
 }: {
   id: string;
   span: number;
   onAdd: () => void;
+  // Ask AI for a chart (analysts and up): resolves to an error to show, or null
+  // once the chart fills this space.
+  onAiChart?: (request: string) => Promise<string | null>;
   // Omitted for a slot at the end of its row (removing it would change nothing).
   onRemove?: () => void;
 }) {
   const readOnly = useContext(ReadOnlyContext);
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging, isOver } =
     useSortable({ id, disabled: readOnly });
+  const [asking, setAsking] = useState(false);
+  const [request, setRequest] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function create() {
+    if (!onAiChart || !request.trim() || busy) return;
+    setBusy(true);
+    setError(null);
+    const problem = await onAiChart(request.trim());
+    setBusy(false);
+    if (problem) setError(problem);
+  }
   if (readOnly) {
     return <div aria-hidden style={{ "--span": span } as React.CSSProperties} className="hidden lg:block lg:[grid-column:span_var(--span)_/_span_var(--span)]" />;
   }
@@ -225,14 +241,64 @@ export function GapSlot({
           isOver ? "border-green-400 bg-green-50" : "border-zinc-300 bg-zinc-50/50"
         }`}
       >
-        <p className="text-sm text-zinc-500">Empty space. Drag a widget here</p>
-        <button
-          type="button"
-          onClick={onAdd}
-          className="text-sm font-medium text-green-700 hover:underline"
-        >
-          or open Customize
-        </button>
+        {asking && onAiChart ? (
+          <form
+            className="w-full max-w-sm space-y-2 text-left"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void create();
+            }}
+          >
+            <label htmlFor={`ai-chart-${id}`} className="block text-sm font-medium text-zinc-700">
+              Describe the chart
+            </label>
+            <input
+              id={`ai-chart-${id}`}
+              autoFocus
+              value={request}
+              maxLength={300}
+              onChange={(e) => setRequest(e.target.value)}
+              onKeyDown={(e) => e.key === "Escape" && setAsking(false)}
+              placeholder="e.g. conversion rate on a line chart"
+              className="w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-green-500 focus:outline-none"
+            />
+            {error && <p className="text-xs text-red-700">{error}</p>}
+            <div className="flex items-center gap-2">
+              <button
+                type="submit"
+                disabled={busy || !request.trim()}
+                className="inline-flex items-center gap-1.5 rounded-md bg-green-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-60"
+              >
+                <Sparkles size={14} aria-hidden />
+                {busy ? "Creating…" : "Create chart"}
+              </button>
+              <button type="button" onClick={() => setAsking(false)} disabled={busy} className="text-sm text-zinc-500 hover:underline">
+                Cancel
+              </button>
+            </div>
+            <p className="text-xs text-zinc-400">Claude picks from the dashboard&apos;s charts and metrics; the numbers come from GA4.</p>
+          </form>
+        ) : (
+          <>
+            <p className="text-sm text-zinc-500">Empty space. Drag a widget here</p>
+            <button
+              type="button"
+              onClick={onAdd}
+              className="text-sm font-medium text-green-700 hover:underline"
+            >
+              or open Customize
+            </button>
+            {onAiChart && (
+              <button
+                type="button"
+                onClick={() => setAsking(true)}
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-green-700 hover:underline"
+              >
+                <Sparkles size={14} aria-hidden /> or ask AI for a chart
+              </button>
+            )}
+          </>
+        )}
       </div>
       <div className="absolute right-2 top-2 flex items-center gap-0.5">
         <button

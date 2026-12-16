@@ -257,23 +257,23 @@ function StackChart({
 
 function Round({ data, donut, format }: { data: ListData; donut: boolean; format: MetricFormat }) {
   return (
-    <div className="h-64 w-full">
+    <div className="h-80 w-full">
       <ResponsiveContainer width="100%" height="100%">
         <PieChart>
           <Pie
             data={data.rows}
             dataKey="value"
             nameKey="label"
-            cx="40%"
+            cx="50%"
             cy="50%"
-            innerRadius={donut ? 50 : 0}
-            outerRadius={85}
+            innerRadius={donut ? "50%" : 0}
+            outerRadius="80%"
             isAnimationActive={false}
           >
             {data.rows.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
           </Pie>
           <Tooltip formatter={(v) => formatMetric(Number(v), format)} />
-          <Legend layout="vertical" align="right" verticalAlign="middle" wrapperStyle={{ fontSize: 11 }} />
+          <Legend layout="horizontal" align="center" verticalAlign="bottom" wrapperStyle={{ fontSize: 11, paddingTop: 8 }} />
         </PieChart>
       </ResponsiveContainer>
     </div>

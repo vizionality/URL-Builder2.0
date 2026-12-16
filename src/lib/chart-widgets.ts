@@ -39,6 +39,11 @@ export const CHART_METRICS: ChartMetric[] = [
   { id: "avgDuration", ga: "averageSessionDuration", label: "Avg session duration", format: "duration" },
   { id: "keyEvents", ga: "keyEvents", label: "Key events", format: "number" },
   { id: "eventCount", ga: "eventCount", label: "Event count", format: "number" },
+  // GA4's conversion rates: sessions, or users, with any key event.
+  { id: "keyEventRate", ga: "sessionKeyEventRate", label: "Key event rate (conversion rate)", format: "percent", scale: 100 },
+  { id: "userKeyEventRate", ga: "userKeyEventRate", label: "User key event rate", format: "percent", scale: 100 },
+  { id: "revenue", ga: "totalRevenue", label: "Revenue", format: "decimal" },
+  { id: "purchases", ga: "ecommercePurchases", label: "Purchases", format: "number" },
 ];
 export const METRIC_BY_ID = new Map(CHART_METRICS.map((m) => [m.id, m]));
 
