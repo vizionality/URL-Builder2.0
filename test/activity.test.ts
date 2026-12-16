@@ -154,6 +154,16 @@ describe("data source sentences", () => {
     expect(say("sources.ad_grants", { account: b, on: false })).toBe("Unmarked the Google Ads account 111-222-3333 as a Google Ad Grants account");
   });
 
+  it("covers Campaign Audit fixes and their undo", () => {
+    const account = { id: "1234567890", name: "Acme Search" };
+    expect(say("ads.audit_fixed", { account, setting: "Location option", to: "Presence", campaigns: ["A", "B"] })).toBe(
+      'Changed the location option to "Presence" in 2 campaigns: A and B (the Google Ads account Acme Search (123-456-7890))'
+    );
+    expect(say("ads.audit_undone", { account, setting: "Tracking template", to: "none", campaign: "A" })).toBe(
+      'Undid a Campaign Audit fix: put the tracking template of A back to "none"'
+    );
+  });
+
   it("covers the Campaign Audit's tracking template", () => {
     expect(say("sources.audit_template", { from: null, to: "{lpurl}?a=1" })).toBe("Set the tracking template the Campaign Audit expects to {lpurl}?a=1");
     expect(say("sources.audit_template", { from: "{lpurl}?a=1", to: null })).toBe("Set the Campaign Audit back to the default tracking template");

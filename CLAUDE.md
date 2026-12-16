@@ -13,8 +13,9 @@ Standing rules from the owner, for every session:
   them only from environment variables or the database; keys go into Vercel or Supabase settings, never into chat.
 - Database: always give the owner the SQL to copy, and run SQL on the production database only with their OK
   (read-only checks in a review they asked for are fine; say what was read). Never delete auth users without approval.
-- Google Ads: never create or change anything in a client's account. The one write is Pause and Undo on the Campaigns
-  page, after a person clicks and confirms.
+- Google Ads: never create or change anything in a client's account, except two writes, each after a person clicks
+  and confirms: Pause and Undo on the Search Terms page (a negative keyword), and Fix and Undo on the Campaign Audit
+  (admins: a campaign's location option to Presence, or a missing tracking template to the client's expected one).
 - Never email clients. Local and browser checks never reach Google, Meta or Anthropic: mock them.
 - Keep people's email addresses and personal details out of requests to outside services, commits and docs.
 - Writing: no em or en dashes, in chat too. Plain words: what changed, what it means for the owner, what's next. On
@@ -50,7 +51,7 @@ true to the code in the same change, as this file was:
 - `content.md`: Content (/content): brand voice, Claude's drafts, approval, posted results.
 - `dashboard.md`: Dashboard (/dashboard) and its tabs: the GA4 report, layouts, Ask AI, AI Overview, Bot Detection and
   the bot filter, Attribution, the Google Ads tab, SEO, Social Media, custom pages, key event suggestions.
-- `google-ads.md`: Google Ads (sync, read-only except Pause / Undo), the Search Terms page (/search-terms), Ad Grants
+- `google-ads.md`: Google Ads (sync, read-only except Pause / Undo and the audit's Fix / Undo), the Search Terms page (/search-terms), Ad Grants
   Health (/ad-grants, structure checks, checklist, alerts) and Campaign Audit (/campaign-audit).
 - `media.md`: Media Library (/media) and Impact Test (/impact-test).
 - `campaign-performance.md`: Campaign Performance (/campaign-performance).

@@ -22,7 +22,7 @@ paths:
   read), allowed to mark key events and disconnected; a client's GA4 property, Search Console site, linked Google Ads
   accounts and which are Ad Grants accounts, Ad Grants checklist ticks, the tracking template the Campaign Audit expects, key events marked, the attribution tracking key and extra conversion
   events; Pause and Undo on the
-  Search Terms page; clients added, their organization type and sector, dashboards locked and unlocked, Claude let see a client's Google Ads images or
+  Search Terms page; Fix and Undo on the Campaign Audit; clients added, their organization type and sector, dashboards locked and unlocked, Claude let see a client's Google Ads images or
   stopped; portal links created and turned off, report months
   shown and hidden in the portal, Bulk Builder projects shared (the Share request carries `client=`); bot filter rules
   added and removed, the filter turned on or off; monthly goals; report summaries written by Claude, edited and

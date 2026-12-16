@@ -53,7 +53,9 @@ stored, how it splits into PRs):
    checks (see below).
    Campaign Audit (December 2026), for every client's accounts that aren't Ad Grants accounts, from the team's audit
    script: part 1 built (the reads at each sync, the Account and Campaigns scorecards, the expected tracking template
-   per client, Audit now; Ad Grants Health in the sidebar only for nonprofits). Part 2 to build: the Ad group
+   per client, Audit now; Ad Grants Health in the sidebar only for nonprofits). Fix built: admins change a failing
+   campaign's location option to Presence, or its missing tracking template to the expected one, in Google Ads after a
+   confirm, with Undo (the owner allowed this second write on Dec 16, 2026). Part 2 to build: the Ad group
    (ads per group, dominant match type against the campaign's name, lowest Quality Score, keywords, audiences,
    targeting), Ads (15 headlines, 4 descriptions, ad strength, approval), Extensions (asset counts by type, sitelinks,
    images) and Conversions (each action, its windows) scorecards, from the same snapshot.

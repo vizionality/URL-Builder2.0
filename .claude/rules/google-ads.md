@@ -19,12 +19,15 @@ paths:
 ---
 <!-- Spec for Google Ads, the Search Terms page and Ad Grants Health, moved word for word from CLAUDE.md; loads when this code is read or edited. -->
 
-### Google Ads (read-only except Pause on the Search Terms page)
+### Google Ads (read-only except Pause on the Search Terms page and Fix on the Campaign Audit)
 - Direct Google Ads API v26 over REST (`lib/google-ads.ts`; pure helpers in `lib/google-ads-core.ts`, unit-tested).
-  Read-only except Pause on the Search Terms page: otherwise only listAccessibleCustomers and searchStream. The one write
-  is campaignCriteria:mutate (`addNegativeKeyword` / `removeNegativeKeyword`, called only from
+  Read-only except Pause on the Search Terms page and Fix on the Campaign Audit: otherwise only listAccessibleCustomers
+  and searchStream. The writes, one operation a request, through `mutateAds` with the account's own login, never
+  retried after an outage: campaignCriteria:mutate (`addNegativeKeyword` / `removeNegativeKeyword`, called only from
   `/api/google-ads/negatives`), sent only when an analyst or admin clicks Pause or Undo there and confirms it in a
-  dialog: it adds one negative keyword per campaign, or removes one the app added. Nothing is ever changed
+  dialog: it adds one negative keyword per campaign, or removes one the app added; and campaigns:mutate
+  (`updateCampaignSetting`, called only from `POST /api/google-ads/audit` actions fix / undo), sent only when an admin
+  clicks Fix or Undo on the Campaign Audit and confirms it (see Campaign Audit). Nothing is ever changed
   automatically (no auto-pause, no writes from the sync or cron), and nothing else in an Ads account is ever created
   or changed. The route takes JSON requests only, so other sites can't trigger it.
   No developer token (Google retired them on 2026-09-09): access comes from the Cloud project that owns the OAuth
@@ -131,7 +134,15 @@ paths:
   non-brand and competitor by name (`NAMING`, `campaignKind`). Results Pass, Fail, Review, N/A; totals; Export (CSV
   of the tab shown). The expected tracking template is per client (`clients.audit_tracking_template`, null for
   `DEFAULT_TRACKING_TEMPLATE`; admins set it on the page, `{ action: "template" }`; activity
-  `sources.audit_template`). Not yet: the ad group, ad, asset and conversion scorecards (the snapshot already holds
+  `sources.audit_template`). Fix (admins; `fixFor`, `campaignUpdate`, `withFix`, unit-tested): a failing "Location:
+  presence" sets the campaign's location option to Presence, a failing "Tracking set" sets its tracking template to the
+  client's expected one; per cell or Fix all (up to 20 campaigns a request), each after a confirm listing every
+  campaign with its old and new value. Each change is one campaigns:mutate update with its field mask, recorded in
+  `google_ads_audit_fixes` (migration `20261222_campaign_audit_fixes.sql`, RLS-no-policies, only
+  `lib/google-ads-store.ts` queries it: the campaign, old and new value, who and when, undone by and when) and applied
+  to the stored snapshot so the page shows it at once; activity `ads.audit_fixed`. "Changes made from this page" lists
+  them with Undo, which puts the old value back after a confirm, only while the campaign still has the value the fix
+  set (409 otherwise; activity `ads.audit_undone`). Until the migration runs, no Fix buttons show. Not yet: the ad group, ad, asset and conversion scorecards (the snapshot already holds
   their data).
 - Search Terms page (`/c/<slug>/search-terms`, sidebar, Google Ads; called the Campaigns page before; `components/search-terms/SearchTermsReport.tsx`):
   `GET /api/google-ads/search-terms` reads the synced terms only (never Google Ads; same account / currency scope as the

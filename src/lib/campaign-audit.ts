@@ -599,3 +599,62 @@ export function campaignCsv(rows: CampaignRow[]): Record<string, string>[] {
     return row;
   });
 }
+
+// ---------- Fix and Undo (the audit's only writes) ----------
+// After an admin clicks Fix and confirms, the app changes one setting on each
+// campaign listed (one campaigns:mutate operation each): the location option
+// to Presence, or a missing tracking template to the client's expected one.
+// Undo puts the value it replaced back. Nothing else is ever changed.
+
+export type FixKind = "presence" | "tracking";
+export const FIX_KINDS: FixKind[] = ["presence", "tracking"];
+export const MAX_FIX_CAMPAIGNS = 20;
+
+export const FIX_LABEL: Record<FixKind, string> = {
+  presence: "Location option",
+  tracking: "Tracking template",
+};
+
+export const isFixKind = (v: unknown): v is FixKind => v === "presence" || v === "tracking";
+
+// What Fix would set on a campaign, with what it replaces; null when the
+// check passes (nothing to fix).
+export function fixFor(
+  c: AuditSnapshot["campaigns"][number],
+  kind: FixKind,
+  accountSnapshot: AuditSnapshot["account"],
+  expectedTemplate: string | null
+): { from: string; to: string } | null {
+  if (kind === "presence") return c.geoPositive && c.geoPositive !== "PRESENCE" ? { from: c.geoPositive, to: "PRESENCE" } : null;
+  const tracked = c.trackingTemplate || hasUtm(c.finalUrlSuffix) || accountSnapshot.trackingTemplate || hasUtm(accountSnapshot.finalUrlSuffix);
+  return tracked ? null : { from: "", to: expectedTemplate ?? DEFAULT_TRACKING_TEMPLATE };
+}
+
+// The value as a person reads it in the confirm and the list of changes.
+export function fixValueText(kind: FixKind, v: string): string {
+  if (kind === "presence") return v === "PRESENCE" ? "Presence" : v === "PRESENCE_OR_INTEREST" ? "Presence or interest" : plain(v);
+  return v || "none";
+}
+
+// The campaigns:mutate body that sets `value` on one campaign.
+export function campaignUpdate(customerId: string, campaignId: string, kind: FixKind, value: string) {
+  const resourceName = `customers/${customerId}/campaigns/${campaignId}`;
+  return {
+    operations: [
+      kind === "presence"
+        ? { update: { resourceName, geoTargetTypeSetting: { positiveGeoTargetType: value } }, updateMask: "geo_target_type_setting.positive_geo_target_type" }
+        : { update: { resourceName, trackingUrlTemplate: value }, updateMask: "tracking_url_template" },
+    ],
+  };
+}
+
+// The snapshot as it stands after a change went through, so the page shows it
+// before the next read.
+export function withFix(s: AuditSnapshot, campaignId: string, kind: FixKind, value: string): AuditSnapshot {
+  return {
+    ...s,
+    campaigns: s.campaigns.map((c) =>
+      c.id !== campaignId ? c : kind === "presence" ? { ...c, geoPositive: value } : { ...c, trackingTemplate: value || null }
+    ),
+  };
+}

@@ -17,7 +17,7 @@ import {
   type SearchTermRow,
 } from "@/lib/google-ads-core";
 import type { AdsStoredRow } from "@/lib/google-ads-report";
-import type { AuditSnapshot } from "@/lib/campaign-audit";
+import type { AuditSnapshot, FixKind } from "@/lib/campaign-audit";
 import type { StoredImage, StoredImageDaily, StoredImageLink } from "@/lib/media-library";
 import { containsPhrase, type Negative, type StoredTermRow } from "@/lib/search-term-waste";
 import type { StructureSnapshot } from "@/lib/ad-grants-structure";
@@ -896,6 +896,71 @@ export async function saveAuditSnapshot(
     .from("google_ads_audit")
     .upsert({ owner_id: ownerId, customer_id: customerId, ...fields, updated_at: now }, { onConflict: "owner_id,customer_id" });
   check(error, AUDIT_MIGRATION);
+}
+
+// ---------- Campaign Audit fixes (20261222 migration) ----------
+
+export const AUDIT_FIX_MIGRATION = "20261222_campaign_audit_fixes.sql";
+
+export type AuditFixRow = {
+  id: string;
+  customer_id: string;
+  campaign_id: string;
+  campaign_name: string | null;
+  kind: FixKind;
+  from_value: string;
+  to_value: string;
+  status: "applied" | "undone";
+  applied_by_email: string | null;
+  applied_at: string;
+  undone_by_email: string | null;
+  undone_at: string | null;
+};
+
+const FIX_COLUMNS =
+  "id, customer_id, campaign_id, campaign_name, kind, from_value, to_value, status, applied_by_email, applied_at, undone_by_email, undone_at";
+
+// The newest changes made from the Campaign Audit on an account.
+export async function auditFixes(ownerId: string, customerId: string, limit = 100): Promise<AuditFixRow[]> {
+  const { data, error } = await createAdminClient()
+    .from("google_ads_audit_fixes")
+    .select(FIX_COLUMNS)
+    .eq("owner_id", ownerId)
+    .eq("customer_id", customerId)
+    .order("applied_at", { ascending: false })
+    .limit(limit);
+  check(error, AUDIT_FIX_MIGRATION);
+  return (data ?? []) as AuditFixRow[];
+}
+
+export async function auditFix(ownerId: string, id: string): Promise<AuditFixRow | null> {
+  const { data, error } = await createAdminClient().from("google_ads_audit_fixes").select(FIX_COLUMNS).eq("owner_id", ownerId).eq("id", id).maybeSingle();
+  check(error, AUDIT_FIX_MIGRATION);
+  return (data as AuditFixRow | null) ?? null;
+}
+
+export async function insertAuditFix(row: {
+  owner_id: string;
+  customer_id: string;
+  campaign_id: string;
+  campaign_name: string;
+  kind: FixKind;
+  from_value: string;
+  to_value: string;
+  applied_by: string;
+  applied_by_email: string | null;
+}): Promise<void> {
+  const { error } = await createAdminClient().from("google_ads_audit_fixes").insert(row);
+  check(error, AUDIT_FIX_MIGRATION);
+}
+
+export async function markAuditFixUndone(ownerId: string, id: string, email: string | null): Promise<void> {
+  const { error } = await createAdminClient()
+    .from("google_ads_audit_fixes")
+    .update({ status: "undone", undone_by_email: email, undone_at: new Date().toISOString() })
+    .eq("owner_id", ownerId)
+    .eq("id", id);
+  check(error, AUDIT_FIX_MIGRATION);
 }
 
 // ---------- Ad Grants checklist (20261218 migration) ----------
