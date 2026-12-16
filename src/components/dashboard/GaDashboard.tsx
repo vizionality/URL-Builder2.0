@@ -934,7 +934,7 @@ export function GaDashboard({
         {/* Filters */}
         <div className="mb-6 flex flex-wrap items-center gap-2">
           <MultiSelect label="Session medium" options={mediums} selected={medium} onChange={setMedium} />
-          <MultiSelect label="Session default channel group" options={channels} selected={channel} onChange={setChannel} />
+          <MultiSelect label="Channel" options={channels} selected={channel} onChange={setChannel} />
           <MultiSelect label="Session campaign" options={campaigns} selected={campaign} onChange={setCampaign} />
           <MultiSelect label="Session source" options={sources} selected={source} onChange={setSource} />
           <MultiSelect label="Page path" options={pages} selected={page} onChange={setPage} />
