@@ -36,6 +36,21 @@ export function GoogleAdsIcon({ className = "h-10 w-10" }: { className?: string 
   );
 }
 
+export function MetaIcon({ className = "h-10 w-10" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 48 48" className={className} aria-hidden>
+      <rect x="4" y="4" width="40" height="40" rx="10" fill="#0866FF" />
+      <path
+        d="M11 30c0-6 3-11 6.5-11 4.5 0 8 11 13 11 2.5 0 4.5-2 4.5-5.5 0-4-2-7.5-5-7.5-3.5 0-6.5 5-9 9.5C19 30 17.5 31 15.5 31 13 31 11 30.5 11 30Z"
+        fill="none"
+        stroke="#fff"
+        strokeWidth="3.2"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export function AttributionIcon({ className = "h-10 w-10" }: { className?: string }) {
   return (
     <svg viewBox="0 0 48 48" className={className} aria-hidden>

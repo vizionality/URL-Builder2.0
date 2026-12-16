@@ -38,7 +38,7 @@ paths:
 ### Integrations (/integrations)
 - A tile per platform (icon, name, status) linking to its setup page: /integrations/google-analytics
   (GA4 connect, property, Reconnect), /integrations/search-console,
-  /integrations/google-ads and /integrations/attribution (the tracking snippet). OAuth start takes `?return=` to
+  /integrations/google-ads, /integrations/meta-ads and /integrations/attribution (the tracking snippet). OAuth start takes `?return=` to
   land back on the right page (or `?edit=1&next=`, a dashboard page of the client in `client=`: see Key event
   suggestions); a start without one clears any return page an abandoned consent left.
 - Admins only, the reads too: OAuth start and callback (a non-admin lands back with `?ga4=forbidden`), the
@@ -48,3 +48,15 @@ paths:
   the client's Google login everywhere at once (`removeGoogleLogin`): Google revokes it, its google_accounts row
   goes (clients and Google Ads accounts using it then point at no login) and so does the default connection when
   it is the same login; the confirm says every client and Ads account using it stops getting data.
+- Meta Ads (/integrations/meta-ads), read-only: one Meta login per account, through Facebook Login for Business
+  with the configuration in META_CONFIG_ID (ads_read only; no scope is sent, never ads_management or
+  business_management). `/api/meta/oauth/start` (admins) puts a random state in a cookie and the client to land back
+  on; `/api/meta/oauth/callback` (admins) checks the state, exchanges the code on the server for a long-lived token
+  (about 60 days), checks ads_read was granted and stores the token encrypted (AES-256-GCM, META_TOKEN_KEY,
+  `lib/meta-crypto.ts`) in meta_connections (`lib/meta-store.ts`, the only file that queries the Meta tables).
+  Every Graph API call (`lib/meta-api.ts`, GRAPH_VERSION) is a GET from the server with appsecret_proof; Meta's
+  error messages aren't kept. A refused token (code 190) marks the login to reconnect. `/api/meta/accounts`: GET
+  the status (everyone on the client) and, with `?discover=1` (admins), every ad account the login can read; PUT
+  (admins) saves the client's ad accounts (up to 20, only ones the login can read now) in meta_ad_account_links;
+  DELETE (admins with every client) deletes the stored token and keeps the links for a reconnect. Each is in the
+  Activity log.
