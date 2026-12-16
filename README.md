@@ -11,7 +11,7 @@ perform with real data from Google Analytics 4, Search Console and Google Ads.
   Signals and Anomalies, and the Screener.
 - **Google Ads**: nightly sync, a Search Terms page that finds wasted search terms (Pause adds a negative keyword, only
   after a click and a confirm), a Campaign Audit of each account's settings (Fix changes a location option or tracking
-  template, admins only, after a confirm, with Undo), the Media Library and Impact Tests for ad images.
+  template, admins only, after a confirm), the Media Library and Impact Tests for ad images.
 - **Content**: on-brand LinkedIn and Facebook drafts with Claude, an approval flow and GA4 results per post. A Bulk
   Builder row's Draft a post starts one with that page and campaign.
 - **Agency mode**: many clients, team members with roles, Google logins per client and view-only client portals.

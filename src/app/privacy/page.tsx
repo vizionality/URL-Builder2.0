@@ -208,10 +208,10 @@ export default function PrivacyPage() {
           category and windows). Each of these copies is replaced at each sync. Google offers no read-only permission for Google Ads. We change something in
           an Ads account in two cases only, each after someone on your team clicks and confirms it: Pause
           or Undo on the Search Terms page adds or removes that negative keyword in the campaigns the
-          confirmation lists; and Fix or Undo on the Campaign Audit (admins only) changes one setting on the
+          confirmation lists; and Fix on the Campaign Audit (admins only) changes one setting on the
           campaigns it lists (the location option to &ldquo;Presence&rdquo;, or a missing tracking template to
-          the one your team expects), or puts the old setting back. We keep a record of each such change (the
-          campaign, the old and new value, who and when) so it can be undone. Nothing is changed automatically. A campaign plan&rsquo;s Google Ads Editor file is a
+          the one your team expects). We keep a record of each such change (the campaign, the old and new
+          value, who and when). Nothing is changed automatically. A campaign plan&rsquo;s Google Ads Editor file is a
           download that your team imports into Google Ads Editor and posts themselves: we don&rsquo;t send it
           to Google.
         </li>

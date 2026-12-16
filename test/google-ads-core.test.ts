@@ -660,6 +660,8 @@ describe("negative keywords", () => {
     expect(p("no_access", "CUSTOMER_NOT_FOUND")).toBe("no_access");
     expect(p("bad_request", "KEYWORD_HAS_INVALID_CHARS")).toBe("invalid_keyword");
     expect(p("bad_request", "INVALID_KEYWORD_TEXT")).toBe("invalid_keyword");
+    expect(p("bad_request", "MUTATE_NOT_ALLOWED")).toBe("not_allowed");
+    expect(changeProblemMessage("not_allowed")).toBe("Google doesn't let apps change this kind of campaign. Change it in Google Ads.");
     expect(p("auth", "OAUTH_TOKEN_REVOKED")).toBe("needs_reconnect");
     expect(p("scope", "ACCESS_TOKEN_SCOPE_INSUFFICIENT")).toBe("missing_scope");
     expect(p("quota", "APP_DAILY_BUDGET")).toBe("quota");

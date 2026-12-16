@@ -15,7 +15,6 @@ import {
   CAMPAIGN_COLUMNS,
   FIX_LABEL,
   type FixKind,
-  MAX_TEMPLATE_CHARS,
   RESULT_LABEL,
   accountCsv,
   campaignCsv,
@@ -43,30 +42,13 @@ type Data =
       totals: { pass: number; fail: number; review: number };
       canFix?: boolean;
       fixable?: Record<string, Partial<Record<FixKind, { from: string; to: string }>>>;
-      fixes?: FixEntry[];
     } & Template);
-
-type FixEntry = {
-  id: string;
-  campaignId: string;
-  campaign: string;
-  setting: string;
-  from: string;
-  to: string;
-  status: "applied" | "undone";
-  by: string | null;
-  at: string;
-  undoneBy: string | null;
-  undoneAt: string | null;
-};
 
 // The column each fix belongs to.
 const FIX_COLUMN: Record<FixKind, (typeof CAMPAIGN_COLUMNS)[number]> = { presence: "Location: presence", tracking: "Tracking set" };
 
-// What the confirm asks about: a fix on some campaigns, or undoing one change.
-type Pending =
-  | { kind: "fix"; fix: FixKind; campaigns: { id: string; name: string; from: string; to: string }[] }
-  | { kind: "undo"; entry: FixEntry };
+// What the confirm asks about: a fix on some campaigns.
+type Pending = { kind: "fix"; fix: FixKind; campaigns: { id: string; name: string; from: string; to: string }[] };
 
 const CHIP: Record<Cell["result"], string> = {
   pass: "bg-green-50 text-green-700",
@@ -162,26 +144,17 @@ export function CampaignAudit() {
     if (!pending || !ok) return;
     setApplying(true);
     try {
-      if (pending.kind === "fix") {
-        const d = await fetch(api("/api/google-ads/audit"), {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "fix", customerId: ok.account, kind: pending.fix, campaignIds: pending.campaigns.map((c) => c.id) }),
-        }).then(readJson);
-        setOutcome(
-          (d.results as { campaign: string; ok: boolean; message?: string }[]).map((r) => ({
-            ok: r.ok,
-            text: r.ok ? `${r.campaign}: changed.` : `${r.campaign}: not changed. ${r.message ?? ""}`,
-          }))
-        );
-      } else {
-        await fetch(api("/api/google-ads/audit"), {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "undo", fixId: pending.entry.id }),
-        }).then(readJson);
-        setOutcome([{ ok: true, text: `${pending.entry.campaign}: ${pending.entry.setting.toLowerCase()} put back to ${pending.entry.from}.` }]);
-      }
+      const d = await fetch(api("/api/google-ads/audit"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "fix", customerId: ok.account, kind: pending.fix, campaignIds: pending.campaigns.map((c) => c.id) }),
+      }).then(readJson);
+      setOutcome(
+        (d.results as { campaign: string; ok: boolean; message?: string }[]).map((r) => ({
+          ok: r.ok,
+          text: r.ok ? `${r.campaign}: changed.` : `${r.campaign}: not changed. ${r.message ?? ""}`,
+        }))
+      );
       load();
     } catch (e) {
       setOutcome([{ ok: false, text: e instanceof Error ? e.message : "Nothing was changed." }]);
@@ -288,17 +261,15 @@ export function CampaignAudit() {
                           </button>
                         ) : null
                       )}
-                      <span className="text-xs text-zinc-500">Changes the setting in Google Ads after you confirm. Each change can be undone.</span>
+                      <span className="text-xs text-zinc-500">Changes the setting in Google Ads after you confirm.</span>
                     </div>
                   )}
                   <CampaignTable rows={ok.campaigns} fixable={ok.canFix ? ok.fixable : undefined} onFix={askFix} />
                 </>
               )}
-              {ok.fixes && ok.fixes.length > 0 && <FixesCard fixes={ok.fixes} onUndo={(entry) => setPending({ kind: "undo", entry })} />}
             </>
           )
         )}
-        <TemplateCard data={data} isAdmin={isAdmin} onSaved={load} />
       </div>
     );
   }
@@ -337,14 +308,8 @@ export function CampaignAudit() {
 
 function ConfirmDialog({ pending, busy, onCancel, onConfirm }: { pending: Pending; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
   useEscape(onCancel, !busy);
-  const title =
-    pending.kind === "fix"
-      ? `Change the ${FIX_LABEL[pending.fix].toLowerCase()} in ${pending.campaigns.length === 1 ? "1 campaign" : `${pending.campaigns.length} campaigns`}?`
-      : `Undo this change?`;
-  const lines =
-    pending.kind === "fix"
-      ? pending.campaigns.map((c) => ({ key: c.id, name: c.name, change: `${c.from} to ${c.to}` }))
-      : [{ key: pending.entry.id, name: pending.entry.campaign, change: `${pending.entry.to} back to ${pending.entry.from}` }];
+  const title = `Change the ${FIX_LABEL[pending.fix].toLowerCase()} in ${pending.campaigns.length === 1 ? "1 campaign" : `${pending.campaigns.length} campaigns`}?`;
+  const lines = pending.campaigns.map((c) => ({ key: c.id, name: c.name, change: `${c.from} to ${c.to}` }));
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" role="dialog" aria-modal="true" aria-label={title}>
       <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-5 shadow-lg">
@@ -355,7 +320,7 @@ function ConfirmDialog({ pending, busy, onCancel, onConfirm }: { pending: Pendin
             <li key={l.key} className="px-3 py-2 text-sm">
               <span className="block font-medium text-zinc-900">{l.name}</span>
               <span className="block break-all text-xs text-zinc-600">
-                {pending.kind === "fix" ? FIX_LABEL[pending.fix] : pending.entry.setting}: {l.change}
+                {FIX_LABEL[pending.fix]}: {l.change}
               </span>
             </li>
           ))}
@@ -366,39 +331,11 @@ function ConfirmDialog({ pending, busy, onCancel, onConfirm }: { pending: Pendin
           </button>
           <button type="button" onClick={onConfirm} disabled={busy} className={primary}>
             {busy ? <Loader2 size={14} className="animate-spin" /> : null}
-            {pending.kind === "fix" ? "Change in Google Ads" : "Undo in Google Ads"}
+            Change in Google Ads
           </button>
         </div>
       </div>
     </div>
-  );
-}
-
-function FixesCard({ fixes, onUndo }: { fixes: FixEntry[]; onUndo: (f: FixEntry) => void }) {
-  return (
-    <Card title="Changes made from this page" description="Each Fix, newest first. Undo puts the old setting back.">
-      <ul className="divide-y divide-zinc-100">
-        {fixes.map((f) => (
-          <li key={f.id} className="flex flex-wrap items-start gap-x-4 gap-y-1 py-2 text-sm first:pt-0 last:pb-0">
-            <span className="min-w-0 flex-1">
-              <span className="block font-medium text-zinc-900">{f.campaign}</span>
-              <span className="block break-all text-xs text-zinc-600">
-                {f.setting}: {f.from} to {f.to}
-              </span>
-              <span className="block text-xs text-zinc-400">
-                {[f.by, formatWhen(f.at)].filter(Boolean).join(", ")}
-                {f.status === "undone" ? `. Undone${f.undoneBy ? ` by ${f.undoneBy}` : ""}${f.undoneAt ? `, ${formatWhen(f.undoneAt)}` : ""}` : ""}
-              </span>
-            </span>
-            {f.status === "applied" && (
-              <button type="button" onClick={() => onUndo(f)} className={secondary}>
-                Undo
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
-    </Card>
   );
 }
 
@@ -481,58 +418,3 @@ function CampaignTable({
   );
 }
 
-function TemplateCard({ data, isAdmin, onSaved }: { data: Exclude<Data, { state: "setup" }>; isAdmin: boolean; onSaved: () => void }) {
-  const [value, setValue] = useState(data.expected ?? "");
-  const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-
-  async function save(template: string) {
-    setSaving(true);
-    setMsg(null);
-    try {
-      await fetch(api("/api/google-ads/audit"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "template", template }),
-      }).then(readJson);
-      setValue(template.trim());
-      setMsg("Saved.");
-      onSaved();
-    } catch (e) {
-      setMsg(e instanceof Error ? e.message : "Couldn't save it.");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Card title="Expected tracking template" description="The account tracking template check passes when the account uses this one.">
-      {isAdmin ? (
-        <div className="space-y-3">
-          <input
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            maxLength={MAX_TEMPLATE_CHARS}
-            placeholder={data.defaultTemplate}
-            aria-label="Expected tracking template"
-            className="w-full rounded-md border border-zinc-200 bg-white px-3 py-2 font-mono text-xs text-zinc-900 focus:border-green-500 focus:outline-none"
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => save(value)} disabled={saving} className={primary}>
-              Save
-            </button>
-            {data.expected && (
-              <button type="button" onClick={() => save("")} disabled={saving} className={secondary}>
-                Use the default
-              </button>
-            )}
-            {msg && <span className="text-sm text-zinc-600">{msg}</span>}
-          </div>
-          <p className="text-xs text-zinc-500">Left blank, the default is used: {data.defaultTemplate}</p>
-        </div>
-      ) : (
-        <p className="break-all font-mono text-xs text-zinc-700">{data.expected ?? `${data.defaultTemplate} (default)`}</p>
-      )}
-    </Card>
-  );
-}

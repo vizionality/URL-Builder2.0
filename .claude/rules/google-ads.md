@@ -26,8 +26,8 @@ paths:
   retried after an outage: campaignCriteria:mutate (`addNegativeKeyword` / `removeNegativeKeyword`, called only from
   `/api/google-ads/negatives`), sent only when an analyst or admin clicks Pause or Undo there and confirms it in a
   dialog: it adds one negative keyword per campaign, or removes one the app added; and campaigns:mutate
-  (`updateCampaignSetting`, called only from `POST /api/google-ads/audit` actions fix / undo), sent only when an admin
-  clicks Fix or Undo on the Campaign Audit and confirms it (see Campaign Audit). Nothing is ever changed
+  (`updateCampaignSetting`, called only from `POST /api/google-ads/audit` action fix), sent only when an admin
+  clicks Fix on the Campaign Audit and confirms it (see Campaign Audit). Nothing is ever changed
   automatically (no auto-pause, no writes from the sync or cron), and nothing else in an Ads account is ever created
   or changed. The route takes JSON requests only, so other sites can't trigger it.
   No developer token (Google retired them on 2026-09-09): access comes from the Cloud project that owns the OAuth
@@ -133,16 +133,16 @@ paths:
   targets, or those on its ad groups when the campaign has none, as Demand Gen sets them). Brand,
   non-brand and competitor by name (`NAMING`, `campaignKind`). Results Pass, Fail, Review, N/A; totals; Export (CSV
   of the tab shown). The expected tracking template is per client (`clients.audit_tracking_template`, null for
-  `DEFAULT_TRACKING_TEMPLATE`; admins set it on the page, `{ action: "template" }`; activity
-  `sources.audit_template`). Fix (admins; `fixFor`, `campaignUpdate`, `withFix`, unit-tested): a failing "Location:
+  `DEFAULT_TRACKING_TEMPLATE`; the page has no control for it since Dec 16, 2026, so it's the default unless set
+  in the database; older activity entries `sources.audit_template`). Fix (admins; `fixFor`, `campaignUpdate`, `withFix`, unit-tested): a failing "Location:
   presence" sets the campaign's location option to Presence, a failing "Tracking set" sets its tracking template to the
-  client's expected one; per cell or Fix all (up to 20 campaigns a request), each after a confirm listing every
+  client's expected one (not on Video campaigns, which Google doesn't let apps change: MUTATE_NOT_ALLOWED, so their
+  failing cells say to change it in Google Ads, `canFixCampaign`); per cell or Fix all (up to 20 campaigns a request), each after a confirm listing every
   campaign with its old and new value. Each change is one campaigns:mutate update with its field mask, recorded in
   `google_ads_audit_fixes` (migration `20261222_campaign_audit_fixes.sql`, RLS-no-policies, only
-  `lib/google-ads-store.ts` queries it: the campaign, old and new value, who and when, undone by and when) and applied
-  to the stored snapshot so the page shows it at once; activity `ads.audit_fixed`. "Changes made from this page" lists
-  them with Undo, which puts the old value back after a confirm, only while the campaign still has the value the fix
-  set (409 otherwise; activity `ads.audit_undone`). Until the migration runs, no Fix buttons show. Not yet: the ad group, ad, asset and conversion scorecards (the snapshot already holds
+  `lib/google-ads-store.ts` queries it: the campaign, old and new value, who and when) and applied to the stored
+  snapshot so the page shows it at once; activity `ads.audit_fixed`. The page lists no past changes and has no Undo
+  (removed on the owner's request; the table's undone columns stay unused). Until the migration runs, no Fix buttons show. Not yet: the ad group, ad, asset and conversion scorecards (the snapshot already holds
   their data).
 - Search Terms page (`/c/<slug>/search-terms`, sidebar, Google Ads; called the Campaigns page before; `components/search-terms/SearchTermsReport.tsx`):
   `GET /api/google-ads/search-terms` reads the synced terms only (never Google Ads; same account / currency scope as the

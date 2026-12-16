@@ -660,6 +660,7 @@ export type ChangeProblem =
   | "missing_scope"
   | "project"
   | "quota"
+  | "not_allowed"
   | "other";
 
 // What a failed change means. AuthorizationError.ACTION_NOT_PERMITTED: "The
@@ -668,6 +669,8 @@ export type ChangeProblem =
 export function changeProblem(e: { kind: string; code: string | null }): ChangeProblem {
   const code = e.code ?? "";
   if (code === "ACTION_NOT_PERMITTED") return "read_only";
+  // Google doesn't let apps change some kinds of campaign (Video campaigns).
+  if (code === "MUTATE_NOT_ALLOWED") return "not_allowed";
   if (/ALREADY_EXISTS|DUPLICATE/.test(code)) return "exists";
   if (/NOT_FOUND$/.test(code) && code !== "CUSTOMER_NOT_FOUND") return "not_found";
   if (/^KEYWORD_|INVALID_KEYWORD_TEXT/.test(code)) return "invalid_keyword";
@@ -700,6 +703,8 @@ export function changeProblemMessage(p: ChangeProblem, email?: string | null): s
       return "The app's Google Cloud project isn't allowed to make changes in Google Ads. An admin can check its Google Ads API access in Cloud Console.";
     case "quota":
       return "The app reached its daily Google Ads request limit. Try again later.";
+    case "not_allowed":
+      return "Google doesn't let apps change this kind of campaign. Change it in Google Ads.";
     default:
       return "Google Ads couldn't make the change. Try again shortly.";
   }

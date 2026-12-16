@@ -18,7 +18,6 @@ import {
   campaignCsv,
   campaignKind,
   campaignRows,
-  cleanTemplate,
   endDateOf,
   plain,
   type AuditPart,
@@ -177,11 +176,6 @@ describe("helpers", () => {
     expect(campaignKind("Spring sale")).toBe("other");
   });
 
-  it("cleans the expected template", () => {
-    expect(cleanTemplate("  ")).toBeNull();
-    expect(cleanTemplate(" {lpurl}?a=1 ")).toBe("{lpurl}?a=1");
-    expect(cleanTemplate(5)).toBeNull();
-  });
 });
 
 describe("accountChecks", () => {
@@ -349,6 +343,17 @@ describe("Fix and Undo", () => {
     expect(fixFor(untracked, "tracking", bare, null)).toEqual({ from: "", to: DEFAULT_TRACKING_TEMPLATE });
     expect(fixFor(untracked, "tracking", bare, "{lpurl}?a=1")).toEqual({ from: "", to: "{lpurl}?a=1" });
     expect(fixFor({ ...untracked, finalUrlSuffix: "utm_source=google" }, "tracking", bare, null)).toBeNull();
+  });
+
+  it("offers no Fix on Video campaigns, which Google doesn't let apps change", () => {
+    const bare = { ...s.account, trackingTemplate: null, finalUrlSuffix: null };
+    const video = { ...nonBrand, channel: "VIDEO", trackingTemplate: null, finalUrlSuffix: null };
+    expect(fixFor(video, "presence", bare, null)).toBeNull();
+    expect(fixFor(video, "tracking", bare, null)).toBeNull();
+    const v = auditSnapshot({ ...parts, customer: [{ customer: {} }], campaigns: [{ campaign: { id: "9", name: "kozy_video", advertisingChannelType: "VIDEO", geoTargetTypeSetting: { positiveGeoTargetType: "PRESENCE_OR_INTEREST" } } }] });
+    const cells = campaignRows(v)[0].cells;
+    expect(cells["Tracking set"]).toEqual({ result: "fail", text: "None, change in Google Ads" });
+    expect(cells["Location: presence"]).toEqual({ result: "fail", text: "change in Google Ads" });
   });
 
   it("sends one campaign update with its field mask", () => {
