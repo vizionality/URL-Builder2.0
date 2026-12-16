@@ -4,6 +4,8 @@ import {
   AUDIT_FALLBACKS,
   AUDIT_QUERIES,
   gaql,
+  paramGaps,
+  usedParams,
   selectingFilters,
   DEFAULT_TRACKING_TEMPLATE,
   accountChecks,
@@ -47,6 +49,7 @@ const parts: Record<AuditPart, Record<string, unknown>[]> = {
         adServingOptimizationStatus: "OPTIMIZE",
         networkSettings: { targetGoogleSearch: true, targetSearchNetwork: true, targetContentNetwork: false },
         geoTargetTypeSetting: { positiveGeoTargetType: "PRESENCE", negativeGeoTargetType: "PRESENCE" },
+        urlCustomParameters: [{ key: "campaign", value: "us_brand_search" }],
       },
     },
     {
@@ -376,5 +379,44 @@ describe("Fix and Undo", () => {
     expect(withFix(s, "11", "tracking", "").campaigns[1].trackingTemplate).toBeNull();
     expect(fixValueText("presence", "PRESENCE_OR_INTEREST")).toBe("Presence or interest");
     expect(fixValueText("tracking", "")).toBe("none");
+  });
+});
+
+describe("custom parameters in the tracking", () => {
+  it("finds the {_name} parameters a template or suffix uses", () => {
+    expect(usedParams(DEFAULT_TRACKING_TEMPLATE, "utm_content={_ad}&x={_campaign}", null)).toEqual(["campaign", "ad"]);
+    expect(usedParams("{lpurl}?utm_campaign={campaignid}")).toEqual([]);
+  });
+
+  const account = { trackingTemplate: DEFAULT_TRACKING_TEMPLATE, finalUrlSuffix: null };
+  const base = { trackingTemplate: null, finalUrlSuffix: null, groupParams: {}, groupCount: 2 };
+
+  it("passes when the campaign or every ad group sets them", () => {
+    expect(paramGaps({ ...base, customParams: ["campaign"] }, account)).toEqual({ missing: [], partial: [] });
+    expect(paramGaps({ ...base, customParams: [], groupParams: { campaign: 2 } }, account)).toEqual({ missing: [], partial: [] });
+  });
+
+  it("flags them missing, or set on only some ad groups", () => {
+    expect(paramGaps({ ...base, customParams: [] }, account)).toEqual({ missing: ["campaign"], partial: [] });
+    expect(paramGaps({ ...base, customParams: [], groupParams: { campaign: 1 } }, account)).toEqual({ missing: [], partial: [{ key: "campaign", groups: 1, of: 2 }] });
+    expect(paramGaps({ ...base, customParams: undefined }, account)).toBeNull();
+  });
+
+  it("turns Tracking set into a fail or a review", () => {
+    const missing = auditSnapshot({
+      ...parts,
+      campaigns: [{ campaign: { id: "10", name: "au_pmax", advertisingChannelType: "PERFORMANCE_MAX", trackingUrlTemplate: DEFAULT_TRACKING_TEMPLATE } }],
+      ad_groups: [],
+    });
+    expect(campaignRows(missing)[0].cells["Tracking set"]).toEqual({ result: "fail", text: "Template, campaign: {_campaign} not set on the campaign" });
+    const someGroups = auditSnapshot({
+      ...parts,
+      campaigns: [{ campaign: { id: "10", name: "au_brand", advertisingChannelType: "SEARCH" } }],
+      ad_groups: [
+        { campaign: { id: "10" }, adGroup: { id: "1", urlCustomParameters: [{ key: "_campaign", value: "au_brand" }] } },
+        { campaign: { id: "10" }, adGroup: { id: "2", urlCustomParameters: [{ key: "campaign", value: "" }] } },
+      ],
+    });
+    expect(campaignRows(someGroups)[0].cells["Tracking set"]).toEqual({ result: "review", text: "Template, account: {_campaign} set on 1 of 2 ad groups" });
   });
 });
