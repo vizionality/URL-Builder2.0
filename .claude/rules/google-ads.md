@@ -129,7 +129,10 @@ paths:
   (`campaignRows`, enabled campaigns: underscores in the name, Search partners on for brand and off for non-brand,
   Display off and optimized ad rotation on Search, no end date, presence for locations (Google no longer offers the
   exclusion option), automated bidding (named as Google Ads names it, `biddingName`), tracking (a template or UTMs in
-  the final URL suffix, on the campaign or account), no ad schedule, languages, and locations counted with radius
+  the final URL suffix, on the campaign or account; then every `{_name}` custom parameter the template or suffix uses
+  must be set on the campaign or on all its ad groups, `usedParams` / `paramGaps`, from `campaign.url_custom_parameters`
+  and `ad_group.url_custom_parameters`: fail when it isn't, review when only some ad groups set it; snapshots read
+  before this skip the check), no ad schedule, languages, and locations counted with radius
   targets, or those on its ad groups when the campaign has none, as Demand Gen sets them). Brand,
   non-brand and competitor by name (`NAMING`, `campaignKind`). Results Pass, Fail, Review, N/A; totals; Export (CSV
   of the tab shown). The expected tracking template is per client (`clients.audit_tracking_template`, null for

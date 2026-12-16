@@ -233,7 +233,8 @@ export default function PrivacyPage() {
           sitelinks, location targeting and bids) to check it against the program&rsquo;s rules. For every
           other account, we read its settings for the Campaign Audit: the account&rsquo;s auto-tagging, call
           reporting, tracking template and optimization score; each active campaign&rsquo;s networks, bidding,
-          ad rotation, location options, end date, ad schedule, languages and locations; its ad groups,
+          ad rotation, location options, end date, ad schedule, languages, locations and custom parameters; its
+          ad groups (with their custom parameters),
           keywords (match type and Quality Score), ads (how many headlines and descriptions, ad strength and
           approval), which kinds of assets it uses, and the account&rsquo;s conversion actions (name, status,
           category and windows). Each of these copies is replaced at each sync. Google offers no read-only permission for Google Ads. We change something in

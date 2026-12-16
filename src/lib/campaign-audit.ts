@@ -109,6 +109,7 @@ export const AUDIT_QUERIES: Record<AuditPart, string> = {
       "campaign.tracking_url_template",
       "campaign.optimization_score",
       "campaign.final_url_suffix",
+      "campaign.url_custom_parameters",
     ],
     "campaign",
     [LIVE_CAMPAIGN]
@@ -126,7 +127,7 @@ export const AUDIT_QUERIES: Record<AuditPart, string> = {
     [LIVE_CAMPAIGN, notRemoved("campaign_criterion.status"), "campaign_criterion.type IN ('LANGUAGE', 'LOCATION', 'PROXIMITY', 'AD_SCHEDULE')"]
   ),
   ad_groups: gaql(
-    ["campaign.id", "ad_group.id", "ad_group.name", "ad_group.type", "ad_group.targeting_setting.target_restrictions"],
+    ["campaign.id", "ad_group.id", "ad_group.name", "ad_group.type", "ad_group.targeting_setting.target_restrictions", "ad_group.url_custom_parameters"],
     "ad_group",
     [LIVE_CAMPAIGN, notRemoved("ad_group.status")]
   ),
@@ -208,6 +209,11 @@ export type AuditSnapshot = {
     // any of its ad groups targets (Demand Gen sets them there).
     locations: number;
     adGroupLocations?: number;
+    // Custom parameters set on the campaign (keys with a value), and on its ad
+    // groups: how many of its ad groups set each. Absent in older snapshots.
+    customParams?: string[];
+    groupParams?: Record<string, number>;
+    groupCount?: number;
   }[];
   adGroups: {
     campaignId: string;
@@ -304,6 +310,18 @@ export function auditSnapshot(parts: Record<AuditPart, Json[]>): AuditSnapshot {
     if (c) campaignGroupLocations.set(c, Math.max(campaignGroupLocations.get(c) ?? 0, n));
   }
 
+  // Custom parameters on ad groups: per campaign, how many ad groups set each key.
+  const groupParams = new Map<string, Record<string, number>>();
+  const groupCount = new Map<string, number>();
+  for (const r of parts.ad_groups) {
+    const c = idOf(r, "campaign");
+    if (!c) continue;
+    groupCount.set(c, (groupCount.get(c) ?? 0) + 1);
+    const into = groupParams.get(c) ?? {};
+    for (const k of paramKeys(obj(r.adGroup)?.urlCustomParameters)) into[k] = (into[k] ?? 0) + 1;
+    groupParams.set(c, into);
+  }
+
   const campaigns: AuditSnapshot["campaigns"] = [];
   for (const r of parts.campaigns) {
     const c = obj(r.campaign);
@@ -329,6 +347,9 @@ export function auditSnapshot(parts: Record<AuditPart, Json[]>): AuditSnapshot {
       languages: x.languages,
       locations: x.locations,
       adGroupLocations: campaignGroupLocations.get(id) ?? 0,
+      customParams: paramKeys(c.urlCustomParameters),
+      groupParams: groupParams.get(id) ?? {},
+      groupCount: groupCount.get(id) ?? 0,
     });
   }
 
@@ -445,6 +466,42 @@ function assetCheck(s: AuditSnapshot, type: string): Cell {
 
 const hasUtm = (v: string | null | undefined) => Boolean(v && /utm_/i.test(v));
 
+// The keys of a list of Google Ads custom parameters that have a value.
+function paramKeys(v: unknown): string[] {
+  return (Array.isArray(v) ? v : [])
+    .map((p) => (p && typeof p === "object" ? (p as Record<string, unknown>) : {}))
+    .filter((p) => typeof p.key === "string" && typeof p.value === "string" && p.value.trim() !== "")
+    .map((p) => String(p.key).replace(/^_/, ""));
+}
+
+// The custom parameters a template or suffix uses: "{_campaign}" -> "campaign".
+export function usedParams(...texts: (string | null | undefined)[]): string[] {
+  const out = new Set<string>();
+  for (const t of texts) for (const m of (t ?? "").matchAll(/\{_([A-Za-z0-9]{1,16})\}/g)) out.add(m[1]);
+  return [...out];
+}
+
+// Whether the custom parameters the campaign's tracking uses are set: on the
+// campaign, or on every ad group (some only: review). Null for older snapshots.
+export function paramGaps(
+  c: Pick<AuditSnapshot["campaigns"][number], "trackingTemplate" | "finalUrlSuffix" | "customParams" | "groupParams" | "groupCount">,
+  account: Pick<AuditSnapshot["account"], "trackingTemplate" | "finalUrlSuffix">
+): { missing: string[]; partial: { key: string; groups: number; of: number }[] } | null {
+  if (!c.customParams) return null;
+  const used = usedParams(c.trackingTemplate ?? account.trackingTemplate, c.finalUrlSuffix ?? account.finalUrlSuffix);
+  const missing: string[] = [];
+  const partial: { key: string; groups: number; of: number }[] = [];
+  for (const key of used) {
+    if (c.customParams.includes(key)) continue;
+    const groups = c.groupParams?.[key] ?? 0;
+    const of = c.groupCount ?? 0;
+    if (of > 0 && groups >= of) continue;
+    if (groups > 0) partial.push({ key, groups, of });
+    else missing.push(key);
+  }
+  return { missing, partial };
+}
+
 export function accountChecks(s: AuditSnapshot, expectedTemplate: string | null): AccountCheck[] {
   const expected = expectedTemplate ?? DEFAULT_TRACKING_TEMPLATE;
   const a = s.account;
@@ -550,7 +607,22 @@ export function campaignRows(s: AuditSnapshot): CampaignRow[] {
         "Ad rotation": search ? passIf(c.rotation === "OPTIMIZE", plain(c.rotation)) : cell("na"),
         "Location: presence": passIf(c.geoPositive === "PRESENCE", c.geoPositive === "PRESENCE" || canFixCampaign(c.channel) ? "" : "change in Google Ads"),
         "Automated bidding": passIf(c.bidding !== "MANUAL_CPC", biddingName(c.bidding)),
-        "Tracking set": c.trackingTemplate
+        "Tracking set": trackingCell(c, s.account, accountTemplate, accountSuffix),
+        "No ad schedule": passIf(!c.adSchedule),
+        Languages: cell("info", c.languages ? String(c.languages) : "All"),
+        Locations: cell("info", c.locations ? String(c.locations) : c.adGroupLocations ? `${c.adGroupLocations} on ad groups` : "0"),
+      },
+    };
+  });
+}
+
+function trackingCell(
+  c: AuditSnapshot["campaigns"][number],
+  account: AuditSnapshot["account"],
+  accountTemplate: string | null,
+  accountSuffix: boolean
+): Cell {
+  const base: Cell = c.trackingTemplate
           ? cell("pass", "Template, campaign")
           : hasUtm(c.finalUrlSuffix)
             ? cell("pass", "UTM suffix, campaign")
@@ -558,13 +630,17 @@ export function campaignRows(s: AuditSnapshot): CampaignRow[] {
               ? cell("pass", "Template, account")
               : accountSuffix
                 ? cell("pass", "UTM suffix, account")
-                : cell("fail", canFixCampaign(c.channel) ? "None" : "None, change in Google Ads"),
-        "No ad schedule": passIf(!c.adSchedule),
-        Languages: cell("info", c.languages ? String(c.languages) : "All"),
-        Locations: cell("info", c.locations ? String(c.locations) : c.adGroupLocations ? `${c.adGroupLocations} on ad groups` : "0"),
-      },
-    };
-  });
+                : cell("fail", canFixCampaign(c.channel) ? "None" : "None, change in Google Ads");
+  if (base.result !== "pass") return base;
+  const gaps = paramGaps(c, account);
+  if (gaps?.missing.length) {
+    return cell("fail", `${base.text}: ${gaps.missing.map((k) => `{_${k}}`).join(", ")} not set on the campaign`);
+  }
+  if (gaps?.partial.length) {
+    const p = gaps.partial[0];
+    return cell("review", `${base.text}: {_${p.key}} set on ${p.groups} of ${p.of} ad groups`);
+  }
+  return base;
 }
 
 // Pass, fail and review counts over the account checks and every campaign cell.
