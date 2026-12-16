@@ -57,6 +57,10 @@ export type ActivityDetails = {
   "sources.ads_accounts": { login: string; added: RefWithName[]; removed: RefWithName[] };
   // An admin marked a linked Google Ads account as a Google Ad Grants account, or unmarked it.
   "sources.ad_grants": { account: RefWithName; on: boolean };
+  // Meta: the account's Meta login (read-only, ads_read) and each client's ad accounts.
+  "sources.meta_connected": { login: string | null; again: boolean };
+  "sources.meta_disconnected": { login: string | null };
+  "sources.meta_accounts": { added: RefWithName[]; removed: RefWithName[] };
   // The tracking template the Campaign Audit expects (null: the app's default).
   "sources.audit_template": { from: string | null; to: string | null };
   "sources.key_event": { event: string };
@@ -256,6 +260,11 @@ function adsAccounts(list: Details[]): string {
   return `${plural(list.length, "Google Ads account")}: ${listOf(list.map(adsAccountText))}`;
 }
 
+function metaAccounts(list: Details[]): string {
+  if (list.length === 1) return `the Meta ad account ${refText(list[0])}`;
+  return `${plural(list.length, "Meta ad account")}: ${listOf(list.map(refText))}`;
+}
+
 function campaignsText(names: string[]): string {
   if (!names.length) return "a campaign";
   if (names.length === 1) return names[0];
@@ -331,6 +340,18 @@ const SENTENCES: { [A in ActivityAction]: (d: Details, ctx: Ctx) => string } = {
     if (added.length) return `Linked ${adsAccounts(added)}`;
     if (removed.length) return `Unlinked ${adsAccounts(removed)}`;
     return "Changed the linked Google Ads accounts";
+  },
+  "sources.meta_connected": (d) =>
+    `${d.again === true ? "Reconnected" : "Connected"} ${str(d.login) ? `the Meta login ${str(d.login)}` : "a Meta login"} (read-only ad results)`,
+  "sources.meta_disconnected": (d) =>
+    `Disconnected ${str(d.login) ? `the Meta login ${str(d.login)}` : "the Meta login"}; Meta ad results stop updating`,
+  "sources.meta_accounts": (d) => {
+    const added = objs(d.added);
+    const removed = objs(d.removed);
+    if (added.length && removed.length) return `Linked ${metaAccounts(added)}; unlinked ${metaAccounts(removed)}`;
+    if (added.length) return `Linked ${metaAccounts(added)}`;
+    if (removed.length) return `Unlinked ${metaAccounts(removed)}`;
+    return "Changed the linked Meta ad accounts";
   },
   "sources.ad_grants": (d) =>
     d.on === true

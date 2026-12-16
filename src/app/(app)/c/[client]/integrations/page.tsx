@@ -6,16 +6,18 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { Header } from "@/components/Header";
-import { AttributionIcon, GoogleAdsIcon, GoogleAnalyticsIcon, SearchConsoleIcon } from "@/components/integrations/IntegrationIcons";
+import { AttributionIcon, GoogleAdsIcon, GoogleAnalyticsIcon, MetaIcon, SearchConsoleIcon } from "@/components/integrations/IntegrationIcons";
 
 type Connection = { connected: boolean; propertyId?: string; gscSiteUrl?: string | null };
 type AdsStatus = { accounts: { status: string; pending: boolean }[] };
+type MetaStatus = { connected: boolean; needsReconnect: boolean; linked: unknown[] };
 
 // Integrations: one tile per platform; each opens its setup page.
 export default function IntegrationsPage() {
   const to = useClientPath();
   const [conn, setConn] = useState<Connection | null>(null);
   const [ads, setAds] = useState<AdsStatus | null>(null);
+  const [meta, setMeta] = useState<MetaStatus | null | false>(null);
   useEffect(() => {
     fetch(api("/api/ga4/connection"))
       .then((r) => r.json())
@@ -25,6 +27,10 @@ export default function IntegrationsPage() {
       .then((r) => r.json())
       .then((d) => setAds({ accounts: Array.isArray(d.accounts) ? d.accounts : [] }))
       .catch(() => setAds({ accounts: [] }));
+    fetch(api("/api/meta/accounts"))
+      .then((r) => (r.ok ? r.json() : false))
+      .then(setMeta)
+      .catch(() => setMeta(false));
   }, []);
 
   const tiles = [
@@ -55,6 +61,21 @@ export default function IntegrationsPage() {
             ? "Needs attention"
             : ads.accounts.some((a) => a.pending)
               ? "Syncing"
+              : "Connected",
+    },
+    {
+      href: to("/integrations/meta-ads"),
+      name: "Meta Ads",
+      description: "Facebook and Instagram ad spend and results. Read-only.",
+      Icon: MetaIcon,
+      status: !meta
+        ? null
+        : !meta.connected
+          ? "Not connected"
+          : meta.needsReconnect
+            ? "Needs attention"
+            : meta.linked.length === 0
+              ? "Pick ad accounts"
               : "Connected",
     },
     {

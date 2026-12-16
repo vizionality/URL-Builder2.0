@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { LegalPage } from "@/components/marketing/LegalPage";
 import { absoluteUrl } from "@/lib/site";
 
-const UPDATED = "December 15, 2026";
+const UPDATED = "December 16, 2026";
 const USER_DATA_POLICY = "https://developers.google.com/terms/api-services-user-data-policy";
 
 export const metadata: Metadata = {
@@ -37,8 +37,9 @@ export default function PrivacyPage() {
           We change something in a Google account only when someone on your team clicks a button that
           makes that change.
         </li>
+        <li>We only read from Meta ad accounts and never change anything in them.</li>
         <li>Our analytics and advertising tags run only on our public pages, never in the app.</li>
-        <li>You can disconnect Google at any time and ask us to delete your account.</li>
+        <li>You can disconnect Google or Meta at any time and ask us to delete your account.</li>
       </ul>
 
       <h2>Information we collect</h2>
@@ -88,6 +89,33 @@ export default function PrivacyPage() {
         If you connect Google Analytics, Google Search Console or Google Ads, we read data from them.{" "}
         <a href="#google-data">Data from Google APIs</a>, below, sets out what we read, why, and how we
         store, share, protect and delete it.
+      </p>
+
+      <h3>Data from your Meta ad accounts</h3>
+      <p>
+        Connecting Meta is optional. An admin on your team logs in with Facebook Login for Business, which
+        asks Meta only for the <code>ads_read</code> permission: reading ad accounts and their results. We
+        never ask for permission to create, change or delete ads, and we never do. Meta shows the permission
+        before anyone agrees. We keep:
+      </p>
+      <ul>
+        <li>
+          The access token Meta gives us, encrypted on our servers with a key only our servers hold, with the
+          Meta login&rsquo;s ID and name and when the token runs out (about 60 days). It is never sent to
+          your browser, and each request to Meta is signed with our app secret.
+        </li>
+        <li>
+          Which ad accounts each client shows: their IDs, names, currencies and time zones. To let an admin
+          pick them, we read the list of ad accounts the login can see when the setup page opens, without
+          storing it.
+        </li>
+      </ul>
+      <p>
+        We use this only to show your team the client&rsquo;s ad results in the Service. We never sell it,
+        use it for advertising or use it to train AI models. An admin can disconnect Meta on the
+        Integrations page at any time, which deletes the stored token straight away. You can also remove our
+        app in your Facebook settings (Settings and privacy, Business integrations) or in Meta Business
+        Settings.
       </p>
 
       <h3>Visitors to your clients&rsquo; websites</h3>
@@ -479,6 +507,10 @@ export default function PrivacyPage() {
         </li>
         <li>Attribution tracking data: 2 years.</li>
         <li>Competitor Ads: a competitor&rsquo;s ads until the next Refresh replaces them, and the competitor until your team removes it.</li>
+        <li>
+          Meta: the token until an admin disconnects Meta or reconnects (which replaces it), and which ad
+          accounts each client shows until your team changes them or the client is deleted.
+        </li>
         <li>Server logs: a short period set by our hosting provider.</li>
       </ul>
       <p>

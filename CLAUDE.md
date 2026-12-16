@@ -115,6 +115,8 @@ true to the code in the same change, as this file was:
   cap per account per month (default 20). CRON_SECRET: Vercel sends it to cron routes (Google Ads nightly sync, the
   competitor watch, the daily email). GOOGLE_ADS_DAILY_OPS: optional, the Cloud project's Google Ads operations a day (default 2880, Explorer).
   SEARCHAPI_API_KEY: Competitor Ads (competitors' public ads through SearchApi; without it no ads are read).
+  META_APP_ID, META_APP_SECRET, META_CONFIG_ID (the Login for Business configuration), META_REDIRECT_URI and
+  META_TOKEN_KEY (encrypts the stored Meta token): Meta Ads, read-only.
   RESEND_API_KEY and EMAIL_FROM (e.g. `UTMBuilder <digest@yourdomain.com>`, on a domain verified in Resend): the daily
   email; without both, nothing is sent.
 

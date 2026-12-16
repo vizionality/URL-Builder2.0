@@ -64,7 +64,12 @@ stored, how it splits into PRs):
    targeting), Ads (15 headlines, 4 descriptions, ad strength, approval), Extensions (asset counts by type, sitelinks,
    images) and Conversions (each action, its windows) scorecards, from the same snapshot.
 3. Donations from nonprofit CRMs and donation platforms.
-4. Meta paid spend, read-only like Google Ads (LinkedIn later), so paid social shows beside the results.
+4. Meta paid spend, read-only like Google Ads (LinkedIn later), so paid social shows beside the results. Part 1
+   built (December 2026): connect Meta (Facebook Login for Business, ads_read only, token encrypted) and pick each
+   client's ad accounts on /integrations/meta-ads. Still to do: part 2, the nightly sync of daily campaign insights;
+   part 3, a Meta Ads dashboard tab and Meta on the monthly Report. Waiting on Meta: the owner's business portfolio
+   is restricted from advertising (review requested), so the app has no portfolio, Business Verification or App
+   Review yet; until then only people with a role on the Meta app can log in.
 
 #### Onboarding and Google Ad Grants
 
