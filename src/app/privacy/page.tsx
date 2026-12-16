@@ -153,7 +153,10 @@ export default function PrivacyPage() {
         the Service takes the client&rsquo;s top 5 Search Console searches of the last 28 days (leaving out
         its own name) and sends those searches, and the area your team types, to SearchApi, which runs them
         on Google and returns the first page of results. We keep those searches and results until the next
-        Refresh. Nothing else from Search Console goes to SearchApi.
+        Refresh. Nothing else from Search Console goes to SearchApi. The same 5 searches, each with the area
+        your team types, also go to SearchApi for Google Maps when someone clicks Refresh on &ldquo;Your
+        place on Google Maps&rdquo;; we keep the businesses listed (names, ratings, review counts and
+        websites) until the next Refresh, and the monthly report shows the latest read.
       </p>
 
       <h2>How we use information</h2>
@@ -266,7 +269,7 @@ export default function PrivacyPage() {
           stored, except for the names and IDs of the properties and sites you pick, values you choose to
           import into UTM Options, AI answers and report summaries (which quote numbers), the alerts the
           Service finds, the record of what each daily email listed, and, for Home services clients, the
-          top 5 Search Console searches saved with who ranks for them.
+          top 5 Search Console searches saved with who ranks for them on Google and Google Maps.
         </li>
         <li>Google Ads data is copied into our database every night so reports load quickly.</li>
         <li>

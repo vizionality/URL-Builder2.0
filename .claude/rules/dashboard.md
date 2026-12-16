@@ -140,6 +140,12 @@ paths:
   (`rankingFor`, with where the client's own site shows). The card: the sites that show on the most searches
   (`rivals`: searches, best and average spot) and each query's top 5 with the client's spot and Search Console's
   average position. `lib/seo-competitors.ts` is pure and unit-tested. The privacy policy says what goes to SearchApi.
+- Your place on Google Maps (SEO tab, under the card above, same clients; `components/dashboard/LocalRankings.tsx`):
+  `GET /api/seo/local` reads `search_snapshots` kind `local_rankings`; `POST` (JSON only, analyst+, 3 a minute, an
+  area required) searches the same top 5 queries on Google Maps through SearchApi (engine `google_maps`, the area
+  in the search, `mapsQuery`) and keeps each one's first 20 places (`localRanking`: the client found by website,
+  else by every word of its name; rating, reviews; top 5 kept) with `localSummary` (found on how many, best spot,
+  rating and reviews). `lib/local-rankings.ts` is pure and unit-tested. The monthly report shows the latest read.
 - Key event suggestions: when Conversions is empty, the card lists the property's own events that look like
   conversions (`lib/key-event-suggestions.ts`, unit-tested rules) with a "Mark as key event" button.
   `GET /api/ga4/key-events` (events + suggestions), `POST` creates the key event via the Admin API (needs Editor

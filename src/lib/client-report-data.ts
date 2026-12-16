@@ -22,6 +22,9 @@ import { GoalsSetupError, goalRows } from "@/lib/goals-store";
 import { ContentSetupError, postedInRange } from "@/lib/content-store";
 import { MAX_DRAFTS_PER_CLIENT, resultsFrom } from "@/lib/content";
 import { readClientData } from "@/lib/client-data-store";
+import { getSnapshot } from "@/lib/search-snapshots-store";
+import { localSummary, type LocalRanking } from "@/lib/local-rankings";
+import { profileOf } from "@/lib/onboarding";
 import { bulkSocialPosts, contentSocialPosts, dayPosted, socialPostResults, type PostTotals } from "@/lib/social-report";
 import {
   BREAKDOWN_KEYS,
@@ -98,12 +101,13 @@ export async function loadReport(o: LoadOptions): Promise<LoadedReport | null> {
     return Number.isFinite(t) ? todayIn(zone, new Date(t)) : "";
   };
 
-  const [ga4Part, goals, gsc, ads, posts] = await Promise.all([
+  const [ga4Part, goals, gsc, ads, posts, local] = await Promise.all([
     "ctx" in ga4 ? readGa4(ga4, periods, today, o.ai) : { section: ga4, drivers: null },
     readGoals(o, goalRowList, ga4),
     readGsc(conn, periods, today, o.ai),
     readAds(o.ownerId, accounts, periods),
     readPosts(o, "ctx" in ga4 ? ga4.ctx : null, periods, dayOf, bulk),
+    readLocal(o),
   ]);
   return {
     report: {
@@ -116,9 +120,22 @@ export async function loadReport(o: LoadOptions): Promise<LoadedReport | null> {
       gsc: gsc.section,
       ads,
       posts,
+      local,
     },
     extras: { drivers: ga4Part.drivers, queries: gsc.queries, pages: gsc.pages },
   };
+}
+
+// ---------- Google Maps (Home services) ----------
+
+// The latest Google Maps read from the SEO tab, or null (other sectors, never
+// read, or the table missing). Never a SearchApi request.
+async function readLocal(o: LoadOptions): Promise<MonthlyReport["local"]> {
+  if (profileOf(o.client).sector !== "home_services") return null;
+  const row = await getSnapshot<{ rankings: LocalRanking[] }>(o.ownerId, o.client.id, "local_rankings").catch(() => null);
+  const rankings = row?.data?.rankings ?? [];
+  if (!row?.fetched_at || !rankings.length) return null;
+  return { readAt: row.fetched_at, area: row.area, rankings, summary: localSummary(rankings) };
 }
 
 // ---------- GA4 ----------
