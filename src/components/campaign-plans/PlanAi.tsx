@@ -11,6 +11,8 @@
 // - the editors' Rewrite and Fix lines over the limit, which change the editor
 //   (nothing saves until Save).
 // Admins see what Claude cost this month; nobody else sees costs.
+import { CustomerQuestions } from "@/components/CustomerQuestions";
+import { questionsBlock } from "@/lib/customer-questions";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CircleAlert, CircleCheck, CircleDashed, Loader2, RotateCcw, Sparkles, X } from "lucide-react";
 import { iconButton, inputClass, labelClass, primaryButton, secondaryButton, selectClass, sendJson, smallButton, textareaClass } from "@/components/campaign-plans/ui";
@@ -407,6 +409,7 @@ export function BriefFields({ form, plans }: { form: ClaudePlanForm; plans: Plan
           placeholder="Audiences to leave out, wording the brand always uses, what worked last time"
           className={textareaClass}
         />
+        <CustomerQuestions topic={b.about} onAdd={(q, s) => set({ notes: questionsBlock(b.notes, q, s, L.notes) })} />
       </Field>
       {plans.length > 0 && (
         <Field id="brief-example" label="Format to follow" hint="Claude follows its layout: how campaigns and ad groups are split and named, and how many ads and lines each gets. Never its facts.">

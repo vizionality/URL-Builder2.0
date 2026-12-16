@@ -127,6 +127,10 @@ stored, how it splits into PRs):
 - The page, its API route (`/api/campaigns/performance`) and sidebar item were removed on the owner's request; old
   links open the Dashboard. Shared helpers moved to `lib/campaign-metrics.ts` and `lib/use-report.ts`.
 
+### SearchApi extras (built Dec 17)
+- Built: who ranks for the client's searches and its Google Maps place (SEO tab, Home services), the weekly
+  competitor watch, and Find customer questions in Content and Campaign Plans.
+
 ### Competitor Ads: next steps (built Dec 16)
 - Add TikTok and LinkedIn (SearchApi didn't cover them when built), Google ad images (the creative endpoint), and a
   Google Sheets export. Verify the first real refresh: field names follow SearchApi's docs, checked only against them.

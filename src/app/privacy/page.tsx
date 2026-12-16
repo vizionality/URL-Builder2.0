@@ -406,7 +406,7 @@ export default function PrivacyPage() {
             <li>Google Cloud (BigQuery): attribution tracking data</li>
             <li>Anthropic: AI features</li>
             <li>Resend: the daily email (your email address and what the email lists)</li>
-            <li>SearchApi: reading competitors&rsquo; public ads for Competitor Ads (their names, IDs and websites, and the searches and area your team sends to find them)</li>
+            <li>SearchApi: reading competitors&rsquo; public ads for Competitor Ads (their names, IDs and websites, and the searches and area your team sends to find them), Google results for the SEO tab, and, when someone clicks Find customer questions in Content or Campaign Plans, the topic typed there</li>
             <li>Cloudflare: bot checks on the sign-in forms</li>
           </ul>
         </li>

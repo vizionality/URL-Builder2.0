@@ -249,3 +249,6 @@ paths:
   clients'; a plan opens on its Review or Launch tab); the sidebar counts them on Campaign Plans and the phone menu
   shows a dot (`GET /api/campaign-plans/attention`, `lib/use-plan-attention.ts`, one shared copy through
   `lib/use-attention.ts` like Content's); the daily email lists them (see Notifications).
+- Find customer questions (under the brief's "Anything else"): the same as Content's (`components/CustomerQuestions.tsx`,
+  `GET /api/questions`) with "What's being promoted" as the topic; ticked questions and searches are added to the
+  brief's notes (`questionsBlock`, within `BRIEF_LIMITS.notes`) for Claude's plan.
