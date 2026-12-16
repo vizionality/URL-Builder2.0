@@ -213,7 +213,7 @@ paths:
   and a utm_content from its group's and its own name (unique in the plan); an ad without a link, or in a campaign
   without a name, says why. Copy one or all; Save to Bulk Builder (analyst+) adds them to the plan's own project
   (`plan-<id>`, named after the plan, one of the client's 5), only the links it doesn't have, with their values added
-  to UTM Options, so Campaign Performance counts them as built here. It says how that went once the account's copy
+  to UTM Options. It says how that went once the account's copy
   saved (the change is applied to the team's latest copy, which may have 5 projects by then: `savedPlanLinks`), and
   while it saves or when it didn't, as the Bulk Builder's save line does (Try again).
 - Results tab (`components/campaign-plans/PlanResults.tsx`; `GET /api/campaign-plans/results?id=`, any team member,

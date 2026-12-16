@@ -5,7 +5,6 @@ import {
   Plug,
   UserSearch,
   Rocket,
-  Activity,
   LineChart,
   Radar,
   Users,
@@ -60,7 +59,6 @@ export const UTM_TABS = [
 
 export const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", scoped: true, label: "Dashboard", icon: LayoutDashboard, section: "reporting" },
-  { href: "/campaign-performance", scoped: true, label: "Campaign Performance", icon: Activity, section: "reporting" },
   { href: "/audiences", scoped: true, label: "Audiences", icon: UserSearch, section: "reporting" },
   { href: "/reports", scoped: true, label: "Reports", icon: FileText, section: "reporting" },
   { href: "/measurement/signals", scoped: true, label: "Signals", icon: LineChart, section: "reporting" },

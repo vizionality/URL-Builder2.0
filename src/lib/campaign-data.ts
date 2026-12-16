@@ -1,4 +1,4 @@
-// What Campaign Performance and a campaign plan's Results tab read: the
+// What a campaign plan's Results tab and Audiences read: the
 // client's GA4 property with a token and its bot filter, and the synced
 // Google Ads rows of its linked accounts in one currency (never a Google Ads
 // request). Server-only.
@@ -8,7 +8,6 @@ import { getAccessToken } from "@/lib/google-oauth";
 import { ga4FailureMessage } from "@/lib/ga4-api";
 import { parsePageFilters, type PageFilters } from "@/lib/ga4-filters";
 import { applyBotFilter } from "@/lib/bot-filter";
-import { addDays } from "@/lib/dates";
 import { formatCustomerId } from "@/lib/google-ads-core";
 import {
   AdsReportTooLargeError,
@@ -21,8 +20,8 @@ import {
   userLists,
 } from "@/lib/google-ads-store";
 import { adsAudienceRows, type AdsAudiencesState } from "@/lib/ads-audiences";
-import { buildAdsReport, pickScope, scopeCoverage, type AdsStoredRow } from "@/lib/google-ads-report";
-import type { AdsStatus } from "@/lib/campaign-performance";
+import { pickScope, scopeCoverage, type AdsStoredRow } from "@/lib/google-ads-report";
+import type { AdsStatus } from "@/lib/campaign-metrics";
 
 export type Range = { startDate: string; endDate: string };
 export type Ga4Access = { propertyId: string; token: string; filters: PageFilters };
@@ -57,18 +56,6 @@ export type AdsData = {
   // The accounts' time zones, for the client's last complete day.
   timeZones: string[];
 };
-
-// The synced rows summed per campaign and day for the dates (no previous
-// period: an empty one).
-export function adsReport(ads: Pick<AdsData, "rows" | "dataStart">, range: Range) {
-  return buildAdsReport(ads.rows, {
-    start: range.startDate,
-    end: range.endDate,
-    prevStart: range.startDate,
-    prevEnd: addDays(range.startDate, -1),
-    dataStart: ads.dataStart,
-  });
-}
 
 // The client's linked accounts in one currency (the one asked for when some
 // accounts use it, else the one most of them use: totals never add up

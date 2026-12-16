@@ -9,7 +9,7 @@
 // gathers the numbers; this file shapes them, writes what Claude reads for
 // the summary, and the CSV.
 import { addDays, daysBetween, isIsoDate } from "@/lib/dates";
-import { campaignKey, isPlaceholderCampaign } from "@/lib/campaign-performance";
+import { campaignKey, isPlaceholderCampaign } from "@/lib/campaign-metrics";
 import {
   breakdownsFor,
   buildDrivers,

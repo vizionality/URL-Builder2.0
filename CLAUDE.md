@@ -28,7 +28,7 @@ Standing rules from the owner, for every session:
 ## Shared layout (match the mockups)
 - Left sidebar: green logo block "UTMBuilder", subtitle "Campaign Tracker".
   Nav items with lucide-react icons (`lib/nav.ts`) in sections (`NAV_SECTIONS`, `navSections`; unit-tested), in
-  order: under small headings, Reporting (Dashboard, Campaign Performance, Audiences, Reports, Signals, Screener), Plan
+  order: under small headings, Reporting (Dashboard, Audiences, Reports, Signals, Screener), Plan
   and build (UTM Builder, Campaign Plans, Content, Media Library, Impact Test, Competitor Ads) and Google Ads (Search Terms, Ad Grants
   Health only for a client whose Onboarding types include Nonprofit, `onlyFor`, Campaign Audit); then, each under the same grey line as the profile, Onboarding, Activity, Team, Clients; then
   Integrations. Items below a person's role are hidden, and so is a section left empty. The sidebar is the window's
@@ -54,7 +54,6 @@ true to the code in the same change, as this file was:
 - `google-ads.md`: Google Ads (sync, read-only except Pause / Undo and the audit's Fix), the Search Terms page (/search-terms), Ad Grants
   Health (/ad-grants, structure checks, checklist, alerts) and Campaign Audit (/campaign-audit).
 - `media.md`: Media Library (/media) and Impact Test (/impact-test).
-- `campaign-performance.md`: Campaign Performance (/campaign-performance).
 - `competitor-ads.md`: Competitor Ads (/competitor-ads): competitors' public ads through SearchApi.
 - `audiences.md`: Audiences (/audiences): GA4 audiences, Google Ads audience results, suggestions.
 - `goals.md`: Monthly goals (Clients page and dashboard).

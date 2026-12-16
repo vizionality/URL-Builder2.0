@@ -7,12 +7,12 @@
 // the Results tab share it. Computed on read, never stored.
 import { addDays, daysBetween } from "@/lib/dates";
 import { campaignBudget, campaignDates, monthsCovered, type Plan, type PlanCampaign } from "@/lib/campaign-plans";
-import { EMPTY_METRICS, campaignKey, rate, type AdsStatus, type CampaignMetrics } from "@/lib/campaign-performance";
+import { EMPTY_METRICS, campaignKey, rate, type AdsStatus, type CampaignMetrics } from "@/lib/campaign-metrics";
 import { EMPTY_BASE, type AdsBase, type AdsStoredRow } from "@/lib/google-ads-report";
 import type { Platform } from "@/lib/campaign-plan-specs";
 import type { ResultsState } from "@/lib/content";
 
-// The longest stretch read at once, as on Campaign Performance.
+// The longest stretch read at once.
 export const MAX_RESULT_DAYS = 1096;
 
 export type ResultsWindow =

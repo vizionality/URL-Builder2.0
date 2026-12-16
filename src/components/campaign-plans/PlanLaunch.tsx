@@ -678,7 +678,7 @@ const BULK_KEYS = [STORAGE_KEYS.bulkProjects];
 
 // Saves the links to the plan's own Bulk Builder project (the same one each
 // time, so saving again adds only new links) and their values to UTM Options,
-// so Campaign Performance counts them as built here.
+// so the Bulk Builder lists them with the client's other links.
 function SaveToBulk({ planId, title, links }: { planId: string; title: string; links: TaggedLink[] }) {
   const to = useClientPath();
   const [projects, setProjects] = useBulkProjects();
@@ -737,7 +737,7 @@ function SaveToBulk({ planId, title, links }: { planId: string; title: string; l
         <p className="basis-full text-xs text-zinc-600" role="status">
           {saved.kind === "saved" && (
             <>
-              {`Saved ${plural(saved.count, "link")} to the Bulk Builder project "${project.name}", so Campaign Performance counts them as built here. `}
+              {`Saved ${plural(saved.count, "link")} to the Bulk Builder project "${project.name}", with the client's other links. `}
               {open}
             </>
           )}

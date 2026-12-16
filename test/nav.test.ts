@@ -8,7 +8,6 @@ describe("sidebar items", () => {
   it("lists the UTM Builder once, its tabs folded into it", () => {
     expect(NAV_ITEMS.map((item) => item.label)).toEqual([
       "Dashboard",
-      "Campaign Performance",
       "Audiences",
       "Reports",
       "Signals",
@@ -34,7 +33,7 @@ describe("sidebar items", () => {
   it("groups the sidebar under headings, then the account's own pages and setup", () => {
     const groups = (items: typeof NAV_ITEMS) => navSections(items).map((g) => [g.title, g.items.map((i) => i.label)]);
     expect(groups(NAV_ITEMS)).toEqual([
-      ["Reporting", ["Dashboard", "Campaign Performance", "Audiences", "Reports", "Signals", "Screener"]],
+      ["Reporting", ["Dashboard", "Audiences", "Reports", "Signals", "Screener"]],
       ["Plan and build", ["UTM Builder", "Campaign Plans", "Content", "Media Library", "Impact Test", "Competitor Ads"]],
       ["Google Ads", ["Search Terms", "Ad Grants Health", "Campaign Audit"]],
       [null, ["Onboarding", "Activity", "Team", "Clients"]],
@@ -67,7 +66,6 @@ describe("sidebar items", () => {
   it("leaves it alone on pages whose address only starts the same way", () => {
     expect(active("/campaign-plans")).toEqual(["Campaign Plans"]);
     expect(active("/campaign-plans/abc")).toEqual(["Campaign Plans"]);
-    expect(active("/campaign-performance")).toEqual(["Campaign Performance"]);
     expect(active("/apps")).toEqual([]);
     expect(active("/options-old")).toEqual([]);
   });

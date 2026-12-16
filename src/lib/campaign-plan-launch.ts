@@ -633,8 +633,8 @@ export function contentSlug(text: string): string {
     .replace(/_+$/, "");
 }
 
-// Each Meta and LinkedIn ad's link, tagged so GA4 and Campaign Performance
-// know it: its platform as the source, paid_social, the campaign's name and a
+// Each Meta and LinkedIn ad's link, tagged so GA4
+// knows it: its platform as the source, paid_social, the campaign's name and a
 // utm_content of its own (its group's and its name, unique in the plan).
 export function taggedLinks(plan: Plan): TaggedLink[] {
   const out: TaggedLink[] = [];

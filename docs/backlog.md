@@ -74,7 +74,7 @@ stored, how it splits into PRs):
 - Per client, not per account (an agency's clients differ): the Add client wizard asks too, and it can be changed
   later.
 - The answers change real things, or it's just a survey:
-  - what counts as the main result on dashboards, goals, reports and Campaign Performance (purchases and revenue,
+  - what counts as the main result on dashboards, goals and reports (purchases and revenue,
     leads, donations);
   - the default dashboard layout, the monthly goals and UTM Options' starting sources and mediums;
   - what Claude suggests in Campaign Plans and Content (Shopping and Performance Max for e-commerce, LinkedIn for
@@ -106,7 +106,7 @@ stored, how it splits into PRs):
 
 - Why: nonprofits judge results by donations and donors, not sessions. Show donations, revenue, and first-time and
   recurring donors by campaign beside Ad Grants and paid spend: cost per donor, return on ad spend, and what the
-  grant brought in. They feed Monthly goals, Reports and Campaign Performance too.
+  grant brought in. They feed Monthly goals and Reports too.
 - Candidates (ask the first clients which they use, and build those first):
   - CRMs: Salesforce Nonprofit Cloud, Blackbaud Raiser's Edge NXT, Bloomerang, Neon CRM, Virtuous, DonorPerfect,
     Little Green Light, Bonterra (formerly EveryAction).
@@ -121,6 +121,10 @@ stored, how it splits into PRs):
   account, which How we work rules out today: the owner's call later.
 
 ## Parked
+
+### Campaign Performance: removed (Dec 17)
+- The page, its API route (`/api/campaigns/performance`) and sidebar item were removed on the owner's request; old
+  links open the Dashboard. Shared helpers moved to `lib/campaign-metrics.ts` and `lib/use-report.ts`.
 
 ### Competitor Ads: next steps (built Dec 16)
 - Add TikTok and LinkedIn (SearchApi didn't cover them when built), Google ad images (the creative endpoint), and a
@@ -202,7 +206,7 @@ What to build:
 - Rows in plain words ("158 sessions in the last 7 days, usually 232"), flagged since (for Stopped, the last day with
   sessions), a 35-day mini chart, and hints: Google Ads spend and clicks for a campaign with that name, key events
   down while sessions held steady, low engagement that looks like bots.
-- Links: Campaign Performance (teach it `?campaign=` to open that campaign), the page itself, Signals' chart. Export.
+- Links: the page itself, Signals' chart. Export.
 - Remove the saved scans and the old settings; the `screener_scans` table can be dropped later.
 - GA4: one batch for the top values, then a daily report (70 days) and a weekly report (56 ISO weeks,
   `isoYearIsoWeek`) for each dimension, filtered to those values.
