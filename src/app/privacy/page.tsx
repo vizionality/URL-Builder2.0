@@ -173,7 +173,11 @@ export default function PrivacyPage() {
         email (or, without one, Engaging Networks&rsquo; supporter ID) becomes the same kind of one-way code as
         donors&rsquo;, to count unique and new supporters. We only read: the token could also import data into
         the account, and we never use it for that. An admin can disconnect it at any time, which deletes the
-        token, and the client can paste it on a key request link as above.
+        token, and the client can paste it on a key request link as above. Your team can also import older
+        submissions from an Engaging Networks export file: your browser reads the file and sends us only the
+        fields above and each supporter&rsquo;s email, which becomes the one-way code and isn&rsquo;t kept. The
+        totals (never single supporters) appear on the client&rsquo;s monthly report and in the report
+        summary&rsquo;s text sent to the AI.
       </p>
 
       <h3>Visitors to your clients&rsquo; websites</h3>
@@ -471,7 +475,8 @@ export default function PrivacyPage() {
           <strong>Report summaries</strong>: a summary of the month&rsquo;s numbers from Google Analytics,
           Search Console, Google Ads and Meta ads (spend, link clicks, leads, purchases and the campaigns with
           the most spend), for a nonprofit client its donation totals (raised, donations, donors, the
-          campaigns that raised the most and cost per donor; never single donors), the client&rsquo;s goals
+          campaigns that raised the most and cost per donor; never single donors) and form submission totals
+          (by kind of form and campaign, and cost per sign-up), the client&rsquo;s goals
           and the posts that went out.
         </li>
       </ul>

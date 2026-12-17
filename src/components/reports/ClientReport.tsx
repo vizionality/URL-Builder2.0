@@ -58,6 +58,7 @@ import { addMonths, clientGoalNote, dayLabel, monthLabel, type GoalsView } from 
 import { channelLabel, deriveMetrics, formatMoney, statusLabel } from "@/lib/google-ads-report";
 import { deriveMeta, objectiveLabel } from "@/lib/meta-report";
 import type { ReportDonations } from "@/lib/donation-report";
+import type { ReportForms } from "@/lib/form-report";
 import { pagePath, siteLabel } from "@/lib/gsc-report";
 import { compact } from "@/lib/report";
 import { dropCached, getCached, setCached } from "@/lib/response-cache";
@@ -186,7 +187,7 @@ function ChangeCell({ now, before, better = "up" }: { now: number; before: numbe
 type TileData = { label: string; hint?: string; value: string; previous: Change; lastYear: Change; better?: Better };
 
 // Column counts that keep a row of tiles even (Tailwind needs whole class names).
-const TILE_COLUMNS: Record<number, string> = { 4: "lg:grid-cols-4", 5: "lg:grid-cols-5", 6: "lg:grid-cols-3" };
+const TILE_COLUMNS: Record<number, string> = { 3: "lg:grid-cols-3", 4: "lg:grid-cols-4", 5: "lg:grid-cols-5", 6: "lg:grid-cols-3" };
 
 function Tiles({ tiles, labels }: { tiles: TileData[]; labels: Labels }) {
   return (
@@ -224,7 +225,7 @@ const notSetUp = (s: { state: string }) => SETUP_STATES.includes(s.state);
 // A source that failed (rather than one not set up) is worth asking again, so
 // a report with one isn't kept in the browser's cache.
 function anyFailed(r: MonthlyReport): boolean {
-  return [r.ga4, r.gsc, r.ads, r.meta, r.donations].some((s) => s?.state === "error") || r.posts.content === "error";
+  return [r.ga4, r.gsc, r.ads, r.meta, r.donations, r.forms].some((s) => s?.state === "error") || r.posts.content === "error";
 }
 
 // "... Try again." messages get a Try again button in place of those words.
@@ -473,6 +474,7 @@ export function ReportBody({ report, isAdmin, canBuild, onRetry }: { report: Mon
   if (report.ads.state !== "ok" && notSetUp(report.ads)) missing.push({ name: "Google Ads", message: report.ads.message });
   if (report.meta && report.meta.state !== "ok" && notSetUp(report.meta)) missing.push({ name: "Meta Ads", message: report.meta.message });
   if (report.donations && report.donations.state !== "ok" && notSetUp(report.donations)) missing.push({ name: "Donations", message: report.donations.message });
+  if (report.forms && report.forms.state !== "ok" && notSetUp(report.forms)) missing.push({ name: "Form submissions", message: report.forms.message });
   const ga4 = <Ga4Section ga4={report.ga4} periods={report.periods} labels={labels} isAdmin={isAdmin} onRetry={onRetry} />;
   const posts = <PostsSection posts={report.posts} periods={report.periods} canBuild={canBuild} onRetry={onRetry} />;
   const noPosts = !report.posts.posts.length && !report.posts.linksBuilt.count;
@@ -487,6 +489,7 @@ export function ReportBody({ report, isAdmin, canBuild, onRetry }: { report: Mon
       {report.donations && !notSetUp(report.donations) && (
         <DonationsSection donations={report.donations} periods={report.periods} labels={labels} isAdmin={isAdmin} onRetry={onRetry} />
       )}
+      {report.forms && !notSetUp(report.forms) && <FormsSection forms={report.forms} periods={report.periods} labels={labels} isAdmin={isAdmin} onRetry={onRetry} />}
       {noPosts ? <AgencyOnly>{posts}</AgencyOnly> : posts}
       {missing.length > 0 && (
         <AgencyOnly>
@@ -1324,6 +1327,164 @@ function DonationsSection({ donations, labels, isAdmin, onRetry }: SectionProps 
       {!portal && (
         <Link href={to("/donations")} className="inline-flex items-center gap-1 text-sm font-medium text-green-700 hover:underline print:hidden">
           Open Donations
+        </Link>
+      )}
+    </Section>
+  );
+}
+
+// ---------- Form submissions (nonprofit clients) ----------
+
+function FormsSection({ forms, labels, isAdmin, onRetry }: SectionProps & { forms: ReportForms | SourceIssue }) {
+  const to = useClientPath();
+  const portal = useContext(PortalReportContext);
+  if (forms.state !== "ok") {
+    return (
+      <Section title="Form submissions">
+        <IssueNotice source="forms" issue={forms} href="/integrations/donations" isAdmin={isAdmin} onRetry={onRetry} />
+      </Section>
+    );
+  }
+  const f = forms;
+  const tile = (label: string, g: (t: ReportForms["current"]) => number, hint?: string): TileData => ({
+    label,
+    hint,
+    value: fmtInt(g(f.current)),
+    previous: f.previous ? change(g(f.current), g(f.previous), "count") : null,
+    lastYear: f.lastYear ? change(g(f.current), g(f.lastYear), "count") : null,
+  });
+  const tiles = [
+    tile("Submissions", (t) => t.submissions),
+    tile("Supporters", (t) => t.supporters, "Different people who submitted."),
+    tile("New supporters", (t) => t.newSupporters, "Supporters whose record was created the day they submitted."),
+  ];
+  const money = (v: number | null) => (v == null ? "-" : formatMoney(v, f.ads?.currency ?? null));
+  const channels = f.ads?.channels ?? [];
+  const note = (
+    <ForAudience
+      agency="Petitions, sign-ups and other forms from the client's CRM, days in UTC."
+      client="Petitions, sign-ups and other actions supporters took on your forms."
+    />
+  );
+  return (
+    <Section title="Form submissions" note={note}>
+      <Tiles tiles={tiles} labels={labels} />
+      <Card title="By kind of form and campaign">
+        <div className={tableWrap}>
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-zinc-200">
+                <th scope="col" className={`${th} text-left`}>
+                  Kind of form
+                </th>
+                <th scope="col" className={`${th} text-right`}>
+                  Submissions
+                </th>
+                <th scope="col" className={`${th} text-right`} title={`Submissions vs ${labels.previous}`}>
+                  {`vs ${labels.previous}`}
+                </th>
+                <th scope="col" className={`${th} text-right`}>
+                  New supporters
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {f.kinds.map((k) => (
+                <tr key={k.key} className="border-b border-zinc-100 align-top">
+                  <td className={nameCell}>{k.label}</td>
+                  <td className={td}>{fmtInt(k.submissions)}</td>
+                  <td className={td}>
+                    <ChangeCell now={k.submissions} before={k.previous} />
+                  </td>
+                  <td className={td}>{fmtInt(k.newSupporters)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {f.campaigns.length > 0 && (
+          <div className={`${tableWrap} mt-4`}>
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-zinc-200">
+                  <th scope="col" className={`${th} text-left`}>
+                    Campaign
+                  </th>
+                  <th scope="col" className={`${th} text-right`}>
+                    Submissions
+                  </th>
+                  <th scope="col" className={`${th} text-right`} title={`Submissions vs ${labels.previous}`}>
+                    {`vs ${labels.previous}`}
+                  </th>
+                  <th scope="col" className={`${th} text-right`}>
+                    New supporters
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {f.campaigns.map((c) => (
+                  <tr key={c.key} className="border-b border-zinc-100 align-top">
+                    <td className={nameCell}>
+                      <span className={`${nameText} ${c.tagged ? "" : "italic text-zinc-500"}`} title={c.label}>
+                        {c.label}
+                      </span>
+                    </td>
+                    <td className={td}>{fmtInt(c.submissions)}</td>
+                    <td className={td}>
+                      <ChangeCell now={c.submissions} before={c.previous} />
+                    </td>
+                    <td className={td}>{fmtInt(c.newSupporters)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+      {channels.length > 0 && (
+        <Card title="Cost per sign-up" description="Ad spend against the submissions that came through each channel's tagged ad links. Google Ad Grants is Google's free ad credit for nonprofits.">
+          <div className={tableWrap}>
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-zinc-200">
+                  <th scope="col" className={`${th} text-left`}>
+                    Channel
+                  </th>
+                  <th scope="col" className={`${th} text-right`}>
+                    Spend
+                  </th>
+                  <th scope="col" className={`${th} text-right`}>
+                    Submissions
+                  </th>
+                  <th scope="col" className={`${th} text-right`}>
+                    Cost per new supporter
+                  </th>
+                  <th scope="col" className={`${th} text-right`} title={`Cost per new supporter vs ${labels.previous}`}>
+                    {`vs ${labels.previous}`}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {channels.map((c) => {
+                  const before = f.ads!.previous.find((x) => x.channel === c.channel)?.costPerFirstTime ?? null;
+                  return (
+                    <tr key={c.key} className="border-b border-zinc-100 align-top">
+                      <td className={nameCell}>{c.label}</td>
+                      <td className={td}>{money(c.spend)}</td>
+                      <td className={td}>{fmtInt(c.donations)}</td>
+                      <td className={td}>{money(c.costPerFirstTime)}</td>
+                      <td className={td}>{c.costPerFirstTime == null ? "-" : <ChangeCell now={c.costPerFirstTime} before={before} better="down" />}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+      {!portal && (
+        <Link href={to("/form-submissions")} className="inline-flex items-center gap-1 text-sm font-medium text-green-700 hover:underline print:hidden">
+          Open Form submissions
         </Link>
       )}
     </Section>

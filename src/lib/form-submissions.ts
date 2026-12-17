@@ -3,6 +3,7 @@
 // way across CRMs (each CRM's reader maps its own form codes to a FormKind).
 // Pure and browser-safe, unit-tested.
 import { addDays } from "@/lib/dates";
+import { parseDelimited } from "@/lib/bulk-import";
 import type { StoredDonation } from "@/lib/donations";
 
 export const FORM_KINDS = ["petition", "message", "call", "survey", "signup", "form", "ecard", "other"] as const;
@@ -144,4 +145,106 @@ export function asRoiRows(rows: StoredSubmission[]): { rows: StoredDonation[]; f
     };
   });
   return { rows: out, firstSeen };
+}
+
+// ---------- Engaging Networks' export files (browser-safe) ----------
+
+// Engaging Networks' form codes read here, and the shared kind each one is.
+export const EN_FORM_TYPES: Record<string, FormKind> = {
+  PET: "petition",
+  ETT: "message",
+  TWT: "message",
+  CTT: "call",
+  SVY: "survey",
+  EMS: "signup",
+  DCF: "form",
+  ECF: "ecard",
+};
+
+// The cells of one form row that are kept long enough to make a submission
+// (the email only becomes a supporter code on the server).
+export type EnRow = {
+  supporterId: string;
+  email: string;
+  created: string;
+  pageId: string;
+  type: string;
+  page: string;
+  date: string;
+  time: string;
+  appeal: string;
+  utm: string[];
+};
+
+// The most form rows one import takes.
+export const MAX_EN_IMPORT_ROWS = 100_000;
+
+// The delimiter the header line uses most (comma unless the account changed it).
+export function delimiterOf(text: string): string {
+  const nl = text.indexOf("\n");
+  const head = nl < 0 ? text : text.slice(0, nl);
+  let best = ",";
+  let most = 0;
+  for (const d of [",", "\t", "|", ";"]) {
+    const n = head.split(d).length - 1;
+    if (n > most) {
+      best = d;
+      most = n;
+    }
+  }
+  return best;
+}
+
+const norm = (h: string) => h.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+// An Engaging Networks transaction export (the Bulk Export API's file, or a
+// query-builder export with the same column names): the form rows, how many
+// rows it had, whether it has the UTM columns, and the columns it lacks.
+export function readEnRows(text: string): { rows: EnRow[]; seen: number; utmColumns: boolean; missing: string[]; tooMany: boolean } {
+  const table = parseDelimited(text.replace(/^\uFEFF/, ""), delimiterOf(text));
+  if (!table.length) return { rows: [], seen: 0, utmColumns: false, missing: ["Campaign Type", "Campaign Date"], tooMany: false };
+  const header = table[0].cells.map(norm);
+  const col = (name: string) => header.indexOf(norm(name));
+  const c = {
+    supporterId: col("Supporter ID"),
+    email: col("Supporter Email"),
+    created: col("Date Created"),
+    pageId: col("Campaign Number"),
+    type: col("Campaign Type"),
+    page: col("Campaign ID"),
+    date: col("Campaign Date"),
+    time: col("Campaign Time"),
+    appeal: col("Campaign Data 35"),
+    utm: [1, 2, 3, 4, 5].map((n) => col(`External Reference ${n}`)),
+  };
+  const missing = [
+    ["Campaign Type", c.type],
+    ["Campaign Date", c.date],
+  ].flatMap(([name, i]) => (i === -1 ? [name as string] : []));
+  const rows: EnRow[] = [];
+  let tooMany = false;
+  if (!missing.length) {
+    for (const r of table.slice(1)) {
+      const at = (i: number) => (i >= 0 ? (r.cells[i] ?? "").trim() : "");
+      const type = at(c.type).toUpperCase();
+      if (!EN_FORM_TYPES[type]) continue;
+      if (rows.length >= MAX_EN_IMPORT_ROWS) {
+        tooMany = true;
+        break;
+      }
+      rows.push({
+        supporterId: at(c.supporterId),
+        email: at(c.email),
+        created: at(c.created),
+        pageId: at(c.pageId),
+        type,
+        page: at(c.page),
+        date: at(c.date),
+        time: at(c.time),
+        appeal: at(c.appeal),
+        utm: c.utm.map(at),
+      });
+    }
+  }
+  return { rows, seen: Math.max(0, table.length - 1), utmColumns: c.utm.some((i) => i >= 0), missing, tooMany };
 }

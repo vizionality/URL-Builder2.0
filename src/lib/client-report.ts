@@ -43,6 +43,7 @@ import {
 } from "@/lib/goals";
 import { EMPTY_BASE, deriveMetrics, formatMoney, type AdsBase, type AdsStoredRow } from "@/lib/google-ads-report";
 import type { ReportDonations } from "@/lib/donation-report";
+import type { ReportForms } from "@/lib/form-report";
 import { EMPTY_META, deriveMeta, objectiveLabel, type MetaBase, type MetaStoredRow } from "@/lib/meta-report";
 import { siteLabel, type GscItem, type GscTotals } from "@/lib/gsc-report";
 import { countDelta, networkName, postTitle, rateDelta, type Delta, type PostTotals, type SocialPost } from "@/lib/social-report";
@@ -643,6 +644,8 @@ export type MonthlyReport = {
   local?: ReportLocal | null;
   // Nonprofit clients only (missing for others, and on reports cached before donations).
   donations?: ReportDonations | SourceIssue;
+  // Nonprofit clients only (missing for others, and on reports cached before forms).
+  forms?: ReportForms | SourceIssue;
 };
 
 export type ReportLocal = { readAt: string; area: string | null; rankings: LocalRanking[]; summary: LocalSummary; advice?: Advice[] };
@@ -886,6 +889,45 @@ export function reportDataText(r: MonthlyReport, x: ReportExtras): string {
     }
   }
 
+  // Form submissions (nonprofit clients)
+  if (r.forms) {
+    lines.push("");
+    if (r.forms.state !== "ok") {
+      lines.push(`Form submissions: not available (${clean(r.forms.message, 160)}).`);
+    } else {
+      const f = r.forms;
+      lines.push("Form submissions (petitions, sign-ups and other actions from the organization's CRM; days in UTC):");
+      const each: [string, (t: typeof f.current) => number][] = [
+        ["Submissions", (t) => t.submissions],
+        ["Supporters", (t) => t.supporters],
+        ["New supporters", (t) => t.newSupporters],
+      ];
+      for (const [label, g] of each) {
+        const now = g(f.current);
+        const before = f.previous ? g(f.previous) : null;
+        const ly = f.lastYear ? g(f.lastYear) : null;
+        lines.push(compareLine(label, int(now), before == null ? null : int(before), countDelta(now, before), ly == null ? null : int(ly), countDelta(now, ly)));
+      }
+      if (f.kinds.length) lines.push(`- By kind of form: ${f.kinds.map((k) => `${k.label} ${int(k.submissions)}${k.previous == null ? "" : ` (${int(k.previous)} the month before)`}`).join("; ")}`);
+      if (f.campaigns.length) {
+        lines.push(
+          `- Campaigns that brought the most: ${f.campaigns
+            .slice(0, 6)
+            .map((c) => `${clean(c.label, 70)}${c.tagged ? "" : " (not from a tagged link)"}: ${int(c.submissions)} submissions, ${int(c.newSupporters)} new supporters`)
+            .join("; ")}`
+        );
+      }
+      if (f.ads?.channels.length) {
+        const money = (v: number | null) => (v == null ? "n/a" : formatMoney(v, f.ads!.currency, "text"));
+        const list = f.ads.channels.map((c) => {
+          const free = c.channel === "ad_grants" ? " (Google's free ad credit)" : "";
+          return `${c.label}${free}: ${money(c.spend)} spend, ${int(c.donations)} submissions from its tagged ads, cost per new supporter ${money(c.costPerFirstTime)}`;
+        });
+        lines.push(`- Cost per sign-up: ${list.join("; ")}`);
+      }
+    }
+  }
+
   // Posts and links
   const posts = r.posts.posts;
   lines.push("");
@@ -1105,6 +1147,24 @@ export function reportCsv(r: MonthlyReport): Record<string, string>[] {
     }
   }
 
+  if (r.forms?.state === "ok") {
+    const f = r.forms;
+    const each: [string, (t: typeof f.current) => string][] = [
+      ["Submissions", (t) => csvCount(t.submissions)],
+      ["Supporters", (t) => csvCount(t.supporters)],
+      ["New supporters", (t) => csvCount(t.newSupporters)],
+    ];
+    for (const [metric, g] of each) row("Form submissions", "All forms", metric, g(f.current), f.previous ? g(f.previous) : "", f.lastYear ? g(f.lastYear) : "");
+    for (const k of f.kinds) row("Form submissions by kind", k.label, "Submissions", csvCount(k.submissions), k.previous == null ? "" : csvCount(k.previous), "");
+    for (const c of f.campaigns) row("Form campaigns", c.label, "Submissions", csvCount(c.submissions), c.previous == null ? "" : csvCount(c.previous), "");
+    const cur = f.ads?.currency ? ` (${f.ads.currency})` : "";
+    for (const c of f.ads?.channels ?? []) {
+      row("Cost per sign-up", c.label, `Spend${cur}`, csvMoney(c.spend), "", "");
+      row("Cost per sign-up", c.label, "Submissions from ads", csvCount(c.donations), "", "");
+      row("Cost per sign-up", c.label, `Cost per new supporter${cur}`, csvMoney(c.costPerFirstTime), "", "");
+    }
+  }
+
   for (const post of r.posts.posts) {
     const name = `${post.day} ${networkName(post.network)}: ${postTitle(post)}`;
     row("Social posts", name, "Sessions", csvCount(post.results?.sessions), "", "");
@@ -1135,7 +1195,7 @@ export function portalReportLink(origin: string, token: string, month: string): 
   return `${origin}/portal/${encodeURIComponent(token)}?report=${month}`;
 }
 
-export type ReportSource = "ga4" | "gsc" | "ads" | "meta" | "donations";
+export type ReportSource = "ga4" | "gsc" | "ads" | "meta" | "donations" | "forms";
 
 const SOURCE_NAMES: Record<ReportSource, string> = {
   ga4: "Website traffic",
@@ -1143,6 +1203,7 @@ const SOURCE_NAMES: Record<ReportSource, string> = {
   ads: "Google Ads data",
   meta: "Meta ads data",
   donations: "Donation data",
+  forms: "Form submission data",
 };
 
 // What the client reads when a source is missing (in a portal link or a
@@ -1175,6 +1236,7 @@ export function portalReport(r: MonthlyReport): MonthlyReport {
     ads: r.ads.state === "ok" ? r.ads : clientIssue("ads", r.ads),
     ...(r.meta ? { meta: r.meta.state === "ok" ? r.meta : clientIssue("meta", r.meta) } : {}),
     ...(r.donations ? { donations: r.donations.state === "ok" ? r.donations : clientIssue("donations", r.donations) } : {}),
+    ...(r.forms ? { forms: r.forms.state === "ok" ? r.forms : clientIssue("forms", r.forms) } : {}),
     posts: { ...r.posts, posts: r.posts.posts.map((p, i) => ({ ...p, id: `post-${i + 1}`, draftId: null })) },
   };
 }

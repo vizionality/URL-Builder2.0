@@ -6,13 +6,22 @@ import { addDays, daysBetween, weekdayOf } from "@/lib/dates";
 import { formatMoney } from "@/lib/google-ads-report";
 import { bucketLabel } from "@/lib/report";
 
-export const GOAL_METRICS = ["leads", "sessions", "adsSpend", "adsCpl", "raised", "newDonors"] as const;
+export const GOAL_METRICS = ["leads", "sessions", "adsSpend", "adsCpl", "raised", "newDonors", "formSubmissions", "newSupporters"] as const;
 export type GoalMetric = (typeof GOAL_METRICS)[number];
 // The donation goals are optional: goals saved before them have none.
-export type DonationGoal = "raised" | "newDonors";
+export type DonationGoal = "raised" | "newDonors" | "formSubmissions" | "newSupporters";
 export type GoalValues = Record<Exclude<GoalMetric, DonationGoal>, number | null> & Partial<Record<DonationGoal, number | null>>;
 
-export const NO_GOALS: GoalValues = { leads: null, sessions: null, adsSpend: null, adsCpl: null, raised: null, newDonors: null };
+export const NO_GOALS: GoalValues = {
+  leads: null,
+  sessions: null,
+  adsSpend: null,
+  adsCpl: null,
+  raised: null,
+  newDonors: null,
+  formSubmissions: null,
+  newSupporters: null,
+};
 
 // A saved row: the goals from `month` ("YYYY-MM") on.
 export type GoalRow = GoalValues & {
@@ -26,7 +35,7 @@ export type GoalRow = GoalValues & {
 };
 
 // Where each goal's numbers come from. Donation goals are for nonprofit clients.
-export type GoalSource = "ga4" | "ads" | "donations";
+export type GoalSource = "ga4" | "ads" | "donations" | "forms";
 
 export const GOAL_INFO: Record<GoalMetric, { label: string; short: string; money: boolean; hint: string; source: GoalSource }> = {
   leads: { label: "Leads", short: "Leads", money: false, hint: "GA4 key events in the month.", source: "ga4" },
@@ -46,6 +55,20 @@ export const GOAL_INFO: Record<GoalMetric, { label: string; short: string; money
     money: false,
     hint: "Donors whose first donation to the organization came in the month.",
     source: "donations",
+  },
+  formSubmissions: {
+    label: "Form submissions",
+    short: "Submissions",
+    money: false,
+    hint: "Petitions, sign-ups and other forms from the client's CRM in the month (Form submissions, days in UTC).",
+    source: "forms",
+  },
+  newSupporters: {
+    label: "New supporters from forms",
+    short: "New supporters",
+    money: false,
+    hint: "Supporters whose record was created the day they submitted a form in the month.",
+    source: "forms",
   },
 };
 
@@ -124,7 +147,16 @@ export function goalsFor(rows: GoalRow[], month: string): GoalRow | null {
 
 export function valuesOf(row: GoalRow | null): GoalValues {
   return row
-    ? { leads: row.leads, sessions: row.sessions, adsSpend: row.adsSpend, adsCpl: row.adsCpl, raised: row.raised ?? null, newDonors: row.newDonors ?? null }
+    ? {
+        leads: row.leads,
+        sessions: row.sessions,
+        adsSpend: row.adsSpend,
+        adsCpl: row.adsCpl,
+        raised: row.raised ?? null,
+        newDonors: row.newDonors ?? null,
+        formSubmissions: row.formSubmissions ?? null,
+        newSupporters: row.newSupporters ?? null,
+      }
     : { ...NO_GOALS };
 }
 
@@ -457,7 +489,12 @@ export function unavailableLine(metric: GoalMetric, target: number, note: string
 
 // What the client reads when a goal can't be measured (a portal link or a
 // printed report): a plain line in place of the team's setup steps.
-const SOURCE_DATA: Record<GoalSource, string> = { ga4: "Website traffic data", ads: "Google Ads data", donations: "Donation data" };
+const SOURCE_DATA: Record<GoalSource, string> = {
+  ga4: "Website traffic data",
+  ads: "Google Ads data",
+  donations: "Donation data",
+  forms: "Form submission data",
+};
 
 export function clientGoalNote(l: Pick<GoalLine, "metric" | "reason">): string {
   const what = SOURCE_DATA[GOAL_INFO[l.metric].source];
@@ -515,6 +552,14 @@ export type DonationDays = {
   currency: string | null;
 };
 
+// Form submissions by day (UTC), complete through yesterday.
+export type FormDays = {
+  through: string;
+  historyFrom: string | null;
+  formSubmissions: Map<string, number>;
+  newSupporters: Map<string, number>;
+};
+
 export const DONATION_PACE: Omit<PaceOptions, "historyFrom"> = { prior: 0, minWeekdayTotal: Number.POSITIVE_INFINITY };
 
 export const COUNT_PACE: Omit<PaceOptions, "historyFrom"> = { prior: 10, minWeekdayTotal: 280 };
@@ -528,7 +573,8 @@ export function goalLines(
   today: string,
   ga4: Ga4Days | Unavailable | null,
   ads: AdsDays | Unavailable | null,
-  donations: DonationDays | Unavailable | null = null
+  donations: DonationDays | Unavailable | null = null,
+  forms: FormDays | Unavailable | null = null
 ): GoalLine[] {
   const lines: GoalLine[] = [];
   const upcoming = firstDay(month) > today;
@@ -546,6 +592,12 @@ export function goalLines(
         const p = paceSeries(ga4[metric], month, ga4.through, { ...COUNT_PACE, historyFrom: ga4.historyFrom });
         lines.push(countLine(metric, target, p, ga4.through));
       }
+      continue;
+    }
+    if (metric === "formSubmissions" || metric === "newSupporters") {
+      if (!forms) lines.push(unavailableLine(metric, target, "Form submissions couldn't load.", "error"));
+      else if ("note" in forms) lines.push(unavailableLine(metric, target, forms.note, forms.reason));
+      else lines.push(countLine(metric, target, paceSeries(forms[metric], month, forms.through, { ...DONATION_PACE, historyFrom: forms.historyFrom }), forms.through));
       continue;
     }
     if (metric === "raised" || metric === "newDonors") {

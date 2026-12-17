@@ -1,8 +1,8 @@
 "use client";
 
 // Set a client's goals for a month: leads, sessions, Google Ads spend and
-// Google Ads cost per lead, and for a nonprofit donations raised and new
-// donors, each optional. They carry over into later months
+// Google Ads cost per lead, and for a nonprofit donations raised, new donors,
+// form submissions and new supporters from forms, each optional. They carry over into later months
 // until someone changes them. Analysts and admins (the server checks too).
 // Calls name the client themselves: on the Clients page no client is in the URL.
 import { useEffect, useState } from "react";
@@ -63,7 +63,7 @@ export function GoalsEditor({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   // Donation goals for nonprofit clients (or ones set before the client stopped being one).
-  const shown = (m: GoalMetric) => GOAL_INFO[m].source !== "donations" || data?.nonprofit === true || data?.goals[m] != null;
+  const shown = (m: GoalMetric) => !["donations", "forms"].includes(GOAL_INFO[m].source) || data?.nonprofit === true || data?.goals[m] != null;
 
   // The page behind the sheet can't be reached while it's open.
   useEffect(() => {

@@ -11,7 +11,7 @@ paths:
 
 ### Reports (/c/<slug>/reports)
 - A client's month of results, to send them: GA4, the month's goals, Search Console, Google Ads, Meta Ads, donations
-  (nonprofits) and the posts that went out, each against the month before and the same month a year earlier (while the month is under way, its days so far
+  and form submissions (nonprofits) and the posts that went out, each against the month before and the same month a year earlier (while the month is under way, its days so far
   against the same days of both). Sidebar, Reporting (every role); `/reports` redirects to the client;
   `?month=YYYY-MM` opens a month (this month back 36 months; default last month). `components/reports/ClientReport.tsx`
   and `ReportSummary.tsx`; pure helpers in `lib/client-report.ts` (unit-tested), the reads in `lib/client-report-data.ts`.
@@ -46,6 +46,13 @@ paths:
   its change against the month before. Claude's text, the CSV (Donations, Donation campaigns and Cost per donor
   rows) and the portal (`clientIssue` source `donations`) include it; a client without any donations lists it
   under "Not in this report".
+- Form submissions (nonprofit clients only, after Donations; `readForms` in `lib/client-report-data.ts`,
+  `formsReport` in `lib/form-report.ts`, `forms` on the report): the stored submissions (no CRM request; days in
+  UTC). Tiles: submissions, supporters, new supporters against the month before and a year earlier; by kind of form
+  and the 10 campaigns that brought the most, with their change; cost per sign-up by channel (cost per new
+  supporter and its change) when Google Ads or Meta is linked. Claude's text, the CSV (Form submissions, by kind,
+  Form campaigns and Cost per sign-up rows) and the portal (`clientIssue` source `forms`) include it; a nonprofit
+  without submissions lists it under "Not in this report".
 - Google Maps (Home services clients only, after Google search): the latest "Your place on Google Maps" read from the
   SEO tab, whenever it was, with its date and area (`readLocal` in `lib/client-report-data.ts`, `local` on the report,
   never a SearchApi request): found on how many searches, best spot, rating and reviews, and each search's spot with
