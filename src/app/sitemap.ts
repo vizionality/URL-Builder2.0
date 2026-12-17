@@ -3,13 +3,8 @@ import { getAllPosts } from "@/lib/blog";
 import { absoluteUrl } from "@/lib/site";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const entries: MetadataRoute.Sitemap = [
-    {
-      url: absoluteUrl("/"),
-      changeFrequency: "weekly",
-      priority: 1,
-    },
-  ];
+  // Not "/": it redirects to the agency site (lib/home-redirect.ts).
+  const entries: MetadataRoute.Sitemap = [];
 
   // Per-campaign landing pages.
   for (const slug of [

@@ -3,12 +3,14 @@ import { SITE_NAME } from "@/lib/site";
 
 export function SiteLogo() {
   return (
-    <Link href="/" className="flex items-center gap-3">
+    // A plain link: "/" leaves for the agency site when signed out, which Link can't prefetch or follow in place.
+    // eslint-disable-next-line @next/next/no-html-link-for-pages
+    <a href="/" className="flex items-center gap-3">
       <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-green-600 font-bold text-white">
         V
       </div>
       <p className="text-sm font-semibold leading-tight text-zinc-900">{SITE_NAME}</p>
-    </Link>
+    </a>
   );
 }
 

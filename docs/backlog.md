@@ -20,6 +20,9 @@ done or newly parked. Last updated Dec 15, 2026.
   `supabase/migrations/20261223_competitors.sql` in Supabase.
 - Supabase Auth: set up custom SMTP, so sign-up and password emails come from your own domain.
 - Google Cloud: check whether the OAuth consent screen is in Testing or In production.
+- Google Cloud, Branding: `app.vizionality.com` now redirects to `https://vizionality.com/vizioniq`, and Google can turn
+  down a home page that redirects. Choose the application home page before submitting; it must link to the same privacy
+  policy as the Branding page.
 - Submit the app for Google's verification (`docs/google-verification.md`).
 - Test the team invite with your first client's owner before selling.
 - Confirm Cloudflare Turnstile is set up (the site key in Vercel, the secret in Supabase Auth, Attack Protection).

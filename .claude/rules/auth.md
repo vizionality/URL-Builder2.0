@@ -20,7 +20,8 @@ paths:
   (`src/proxy.ts`, which calls `lib/supabase/middleware.ts`).
 - Pages: sign-up, sign-in, sign-out. Protect the app so only logged-in users reach it;
   redirect logged-out visitors to sign-in (and back to that page after). Otherwise sign-in lands on the
-  Dashboard (`/dashboard`, the last client's), as do `/`, `/sign-in` and `/sign-up` while signed in.
+  Dashboard (`/dashboard`, the last client's), as do `/`, `/sign-in` and `/sign-up` while signed in. Signed out, `/` goes to
+  VizionIQ's page on the agency site (see `marketing.md`), and signing out lands on `/sign-in`.
 - Free trial: after the welcome step, the proxy keeps an account whose trial has ended to what its free plan opens (`lib/trial-gate.ts`;
   see Free trial in `clients.md`).
 - Welcome step (`lib/welcome.ts`, unit-tested): the proxy sends a new account's first full page load of the app
