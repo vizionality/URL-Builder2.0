@@ -3,7 +3,8 @@ import { contentContext } from "@/lib/content-api";
 import { todayUtc } from "@/lib/dates";
 import { GOAL_METRICS, goalsFor, isMonth, monthInRange, monthOf, parseGoalInput, valuesOf } from "@/lib/goals";
 import { recordActivity } from "@/lib/activity-store";
-import { goalsEdit, goalsView, saveCurrencyFor } from "@/lib/goals-progress";
+import { donationsCurrencyFor, goalsEdit, goalsView, saveCurrencyFor } from "@/lib/goals-progress";
+import { isNonprofit, profileOf } from "@/lib/onboarding";
 import { GoalsSetupError, goalRows, saveGoalRow } from "@/lib/goals-store";
 
 export const maxDuration = 60;
@@ -43,6 +44,10 @@ export async function PUT(req: Request) {
   const { me, client, body } = ctx;
   const input = parseGoalInput(body, monthOf(todayUtc()));
   if ("error" in input) return NextResponse.json({ error: input.error }, { status: 400 });
+  const nonprofit = isNonprofit(profileOf(client));
+  if (!nonprofit && (input.values.raised != null || input.values.newDonors != null)) {
+    return NextResponse.json({ error: "Donation goals are for nonprofit clients." }, { status: 400 });
+  }
   const expected = typeof body.expectedUpdatedAt === "string" ? body.expectedUpdatedAt : null;
   try {
     const rows = await goalRows(me.id, client.id);
@@ -58,13 +63,14 @@ export async function PUT(req: Request) {
     if ((own?.updatedAt ?? null) !== expected) return await changedSince();
     const inEffect = valuesOf(goalsFor(rows, input.month));
     const currency = await saveCurrencyFor(me.id, client.id, goalsFor(rows, input.month));
+    const donationsCurrency = nonprofit ? await donationsCurrencyFor(me.id, client.id, goalsFor(rows, input.month)) : null;
     // The write itself checks the version too, so two saves at once can't both
     // go through.
-    if (!(await saveGoalRow(me.id, client.id, input.month, input.values, currency, me.email || null, expected))) {
+    if (!(await saveGoalRow(me.id, client.id, input.month, input.values, currency, me.email || null, expected, donationsCurrency))) {
       return await changedSince();
     }
-    if (GOAL_METRICS.some((m) => inEffect[m] !== input.values[m])) {
-      recordActivity(me, "reports.goals_saved", { month: input.month, goals: input.values, currency }, client);
+    if (GOAL_METRICS.some((m) => (inEffect[m] ?? null) !== (input.values[m] ?? null))) {
+      recordActivity(me, "reports.goals_saved", { month: input.month, goals: input.values, currency, donationsCurrency }, client);
     }
     return NextResponse.json({ edit: await goalsEdit(me.id, client, await goalRows(me.id, client.id), input.month, currency) }, noStore);
   } catch (err) {

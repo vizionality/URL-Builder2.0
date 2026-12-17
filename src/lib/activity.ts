@@ -103,7 +103,7 @@ export type ActivityDetails = {
   "bots.rule_removed": { dimension: BotDimension; value: string };
   "bots.filter_on": Nothing;
   "bots.filter_off": Nothing;
-  "reports.goals_saved": { month: string; goals: GoalValues; currency: string | null };
+  "reports.goals_saved": { month: string; goals: GoalValues; currency: string | null; donationsCurrency?: string | null };
   "reports.summary_written": { month: string };
   "reports.summary_edited": { month: string; first: boolean };
   "reports.summary_removed": { month: string };
@@ -437,9 +437,11 @@ const SENTENCES: { [A in ActivityAction]: (d: Details, ctx: Ctx) => string } = {
   "reports.goals_saved": (d) => {
     const goals = obj(d.goals) ?? {};
     const currency = str(d.currency) || null;
+    const donationsCurrency = str(d.donationsCurrency) || currency;
     const parts = GOAL_METRICS.flatMap((m) => {
       const v = goals[m];
-      return typeof v === "number" && Number.isFinite(v) ? [`${GOAL_INFO[m].label} ${goalText(m, v, currency)}`] : [];
+      const cur = GOAL_INFO[m].source === "donations" ? donationsCurrency : currency;
+      return typeof v === "number" && Number.isFinite(v) ? [`${GOAL_INFO[m].label} ${goalText(m, v, cur)}`] : [];
     });
     const month = monthText(d.month);
     return parts.length ? `Set the monthly goals from ${month}: ${parts.join(", ")}` : `Cleared the monthly goals from ${month}`;

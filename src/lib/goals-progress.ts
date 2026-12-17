@@ -12,6 +12,9 @@ import { addDays, todayIn, todayUtc } from "@/lib/dates";
 import { parseGa4Date } from "@/lib/indicators/dates";
 import { AdsReportTooLargeError, AdsSetupError, linkedAccounts, reportRows, type AdsAccountRow } from "@/lib/google-ads-store";
 import { adsDataEnd, pickScope, scopeCoverage } from "@/lib/google-ads-report";
+import { isNonprofit, profileOf } from "@/lib/onboarding";
+import { DonationsSetupError, donationCounts, donationRows, firstSeen } from "@/lib/donations-store";
+import { mainCurrency } from "@/lib/donation-report";
 import {
   HISTORY_DAYS,
   addMonths,
@@ -24,6 +27,7 @@ import {
   monthOf,
   valuesOf,
   type AdsDays,
+  type DonationDays,
   type Ga4Days,
   type GoalRow,
   type GoalsEdit,
@@ -47,6 +51,7 @@ type ViewOptions = {
 
 const needsGa4 = (v: { leads: number | null; sessions: number | null }) => v.leads != null || v.sessions != null;
 const needsAds = (v: { adsSpend: number | null; adsCpl: number | null }) => v.adsSpend != null || v.adsCpl != null;
+const needsDonations = (v: { raised?: number | null; newDonors?: number | null }) => v.raised != null || v.newDonors != null;
 
 export async function goalsView(o: ViewOptions): Promise<GoalsView> {
   const utcToday = todayUtc();
@@ -69,7 +74,10 @@ export async function goalsView(o: ViewOptions): Promise<GoalsView> {
   const row = goalsFor(o.rows, month);
   const goals = valuesOf(row);
   const scope = Array.isArray(accounts) ? adsScope(accounts, row?.currency ?? null) : null;
-  const ads = needsAds(goals) && firstDay(month) <= today && accounts ? await readAdsDays(o.ownerId, accounts, scope, month) : null;
+  const [ads, donations] = await Promise.all([
+    needsAds(goals) && firstDay(month) <= today && accounts ? readAdsDays(o.ownerId, accounts, scope, month) : null,
+    needsDonations(goals) && firstDay(month) <= today ? readDonationDays(o.ownerId, o.client, month, row?.donationsCurrency ?? null) : null,
+  ]);
 
   return {
     month,
@@ -79,7 +87,8 @@ export async function goalsView(o: ViewOptions): Promise<GoalsView> {
     updatedBy: row?.updatedBy ?? null,
     updatedAt: row?.updatedAt ?? null,
     currency: row?.currency ?? (scope && !("note" in scope) ? scope.currency || null : null),
-    lines: goalLines(goals, month, today, ga4 ? ga4Days(ga4, month, today) : null, ads),
+    lines: goalLines(goals, month, today, ga4 ? ga4Days(ga4, month, today) : null, ads, donations),
+    nonprofit: isNonprofit(profileOf(o.client)),
   };
 }
 
@@ -87,9 +96,12 @@ export async function goalsView(o: ViewOptions): Promise<GoalsView> {
 // goals would save in.
 export async function goalsEdit(ownerId: string, client: ClientRecord, rows: GoalRow[], month: string, saveCurrency?: string | null): Promise<GoalsEdit> {
   const row = goalsFor(rows, month);
+  const nonprofit = isNonprofit(profileOf(client));
   return {
     month,
     current: monthOf(todayUtc()),
+    nonprofit,
+    donationsCurrency: nonprofit ? await donationsCurrencyFor(ownerId, client.id, row) : null,
     goals: valuesOf(row),
     setIn: row?.month ?? null,
     updatedBy: row?.updatedBy ?? null,
@@ -104,6 +116,64 @@ export async function saveCurrencyFor(ownerId: string, clientId: string, row: Go
   const accounts = await readAccounts(ownerId, clientId);
   const scope = Array.isArray(accounts) ? adsScope(accounts, null) : null;
   return (scope && !("note" in scope) ? scope.currency : null) || row?.currency || null;
+}
+
+// The raised goal saves in the currency most of the client's donations in the
+// last year used; without donations, the one the goals in effect have.
+export async function donationsCurrencyFor(ownerId: string, clientId: string, row: GoalRow | null): Promise<string | null> {
+  try {
+    const today = todayUtc();
+    const rows = await donationRows(ownerId, clientId, addDays(today, -365), today);
+    return mainCurrency(rows) || row?.donationsCurrency || null;
+  } catch {
+    return row?.donationsCurrency ?? null;
+  }
+}
+
+// ---------- Donations (the app's stored donations; days in UTC) ----------
+
+// Raised and new donors by day for the month, with the 8 weeks before it. A
+// new donor counts on the day of their first donation to the client ever.
+async function readDonationDays(ownerId: string, client: ClientRecord, month: string, currency: string | null): Promise<DonationDays | Unavailable> {
+  if (!isNonprofit(profileOf(client))) {
+    return { note: "Donation goals are for nonprofit clients: add Nonprofit to the client's types on Onboarding.", reason: "setup" };
+  }
+  try {
+    const counts = await donationCounts(ownerId, client.id);
+    if (!Object.values(counts).some((n) => n > 0)) {
+      return { note: "Connect a donation platform or import donations (Integrations, Donations) to track this goal.", reason: "setup" };
+    }
+    const start = firstDay(month);
+    const from = addDays(start, -HISTORY_DAYS);
+    const rows = await donationRows(ownerId, client.id, from, lastDay(month));
+    const cur = currency ?? (mainCurrency(rows) || null);
+    const raised = new Map<string, number>();
+    for (const r of rows) {
+      if ((r.currency ?? "") !== (cur ?? "")) continue;
+      const day = String(r.donated_at).slice(0, 10);
+      raised.set(day, (raised.get(day) ?? 0) + (Number(r.amount) || 0));
+    }
+    const keys = [...new Set(rows.map((r) => r.donor_key).filter((k): k is string => !!k))];
+    const first = await firstSeen(ownerId, client.id, keys);
+    const newDonors = new Map<string, number>();
+    for (const day of first.values()) if (day >= from) newDonors.set(day, (newDonors.get(day) ?? 0) + 1);
+    let earliest: string | null = null;
+    for (const r of rows) {
+      const day = String(r.donated_at).slice(0, 10);
+      if (!earliest || day < earliest) earliest = day;
+    }
+    return {
+      through: addDays(todayUtc(), -1),
+      historyFrom: earliest && earliest < start ? earliest : start,
+      raised,
+      newDonors,
+      currency: cur,
+    };
+  } catch (err) {
+    if (err instanceof DonationsSetupError) return { note: "Donations aren't set up in this app yet.", reason: "setup" };
+    console.error("Goals: donations failed:", err instanceof Error ? err.message.slice(0, 200) : "unknown");
+    return { note: "Donations couldn't load. Try again later.", reason: "error" };
+  }
 }
 
 // ---------- GA4 ----------

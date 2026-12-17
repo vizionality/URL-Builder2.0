@@ -1,7 +1,8 @@
 "use client";
 
 // Set a client's goals for a month: leads, sessions, Google Ads spend and
-// Google Ads cost per lead, each optional. They carry over into later months
+// Google Ads cost per lead, and for a nonprofit donations raised and new
+// donors, each optional. They carry over into later months
 // until someone changes them. Analysts and admins (the server checks too).
 // Calls name the client themselves: on the Clients page no client is in the URL.
 import { useEffect, useState } from "react";
@@ -61,6 +62,8 @@ export function GoalsEditor({
   const [form, setForm] = useState<Form | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // Donation goals for nonprofit clients (or ones set before the client stopped being one).
+  const shown = (m: GoalMetric) => GOAL_INFO[m].source !== "donations" || data?.nonprofit === true || data?.goals[m] != null;
 
   // The page behind the sheet can't be reached while it's open.
   useEffect(() => {
@@ -99,6 +102,7 @@ export function GoalsEditor({
     if (!data || !form) return;
     const body: Record<string, unknown> = { month };
     for (const m of GOAL_METRICS) {
+      if (!shown(m)) continue;
       const n = readNumber(form[m]);
       if (Number.isNaN(n)) return setError(`${GOAL_INFO[m].label} needs a number, or leave it empty.`);
       body[m] = n;
@@ -138,6 +142,7 @@ export function GoalsEditor({
   const by = data?.updatedBy ? ` by ${data.updatedBy}` : "";
   const when = data?.updatedAt ? ` on ${formatWhen(data.updatedAt)}` : "";
   const currency = data?.saveCurrency ?? null;
+  const donationsCurrency = data?.donationsCurrency ?? null;
   const emptyForm = form != null && GOAL_METRICS.every((m) => !form[m].trim());
 
   // On the body: a dashboard card can be dimmed or moved, which would carry the sheet with it.
@@ -217,14 +222,15 @@ export function GoalsEditor({
                   : "Goals carry over into later months until someone changes them. Leave a goal empty to have none."}
           </p>
           <div className="space-y-4">
-            {GOAL_METRICS.map((m) => {
+            {GOAL_METRICS.filter(shown).map((m) => {
               const info = GOAL_INFO[m];
+              const cur = info.source === "donations" ? donationsCurrency : currency;
               const id = `goal-${m}`;
               return (
                 <div key={m}>
                   <label htmlFor={id} className={labelClass}>
                     {info.label}
-                    {info.money && currency ? ` (${currency})` : ""}
+                    {info.money && cur ? ` (${cur})` : ""}
                   </label>
                   <input
                     id={id}
