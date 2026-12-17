@@ -1,6 +1,7 @@
 import { todayIn } from "@/lib/dates";
 import { MetaApiError, metaConfig } from "@/lib/meta-api";
 import { readMetaAudit } from "@/lib/meta-audit-read";
+import { readMetaImages } from "@/lib/meta-images";
 import { BREAKDOWN_KINDS, fetchBreakdownDaily, fetchCampaignDaily, syncWindow } from "@/lib/meta-insights";
 import {
   getMetaConnection,
@@ -10,6 +11,7 @@ import {
   replaceMetaDaily,
   saveBreakdownsError,
   saveMetaAudit,
+  replaceMetaImages,
   saveMetaSyncState,
   type MetaAccountToSync,
   type MetaConnection,
@@ -56,6 +58,17 @@ export async function auditAccount(ownerId: string, adAccountId: string, token: 
   }
 }
 
+// The ad account's images for Campaign Plans (GET only). A failure keeps the
+// last read and never fails the sync; skipped until the images migration has run.
+async function syncImages(ownerId: string, adAccountId: string, token: string, appSecret: string): Promise<void> {
+  try {
+    await replaceMetaImages(ownerId, adAccountId, await readMetaImages(adAccountId, token, appSecret));
+  } catch (e) {
+    if (e instanceof MetaSetupError) return;
+    console.error("meta: images failed:", e instanceof MetaApiError ? e.message : e instanceof Error ? e.message.slice(0, 200) : "unknown");
+  }
+}
+
 export type MetaSyncOutcome = { adAccountId: string; status: MetaSyncStatus; rows: number };
 
 function statusFor(e: MetaApiError): MetaSyncStatus {
@@ -98,6 +111,7 @@ export async function syncMetaAccounts(
       outcomes.push({ adAccountId: a.adAccountId, status: "ok", rows: rows.length });
       await syncBreakdowns(a, win, conn.token, cfg.appSecret);
       await auditAccount(a.ownerId, a.adAccountId, conn.token, cfg.appSecret);
+      await syncImages(a.ownerId, a.adAccountId, conn.token, cfg.appSecret);
     } catch (e) {
       if (!(e instanceof MetaApiError)) throw e;
       const status = statusFor(e);

@@ -93,23 +93,31 @@ paths:
     carry images (`pickJobs`), saved only into groups Claude hasn't looked at yet (`picks` null; `[]` when none fit)
     on the plan as it is now (5 tries on a write race). Up to 60 images (`MAX_PICK_IMAGES`, half from each source when
     both have more): the uploads, newest first, then, only once an admin let Claude see them for the client, its
-    Google Ads images (no logos, none disapproved, running now first). Each goes as a copy shrunk to fit 400 x 400 as
+    ad account images, Google Ads and Meta in turn (`pickCandidates`): Google's (no logos, none disapproved, running
+    now first) and Meta's (`meta_ads_images`, read at each nightly Meta sync by `lib/meta-images.ts`: the ad
+    account's image library, up to 1,000, and the hashes its active ads use, 2 GET reads; migration
+    `20261231_meta_ads_images.sql`, RLS-no-policies, only `lib/meta-store.ts` queries it, replaced each read, deleted
+    once no client shows the account; used in an active ad first, then newest; only from Meta's image host,
+    `isMetaImageUrl`: https and `*.fbcdn.net`), refs `m:<ad account>:<hash>`. Each goes as a copy shrunk to fit 400 x 400 as
     a JPEG (sharp, in `lib/plan-image-files.ts`: an upload's thumbnail, else its file; a Google one only from Google's
-    image host, no redirects, 5 seconds, 12 MB; the copies stay in memory, up to 300) after a line about it
-    (`uploadLabel`, `googleLabel`: name, size, channel, campaign and status, or where it runs now, else whether it ran
+    image host, a Meta one only from Meta's, no redirects, 5 seconds, 12 MB; the copies stay in memory, up to 300)
+    after a line about it (`uploadLabel`, `googleLabel`, `metaLabel`: name, size, channel, campaign and status, or where it runs now, else whether it ran
     in the last 90 days; never results). Claude picks up to 4 a group that fit when it runs (season, weather,
     holidays) and what it promotes, or none, each with a reason (`pickTask`, `picksFromClaude`, `applyPicks` in
     `lib/campaign-plan-images.ts`, unit-tested). The panel's Pick images runs after Write the copy, 12 groups at a
     time; 409 `no_images` when there's nothing to pick from.
 - Picked images (`components/campaign-plans/PickImages.tsx`): each group shows them under "From the Media Library"
-  (4 a row in print) with the reason, and notes for the team only (From Google Ads, No longer in the Media Library);
+  (4 a row in print) with the reason, and notes for the team only (From Google Ads, From Meta, No longer in the Media
+  Library);
   its editor removes one or asks Claude to pick again (back to null); Flow counts them. `GET
   /api/campaign-plans/images?id=` (any team member) says where the browser finds each: an upload's signed thumbnail
   (1 hour, read again when the tab comes back after 45 minutes), a Google one through the image optimizer while it's
-  in a linked account (`components/media/Picture.tsx`); the client's page gets them with the review. A version keeps
+  in a linked account, a Meta one straight from Meta's image host (the address the last nightly read saved) while
+  its ad account is linked (`components/media/Picture.tsx`); the client's page gets them with the review. A version keeps
   the picks, and the client can comment on a picked image (no new wording).
-- Google Ads images for Claude: off until an admin turns it on for the client in the Write with Claude panel, after a
-  confirm that says what goes to Anthropic (`clients.claude_ads_images`, migration `20261215_claude_ads_images.sql`;
+- Ad account images for Claude (Google Ads and Meta, one switch): off until an admin turns it on for the client in
+  the Write with Claude panel ("Use Google Ads and Meta images", or the one platform linked), after a confirm that
+  says what goes to Anthropic (`clients.claude_ads_images`, migration `20261215_claude_ads_images.sql`;
   `PATCH /api/clients` with `claudeAdsImages`, admin only, JSON only; activity `clients.ads_images_on` and
   `clients.ads_images_off`). Until the migration runs, the switch says to run it (503 `setup`) and Claude picks from
   uploads only. Analysts are told an admin can allow it.

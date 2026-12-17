@@ -55,7 +55,19 @@ export function newerRecord(current: PlanRecord | null, next: PlanRecord): PlanR
 export type AiUsage = { spent: number; cap: number };
 // What Claude picks images from: the uploads, the client's linked Google Ads
 // accounts, and whether an admin let Claude see their images.
-export type PickSources = { uploads: number; googleAccounts: number; googleAllowed: boolean };
+// googleAccounts and metaAccounts: the client's linked ad accounts; one switch
+// (googleAllowed, clients.claude_ads_images) covers both platforms' images.
+export type PickSources = { uploads: number; googleAccounts: number; metaAccounts?: number; googleAllowed: boolean };
+
+// How many linked ad accounts (Google Ads and Meta) Claude could see images from.
+const adAccountsOf = (s: PickSources) => s.googleAccounts + (s.metaAccounts ?? 0);
+
+// "Google Ads", "Meta" or "Google Ads and Meta", by which the client has linked.
+function platformsOf(s: PickSources | null): string {
+  const g = (s?.googleAccounts ?? 0) > 0;
+  const m = (s?.metaAccounts ?? 0) > 0;
+  return g && m ? "Google Ads and Meta" : m ? "Meta" : "Google Ads";
+}
 export type ClaudeStatus = { configured: boolean; usage: AiUsage | null; images: PickSources | null };
 
 function isUsage(v: unknown): v is AiUsage {
@@ -596,9 +608,9 @@ function sourcesText(images: PickSources | null, googleOn: boolean): string {
     images === null
       ? "the Media Library's images"
       : uploads && googleOn
-        ? "the images uploaded to the Media Library and of those in the client's Google Ads accounts"
+        ? `the images uploaded to the Media Library and of those in the client's ${platformsOf(images)} ad accounts`
         : googleOn
-          ? "the images in the client's Google Ads accounts"
+          ? `the images in the client's ${platformsOf(images)} ad accounts`
           : "the images uploaded to the Media Library";
   return `It looks at small copies of ${what}, with their names and details, never their results.`;
 }
@@ -621,8 +633,9 @@ function GoogleImages({
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  if (!images || images.googleAccounts === 0) return null;
+  if (!images || adAccountsOf(images) === 0) return null;
   const current = images;
+  const platforms = platformsOf(images);
 
   async function change(on: boolean) {
     setBusy(true);
@@ -646,21 +659,21 @@ function GoogleImages({
     return (
       <p className="text-xs text-zinc-500">
         <button type="button" onClick={() => void change(false)} disabled={busy} className={link}>
-          {busy ? "Stopping…" : "Stop Claude seeing the Google Ads images"}
+          {busy ? "Stopping…" : `Stop Claude seeing the ${platforms} images`}
         </button>
         {failure}
       </p>
     );
   }
-  if (!isAdmin) return <p className="text-xs text-zinc-500">{"An admin can let Claude see the images in the client's Google Ads accounts too."}</p>;
+  if (!isAdmin) return <p className="text-xs text-zinc-500">{`An admin can let Claude see the images in the client's ${platforms} ad accounts too.`}</p>;
   if (!asking) {
     return (
       <p className="text-xs text-zinc-500">
         {alone
-          ? "No images are uploaded to the Media Library yet. Claude can pick from the images in the client's Google Ads accounts once you let it see them. "
-          : "Claude can also look at the images in the client's Google Ads accounts. "}
+          ? `No images are uploaded to the Media Library yet. Claude can pick from the images in the client's ${platforms} ad accounts once you let it see them. `
+          : `Claude can also look at the images in the client's ${platforms} ad accounts. `}
         <button type="button" onClick={() => setAsking(true)} className={link}>
-          Let it see them
+          {`Use ${platforms} images`}
         </button>
       </p>
     );
@@ -668,11 +681,11 @@ function GoogleImages({
   return (
     <div className="mt-2 space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950" role="group" aria-labelledby="google-images-ask">
       <p id="google-images-ask" className="font-medium">
-        {"Let Claude see this client's Google Ads images?"}
+        {`Let Claude see this client's ${platforms} images?`}
       </p>
       <p className="text-xs">
         {
-          "When it picks images for this client's plans, Claude gets small copies of the images in its linked Google Ads accounts, with their names and sizes and the campaign and ad group each one runs in now (or whether it ran lately), never their results. They go to Anthropic, which makes Claude; its terms don't let it train on them. Any admin can stop it here at any time."
+          `When it picks images for this client's plans, Claude gets small copies of the images in its linked ${platforms} ad accounts, with their names and sizes and whether each one runs in an ad now (for Google Ads, the campaign and ad group, or whether it ran lately), never their results. They go to Anthropic, which makes Claude; its terms don't let it train on them. Any admin can stop it here at any time.`
         }
       </p>
       <div className="flex flex-wrap gap-2">
@@ -734,9 +747,9 @@ export function ClaudePanel({
   // The ad groups whose ads carry images and that Claude hasn't picked for
   // yet; picked only when the Media Library has images Claude may see.
   const allPicks = useMemo(() => pickJobs(plan), [plan]);
-  const googleOn = images !== null && images.googleAllowed && images.googleAccounts > 0;
+  const googleOn = images !== null && images.googleAllowed && adAccountsOf(images) > 0;
   const pickable = images === null || images.uploads > 0 || googleOn;
-  const offerGoogle = isAdmin && images !== null && images.googleAccounts > 0 && !images.googleAllowed;
+  const offerGoogle = isAdmin && images !== null && adAccountsOf(images) > 0 && !images.googleAllowed;
   const picks = pickable ? allPicks : [];
   const [runs, setRuns] = useState<Run[] | null>(null);
   const [working, setWorking] = useState<"copy" | "pick" | "fix" | null>(null);
