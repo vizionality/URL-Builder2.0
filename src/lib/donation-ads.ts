@@ -12,12 +12,23 @@ export type AdSpend = {
   meta: boolean;
   // Why some spend isn't counted (another currency, still syncing, couldn't load).
   notes: string[];
+  // The currency counted: the one asked for, else the one most linked accounts use.
+  currency: string | null;
 };
 
 const sameCurrency = (a: string | null, b: string | null) => !a || !b || a.toUpperCase() === b.toUpperCase();
 
-export async function adSpend(ownerId: string, clientId: string, start: string, end: string, currency: string | null): Promise<AdSpend> {
-  const out: AdSpend = { rows: [], google: false, meta: false, notes: [] };
+export async function adSpend(ownerId: string, clientId: string, start: string, end: string, asked: string | null): Promise<AdSpend> {
+  // Without a currency asked for (form submissions have none), the one most
+  // of the client's linked ad accounts use, so totals never mix currencies.
+  let currency = asked;
+  if (!currency) {
+    const [g, m] = await Promise.all([linkedAccounts(ownerId, clientId).catch(() => []), linkedMetaAccounts(ownerId, clientId).catch(() => [])]);
+    const counts = new Map<string, number>();
+    for (const c of [...g.map((a) => a.currency_code), ...m.map((a) => a.currency)]) if (c) counts.set(c.toUpperCase(), (counts.get(c.toUpperCase()) ?? 0) + 1);
+    currency = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? null;
+  }
+  const out: AdSpend = { rows: [], google: false, meta: false, notes: [], currency };
   await Promise.all([
     (async () => {
       try {

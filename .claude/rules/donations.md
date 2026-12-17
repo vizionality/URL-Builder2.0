@@ -50,7 +50,9 @@ paths:
   designation's appeal, else campaign, else fund name (from the designation, else looked up once by ID from
   `/appeals`, `/campaigns`, `/funds`, best effort). Gifts carry the constituent's `AccountId`, not an email, so the
   donor code is `donorKeyFromId` (HMAC of the platform and ID): Bloomerang donors match only among Bloomerang gifts.
-- Setup (`/c/<slug>/integrations/donations`, the Donations tile on Integrations; a card per platform):
+- Setup (`/c/<slug>/integrations/donations`, titled "Donations and forms", the Donations tile on Integrations; a card
+  per platform, Engaging Networks too, which brings form submissions: see `form-submissions.md`; `kind` and
+  `DONATION_PLATFORMS` in `lib/donations.ts`):
   `GET /api/donations/connection` (any team member: each platform's status, its newest key request link and the
   counts per source), `POST` (admins, JSON only, 6 a minute: `{ platform, apiKey, login? }` tests the credentials
   with one page, saves them and reads at once, or `{ platform, action: "sync" }`), `DELETE ?platform=` (admins:

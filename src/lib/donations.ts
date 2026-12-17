@@ -7,14 +7,20 @@ import { parseDelimited } from "@/lib/bulk-import";
 
 // The donation platforms a client can connect (read-only, with an API key the
 // client creates), and what each needs.
-export const PLATFORMS = ["givebutter", "donorbox", "bloomerang"] as const;
+// Engaging Networks brings form submissions (petitions, sign-ups, ...), not
+// donations: see lib/form-submissions.ts.
+export const DONATION_PLATFORMS = ["givebutter", "donorbox", "bloomerang"] as const;
+export const PLATFORMS = [...DONATION_PLATFORMS, "engagingnetworks"] as const;
 export type Platform = (typeof PLATFORMS)[number];
+export type DonationPlatform = (typeof DONATION_PLATFORMS)[number];
 export const isPlatform = (v: unknown): v is Platform => typeof v === "string" && (PLATFORMS as readonly string[]).includes(v);
 
-export type DonationSource = Platform | "csv";
+export type DonationSource = DonationPlatform | "csv";
 
 export type PlatformInfo = {
   name: string;
+  // What it brings: donations, or form submissions.
+  kind: "donations" | "forms";
   // Donorbox signs in with the organization's Donorbox login email as well.
   needsLogin: boolean;
   // Where the client creates the key.
@@ -26,12 +32,14 @@ export type PlatformInfo = {
 export const PLATFORM_INFO: Record<Platform, PlatformInfo> = {
   givebutter: {
     name: "Givebutter",
+    kind: "donations",
     needsLogin: false,
     keySteps: ["Sign in to Givebutter.", "Go to Settings, then Integrations, then API.", "Create a new API key and copy it."],
     utms: true,
   },
   donorbox: {
     name: "Donorbox",
+    kind: "donations",
     needsLogin: true,
     keySteps: [
       "Sign in to Donorbox.",
@@ -42,9 +50,21 @@ export const PLATFORM_INFO: Record<Platform, PlatformInfo> = {
   },
   bloomerang: {
     name: "Bloomerang",
+    kind: "donations",
     needsLogin: false,
     keySteps: ["Sign in to Bloomerang as an admin.", "Open your user settings (your name, then Settings), then API Key.", "Create a private API key and copy it."],
     utms: false,
+  },
+  engagingnetworks: {
+    name: "Engaging Networks",
+    kind: "forms",
+    needsLogin: false,
+    keySteps: [
+      "Sign in to Engaging Networks as a Super Admin, in the admin dashboard.",
+      "Open your name, then Account settings, then Tokens.",
+      "Copy the private token (create one if there's none). Don't regenerate an existing one: anything using it would stop working.",
+    ],
+    utms: true,
   },
 };
 

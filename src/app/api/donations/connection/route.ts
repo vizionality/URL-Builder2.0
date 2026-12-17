@@ -22,6 +22,17 @@ import {
   type KeyRequest,
 } from "@/lib/donations-store";
 import { syncConnection } from "@/lib/donations-sync";
+import { FormsSetupError, submissionCount } from "@/lib/form-submissions-store";
+
+// How many form submissions the app has (null before their migration runs).
+async function formsCount(ownerId: string, clientId: string): Promise<number | null> {
+  try {
+    return await submissionCount(ownerId, clientId);
+  } catch (e) {
+    if (e instanceof FormsSetupError) return null;
+    throw e;
+  }
+}
 
 export const maxDuration = 60;
 
@@ -37,6 +48,7 @@ async function context(req: NextRequest, role: "viewer" | "admin") {
 
 function setup(e: unknown) {
   if (e instanceof DonationsSetupError) return NextResponse.json({ error: e.message, code: "setup" }, { status: 503 });
+  if (e instanceof FormsSetupError) return NextResponse.json({ error: e.message, code: "forms_setup" }, { status: 503 });
   throw e;
 }
 
@@ -51,15 +63,17 @@ async function keyLinks(ownerId: string, clientId: string): Promise<Partial<Reco
 }
 
 // Each platform's connection for the client (status, never the key), its
-// newest key request link and how many donations the app has from each source.
+// newest key request link, how many donations the app has from each source
+// and how many form submissions.
 export async function GET(req: NextRequest) {
   const ctx = await context(req, "viewer");
   if ("error" in ctx) return ctx.error;
   try {
-    const [conns, counts, links] = await Promise.all([
+    const [conns, counts, links, forms] = await Promise.all([
       clientConnections(ctx.me.id, ctx.client.id),
       donationCounts(ctx.me.id, ctx.client.id),
       keyLinks(ctx.me.id, ctx.client.id),
+      formsCount(ctx.me.id, ctx.client.id),
     ]);
     const platforms = Object.fromEntries(
       PLATFORMS.map((p) => {
@@ -74,7 +88,7 @@ export async function GET(req: NextRequest) {
         ];
       })
     );
-    return NextResponse.json({ configured: hasDonationsKey(), linksReady: links !== null, platforms, counts });
+    return NextResponse.json({ configured: hasDonationsKey(), linksReady: links !== null, formsReady: forms !== null, platforms, counts: { ...counts, forms: forms ?? 0 } });
   } catch (e) {
     return setup(e);
   }
@@ -109,9 +123,9 @@ export async function POST(req: NextRequest) {
     if (body?.action !== "sync") {
       const problem = credentialsProblem(platform, body ?? {});
       if (problem) return NextResponse.json({ error: problem }, { status: 400 });
-      const creds = cleanCredentials(platform, body ?? {});
+      let creds = cleanCredentials(platform, body ?? {});
       try {
-        await testCredentials(platform, creds, addDays(todayUtc(), -1));
+        creds = await testCredentials(platform, creds, addDays(todayUtc(), -1));
       } catch (e) {
         if (e instanceof PlatformError) return failure(platform, e);
         throw e;
@@ -128,7 +142,7 @@ export async function POST(req: NextRequest) {
     if (r.status === "error") return failure(platform, new PlatformError("other", Number(r.code) || 0));
     return NextResponse.json({
       ok: true,
-      read: { seen: r.read!.seen, donations: r.read!.donations.length, withUtm: r.read!.withUtm, truncated: r.read!.truncated },
+      read: r.read,
     });
   } catch (e) {
     return setup(e);

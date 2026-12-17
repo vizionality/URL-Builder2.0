@@ -32,7 +32,7 @@ Standing rules from the owner, for every session:
   the model. The privacy policy says "VizionIQ's AI, which runs on an AI model made by Anthropic". Code and specs may
   still say Claude.
   Nav items with lucide-react icons (`lib/nav.ts`) in sections (`NAV_SECTIONS`, `navSections`; unit-tested), in
-  order: under small headings, Reporting (Dashboard, Audiences, Reports, Donations only for nonprofits, Signals,
+  order: under small headings, Reporting (Dashboard, Audiences, Reports, Donations and Form submissions only for nonprofits, Signals,
   Screener), Plan
   and build (UTM Builder, Campaign Plans, Content, Media Library, Impact Test, Competitor Ads) and Paid ads (Search Terms, Ad Grants
   Health only for a client whose Onboarding types include Nonprofit, `onlyFor`, Campaign Audit; Search Terms and
@@ -71,6 +71,7 @@ true to the code in the same change, as this file was:
 - `notifications.md`: Notifications (the daily email).
 - `signals.md`: Signals, the Anomalies tab and Screener.
 - `donations.md`: Donations (/donations, nonprofit clients): Givebutter, Donorbox, Bloomerang, CSV imports, donor codes.
+- `form-submissions.md`: Form submissions (/form-submissions, nonprofit clients): Engaging Networks and other CRMs.
 - `marketing.md`: Marketing site, tags and the onboarding tour.
 
 ## Accounts, clients and roles (summary; details in `clients.md` and `auth.md`)
@@ -124,7 +125,7 @@ true to the code in the same change, as this file was:
   SEARCHAPI_API_KEY: Competitor Ads (competitors' public ads through SearchApi; without it no ads are read).
   META_APP_ID, META_APP_SECRET, META_CONFIG_ID (the Login for Business configuration), META_REDIRECT_URI and
   META_TOKEN_KEY (encrypts the stored Meta token): Meta Ads, read-only. DONATIONS_KEY (32 bytes in base64): encrypts
-  donation platforms' API keys and keys the donor codes.
+  donation platforms' and CRMs' API keys and keys the donor and supporter codes.
   RESEND_API_KEY and EMAIL_FROM (e.g. `VizionIQ <digest@yourdomain.com>`, on a domain verified in Resend): the daily
   email; without both, nothing is sent.
 

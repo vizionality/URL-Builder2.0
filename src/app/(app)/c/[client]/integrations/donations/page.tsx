@@ -20,8 +20,10 @@ type Status = {
   configured: boolean;
   // False until the key request links migration runs.
   linksReady: boolean;
+  // False until the form submissions migration runs.
+  formsReady?: boolean;
   platforms: Record<Platform, { connection: Connection | null; keyLink: KeyLink | null }>;
-  counts: Record<DonationSource, number>;
+  counts: Record<DonationSource | "forms", number>;
 };
 
 const primary = "inline-flex items-center gap-1.5 rounded-lg bg-green-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50";
@@ -40,6 +42,8 @@ const DESCRIPTIONS: Record<Platform, string> = {
     "Reads the client's Donorbox donations every night, with the UTM fields Donorbox saves on each. Donorbox's API is a paid add-on on the client's Donorbox account, and it signs in with their Donorbox login email and API key.",
   bloomerang:
     "Reads the client's Bloomerang gifts every night (donations, recurring and pledge payments). Bloomerang doesn't keep UTM fields, so gifts are grouped by their appeal, campaign or fund name.",
+  engagingnetworks:
+    "Reads the client's form submissions every night (petitions, messages and calls to officials, surveys, data capture forms, email sign-ups and e-cards), with the UTM fields Engaging Networks saves on each, for the Form submissions page. Engaging Networks keeps 31 days for this, so the first read reaches that far back.",
 };
 
 function PlatformCard({ platform, status, isAdmin, reload }: { platform: Platform; status: Status; isAdmin: boolean; reload: () => void }) {
@@ -63,13 +67,18 @@ function PlatformCard({ platform, status, isAdmin, reload }: { platform: Platfor
         body: JSON.stringify(kind === "connect" ? { platform, apiKey: key, ...(info.needsLogin ? { login } : {}) } : { platform, action: "sync" }),
       }).then(readJson);
       setKey("");
-      const r = d.read as { seen: number; donations: number; withUtm: number; truncated: boolean };
+      const r = d.read as { seen: number; count: number; withUtm: number; truncated: boolean; utmColumns?: boolean };
       const n = (v: number) => v.toLocaleString("en-US");
+      const what = info.kind === "forms" ? "form submissions" : "donations";
       setNote({
         ok: true,
-        text: `Read ${n(r.seen)} records: ${n(r.donations)} donations in the window${info.utms ? `, ${n(r.withUtm)} with UTM fields` : ""}.${
-          info.utms && r.withUtm === 0 && r.donations > 0 ? " None carry UTMs yet, so they can't be matched to campaigns: tag the donation page links." : ""
-        }${r.truncated ? " There are more than 5,000; the rest come in the nightly syncs." : ""}`,
+        text: `Read ${n(r.seen)} records: ${n(r.count)} ${what} in the window${info.utms ? `, ${n(r.withUtm)} with UTM fields` : ""}.${
+          r.utmColumns === false
+            ? " The export has no External Reference columns, so UTMs can't be read: turn them on in Engaging Networks under Data & Reports, API Options, File format."
+            : info.utms && r.withUtm === 0 && r.count > 0
+              ? ` None carry UTMs yet, so they can't be matched to campaigns: tag the ${info.kind === "forms" ? "page" : "donation page"} links.`
+              : ""
+        }${r.truncated ? " There are more than the read takes at once; the rest come in the nightly syncs." : ""}`,
       });
       reload();
     } catch (e) {
@@ -127,6 +136,7 @@ function PlatformCard({ platform, status, isAdmin, reload }: { platform: Platfor
   }
 
   const needsKey = !conn || conn.status === "reconnect";
+  const keyWord = info.kind === "forms" ? "private token" : "API key";
   const linkOpen = link?.state === "active" || Boolean(newLink);
   return (
     <Card title={info.name}>
@@ -134,6 +144,11 @@ function PlatformCard({ platform, status, isAdmin, reload }: { platform: Platfor
         <p>
           {DESCRIPTIONS[platform]} Read-only: nothing is changed in {info.name}, and names, emails and addresses aren&apos;t kept.
         </p>
+        {info.kind === "forms" && status.formsReady === false && (
+          <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-800">
+            Form submissions aren&apos;t set up in the database yet. Run supabase/migrations/20270105_form_submissions.sql in Supabase, then refresh.
+          </p>
+        )}
         {!status.configured ? (
           <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-800">
             Donations aren&apos;t set up on the server yet: add DONATIONS_KEY in Vercel (a 32-byte base64 key, like META_TOKEN_KEY), then redeploy.
@@ -147,7 +162,11 @@ function PlatformCard({ platform, status, isAdmin, reload }: { platform: Platfor
             <p className="flex flex-wrap items-center gap-x-2 text-green-700">
               <CheckCircle2 size={16} /> Connected
               {conn.syncedAt && <span className="text-zinc-500">{` · synced ${formatWhen(conn.syncedAt)}`}</span>}
-              <span className="text-zinc-500">{` · ${status.counts[platform].toLocaleString("en-US")} donations`}</span>
+              <span className="text-zinc-500">
+                {info.kind === "forms"
+                  ? ` · ${status.counts.forms.toLocaleString("en-US")} form submissions`
+                  : ` · ${status.counts[platform as DonationSource].toLocaleString("en-US")} donations`}
+              </span>
             </p>
           ) : (
             <p className="text-amber-800">
@@ -187,8 +206,8 @@ function PlatformCard({ platform, status, isAdmin, reload }: { platform: Platfor
                   autoComplete="off"
                   value={key}
                   onChange={(e) => setKey(e.target.value)}
-                  placeholder={`${info.name} API key`}
-                  aria-label={`${info.name} API key`}
+                  placeholder={`${info.name} ${keyWord}`}
+                  aria-label={`${info.name} ${keyWord}`}
                   className={input}
                 />
                 <button type="submit" disabled={!key.trim() || (info.needsLogin && !login.trim()) || busy !== null} className={primary}>
@@ -196,7 +215,7 @@ function PlatformCard({ platform, status, isAdmin, reload }: { platform: Platfor
                 </button>
               </form>
             )}
-            {!conn && <p className="text-xs text-zinc-500">The client creates the key in {info.name}: {info.keySteps.slice(1).join(" ")}</p>}
+            {!conn && <p className="text-xs text-zinc-500">The client creates the {keyWord} in {info.name}: {(info.kind === "forms" ? info.keySteps : info.keySteps.slice(1)).join(" ")}</p>}
             {conn && conn.status !== "reconnect" && (
               <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={() => void send("sync")} disabled={busy !== null} className={secondary}>
@@ -268,9 +287,9 @@ function PlatformCard({ platform, status, isAdmin, reload }: { platform: Platfor
   );
 }
 
-// Donation sources: the client's Givebutter, Donorbox and Bloomerang
-// connections (read-only, an API key the client creates) and the CSV imports,
-// for the Donations page.
+// Donation and form sources: the client's Givebutter, Donorbox and Bloomerang
+// connections (donations) and Engaging Networks (form submissions), read-only
+// with a key the client creates, and the CSV imports.
 export default function DonationsIntegrationPage() {
   const to = useClientPath();
   const me = useMe();
@@ -294,7 +313,7 @@ export default function DonationsIntegrationPage() {
 
   return (
     <>
-      <Header title="Donations" subtitle="Integration setup" />
+      <Header title="Donations and forms" subtitle="Integration setup" />
       <main className="flex-1 space-y-6 px-4 py-6 sm:px-6">
         <BackToIntegrations />
         {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}

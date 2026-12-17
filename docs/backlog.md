@@ -78,6 +78,11 @@ stored, how it splits into PRs):
    donations from their tagged ads, by channel and ad campaign, on the Donations page. On the monthly
    Report (Dec 18) with cost per donor, nonprofit clients only. Monthly goals for raised and new donors (Dec 18). Bloomerang appeals
    matched to ad campaigns by name for cost per donor (Dec 18). Next: the webhook and Ad Grants Health.
+   Form submissions, part 1 (Dec 18): Engaging Networks (petitions, messages and calls to officials, surveys,
+   forms, sign-ups, e-cards) read nightly with the client's private token, the Form submissions page and cost per
+   sign-up; built for more CRMs (a shared form kind). Untested against a live account. Next: goals for new
+   sign-ups, the monthly Report, older history from a query-builder export, Engaging Networks donations, more CRMs
+   (EveryAction, Action Network, Salesforce, Neon).
    Givebutter or Donorbox can send donations into Bloomerang: count each once.
 4. Meta paid spend, read-only like Google Ads (LinkedIn later), so paid social shows beside the results. Part 1
    built (December 2026): connect Meta (Facebook Login for Business with ads_read and ads_management, used read-only, token encrypted) and pick each

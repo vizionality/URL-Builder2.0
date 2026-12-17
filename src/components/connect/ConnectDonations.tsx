@@ -14,7 +14,9 @@ export function ConnectDonations({ token, clientName, expiresAt, platform }: { t
   const [login, setLogin] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<{ donations: number | null } | null>(null);
+  const [done, setDone] = useState<{ count: number | null } | null>(null);
+  const forms = info.kind === "forms";
+  const things = (n: number) => (forms ? `form submission${n === 1 ? "" : "s"}` : `donation${n === 1 ? "" : "s"}`);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -29,11 +31,11 @@ export function ConnectDonations({ token, clientName, expiresAt, platform }: { t
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ t: token, apiKey, ...(info.needsLogin ? { login: login.trim() } : {}) }),
       });
-      const d = (await r.json().catch(() => ({}))) as { error?: string; donations?: number | null };
+      const d = (await r.json().catch(() => ({}))) as { error?: string; count?: number | null };
       if (!r.ok) throw new Error(typeof d.error === "string" ? d.error : "Something went wrong. Try again in a minute.");
       setKey("");
       setLogin("");
-      setDone({ donations: typeof d.donations === "number" ? d.donations : null });
+      setDone({ count: typeof d.count === "number" ? d.count : null });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Try again in a minute.");
     } finally {
@@ -55,8 +57,8 @@ export function ConnectDonations({ token, clientName, expiresAt, platform }: { t
             <CheckCircle2 className="h-7 w-7 text-green-600" aria-hidden />
             <h1 className="mt-2 text-lg font-semibold text-zinc-900">{info.name} is connected</h1>
             <p className="mt-1 text-sm text-zinc-600">
-              {done.donations !== null
-                ? `We read ${done.donations.toLocaleString("en-US")} donation${done.donations === 1 ? "" : "s"} so far. `
+              {done.count !== null
+                ? `We read ${done.count.toLocaleString("en-US")} ${things(done.count)} so far. `
                 : "The first read runs shortly. "}
               Your team will see them in their reports. You can close this page; the link no longer works.
             </p>
@@ -67,7 +69,8 @@ export function ConnectDonations({ token, clientName, expiresAt, platform }: { t
               Connect {clientName}&apos;s {info.name}
             </h1>
             <p className="mt-1 text-sm text-zinc-600">
-              Your team uses {SITE_NAME} to show which campaigns bring in donations. Paste a {info.name} API key below so it can read your donations.
+              Your team uses {SITE_NAME} to show which campaigns bring in {forms ? "sign-ups and actions" : "donations"}. Paste your {info.name}{" "}
+              {forms ? "private token" : "API key"} below so it can read your {forms ? "form submissions" : "donations"}.
             </p>
             <ol className="mt-4 list-decimal space-y-1 pl-5 text-sm text-zinc-700">
               {info.keySteps.map((step) => (
@@ -94,7 +97,7 @@ export function ConnectDonations({ token, clientName, expiresAt, platform }: { t
                 </div>
               )}
               <label htmlFor="platform-key" className="text-sm font-medium text-zinc-800">
-                {info.name} API key
+                {info.name} {forms ? "private token" : "API key"}
               </label>
               <div className="mt-1 flex items-center gap-2 rounded-lg border border-zinc-200 px-3 focus-within:border-green-500">
                 <KeyRound size={16} className="shrink-0 text-zinc-400" aria-hidden />
@@ -126,8 +129,9 @@ export function ConnectDonations({ token, clientName, expiresAt, platform }: { t
             <p className="mt-5 flex items-start gap-2 text-xs text-zinc-500">
               <ShieldCheck size={14} className="mt-0.5 shrink-0 text-green-600" aria-hidden />
               <span>
-                Read-only: nothing is changed in {info.name}. The key is checked, stored encrypted and never shown again, and donors&apos; names,
-                emails and addresses aren&apos;t kept. This link works once, until {until}. You can delete the key in {info.name} at any time to stop access.
+                Read-only: nothing is changed in {info.name}. The key is checked, stored encrypted and never shown again, and{" "}
+                {forms ? "supporters'" : "donors'"} names, emails and addresses aren&apos;t kept. This link works once, until {until}. You can delete the key
+                in {info.name} at any time to stop access.
               </span>
             </p>
           </>
