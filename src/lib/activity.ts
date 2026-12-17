@@ -61,6 +61,11 @@ export type ActivityDetails = {
   "sources.meta_connected": { login: string | null; again: boolean };
   "sources.meta_disconnected": { login: string | null };
   "sources.meta_accounts": { added: RefWithName[]; removed: RefWithName[] };
+  // Donations: a platform connected or disconnected, a CSV imported or removed.
+  "sources.donations_connected": { platform: string; again: boolean };
+  "sources.donations_disconnected": { platform: string };
+  "sources.donations_imported": { file: string | null; rows: number };
+  "sources.donations_import_removed": Nothing;
   // The tracking template the Campaign Audit expects (null: the app's default).
   "sources.audit_template": { from: string | null; to: string | null };
   "sources.key_event": { event: string };
@@ -345,6 +350,11 @@ const SENTENCES: { [A in ActivityAction]: (d: Details, ctx: Ctx) => string } = {
     `${d.again === true ? "Reconnected" : "Connected"} ${str(d.login) ? `the Meta login ${str(d.login)}` : "a Meta login"} (read-only ad results)`,
   "sources.meta_disconnected": (d) =>
     `Disconnected ${str(d.login) ? `the Meta login ${str(d.login)}` : "the Meta login"}; Meta ad results stop updating`,
+  "sources.donations_connected": (d) => `${d.again === true ? "Reconnected" : "Connected"} ${str(d.platform) || "a donation platform"} for donations (read-only)`,
+  "sources.donations_disconnected": (d) => `Disconnected ${str(d.platform) || "a donation platform"}; its donations stay`,
+  "sources.donations_imported": (d) =>
+    `Imported ${typeof d.rows === "number" ? `${d.rows.toLocaleString("en-US")} donation${d.rows === 1 ? "" : "s"}` : "donations"}${str(d.file) ? ` from ${str(d.file)}` : ""}`,
+  "sources.donations_import_removed": () => "Removed the imported donations",
   "sources.meta_accounts": (d) => {
     const added = objs(d.added);
     const removed = objs(d.removed);

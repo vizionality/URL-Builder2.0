@@ -51,6 +51,15 @@ export function MetaIcon({ className = "h-10 w-10" }: { className?: string }) {
   );
 }
 
+export function DonationsIcon({ className = "h-10 w-10" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 48 48" className={className} aria-hidden>
+      <rect x="4" y="4" width="40" height="40" rx="10" fill="#F59E0B" />
+      <path d="M24 35s-10-6.2-10-13a5.5 5.5 0 0 1 10-3.2A5.5 5.5 0 0 1 34 22c0 6.8-10 13-10 13Z" fill="#fff" />
+    </svg>
+  );
+}
+
 export function AttributionIcon({ className = "h-10 w-10" }: { className?: string }) {
   return (
     <svg viewBox="0 0 48 48" className={className} aria-hidden>

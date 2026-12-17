@@ -19,6 +19,7 @@ import {
   HeartPulse,
   ClipboardCheck,
   Binoculars,
+  HandHeart,
 } from "lucide-react";
 
 export type NavItem = {
@@ -61,6 +62,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", scoped: true, label: "Dashboard", icon: LayoutDashboard, section: "reporting" },
   { href: "/audiences", scoped: true, label: "Audiences", icon: UserSearch, section: "reporting" },
   { href: "/reports", scoped: true, label: "Reports", icon: FileText, section: "reporting" },
+  { href: "/donations", scoped: true, label: "Donations", icon: HandHeart, section: "reporting", onlyFor: "nonprofit" },
   { href: "/measurement/signals", scoped: true, label: "Signals", icon: LineChart, section: "reporting" },
   { href: "/screener", scoped: true, label: "Screener", icon: Radar, section: "reporting" },
   {

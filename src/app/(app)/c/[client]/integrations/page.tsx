@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { Header } from "@/components/Header";
-import { AttributionIcon, GoogleAdsIcon, GoogleAnalyticsIcon, MetaIcon, SearchConsoleIcon } from "@/components/integrations/IntegrationIcons";
+import { AttributionIcon, DonationsIcon, GoogleAdsIcon, GoogleAnalyticsIcon, MetaIcon, SearchConsoleIcon } from "@/components/integrations/IntegrationIcons";
 
 type Connection = { connected: boolean; propertyId?: string; gscSiteUrl?: string | null };
 type AdsStatus = { accounts: { status: string; pending: boolean }[] };
@@ -77,6 +77,13 @@ export default function IntegrationsPage() {
             : meta.linked.length === 0
               ? "Pick ad accounts"
               : "Connected",
+    },
+    {
+      href: to("/integrations/donations"),
+      name: "Donations",
+      description: "Givebutter donations synced nightly, or CSV imports from any platform. Read-only.",
+      Icon: DonationsIcon,
+      status: null,
     },
     {
       href: to("/integrations/attribution"),

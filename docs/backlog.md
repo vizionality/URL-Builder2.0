@@ -5,6 +5,11 @@ done or newly parked. Last updated Dec 15, 2026.
 
 ## The owner's to-do (outside the code)
 
+- Donations: add DONATIONS_KEY in Vercel (`openssl rand -base64 32`), run `20270101_donations.sql`, then paste a
+  client's Givebutter API key on Integrations, Donations.
+- VizionIQ rename (Dec 17): in Google Cloud, Google Auth Platform, Branding, set the app name to VizionIQ (Google's
+  verification compares it with the homepage); in Vercel, change EMAIL_FROM's name to VizionIQ if it still says
+  UTMBuilder.
 - Domain move, steps 5 and 6: redirect (308) `utmbuilder.vizionality.com` to `app.vizionality.com` and finish the
   switch (`docs/google-verification.md`, "Move the app to app.vizionality.com").
 - Competitor Ads weekly watch: run `supabase/migrations/20261225_competitor_watch.sql` in Supabase.
@@ -63,7 +68,13 @@ stored, how it splits into PRs):
    (ads per group, dominant match type against the campaign's name, lowest Quality Score, keywords, audiences,
    targeting), Ads (15 headlines, 4 descriptions, ad strength, approval), Extensions (asset counts by type, sitelinks,
    images) and Conversions (each action, its windows) scorecards, from the same snapshot.
-3. Donations from nonprofit CRMs and donation platforms.
+3. Donations from nonprofit CRMs and donation platforms. Part 1 built (Dec 18): the Donations page (nonprofit
+   clients), Givebutter read-only with the client's API key (nightly), CSV import with Givebutter, Donorbox and
+   Bloomerang columns, donor codes instead of emails. The owner's first clients use Donorbox, Bloomerang and
+   Givebutter. Next: Donorbox (check a live response for UTMs first; its API may need a paid plan), Bloomerang
+   (no UTMs: match its campaigns and appeals by name), the webhook, then cost per donor and ROAS against Google Ads
+   and Meta, Monthly goals, the Report and Ad Grants Health. Givebutter can send donations into Bloomerang: count
+   each once.
 4. Meta paid spend, read-only like Google Ads (LinkedIn later), so paid social shows beside the results. Part 1
    built (December 2026): connect Meta (Facebook Login for Business with ads_read and ads_management, used read-only, token encrypted) and pick each
    client's ad accounts on /integrations/meta-ads. Part 2 built: the nightly sync of daily campaign
