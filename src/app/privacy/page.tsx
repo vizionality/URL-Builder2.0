@@ -188,6 +188,14 @@ export default function PrivacyPage() {
         supporter ID, becomes the one-way code. We only read; an admin can disconnect it at any time, which
         deletes the key.
       </p>
+      <p>
+        And for a client&rsquo;s Action Network account: with the API key the client creates (stored encrypted),
+        we read its form submissions, petition signatures, letter campaign messages and survey responses, and
+        which supporters are new, keeping the same details for each (Action Network&rsquo;s source code in place
+        of UTM fields). We don&rsquo;t read supporters&rsquo; names, emails or addresses: Action Network&rsquo;s
+        supporter ID becomes the one-way code. We only read; an admin can disconnect it at any time, which
+        deletes the key.
+      </p>
 
       <h3>Visitors to your clients&rsquo; websites</h3>
       <p>

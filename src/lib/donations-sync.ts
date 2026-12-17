@@ -4,6 +4,7 @@ import { donorSecret } from "@/lib/donations-key";
 import { PlatformError } from "@/lib/donation-api";
 import { readPlatform } from "@/lib/donation-platforms";
 import { deleteDonations, pendingJob, setConnectionStatus, setPendingJob, upsertDonations, type DonationConnection } from "@/lib/donations-store";
+import { readActionNetwork } from "@/lib/action-network";
 import { EA_MAX_DAYS, columnReport, eaFields, eaJob, readEaFiles, startEaJob, wantedFields } from "@/lib/everyaction";
 import { isEnRegion, readEngagingNetworks } from "@/lib/engaging-networks";
 import { upsertSubmissions } from "@/lib/form-submissions-store";
@@ -52,7 +53,12 @@ export async function syncConnection(conn: DonationConnection): Promise<SyncResu
       await setConnectionStatus(conn.ownerId, conn.clientId, conn.platform, { status: "ok", synced_at: r.to ?? startedAt });
       return { status: "ok", read: r };
     }
-    if (conn.platform === "engagingnetworks") {
+    if (conn.platform === "actionnetwork") {
+      const since = addDays(todayUtc(), -(conn.syncedAt ? FORMS_SYNC_DAYS : 90));
+      const r = await readActionNetwork(conn.credentials.apiKey, since, donorSecret());
+      await upsertSubmissions(conn.ownerId, conn.clientId, "actionnetwork", r.submissions);
+      read = { seen: r.seen, count: r.submissions.length, withUtm: 0, truncated: r.truncated, utmColumns: false };
+    } else if (conn.platform === "engagingnetworks") {
       const region = conn.credentials.login;
       if (!isEnRegion(region)) throw new PlatformError("auth", 401);
       const since = addDays(todayUtc(), -(conn.syncedAt ? FORMS_SYNC_DAYS : 31));
