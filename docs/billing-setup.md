@@ -41,8 +41,23 @@ accounts from before the free trial (December 17, 2026), and any you gave a plan
 is locked out. Trial accounts aren't marked: like new sign-ups, they keep the free plan after their 30 days until they
 subscribe.
 
+## After a demo: let a customer subscribe
+Until you do this, their Billing page only offers Book a demo. Run this in Supabase's SQL editor with their sign-in
+email and the plan you agreed (`business` or `agency`), then send them `https://app.vizionality.com/account/billing`:
+
+```sql
+insert into public.billing_accounts (user_id, offered_plan)
+select id, 'business' from auth.users where email = lower('customer@example.com')
+on conflict (user_id) do update set offered_plan = excluded.offered_plan, updated_at = now()
+returning user_id, offered_plan;
+```
+
+It should return one row; none means no account has that email. A free (comped) account also needs `comped = false`
+before it can subscribe.
+
 ## Local test (test mode)
 1. Put the test secret key and test price IDs in `.env.local`.
 2. Install the Stripe CLI and run `stripe listen --forward-to localhost:3000/api/billing/webhook`; put the
    `whsec_...` it prints in `.env.local` as `STRIPE_WEBHOOK_SECRET`.
-3. `npm run dev`, sign in with an account that isn't comped, open Billing, subscribe with card `4242 4242 4242 4242`.
+3. `npm run dev`, sign in with an account that isn't comped, open a plan for it (the SQL above, on the
+   test database), open Billing, subscribe with card `4242 4242 4242 4242`.

@@ -64,8 +64,7 @@ paths:
   setup and the UTM Builder (all four tabs); Clients, Account, sign-out and invites stay open. Everything else stays
   in the sidebar and the dashboard's tab row greyed out with a lock (`trialNavOpen`, `trialTabOpen`, `PageTabs`'
   `isLocked`), leading to `/locked?f=<feature>` (`app/(app)/locked/page.tsx`): what stays free and Book a demo
-  (`DEMO_URL`, the agency site's book-a-call form), with Subscribe (to Billing) first once the trial has ended, for the
-  owner only and while payments are on. The sidebar shows the days left, or the free plan, under the
+  (`DEMO_URL`, the agency site's book-a-call form): a rep covers pricing, so it never links to Billing. The sidebar shows the days left, or the free plan, under the
   client switcher (`TrialNote`); after the trial it asks for no Content or Campaign Plans counts and the dashboard
   leaves out the Monthly goals card. After the trial the nightly Google Ads, Meta and donations syncs skip the
   account (`withoutEndedTrials`, `lib/trial-syncs.ts`, unit-tested; a failed plan read keeps it syncing); opening it

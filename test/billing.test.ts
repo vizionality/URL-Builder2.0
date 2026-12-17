@@ -6,6 +6,7 @@ import {
   isLiveStatus,
   lockedGate,
   nextPastDueSince,
+  openPlan,
   parsePlanChoice,
   planForPrice,
   shouldApply,
@@ -195,5 +196,21 @@ describe("statusLabel", () => {
     expect(statusLabel("past_due", false)).toBe("Payment failed");
     expect(statusLabel(null, false)).toBe("No subscription");
     expect(statusLabel("canceled", true)).toBe("Free (included)");
+  });
+});
+
+describe("openPlan", () => {
+  const prices = { business: "price_b", agency: "price_a" };
+  it("opens nothing until a plan is agreed in a demo", () => {
+    expect(openPlan(null, null, prices)).toBeNull();
+    expect(openPlan("trial", null, prices)).toBeNull();
+  });
+  it("opens the agreed plan, ahead of one paid for before", () => {
+    expect(openPlan("business", null, prices)).toBe("business");
+    expect(openPlan("agency", "price_b", prices)).toBe("agency");
+  });
+  it("lets a lapsed customer start the same plan again", () => {
+    expect(openPlan(null, "price_b", prices)).toBe("business");
+    expect(openPlan(null, "price_old", prices)).toBeNull();
   });
 });

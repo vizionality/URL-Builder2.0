@@ -1,10 +1,8 @@
 import Link from "next/link";
-import { CalendarCheck, CreditCard, Lock } from "lucide-react";
+import { CalendarCheck, Lock } from "lucide-react";
 import { Header } from "@/components/Header";
 import { getAppUser } from "@/lib/team";
 import { getPlanInfo } from "@/lib/google-accounts";
-import { BILLING_PATH } from "@/lib/billing";
-import { billingConfigured } from "@/lib/stripe";
 import { DEMO_URL, trialExcludedLabel } from "@/lib/trial";
 
 // Where an account lands on a page its free plan doesn't include once its 30-day trial has ended (lib/trial.ts): the
@@ -18,8 +16,6 @@ export default async function LockedPage({ searchParams }: { searchParams: Promi
   const trial = info?.trial ?? null;
   const ended = trial?.expired === true;
   const during = trial !== null && !ended;
-  // Subscribing, for the account's owner (only they can pay) once payments are on.
-  const canSubscribe = ended && me?.role === "owner" && billingConfigured();
   // A page the trial never opens (Competitor Ads), reached during the trial.
   const excluded = during && feature !== "" && feature === trialExcludedLabel(`/${feature.toLowerCase().replace(/ /g, "-")}`);
 
@@ -45,7 +41,7 @@ export default async function LockedPage({ searchParams }: { searchParams: Promi
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-zinc-600">
             {ended
-              ? `Your 30-day free trial has ended. The GA4 dashboard and the UTM Builder stay free. ${canSubscribe ? "Subscribe to open" : "Book a demo and we'll open"} the rest again: donations, form submissions, ads, goals and the monthly report.`
+              ? "Your 30-day free trial has ended. The GA4 dashboard and the UTM Builder stay free. Book a demo and we'll open the rest again: donations, form submissions, ads, goals and the monthly report."
               : excluded
                 ? "It uses a paid search service, so it opens with a plan. Book a demo and we'll open it for you. The rest of VizionIQ is yours to try until your trial ends."
                 : during
@@ -53,24 +49,11 @@ export default async function LockedPage({ searchParams }: { searchParams: Promi
                 : "Book a demo and we'll open it for you."}
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-            {canSubscribe && (
-              <Link
-                href={BILLING_PATH}
-                className="inline-flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700"
-              >
-                <CreditCard size={16} aria-hidden />
-                Subscribe
-              </Link>
-            )}
             <a
               href={DEMO_URL}
               target="_blank"
               rel="noreferrer"
-              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold ${
-                canSubscribe
-                  ? "border border-zinc-200 text-zinc-700 hover:bg-zinc-100"
-                  : "bg-green-600 text-white hover:bg-green-700"
-              }`}
+              className="inline-flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700"
             >
               <CalendarCheck size={16} aria-hidden />
               Book a demo

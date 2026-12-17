@@ -21,7 +21,7 @@ paths:
   account; untick `billing_accounts.comped` to ask one to subscribe.
 - Tables (RLS, no policies, only `lib/billing-store.ts` queries them): `billing_accounts` (one row per account:
   Stripe customer and subscription ids, status, price, period end, cancel at period end, trial end, `past_due_since`,
-  `comped`) and `billing_events` (Stripe event ids already handled). `billing_access(user)` (security definer,
+  `comped`, `offered_plan`) and `billing_events` (Stripe event ids already handled). `billing_access(user)` (security definer,
   service role only) gives the account a signed-in person acts on (theirs, or their team owner's) and its billing in
   one read.
 - Access (`billingAccess`, `lib/billing.ts`, unit-tested): comped, active or trialing is full; past_due is a grace
@@ -38,14 +38,18 @@ paths:
   lets the request through. The nightly jobs (Google Ads, Meta Ads, donations and forms, competitors, the daily
   email) skip locked accounts (`billingFilter`), and client portal links show "This report is paused" (`accountPaused`
   in `requestUser` and the portal page). Nothing is deleted.
+- Pricing is covered by a rep in a live demo, so nobody subscribes before one: after it, the agreed plan is set by hand
+  in `billing_accounts.offered_plan` (SQL in `docs/billing-setup.md`). `openPlan` (`lib/billing.ts`, unit-tested) is that
+  plan, or the one a lapsed account paid for before, so it can start again; checkout refuses any other (403
+  `demo_first`).
 - Billing page (`/account/billing`, `components/billing/BillingClient.tsx`, linked from Account): plan, status,
-  renewal or trial end; for the owner, Subscribe to Business / Agency (no subscription running) or Manage billing (a
-  Stripe customer exists). Others see that only the owner can change billing. No prices in the app: Checkout shows
+  renewal or trial end; for the owner, Manage billing (a Stripe customer exists) and, with no subscription running,
+  Subscribe to the plan opened for the account, or Book a demo while none is. Others see that only the owner can change billing. No prices in the app: Checkout shows
   them.
 - `GET /api/billing`: the page's data. With `?session_id=` (back from Checkout) it reads that Checkout Session,
   and when this account started it, stores its subscription at once, so the account opens without waiting for the
   webhook.
-- `POST /api/billing/checkout` (owner, JSON `{ plan }`, 10 a minute): Stripe Checkout in subscription mode for the
+- `POST /api/billing/checkout` (owner, JSON `{ plan }`, the opened plan only, 10 a minute): Stripe Checkout in subscription mode for the
   account's customer (made on first use with only `metadata.account_id`; Checkout asks for the email and card),
   `client_reference_id` the account, promotion codes allowed, STRIPE_TRIAL_DAYS of trial for an account that never
   had a subscription; 409 while one is running.

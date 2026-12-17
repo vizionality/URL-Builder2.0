@@ -8,6 +8,7 @@ import { Card } from "@/components/Card";
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { statusLabel, isLiveStatus, type Access } from "@/lib/billing";
 import type { Plan } from "@/lib/plans";
+import { DEMO_URL } from "@/lib/trial";
 
 type Billing = {
   configured: boolean;
@@ -23,6 +24,7 @@ type Billing = {
     comped: boolean;
     hasCustomer: boolean;
   } | null;
+  openPlan?: Plan | null; // the plan opened for this account after a demo
   plansReady?: Partial<Record<Plan, boolean>>;
   error?: string;
 };
@@ -77,6 +79,7 @@ export function BillingClient() {
   const account = data?.account ?? null;
   const live = isLiveStatus(account?.status);
   const locked = data?.access?.level === "locked";
+  const open = PLANS.find((p) => p.id === data?.openPlan);
 
   return (
     <>
@@ -110,7 +113,7 @@ export function BillingClient() {
             <p className="font-medium">Your account is paused</p>
             <p className="mt-1">
               {data.canPay
-                ? "Pick a plan below to open VizionIQ again. Your clients, dashboards and settings are all kept."
+                ? `${open ? "Subscribe" : "Book a demo"} below to open VizionIQ again. Your clients, dashboards and settings are all kept.`
                 : "The account owner needs to restart the subscription. Your clients, dashboards and settings are all kept."}
             </p>
           </div>
@@ -169,23 +172,30 @@ export function BillingClient() {
           </Card>
         )}
 
-        {data?.configured && data.canPay && !live && !account?.comped && (
-          <div className="grid gap-4 sm:grid-cols-2">
-            {PLANS.map((p) => (
-              <Card key={p.id} title={p.name} description={p.blurb}>
-                <button
-                  type="button"
-                  onClick={() => go("/api/billing/checkout", { plan: p.id }, p.id)}
-                  disabled={busy !== null || !data.plansReady?.[p.id]}
-                  className={`${button} bg-green-600 text-white hover:bg-green-700`}
-                >
-                  {busy === p.id ? "Opening checkout…" : `Subscribe to ${p.name}`}
-                </button>
-                {!data.plansReady?.[p.id] && <p className="mt-2 text-xs text-zinc-500">This plan isn&apos;t available yet.</p>}
-                <p className="mt-2 text-xs text-zinc-500">Billed monthly. You&apos;ll see the price and pay on Stripe&apos;s secure page.</p>
-              </Card>
-            ))}
-          </div>
+        {data?.configured && data.canPay && !live && !account?.comped && open && (
+          <Card title={open.name} description={open.blurb}>
+            <button
+              type="button"
+              onClick={() => go("/api/billing/checkout", { plan: open.id }, open.id)}
+              disabled={busy !== null || !data.plansReady?.[open.id]}
+              className={`${button} bg-green-600 text-white hover:bg-green-700`}
+            >
+              {busy === open.id ? "Opening checkout…" : `Subscribe to ${open.name}`}
+            </button>
+            {!data.plansReady?.[open.id] && <p className="mt-2 text-xs text-zinc-500">This plan isn&apos;t available yet.</p>}
+            <p className="mt-2 text-xs text-zinc-500">Billed monthly. You&apos;ll see the price and pay on Stripe&apos;s secure page.</p>
+          </Card>
+        )}
+
+        {data?.configured && data.canPay && !live && !account?.comped && !open && (
+          <Card
+            title="Subscribe to VizionIQ"
+            description="Book a demo and we'll go through the plans and pricing with you. Then you can subscribe here."
+          >
+            <a href={DEMO_URL} target="_blank" rel="noreferrer" className={`${button} bg-green-600 text-white hover:bg-green-700`}>
+              Book a demo
+            </a>
+          </Card>
         )}
 
         {actionError && <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{actionError}</p>}

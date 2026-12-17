@@ -2,14 +2,14 @@ import { NextResponse } from "next/server";
 import { getAppUser } from "@/lib/team";
 import { isJsonRequest } from "@/lib/request-guard";
 import { rateLimit } from "@/lib/rate-limit";
-import { isLiveStatus, parsePlanChoice, trialDaysFor, BILLING_PATH } from "@/lib/billing";
+import { isLiveStatus, openPlan, parsePlanChoice, trialDaysFor, BILLING_PATH } from "@/lib/billing";
 import { BillingSetupError, ensureCustomer, getBilling } from "@/lib/billing-store";
 import { billingConfigured, planPrices, stripe } from "@/lib/stripe";
 import { absoluteUrl } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
-// Starts Stripe Checkout for a plan (the account owner only). JSON { plan }.
+// Starts Stripe Checkout for the plan opened for the account after a demo (the account owner only). JSON { plan }.
 export async function POST(request: Request) {
   if (!isJsonRequest(request)) return NextResponse.json({ error: "Send JSON." }, { status: 415 });
   const me = await getAppUser();
@@ -28,6 +28,9 @@ export async function POST(request: Request) {
     const account = await getBilling(me.id);
     if (isLiveStatus(account?.status)) {
       return NextResponse.json({ error: "This account already has a subscription. Use Manage billing to change it.", code: "subscribed" }, { status: 409 });
+    }
+    if (openPlan(account?.offeredPlan ?? null, account?.priceId ?? null, planPrices()) !== plan) {
+      return NextResponse.json({ error: "Book a demo first, and we'll open this plan for you.", code: "demo_first" }, { status: 403 });
     }
     const customer = await ensureCustomer(me.id);
     const trialDays = trialDaysFor(process.env.STRIPE_TRIAL_DAYS, Boolean(account?.subscriptionId));

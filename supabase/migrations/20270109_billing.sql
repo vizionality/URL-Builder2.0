@@ -15,6 +15,8 @@ create table if not exists public.billing_accounts (
   past_due_since timestamptz,
   -- Free access without a subscription: accounts from before billing, or set by hand.
   comped boolean not null default false,
+  -- The plan agreed in a demo, set by hand: only then can the owner subscribe, and only to it.
+  offered_plan text check (offered_plan in ('business', 'agency')),
   updated_at timestamptz not null default now()
 );
 alter table public.billing_accounts enable row level security;
