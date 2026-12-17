@@ -46,7 +46,7 @@ export default function OpengraphImage() {
           <div style={{ fontSize: 68, fontWeight: 700, lineHeight: 1.1, maxWidth: 980 }}>
             Campaign links, GA4 reporting and results in one dashboard.
           </div>
-          <div style={{ fontSize: 30, color: "#a1a1ab" }}>Free UTM Builder. Free GA4 trial.</div>
+          <div style={{ fontSize: 30, color: "#a1a1ab" }}>Free for 30 days. GA4 and UTM Builder free after.</div>
         </div>
       </div>
     ),

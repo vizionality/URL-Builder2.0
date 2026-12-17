@@ -3,7 +3,7 @@
 import { useClientList } from "@/lib/use-client-list";
 import { api, useClientPath, useClientSlug } from "@/lib/client-scope";
 import { atLeast } from "@/lib/roles";
-import { hasRole, useMe } from "@/lib/use-me";
+import { hasRole, useMe, trialOf } from "@/lib/use-me";
 import { useBotFilter } from "@/components/dashboard/useBotFilter";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -1211,7 +1211,7 @@ export function GaDashboard({
                 ),
                 ...tables,
                 // The client's monthly goals: their own dates, not on share links.
-                ...(readOnly || me?.plan === "trial" ? {} : { goals: <GoalsCard slug={clientSlug} canEdit={hasRole(me, "analyst")} /> }),
+                ...(readOnly || trialOf(me)?.expired ? {} : { goals: <GoalsCard slug={clientSlug} canEdit={hasRole(me, "analyst")} /> }),
                 ...Object.fromEntries(
                   extraParts(layout)
                     .filter((id) => !id.startsWith("sc.") && !isChartWidget(id))

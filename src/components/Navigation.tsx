@@ -31,8 +31,8 @@ function useVisibleItems(): NavItem[] {
 // commented on.
 function useBadges(): Record<string, number> {
   const me = useMe();
-  // A trial has neither Content nor Campaign Plans, so it asks for neither count.
-  const full = Boolean(me && me.plan !== "trial");
+  // After a trial, Content and Campaign Plans are locked, so it asks for neither count.
+  const full = Boolean(me && !trialOf(me)?.expired);
   const content = useContentAttention(full && Boolean(me && (atLeast(me.role, "analyst") || me.canApproveContent)));
   const plans = usePlanAttention(full && Boolean(me && atLeast(me.role, "analyst")));
   return { "/content": content?.total ?? 0, "/campaign-plans": plans?.total ?? 0 };
@@ -61,8 +61,8 @@ import { SignOutButton } from "@/components/auth/SignOutButton";
 // account's own pages and setup under a grey line (the same line as above the
 // profile). `bleed` is the container's side padding, so the line runs the full
 // width.
-// In a trial, an item the trial doesn't include stays in its place, greyed out with a lock, and leads to the
-// page that offers a demo (lib/trial.ts).
+// After a trial, an item the free plan doesn't include stays in its place, greyed out with a lock, and leads to
+// the page that offers a demo (lib/trial.ts). During the trial everything is open.
 function NavItems({ items, pathname, badges, bleed, trial }: { items: NavItem[]; pathname: string; badges: Record<string, number>; bleed: string; trial: TrialState | null }) {
   return (
     <>
@@ -82,7 +82,7 @@ function NavItems({ items, pathname, badges, bleed, trial }: { items: NavItem[];
                 <Link
                   key={item.href}
                   href={lockedHref(item.label)}
-                  title="Not in your free trial"
+                  title="Not in the free plan"
                   className="flex items-center gap-3 rounded-lg px-3 py-1.5 text-sm font-medium text-zinc-400 transition-colors hover:bg-zinc-50"
                 >
                   <Icon size={18} className="opacity-60" />
@@ -111,7 +111,7 @@ function NavItems({ items, pathname, badges, bleed, trial }: { items: NavItem[];
   );
 }
 
-// Days left in the trial, under the client switcher, with the way to the full VizionIQ.
+// Days left in the trial (or, after it, what stays free), under the client switcher, with the way to a demo.
 function TrialNote({ trial }: { trial: TrialState | null }) {
   if (!trial) return null;
   return (
@@ -120,9 +120,11 @@ function TrialNote({ trial }: { trial: TrialState | null }) {
       className="mt-2 block rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-xs text-green-800 hover:bg-green-100"
     >
       <span className="block font-semibold">
-        {trial.expired ? "Free trial ended" : `Free trial: ${trial.daysLeft} days left`}
+        {trial.expired ? "Free plan: GA4 and UTM Builder" : `Free trial: ${trial.daysLeft} days left`}
       </span>
-      <span className="block text-green-700">Book a demo to open everything</span>
+      <span className="block text-green-700">
+        {trial.expired ? "Book a demo to open everything" : "Book a demo to keep everything"}
+      </span>
     </Link>
   );
 }

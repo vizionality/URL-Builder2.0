@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, CalendarCheck, Check, Lock } from "lucide-react";
+import { ArrowRight, CalendarCheck, Check } from "lucide-react";
 import { pageMetadata } from "@/lib/page-metadata";
 import { DEMO_URL } from "@/lib/trial";
 import { SiteHeader } from "@/components/marketing/SiteHeader";
@@ -10,7 +10,7 @@ import { ProductShot, type ShotRegion, type ShotStop } from "@/components/market
 
 const TITLE = "Nonprofit reporting dashboard";
 const DESCRIPTION =
-  "Try VizionIQ's GA4 dashboard free for a month, or schedule a demo to see donations, sign-ups, ad spend and the monthly report in one place.";
+  "Try all of VizionIQ free for 30 days: GA4, donations, sign-ups, ad spend and the monthly report. The GA4 dashboard stays free after.";
 
 export const metadata: Metadata = pageMetadata({
   title: `${TITLE} | VizionIQ`,
@@ -21,14 +21,15 @@ export const metadata: Metadata = pageMetadata({
 // The ads page for the nonprofit reporting dashboard. It lives here, on the app's own domain, so the ad click and
 // the trial sign-up happen on one site and its tags (lib/tags.ts: /lp is a tagged page) see both; it was first
 // built on vizionality.com, which now forwards here. Two calls to action everywhere: Schedule a demo (the agency
-// site's request form, DEMO_URL) and Start a free trial (sign-up; a new account is a trial, lib/trial.ts). Wherever
-// the trial is offered the page says what it holds, so nobody signs up expecting donations on day one. Every claim
+// site's request form, DEMO_URL) and Start a free trial (sign-up; a new account is a 30-day trial of everything,
+// then keeps the GA4 dashboard and the UTM Builder free, lib/trial.ts). Wherever the trial is offered the page says
+// what happens when it ends, so nobody is surprised by what locks. Every claim
 // must be true of the app today; the feature rows match the agency site's checked list (its
 // lib/vizioniq-features.ts), and the screenshots are the app's own screens with an invented organization's data.
 
 // The hero screenshot's parts, in the order they appear, and where the pointer goes (fractions of the image):
-// the sidebar, the header and tabs, the filters, the summary cards, the chart. The pointer passes a locked tab,
-// then clicks Ask VizionIQ on a card.
+// the sidebar, the header and tabs, the filters, the summary cards, the chart. The pointer passes the AI Overview
+// tab, then clicks Ask VizionIQ on a card.
 const HERO_PARTS: ShotRegion[] = [
   { top: 0, bottom: 1, right: 0.16 },
   { top: 0, bottom: 0.14, left: 0.16 },
@@ -42,7 +43,7 @@ const HERO_POINTER: ShotStop[] = [
 ];
 
 const TRIAL_NOTE =
-  "The free trial is the GA4 dashboard for one month, and the UTM Builder, free for good. Donations, reports and the rest open after a demo. No credit card.";
+  "Everything free for 30 days, no credit card. After that, the GA4 dashboard and the UTM Builder stay free. Schedule a demo to keep the rest.";
 
 const IN_TRIAL = [
   {
@@ -113,15 +114,15 @@ const FEATURES = [
 const STEPS = [
   {
     title: "Start your free trial",
-    text: "Create an account, sign in with Google and pick your GA4 property. There's nothing to install on your site.",
+    text: "Create an account, sign in with Google and pick your GA4 property. Connect your donation platform or CRM with its own key. Nothing to install on your site.",
   },
   {
     title: "Schedule a demo",
-    text: "A free 30-minute call. We look at your numbers with you and show you the rest of VizionIQ.",
+    text: "A free 30-minute call, any time in your trial. We look at your numbers with you and help you set up what's left.",
   },
   {
-    title: "We open up the rest",
-    text: "Donations and form submissions, connected read-only, plus Google Ads and Meta, monthly goals and the monthly report.",
+    title: "Keep what you use",
+    text: "After 30 days the GA4 dashboard and the UTM Builder stay free. Donations, forms, ads, goals and the monthly report stay open with a plan.",
   },
 ];
 
@@ -134,20 +135,20 @@ const CARE = [
 const FAQS = [
   {
     q: "What's in the free trial?",
-    a: "The GA4 reporting dashboard for one month, and the UTM Builder, which stays free after the month is up. The rest of VizionIQ is visible in the app, greyed out, so you can see what's there. It opens after a demo.",
+    a: "All of VizionIQ for 30 days: the GA4 dashboard, donations, form submissions, Google Ads and Meta reporting, Ad Grants Health, monthly goals and the monthly report, for one organization.",
   },
   { q: "Do I need a credit card?", a: "No. Create an account and connect GA4. There's nothing to pay and nothing to cancel." },
   {
-    q: "What happens when the month ends?",
-    a: "The GA4 dashboard locks and the UTM Builder stays free. Schedule a demo any time and we'll open the full VizionIQ.",
+    q: "What happens when the 30 days end?",
+    a: "The GA4 dashboard and the UTM Builder stay free. Everything else stays in the app, greyed out, until you schedule a demo and choose a plan. Nothing you connected is deleted.",
   },
   {
     q: "Do you need access to our GA4?",
     a: "You connect it yourself with Google sign-in and pick the property. You can disconnect it from the Integrations page whenever you like.",
   },
   {
-    q: "How do we get donations and the monthly report?",
-    a: "Schedule a demo. VizionIQ comes with Vizionality's managed ad plans, and on the call we'll walk you through what it would show for your organization.",
+    q: "How do we keep donations and the monthly report?",
+    a: "Schedule a demo. The full VizionIQ comes with Vizionality's managed ad plans, and on the call we'll walk you through what fits your organization.",
   },
   {
     q: "Which donation platforms and CRMs does it read?",
@@ -200,21 +201,21 @@ export default function NonprofitReportingDashboardLanding() {
           Your numbers in one dashboard <span className="text-green-600">your board can read</span>.
         </h1>
         <p className="mx-auto mt-5 max-w-2xl text-lg text-zinc-600">
-          VizionIQ turns your Google Analytics 4 data into one clear dashboard. With the full version, your donations,
-          sign-ups, ad spend and a monthly report sit beside it, matched to the campaigns that earned them.
+          VizionIQ puts your Google Analytics 4 data, donations, sign-ups, ad spend and a monthly report in one place,
+          matched to the campaigns that earned them. Try all of it free for 30 days.
         </p>
         <div className="mt-8">
           <Actions center />
         </div>
         <div className="mx-auto mt-12 max-w-5xl">
           <ProductShot
-            src="/images/vizioniq/ga4-trial.webp"
+            src="/images/vizioniq/ga4-dashboard.webp"
             width={2400}
             height={1536}
             priority
             regions={HERO_PARTS}
             cursor={HERO_POINTER}
-            alt="VizionIQ's GA4 dashboard during the free trial, for a sample organization: views, users, sessions, engagement rate and key events, then users by month against last year. The sidebar shows the trial's days left, with the full version's pages greyed out."
+            alt="VizionIQ's GA4 dashboard during the free trial, for a sample organization: views, users, sessions, engagement rate and key events, then users by month against last year. The sidebar shows the free trial's days left, with every page open."
           />
         </div>
       </section>
@@ -224,12 +225,12 @@ export default function NonprofitReportingDashboardLanding() {
         <div className="mx-auto grid max-w-6xl gap-12 px-4 py-16 sm:px-6 sm:py-20 lg:grid-cols-[0.9fr_1.1fr]">
           <div>
             <span className="inline-flex items-center rounded-full bg-green-50 px-3 py-1 text-xs font-medium text-green-700">
-              Free for a month
+              Free for good
             </span>
-            <h2 className="mt-4 text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl">What&apos;s in the free trial</h2>
+            <h2 className="mt-4 text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl">The GA4 dashboard stays free</h2>
             <p className="mt-3 text-zinc-600">
-              Sign in with Google, pick your GA4 property and your dashboard is ready. Nothing to install, and no credit
-              card.
+              Sign in with Google, pick your GA4 property and your dashboard is ready. It&apos;s yours to keep after the
+              trial, along with the UTM Builder. No credit card.
             </p>
             <Link
               href="/sign-up"
@@ -259,14 +260,14 @@ export default function NonprofitReportingDashboardLanding() {
       <section className="border-t border-zinc-200">
         <div className="mx-auto max-w-6xl px-4 pt-16 sm:px-6 sm:pt-20">
           <span className="inline-flex items-center rounded-full bg-green-50 px-3 py-1 text-xs font-medium text-green-700">
-            After a demo
+            Free for 30 days
           </span>
           <h2 className="mt-4 max-w-2xl text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl">
             The full dashboard, built for fundraising
           </h2>
           <p className="mt-3 max-w-2xl text-zinc-600">
-            You&apos;ll see these in the app during your trial, greyed out. Schedule a demo and we&apos;ll open them up
-            and connect your accounts with you.
+            All of it is open during your 30-day trial. Connect your donation platform, CRM and ad accounts and see
+            your own numbers. Schedule a demo to keep it after the trial.
           </p>
         </div>
         {FEATURES.map((f, i) => (
@@ -279,8 +280,8 @@ export default function NonprofitReportingDashboardLanding() {
               <h3 className="mt-2 text-2xl font-bold tracking-tight text-zinc-900">{f.title}</h3>
               <p className="mt-3 text-zinc-600">{f.body}</p>
               <p className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-600">
-                <Lock size={12} aria-hidden />
-                Included after a demo
+                <Check size={12} aria-hidden />
+                In your 30-day trial
               </p>
             </div>
             <div className={i % 2 === 1 ? "lg:order-1" : ""}>
@@ -353,7 +354,7 @@ export default function NonprofitReportingDashboardLanding() {
               See it on <span className="text-green-700">your own numbers</span>.
             </h2>
             <p className="mt-2 text-sm text-zinc-600">
-              Schedule a demo and we&apos;ll walk you through it, or start the free trial and connect GA4 in a few
+              Schedule a demo and we&apos;ll walk you through it, or start the 30-day free trial and connect GA4 in a few
               minutes.
             </p>
             <div className="mt-6">

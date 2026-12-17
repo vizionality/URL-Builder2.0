@@ -25,3 +25,16 @@ describe("plans", () => {
     expect(canAddGoogleAccount("agency", ["a@x.com"], "b@x.com")).toBe(true);
   });
 });
+
+describe("trial AI budget", () => {
+  it("defaults to $5 and reads AI_TRIAL_BUDGET_USD", async () => {
+    const { trialBudget, DEFAULT_TRIAL_BUDGET_USD } = await import("@/lib/ai-budget");
+    expect(DEFAULT_TRIAL_BUDGET_USD).toBe(5);
+    expect(trialBudget(undefined)).toBe(5);
+    expect(trialBudget("")).toBe(5);
+    expect(trialBudget("2.5")).toBe(2.5);
+    expect(trialBudget("0")).toBe(0);
+    expect(trialBudget("-1")).toBe(5);
+    expect(trialBudget("lots")).toBe(5);
+  });
+});

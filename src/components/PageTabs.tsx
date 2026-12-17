@@ -33,7 +33,7 @@ export function PageTabs({
   tour?: string;
   extra?: React.ReactNode;
   children?: React.ReactNode;
-  // A trial's tabs it doesn't include: greyed out with a lock, leading to the page that offers a demo.
+  // After a trial, the tabs the free plan doesn't include: greyed out with a lock, leading to the page that offers a demo.
   isLocked?: (href: string) => boolean;
 }) {
   const pathname = splitClientPath(usePathname()).rest;
@@ -62,7 +62,7 @@ export function PageTabs({
             <Link
               key={t.href}
               href={lockedHref(t.label)}
-              title="Not in your free trial"
+              title="Not in the free plan"
               className="-mb-px inline-flex items-center gap-1 whitespace-nowrap border-b-2 border-transparent px-3 pb-2.5 pt-1 text-sm font-medium text-zinc-300 hover:text-zinc-400"
             >
               {t.label}

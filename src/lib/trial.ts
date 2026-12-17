@@ -1,11 +1,12 @@
 // The free trial: what a trial account can open, and when the trial ends. Pure and browser-safe (the sidebar,
 // the dashboard's tabs and the proxy all read it); unit-tested in test/trial.test.ts.
 //
-// A trial is one calendar month from sign-up. While it runs, the Google Analytics dashboard (with what it needs:
-// Integrations' Google sign-in, Ask AI on its cards, the bot filter) and the UTM Builder are open. Once it ends,
-// the UTM Builder stays open: it's free. Everything else shows greyed out and leads to /locked, which offers a demo.
-// The proxy (lib/supabase/middleware.ts) enforces the same lists on pages and API routes, so the grey is never the
-// only thing in the way.
+// A trial is 30 days from sign-up, with everything open (within the plan's limits: one client, one Google login,
+// and a smaller AI budget, lib/ai-budget.ts). Once it ends, the account keeps two things free: the Google Analytics
+// dashboard (with what it needs: Integrations' Google sign-in, Ask AI on its cards, the bot filter) and the UTM
+// Builder. Everything else shows greyed out and leads to /locked, which offers a demo. The proxy
+// (lib/supabase/middleware.ts) enforces the same lists on pages and API routes, so the grey is never the only thing
+// in the way.
 
 // Accounts made on or after this day with no row in user_plans are trials; older ones keep the business plan.
 export const TRIAL_START = "2026-12-17T00:00:00Z";
@@ -16,17 +17,13 @@ export const DEMO_URL = "https://vizionality.com/book-a-call";
 // `daysLeft` is worked out when the state is read (on the server), so pages show it without reading the clock.
 export type TrialState = { endsAt: string; expired: boolean; daysLeft: number };
 
-// One calendar month after `createdAt`, clamped to the month's last day (Jan 31 ends Feb 28 or 29).
+export const TRIAL_DAYS = 30;
+
+// TRIAL_DAYS after `createdAt`, to the minute.
 export function trialEndFrom(createdAt: string): string {
-  const d = new Date(createdAt);
-  if (!Number.isFinite(d.getTime())) return new Date(0).toISOString();
-  const day = d.getUTCDate();
-  const end = new Date(d);
-  end.setUTCDate(1);
-  end.setUTCMonth(end.getUTCMonth() + 1);
-  const last = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() + 1, 0)).getUTCDate();
-  end.setUTCDate(Math.min(day, last));
-  return end.toISOString();
+  const t = Date.parse(createdAt);
+  if (!Number.isFinite(t)) return new Date(0).toISOString();
+  return new Date(t + TRIAL_DAYS * 24 * 60 * 60 * 1000).toISOString();
 }
 
 // Whether an account with no plan row was made after trials began.
@@ -58,7 +55,8 @@ const GA4_EXACT_PAGES = ["/dashboard", "/integrations"];
 // accepting an invite to someone else's team.
 const ACCOUNT_PAGES = ["/clients", "/account", "/locked", "/welcome", "/shared", "/sign-out", "/invite"];
 
-// API routes. The ones every page needs, the UTM Builder's, and the Google Analytics dashboard's.
+// What stays open after the trial. API routes: the ones every page needs, the UTM Builder's, and the Google Analytics
+// dashboard's.
 const ACCOUNT_API = ["/api/me", "/api/clients", "/api/team/accept"];
 const UTM_API = ["/api/client-data", "/api/projects", "/api/suggest-initiatives"];
 const GA4_API = [
@@ -90,28 +88,28 @@ export function relativePath(pathname: string): string {
   return m ? (m[1] ?? "/") : pathname;
 }
 
-// Whether a trial account may open `pathname` (a page or an API route). `expired`: the month is over.
+// Whether a trial account may open `pathname` (a page or an API route). `expired`: the 30 days are over. During
+// the trial everything is open; after it, the account's own pages, the UTM Builder and the GA4 dashboard.
 export function trialAllows(pathname: string, expired: boolean): boolean {
+  if (!expired) return true;
   if (pathname.startsWith("/api/")) {
-    if (ACCOUNT_API.some((p) => under(pathname, p)) || UTM_API.some((p) => under(pathname, p))) return true;
-    return !expired && GA4_API.some((p) => under(pathname, p));
+    return [...ACCOUNT_API, ...UTM_API, ...GA4_API].some((p) => under(pathname, p));
   }
   const rel = relativePath(pathname);
   if (rel === "/" || ACCOUNT_PAGES.some((p) => under(rel, p)) || UTM_PAGES.some((p) => under(rel, p))) return true;
-  if (expired) return false;
   return GA4_EXACT_PAGES.includes(rel) || GA4_PAGES.some((p) => under(rel, p));
 }
 
-// Whether a sidebar item (its client-relative href) is open in a trial.
+// Whether a sidebar item (its client-relative href) is open: all of them during the trial; after it, the
+// Dashboard, the UTM Builder, Clients and Integrations.
 export function trialNavOpen(href: string, expired: boolean): boolean {
-  if (href === "/clients") return true;
-  if (UTM_PAGES.includes(href)) return true;
-  return !expired && (href === "/dashboard" || href === "/integrations");
+  if (!expired) return true;
+  return href === "/clients" || href === "/dashboard" || href === "/integrations" || UTM_PAGES.includes(href);
 }
 
-// Whether one of the dashboard's built-in tabs is open in a trial: only Google Analytics.
+// Whether one of the dashboard's built-in tabs is open: all of them during the trial; after it, Google Analytics.
 export function trialTabOpen(href: string, expired: boolean): boolean {
-  return !expired && href === "/dashboard";
+  return !expired || href === "/dashboard";
 }
 
 // The page a locked item leads to, saying which feature it was.

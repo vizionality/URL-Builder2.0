@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { AlertTriangle, BellRing, CalendarCheck, Check, ClipboardCheck, Gauge, Megaphone, MousePointerClick, Target, Wallet } from "lucide-react";
+import Link from "next/link";
+import { AlertTriangle, ArrowRight, BellRing, CalendarCheck, Check, ClipboardCheck, Gauge, Megaphone, MousePointerClick, Target, Wallet } from "lucide-react";
 import { pageMetadata } from "@/lib/page-metadata";
 import { DEMO_URL } from "@/lib/trial";
 import { SiteHeader } from "@/components/marketing/SiteHeader";
@@ -16,8 +17,9 @@ export const metadata: Metadata = pageMetadata({
   path: "/lp/google-ad-grant-health",
 });
 
-// The ads page for Ad Grants Health. One call to action, Schedule a demo (the agency site's request form,
-// DEMO_URL): Ad Grants Health isn't part of the free trial (lib/trial.ts), so this page doesn't offer the trial.
+// The ads page for Ad Grants Health. Schedule a demo (the agency site's request form, DEMO_URL) leads, with Start a
+// free trial beside it: the 30-day trial opens everything, Ad Grants Health included (lib/trial.ts), and the note
+// under the buttons says what stays free after it.
 // Every claim must be true of the app today: the rules, statuses and checks are those in lib/ad-grants.ts,
 // lib/ad-grants-structure.ts and lib/ad-grants-alerts.ts (see Ad Grants Health in .claude/rules/google-ads.md).
 // The screenshots are the app's own screen with an invented organization's sample data.
@@ -95,9 +97,9 @@ const ALSO = [
 ];
 
 const STEPS = [
-  { title: "Schedule a demo", text: "A free 30-minute call. We look at your grant account with you and show you what VizionIQ checks." },
+  { title: "Start a trial or schedule a demo", text: "Try it free for 30 days, or book a free 30-minute call and we'll look at your grant account with you." },
   { title: "Connect Google Ads", text: "With Google sign-in. VizionIQ reads the account and changes nothing unless you click and confirm." },
-  { title: "We mark your grant account", text: "From the next nightly sync, VizionIQ checks it against the program's rules and keeps checking." },
+  { title: "Mark your grant account", text: "Mark it as an Ad Grants account in Integrations. From the next nightly sync, VizionIQ checks it against the program's rules." },
 ];
 
 const FAQS = [
@@ -111,7 +113,7 @@ const FAQS = [
   },
   {
     q: "Is it part of the free trial?",
-    a: "No. The free trial is the GA4 dashboard. Ad Grants Health comes with the full VizionIQ, which we open for you after a demo.",
+    a: "Yes, for 30 days, with the rest of VizionIQ. After the trial, the GA4 dashboard and the UTM Builder stay free, and Ad Grants Health comes with a plan. Schedule a demo to keep it.",
   },
   {
     q: "Can you manage the grant for us?",
@@ -124,15 +126,30 @@ const FAQS = [
   },
 ];
 
-function DemoButton() {
+const TRIAL_NOTE =
+  "Everything free for 30 days, Ad Grants Health included, no credit card. After that, the GA4 dashboard and the UTM Builder stay free.";
+
+function Actions() {
   return (
-    <a
-      href={DEMO_URL}
-      className="inline-flex items-center gap-2 rounded-md bg-green-600 px-6 py-3 text-sm font-medium text-white hover:bg-green-700"
-    >
-      <CalendarCheck size={16} aria-hidden />
-      Schedule a demo
-    </a>
+    <div className="flex flex-col items-center">
+      <div className="flex flex-wrap items-center justify-center gap-3">
+        <a
+          href={DEMO_URL}
+          className="inline-flex items-center gap-2 rounded-md bg-green-600 px-6 py-3 text-sm font-medium text-white hover:bg-green-700"
+        >
+          <CalendarCheck size={16} aria-hidden />
+          Schedule a demo
+        </a>
+        <Link
+          href="/sign-up"
+          className="inline-flex items-center gap-2 rounded-md border border-zinc-300 bg-white px-6 py-3 text-sm font-medium text-zinc-800 hover:border-green-600 hover:text-green-700"
+        >
+          Start a free trial
+          <ArrowRight size={16} aria-hidden />
+        </Link>
+      </div>
+      <p className="mt-4 max-w-xl text-center text-sm text-zinc-500">{TRIAL_NOTE}</p>
+    </div>
   );
 }
 
@@ -160,9 +177,8 @@ export default function GoogleAdGrantHealthLanding() {
           Google can pause a grant account that slips under its rules. VizionIQ checks yours against them after every
           nightly sync, and tells you while there&apos;s still time to fix it.
         </p>
-        <div className="mt-8 flex flex-col items-center">
-          <DemoButton />
-          <p className="mt-3 text-sm text-zinc-500">A free 30-minute call. No commitment.</p>
+        <div className="mt-8">
+          <Actions />
         </div>
         <div className="mx-auto mt-12 max-w-5xl">
           <ProductShot
@@ -322,7 +338,7 @@ export default function GoogleAdGrantHealthLanding() {
       {/* FAQ */}
       <section className="border-t border-zinc-200">
         <div className="mx-auto max-w-3xl px-4 py-16 sm:px-6 sm:py-20">
-          <h2 className="text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl">Questions before the demo</h2>
+          <h2 className="text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl">Questions before you start</h2>
           <div className="mt-8 divide-y divide-zinc-200 border-y border-zinc-200">
             {FAQS.map((f, i) => (
               <details key={f.q} open={i === 0} className="group py-5">
@@ -357,10 +373,11 @@ export default function GoogleAdGrantHealthLanding() {
           <div className="mx-auto max-w-2xl rounded-2xl border border-green-100 bg-green-50 p-8 text-center">
             <h2 className="text-2xl font-bold tracking-tight text-zinc-900">See your grant account the way Google does</h2>
             <p className="mt-2 text-sm text-zinc-600">
-              Schedule a demo and we&apos;ll look at your click-through rate, conversions and structure with you.
+              Schedule a demo and we&apos;ll look at your click-through rate, conversions and structure with you, or
+              start the 30-day free trial and connect Google Ads yourself.
             </p>
             <div className="mt-6">
-              <DemoButton />
+              <Actions />
             </div>
           </div>
         </div>

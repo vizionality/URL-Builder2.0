@@ -53,14 +53,16 @@ paths:
   (`?ga4=plan_limit`). No billing yet: set a plan in Supabase. `getPlanInfo` (`lib/google-accounts.ts`) reads it:
   a row decides; with no row, an account made on or after `TRIAL_START` is a trial and an older one is business.
 - Free trial (`lib/trial.ts`, pure, unit-tested in `test/trial.test.ts`; migration `20270109_trial_plan.sql` lets a
-  row say 'trial' with an optional `trial_ends_at`, read with "*" so nothing needs it first): one calendar month from
-  sign-up (`trialEndFrom`). While it runs, the Dashboard's Google Analytics tab and its custom pages, Integrations'
-  Google Analytics setup and the UTM Builder (all four tabs) are open; once it ends, only the UTM Builder, which
-  is free. Clients, Account, sign-out and invites stay open. Everything else stays in the sidebar and the
-  dashboard's tab row greyed out with a lock (`trialNavOpen`, `trialTabOpen`, `PageTabs`' `isLocked`), leading to
-  `/locked?f=<feature>` (`app/(app)/locked/page.tsx`): the feature, the days left and Book a demo (`DEMO_URL`, the agency site's book-a-call form).
-  The sidebar shows the days left under the client switcher (`TrialNote`) and asks for no Content or Campaign
-  Plans counts; the dashboard leaves out the Monthly goals card. Enforced in the proxy (`lib/trial-gate.ts`, from
+  row say 'trial' with an optional `trial_ends_at`, read with "*" so nothing needs it first): 30 days from sign-up
+  (`TRIAL_DAYS`, `trialEndFrom`) with everything open, within the plan's limits (1 client, 1 Google login) and a
+  smaller AI budget (`AI_TRIAL_BUDGET_USD`, default $5, in `lib/ai-budget.ts`; it stays after the trial). Once it
+  ends, the free plan keeps the Dashboard's Google Analytics tab and its custom pages, Integrations' Google Analytics
+  setup and the UTM Builder (all four tabs); Clients, Account, sign-out and invites stay open. Everything else stays
+  in the sidebar and the dashboard's tab row greyed out with a lock (`trialNavOpen`, `trialTabOpen`, `PageTabs`'
+  `isLocked`), leading to `/locked?f=<feature>` (`app/(app)/locked/page.tsx`): what stays free and Book a demo
+  (`DEMO_URL`, the agency site's book-a-call form). The sidebar shows the days left, or the free plan, under the
+  client switcher (`TrialNote`); after the trial it asks for no Content or Campaign Plans counts and the dashboard
+  leaves out the Monthly goals card. Enforced in the proxy (`lib/trial-gate.ts`, from
   `lib/supabase/middleware.ts`): for a signed-in person on a path `trialAllows` doesn't open even in an ended trial,
   it reads the account's plan (a team member's is the owner's; kept a minute per person; a failed read lets the
   request through), then answers an API route 403 `trial_locked` or sends a page to /locked. `GET /api/me` gives

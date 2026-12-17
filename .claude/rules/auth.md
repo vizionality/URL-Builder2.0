@@ -21,7 +21,7 @@ paths:
 - Pages: sign-up, sign-in, sign-out. Protect the app so only logged-in users reach it;
   redirect logged-out visitors to sign-in (and back to that page after). Otherwise sign-in lands on the
   Dashboard (`/dashboard`, the last client's), as do `/`, `/sign-in` and `/sign-up` while signed in.
-- Free trial: after the welcome step, the proxy keeps a trial account to what its trial opens (`lib/trial-gate.ts`;
+- Free trial: after the welcome step, the proxy keeps an account whose trial has ended to what its free plan opens (`lib/trial-gate.ts`;
   see Free trial in `clients.md`).
 - Welcome step (`lib/welcome.ts`, unit-tested): the proxy sends a new account's first full page load of the app
   (created in the last 30 days, no `signup_tracked` in its user metadata) to `/welcome`, keeping the page it asked for
