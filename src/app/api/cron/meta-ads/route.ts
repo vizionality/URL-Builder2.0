@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { cronAuthorized } from "@/lib/cron-auth";
-import { MetaSetupError, metaAccountsToSync, pruneUnlinkedMeta } from "@/lib/meta-store";
+import { MetaSetupError, metaAccountsToSync, pruneMetaBreakdowns, pruneUnlinkedMeta } from "@/lib/meta-store";
+import { todayUtc } from "@/lib/dates";
 import { syncMetaAccounts } from "@/lib/meta-sync";
 
 export const maxDuration = 60;
@@ -14,6 +15,10 @@ export async function GET(req: Request) {
   if (!process.env.CRON_SECRET) return NextResponse.json({ error: "CRON_SECRET is not set." }, { status: 500 });
   if (!cronAuthorized(req)) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   try {
+    // Breakdown rows past 120 days (skipped until the breakdowns migration has run).
+    await pruneMetaBreakdowns(todayUtc()).catch((e) => {
+      if (!(e instanceof MetaSetupError)) console.error("meta-ads cron: breakdown cleanup failed:", e instanceof Error ? e.message : e);
+    });
     const pruned = await pruneUnlinkedMeta();
     const accounts = await metaAccountsToSync();
     const { outcomes, remaining } = await syncMetaAccounts(accounts, 45_000);

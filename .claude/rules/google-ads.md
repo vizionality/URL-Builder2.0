@@ -164,4 +164,20 @@ paths:
   /api/google-ads/negatives` (analyst+, up to 20 campaigns a request, only accounts linked to the client and terms the
   synced data has in that campaign). Performance Max takes negatives only in Google Ads itself, so its terms get Copy
   only. Viewers see the page without Pause / Undo.
+- Platform tabs: the Search Terms page has Google Ads / Meta tabs under the header (`components/PlatformTabs.tsx`,
+  `SEARCH_TERMS_TABS`; more platforms later; `AUDIT_TABS` waits for the Meta audit); the sidebar section is called
+  Paid ads.
+- Search Terms, Meta tab (`/c/<slug>/search-terms/meta`, `components/search-terms/MetaWhereWho.tsx`): Meta has no
+  search terms, so it shows where the ads ran and who they reached. The nightly Meta sync (after the campaigns, same
+  90 / 30 / 7 day window, GET only, level=account, time_increment=1) reads three breakdowns
+  (`fetchBreakdownDaily`: placement = publisher_platform + platform_position, age + gender, region) into
+  `meta_ads_breakdown_daily` (migration `20261229_meta_ads_breakdowns.sql`, RLS-no-policies, only `lib/meta-store.ts`
+  queries it; kept 120 days, rows of unlinked accounts deleted; a failure is saved in `meta_ads_sync.breakdowns_error`
+  and never fails the campaign sync; until the migration runs it's skipped). `GET /api/meta/where-who` (any team
+  member, not share links; synced rows only, up to 120 days, same account / currency scope as the Meta Ads tab) and
+  `lib/meta-where-who.ts` (pure, unit-tested): each segment's spend, share, link clicks, results (leads, or purchases
+  when the range has more of them) and cost per result, flagged when it spent at least the range's usual cost per
+  result with 3+ link clicks and no results, or got results at 2x or more of it. Nothing is flagged without results.
+  A summary lists the flagged ones, then Placements, Age and gender and Regions tables (sortable, top 15 then Show
+  all), Export (CSV). Read-only: it says to change placements or audiences in Meta Ads Manager.
 - Local check: `node --env-file=.env.local scripts/google-ads-check.mjs you@example.com [customer-id]`.

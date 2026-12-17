@@ -35,7 +35,7 @@ describe("sidebar items", () => {
     expect(groups(NAV_ITEMS)).toEqual([
       ["Reporting", ["Dashboard", "Audiences", "Reports", "Signals", "Screener"]],
       ["Plan and build", ["UTM Builder", "Campaign Plans", "Content", "Media Library", "Impact Test", "Competitor Ads"]],
-      ["Google Ads", ["Search Terms", "Ad Grants Health", "Campaign Audit"]],
+      ["Paid ads", ["Search Terms", "Ad Grants Health", "Campaign Audit"]],
       [null, ["Onboarding", "Activity", "Team", "Clients"]],
       [null, ["Integrations"]],
     ]);

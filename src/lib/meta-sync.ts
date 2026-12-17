@@ -1,15 +1,38 @@
 import { todayIn } from "@/lib/dates";
 import { MetaApiError, metaConfig } from "@/lib/meta-api";
-import { fetchCampaignDaily, syncWindow } from "@/lib/meta-insights";
+import { BREAKDOWN_KINDS, fetchBreakdownDaily, fetchCampaignDaily, syncWindow } from "@/lib/meta-insights";
 import {
   getMetaConnection,
+  MetaSetupError,
   markMetaReconnect,
+  replaceMetaBreakdowns,
   replaceMetaDaily,
+  saveBreakdownsError,
   saveMetaSyncState,
   type MetaAccountToSync,
   type MetaConnection,
   type MetaSyncStatus,
 } from "@/lib/meta-store";
+
+// Where and who, on the same window as the campaigns. A failure is saved as
+// breakdowns_error and never fails the campaign sync; until the breakdowns
+// migration has run it's skipped.
+async function syncBreakdowns(a: MetaAccountToSync, win: { since: string; until: string }, token: string, appSecret: string): Promise<void> {
+  try {
+    for (const kind of BREAKDOWN_KINDS) {
+      const rows = await fetchBreakdownDaily(a.adAccountId, kind, win.since, win.until, token, appSecret);
+      await replaceMetaBreakdowns(a.ownerId, a.adAccountId, kind, win.since, win.until, rows);
+    }
+    await saveBreakdownsError(a.ownerId, a.adAccountId, null).catch(() => {});
+  } catch (e) {
+    if (e instanceof MetaSetupError) return;
+    if (!(e instanceof MetaApiError)) {
+      console.error("meta: breakdowns failed:", e instanceof Error ? e.message : e);
+      return;
+    }
+    await saveBreakdownsError(a.ownerId, a.adAccountId, String(e.code ?? e.status).slice(0, 40)).catch(() => {});
+  }
+}
 
 export type MetaSyncOutcome = { adAccountId: string; status: MetaSyncStatus; rows: number };
 
@@ -51,6 +74,7 @@ export async function syncMetaAccounts(
         ...(win.full ? { full_synced_at: startedAt } : {}),
       });
       outcomes.push({ adAccountId: a.adAccountId, status: "ok", rows: rows.length });
+      await syncBreakdowns(a, win, conn.token, cfg.appSecret);
     } catch (e) {
       if (!(e instanceof MetaApiError)) throw e;
       const status = statusFor(e);

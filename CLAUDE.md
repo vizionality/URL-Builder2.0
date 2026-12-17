@@ -29,8 +29,9 @@ Standing rules from the owner, for every session:
 - Left sidebar: green logo block "UTMBuilder", subtitle "Campaign Tracker".
   Nav items with lucide-react icons (`lib/nav.ts`) in sections (`NAV_SECTIONS`, `navSections`; unit-tested), in
   order: under small headings, Reporting (Dashboard, Audiences, Reports, Signals, Screener), Plan
-  and build (UTM Builder, Campaign Plans, Content, Media Library, Impact Test, Competitor Ads) and Google Ads (Search Terms, Ad Grants
-  Health only for a client whose Onboarding types include Nonprofit, `onlyFor`, Campaign Audit); then, each under the same grey line as the profile, Onboarding, Activity, Team, Clients; then
+  and build (UTM Builder, Campaign Plans, Content, Media Library, Impact Test, Competitor Ads) and Paid ads (Search Terms, Ad Grants
+  Health only for a client whose Onboarding types include Nonprofit, `onlyFor`, Campaign Audit; Search Terms has
+  Google Ads / Meta tabs, `components/PlatformTabs.tsx`; Campaign Audit gets them with the Meta audit); then, each under the same grey line as the profile, Onboarding, Activity, Team, Clients; then
   Integrations. Items below a person's role are hidden, and so is a section left empty. The sidebar is the window's
   height and stays put while the page scrolls; its items scroll on their own when the window is short. Active item highlighted light green, also on the pages an item
   stands for (`activeOn`, `isNavActive`; unit-tested): the UTM Builder on each of its tabs.
