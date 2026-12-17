@@ -420,3 +420,19 @@ body {
   }
   }
 }
+
+/* The sign-in panel's rotating features (components/auth/OfferingShowcase.tsx): the bar that fills over the current
+   one. Its end shows the next, so this length is how long each stays; none with reduced motion, so nothing rotates. In a
+   layer, so the showcase's pause classes win over it. */
+@keyframes offering-timer {
+  from {
+    transform: scaleX(0);
+  }
+}
+@layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    .offering-timer {
+      animation: offering-timer 7s linear forwards;
+    }
+  }
+}
