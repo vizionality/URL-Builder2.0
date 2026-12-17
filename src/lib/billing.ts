@@ -63,6 +63,13 @@ export function parsePlanChoice(v: unknown): Plan | null {
   return v === "business" || v === "agency" ? v : null;
 }
 
+// The plan an account may subscribe to itself: the one agreed in a demo
+// (offered_plan, set by hand), or the one it paid for before, so a lapsed
+// customer can start again. Null until then: a rep covers pricing first.
+export function openPlan(offered: string | null, lastPriceId: string | null, prices: PlanPrices): Plan | null {
+  return parsePlanChoice(offered) ?? planForPrice(lastPriceId, prices);
+}
+
 // Whether a subscription's news should change the account's row. A new
 // subscription that is running replaces the stored one; news about another,
 // older subscription that has ended is ignored, so a late "deleted" for an old

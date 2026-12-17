@@ -42,6 +42,7 @@ type Row = {
   trial_end: string | null;
   past_due_since: string | null;
   comped: boolean;
+  offered_plan: string | null;
   updated_at: string;
 };
 
@@ -55,6 +56,7 @@ export type BillingAccount = {
   trialEnd: string | null;
   pastDueSince: string | null;
   comped: boolean;
+  offeredPlan: string | null;
 };
 
 const toAccount = (r: Row | null): BillingAccount | null =>
@@ -68,6 +70,7 @@ const toAccount = (r: Row | null): BillingAccount | null =>
     trialEnd: r.trial_end,
     pastDueSince: r.past_due_since,
     comped: r.comped,
+    offeredPlan: r.offered_plan,
   };
 
 const stateOf = (a: BillingAccount | null): BillingState | null =>

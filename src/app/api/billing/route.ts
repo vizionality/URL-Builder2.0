@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getAppUser } from "@/lib/team";
 import { getPlan } from "@/lib/google-accounts";
 import { accessOf, BillingSetupError, getBilling, syncSubscription } from "@/lib/billing-store";
+import { openPlan } from "@/lib/billing";
 import { billingConfigured, planPrices, stripe } from "@/lib/stripe";
 import { rateLimit } from "@/lib/rate-limit";
 
@@ -39,6 +40,7 @@ export async function GET(request: Request) {
         comped: account.comped,
         hasCustomer: Boolean(account.customerId),
       },
+      openPlan: openPlan(account?.offeredPlan ?? null, account?.priceId ?? null, prices),
       plansReady: { business: Boolean(prices.business), agency: Boolean(prices.agency) },
     });
   } catch (e) {
