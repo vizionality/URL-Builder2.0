@@ -72,6 +72,8 @@ true to the code in the same change, as this file was:
 - `onboarding.md`: Onboarding page (/onboarding) and Integrations (/integrations, Google OAuth).
 - `clients.md`: Clients (agency mode), the client portal, plans and the free trial, team members and roles.
 - `auth.md`: Auth (sign-in, welcome step, proxy, headers) and the Account page.
+- `billing.md`: Billing (/account/billing): Stripe subscriptions, Checkout, the Customer Portal, the webhook and what
+  a paused account can do.
 - `activity.md`: Activity log (/activity).
 - `notifications.md`: Notifications (the daily email).
 - `signals.md`: Signals, the Anomalies tab and Screener.
@@ -133,6 +135,8 @@ true to the code in the same change, as this file was:
   donation platforms' and CRMs' API keys and keys the donor and supporter codes.
   RESEND_API_KEY and EMAIL_FROM (e.g. `VizionIQ <digest@yourdomain.com>`, on a domain verified in Resend): the daily
   email; without both, nothing is sent.
+  STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_BUSINESS and STRIPE_PRICE_AGENCY (STRIPE_TRIAL_DAYS optional):
+  billing (see `billing.md`); without the secret key, billing is off and nothing is gated.
 
 ## Rules
 - Next.js App Router, Tailwind, recharts; Google APIs over REST. Keep other deps light;

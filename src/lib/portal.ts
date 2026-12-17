@@ -5,6 +5,7 @@ import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypt
 import { cookies } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { clientParam } from "@/lib/clients";
+import { accountPaused } from "@/lib/billing-store";
 
 export type Share = {
   id: string;
@@ -88,7 +89,8 @@ export async function requestUser(
   const token = new URL(request.url).searchParams.get("share");
   if (allowShare && token) {
     const share = await getShareByToken(token);
-    if (share && (await isUnlocked(share))) {
+    // A paused account (its subscription ended) shows its client nothing.
+    if (share && (await isUnlocked(share)) && !(await accountPaused(share.user_id))) {
       return { user: { id: share.user_id }, clientSlug: share.client_slug, viaShare: true };
     }
     return { user: null, clientSlug: null, viaShare: true };

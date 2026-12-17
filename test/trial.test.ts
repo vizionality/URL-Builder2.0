@@ -102,6 +102,12 @@ describe("after the trial", () => {
     }
   });
 
+  it("keeps Billing and its routes, so an ended trial can subscribe", () => {
+    for (const p of ["/account/billing", "/api/billing", "/api/billing/checkout", "/api/billing/portal"]) {
+      expect(trialAllows(p, true), p).toBe(true);
+    }
+  });
+
   it("locks everything else, pages and API routes", () => {
     for (const page of ["reports", "donations", "form-submissions", "audiences", "search-terms", "ad-grants", "campaign-audit", "content", "campaign-plans", "media", "onboarding"]) {
       expect(trialAllows(`/c/acme/${page}`, true)).toBe(false);

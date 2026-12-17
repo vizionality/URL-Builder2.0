@@ -51,7 +51,8 @@ paths:
   Add client (then straight to its GA4 property picker). `GET/POST /api/clients`.
 - Plans (`lib/plans.ts`, unit-tested; `user_plans` table, default 'business'): Trial and Business = 1 client and
   1 Google login, Agency = unlimited. Enforced in `POST /api/clients` and the OAuth callback
-  (`?ga4=plan_limit`). No billing yet: set a plan in Supabase. `getPlanInfo` (`lib/google-accounts.ts`) reads it:
+  (`?ga4=plan_limit`). The Stripe webhook sets the plan from the subscription's price (see `billing.md`);
+  a comped account's plan is still set by hand in Supabase. `getPlanInfo` (`lib/google-accounts.ts`) reads it:
   a row decides; with no row, an account made on or after `TRIAL_START` is a trial and an older one is business.
 - Free trial (`lib/trial.ts`, pure, unit-tested in `test/trial.test.ts`; migration `20270109_trial_plan.sql` lets a
   row say 'trial' with an optional `trial_ends_at`, read with "*" so nothing needs it first): 30 days from sign-up
@@ -63,13 +64,14 @@ paths:
   setup and the UTM Builder (all four tabs); Clients, Account, sign-out and invites stay open. Everything else stays
   in the sidebar and the dashboard's tab row greyed out with a lock (`trialNavOpen`, `trialTabOpen`, `PageTabs`'
   `isLocked`), leading to `/locked?f=<feature>` (`app/(app)/locked/page.tsx`): what stays free and Book a demo
-  (`DEMO_URL`, the agency site's book-a-call form). The sidebar shows the days left, or the free plan, under the
+  (`DEMO_URL`, the agency site's book-a-call form), with Subscribe (to Billing) first once the trial has ended, for the
+  owner only and while payments are on. The sidebar shows the days left, or the free plan, under the
   client switcher (`TrialNote`); after the trial it asks for no Content or Campaign Plans counts and the dashboard
   leaves out the Monthly goals card. After the trial the nightly Google Ads, Meta and donations syncs skip the
   account (`withoutEndedTrials`, `lib/trial-syncs.ts`, unit-tested; a failed plan read keeps it syncing); opening it
   up starts them again the next night. Enforced in the proxy (`lib/trial-gate.ts`, from
-  `lib/supabase/middleware.ts`): for a signed-in person on a path `trialAllows` doesn't open even in an ended trial,
-  it reads the account's plan (a team member's is the owner's; kept a minute per person; a failed read lets the
+  `lib/supabase/middleware.ts`, after the billing lock): for a signed-in person on a path `trialAllows` doesn't open even in an ended trial,
+  it reads the account's plan (a team member's is the owner's; kept a minute per person, but not an ended trial's; a failed read lets the
   request through), then answers an API route 403 `trial_locked` or sends a page to /locked. `GET /api/me` gives
   `plan` and `trial` (`endsAt`, `expired`, `daysLeft`; `trialOf` in `lib/use-me.ts`). To open everything for
   someone: `insert into user_plans (user_id, plan) values ('<id>', 'business') on conflict (user_id) do update set

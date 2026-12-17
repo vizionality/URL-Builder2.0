@@ -27,6 +27,7 @@
     "react-simple-maps": "^5.0.5",
     "recharts": "^3.8.1",
     "sharp": "^0.35.6",
+    "stripe": "^23.3.0",
     "topojson-client": "^3.1.0",
     "us-atlas": "^3.0.1",
     "world-atlas": "^2.0.2"
