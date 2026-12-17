@@ -41,8 +41,15 @@ paths:
   them and has a Pause button; with reduced motion it doesn't rotate, and a button shows the other set. Every claim must
   be true of the app today.
 - Env: NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY.
-- Bot protection: Cloudflare Turnstile (@marsidev/react-turnstile) on the email sign-up and sign-in form
-  (`components/auth/AuthForm.tsx`), token passed as `options.captchaToken`; submit stays disabled until a
+- Forgotten passwords (`components/auth/PasswordForms.tsx`): "Forgot password?" on sign-in opens `/forgot-password`,
+  which emails a link and gives the same answer whether or not the address has an account. The link opens
+  `/reset-password?token_hash=...` (the email's template is in `docs/auth-emails.md`): the token is used only when the
+  new password is sent (`verifyOtp`, then `updateUser`), so scanners don't spend it and it works in any browser. Saving
+  signs the person in and signs out their other sessions. Supabase's standard link works too, through `/auth/callback`,
+  in the browser that asked. A link that no longer works leads back to `/forgot-password?link=failed`. Both pages are
+  public and untagged (see Marketing site).
+- Bot protection: Cloudflare Turnstile (@marsidev/react-turnstile) on the email sign-up, sign-in and forgotten password
+  forms (`components/auth/SecurityCheck.tsx`), token passed as `options.captchaToken`; submit stays disabled until a
   token exists and the widget resets after each attempt. NEXT_PUBLIC_TURNSTILE_SITE_KEY; the secret key
   lives in Supabase Auth > Attack Protection. Google OAuth doesn't use it.
 - After sign-in (`?redirectedFrom`, the OAuth callback's `next`) only a path on the app is followed:

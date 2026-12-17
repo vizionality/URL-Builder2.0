@@ -33,6 +33,8 @@ describe("tagsAllowed", () => {
       "/unsubscribe",
       "/sign-in",
       "/sign-up",
+      "/forgot-password",
+      "/reset-password",
       "/auth/callback",
       "/auth/continue",
       "/api/collect",

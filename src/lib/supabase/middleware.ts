@@ -17,6 +17,9 @@ const PUBLIC_PATHS = [
   "/lp",
   "/sign-in",
   "/sign-up",
+  "/forgot-password",
+  // Where a password reset email leads (its token, or the session it gave, is checked by the page).
+  "/reset-password",
   "/auth",
   "/privacy",
   "/terms",
