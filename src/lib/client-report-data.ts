@@ -26,7 +26,10 @@ import { MAX_DRAFTS_PER_CLIENT, resultsFrom } from "@/lib/content";
 import { readClientData } from "@/lib/client-data-store";
 import { getSnapshot } from "@/lib/search-snapshots-store";
 import { localSummary, moveUpAdvice, type Listing, type LocalRanking } from "@/lib/local-rankings";
-import { profileOf } from "@/lib/onboarding";
+import { isNonprofit, profileOf } from "@/lib/onboarding";
+import { DonationsSetupError, donationCounts, donationRows, firstSeen } from "@/lib/donations-store";
+import { adSpend } from "@/lib/donation-ads";
+import { donationsReport, mainCurrency, type ReportDonations } from "@/lib/donation-report";
 import { bulkSocialPosts, contentSocialPosts, dayPosted, socialPostResults, type PostTotals } from "@/lib/social-report";
 import {
   BREAKDOWN_KEYS,
@@ -105,7 +108,7 @@ export async function loadReport(o: LoadOptions): Promise<LoadedReport | null> {
     return Number.isFinite(t) ? todayIn(zone, new Date(t)) : "";
   };
 
-  const [ga4Part, goals, gsc, ads, meta, posts, local] = await Promise.all([
+  const [ga4Part, goals, gsc, ads, meta, posts, local, donations] = await Promise.all([
     "ctx" in ga4 ? readGa4(ga4, periods, today, o.ai) : { section: ga4, drivers: null },
     readGoals(o, goalRowList, ga4),
     readGsc(conn, periods, today, o.ai),
@@ -113,6 +116,7 @@ export async function loadReport(o: LoadOptions): Promise<LoadedReport | null> {
     readMeta(o.ownerId, o.client.id, periods),
     readPosts(o, "ctx" in ga4 ? ga4.ctx : null, periods, dayOf, bulk),
     readLocal(o),
+    readDonations(o, periods),
   ]);
   return {
     report: {
@@ -127,6 +131,7 @@ export async function loadReport(o: LoadOptions): Promise<LoadedReport | null> {
       meta,
       posts,
       local,
+      ...(donations ? { donations } : {}),
     },
     extras: { drivers: ga4Part.drivers, queries: gsc.queries, pages: gsc.pages },
   };
@@ -510,6 +515,37 @@ async function readMeta(ownerId: string, clientId: string, p: ReportPeriods): Pr
     if (err instanceof MetaReportTooLargeError) return issue("error", "There's too much Meta data to add up here. The Meta Ads tab shows it by ad account.");
     console.error("Report: Meta failed:", errText(err));
     return issue("error", "Meta ads data couldn't load. Try again.");
+  }
+}
+
+// ---------- Donations (nonprofit clients) ----------
+
+// The app's stored donations (no call to a donation platform) and the synced
+// Google Ads and Meta spend for cost per donor. Undefined for a client that
+// isn't a nonprofit, so the report leaves donations out.
+async function readDonations(o: LoadOptions, p: ReportPeriods): Promise<ReportDonations | SourceIssue | undefined> {
+  if (!isNonprofit(profileOf(o.client))) return undefined;
+  try {
+    const counts = await donationCounts(o.ownerId, o.client.id);
+    if (!Object.values(counts).some((n) => n > 0)) return issue("no_accounts", "No donations are connected or imported for this client.");
+    const [older, recent] = await Promise.all([
+      donationRows(o.ownerId, o.client.id, p.lastYear.start, p.lastYear.end),
+      donationRows(o.ownerId, o.client.id, p.previous.start, p.current.end),
+    ]);
+    const rows = [...older, ...recent];
+    const keys = [...new Set(rows.map((r) => r.donor_key).filter((k): k is string => !!k))];
+    const currency = mainCurrency(rows) || null;
+    const [first, now, before] = await Promise.all([
+      firstSeen(o.ownerId, o.client.id, keys),
+      adSpend(o.ownerId, o.client.id, p.current.start, p.current.end, currency),
+      adSpend(o.ownerId, o.client.id, p.previous.start, p.previous.end, currency),
+    ]);
+    const hasAds = now.google || now.meta || now.notes.length > 0;
+    return donationsReport(rows, p, first, hasAds ? { current: now.rows, previous: before.rows, notes: now.notes } : null);
+  } catch (err) {
+    if (err instanceof DonationsSetupError) return issue("setup", "Donations aren't set up in this app yet.");
+    console.error("Report: donations failed:", errText(err));
+    return issue("error", "Donations couldn't load. Try again.");
   }
 }
 

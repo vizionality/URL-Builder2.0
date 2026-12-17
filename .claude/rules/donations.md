@@ -12,7 +12,8 @@ paths:
 ### Donations (/c/<slug>/donations)
 - What a nonprofit client raised, matched to campaigns by the UTM fields its donation forms saved. Sidebar,
   Reporting, only for a client whose Onboarding types include Nonprofit (`onlyFor`); `/donations` redirects to the
-  client. `components/donations/DonationsReport.tsx`; pure logic in `lib/donations.ts` (browser-safe: CSV reading,
+  client. The Integrations page's Donations tile shows only for those clients too, and the page itself, opened for
+  another client, says Donations is for nonprofits and links to Onboarding (`nonprofit` from `useClientList`). `components/donations/DonationsReport.tsx`; pure logic in `lib/donations.ts` (browser-safe: CSV reading,
   column guessing, small readers, `summarizeDonations`) and `lib/donations-server.ts` (the donor code,
   `parseGivebutter`, `importedDonation`), unit-tested.
 - Data (migration `20270101_donations.sql`, RLS-no-policies, only `lib/donations-store.ts` queries them):
@@ -96,5 +97,5 @@ paths:
 - Nightly: `/api/cron/donations` (vercel.json 10:45 UTC) reads each connection, least recently synced first, for
   about 45 seconds.
 - Not yet (backlog): matching Bloomerang appeals to campaigns by name, counting a gift once when a platform also
-  sends it into Bloomerang, the webhook, cost per donor on the monthly Report and in the
-  Export, Donations in Monthly goals, the monthly Report and Ad Grants Health.
+  sends it into Bloomerang, the webhook, cost per donor in the page's Export,
+  Donations in Monthly goals and Ad Grants Health. On the monthly Report: see `reports.md`.

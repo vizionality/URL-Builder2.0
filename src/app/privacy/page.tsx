@@ -156,7 +156,9 @@ export default function PrivacyPage() {
         read donations; we never change anything in the client&rsquo;s account on the platform. An admin can disconnect it at any time,
         which deletes the key. Instead of sending the key to your team, the client can paste it on a private
         key request link an admin makes: it works once, for 7 days, needs no account, and we keep only a
-        one-way hash of the link, when it was made, used or cancelled, and who made it.
+        one-way hash of the link, when it was made, used or cancelled, and who made it. The totals (never
+        single donors) appear on the client&rsquo;s monthly report, which your team can show the client
+        through a portal link, and in the report summary&rsquo;s text sent to the AI.
       </p>
 
       <h3>Visitors to your clients&rsquo; websites</h3>
@@ -453,7 +455,9 @@ export default function PrivacyPage() {
         <li>
           <strong>Report summaries</strong>: a summary of the month&rsquo;s numbers from Google Analytics,
           Search Console, Google Ads and Meta ads (spend, link clicks, leads, purchases and the campaigns with
-          the most spend), the client&rsquo;s goals and the posts that went out.
+          the most spend), for a nonprofit client its donation totals (raised, donations, donors, the
+          campaigns that raised the most and cost per donor; never single donors), the client&rsquo;s goals
+          and the posts that went out.
         </li>
       </ul>
       <p>

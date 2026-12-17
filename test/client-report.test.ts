@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { donationsReport } from "@/lib/donation-report";
+import type { StoredDonation } from "@/lib/donations";
 import type { RangeRow } from "@/lib/explain";
 import type { GoalLine, GoalsView } from "@/lib/goals";
 import type { AdsStoredRow } from "@/lib/google-ads-report";
@@ -759,5 +761,55 @@ describe("Meta in the monthly report", () => {
     const issue = portalReport({ ...sampleReport(), meta: { state: "waiting", message: "The client's Meta ad accounts are still on their first sync." } });
     expect(issue.meta).toEqual({ state: "waiting", message: "Meta ads data isn't ready yet." });
     expect(portalReport(sampleReport())).not.toHaveProperty("meta");
+  });
+});
+
+describe("donations on the report", () => {
+  const p = reportPeriods("2026-11", "2026-12-13")!;
+  const gift = (day: string, o: Partial<StoredDonation> = {}): StoredDonation => ({
+    donated_at: `${day}T12:00:00.000Z`,
+    amount: 100,
+    currency: "USD",
+    recurring: false,
+    donor_key: null,
+    campaign: null,
+    utm_source: null,
+    utm_medium: null,
+    utm_campaign: null,
+    ...o,
+  });
+  const rows = [
+    gift("2026-11-05", { donor_key: "a", utm_source: "google", utm_medium: "cpc", utm_campaign: "year_end", amount: 250 }),
+    gift("2026-11-20", { donor_key: "b", campaign: "Gala" }),
+    gift("2026-11-21", { donor_key: "c", currency: "EUR" }),
+    gift("2026-10-10", { donor_key: "b", campaign: "Gala", amount: 40 }),
+  ];
+  const spend = { current: [{ platform: "google" as const, grant: false, campaign: "Year End", spend: 100 }], previous: [], notes: [] };
+  const d = donationsReport(rows, p, new Map([["a", "2026-11-05"], ["b", "2026-10-10"]]), spend);
+
+  it("compares the month's totals and lists campaigns with the month before", () => {
+    expect(d.currency).toBe("USD");
+    expect(d.otherCurrencies).toBe(1);
+    expect(d.current).toMatchObject({ raised: 350, donations: 2, donors: 2, firstTime: 1 });
+    expect(d.previous).toMatchObject({ raised: 40, donations: 1 });
+    expect(d.lastYear).toBeNull();
+    expect(d.campaigns.map((c) => [c.label, c.raised, c.previousRaised])).toEqual([
+      ["year_end", 250, null],
+      ["Gala", 100, 40],
+    ]);
+    expect(d.ads!.channels[0]).toMatchObject({ channel: "google_ads", spend: 100, donors: 1, costPerDonor: 100, roas: 2.5 });
+  });
+
+  it("tells Claude, fills the CSV and keeps setup messages from the client", () => {
+    const r: MonthlyReport = { ...sampleReport(), donations: d };
+    const text = reportDataText(r, { drivers: null, queries: null, pages: null });
+    expect(text).toContain("Donations to the organization");
+    expect(text).toContain("Google Ads: $100 spend, 1 donors from its tagged ads");
+    const csv = reportCsv(r);
+    expect(csv.some((x) => x.Section === "Donations" && x.Metric === "Raised (USD)" && x["This month"] === "350.00" && x["Month before"] === "40.00")).toBe(true);
+    expect(csv.some((x) => x.Section === "Cost per donor" && x.Metric === "Cost per donor (USD)" && x["This month"] === "100.00")).toBe(true);
+    const issue = portalReport({ ...sampleReport(), donations: { state: "no_accounts", message: "No donations are connected or imported for this client." } });
+    expect(issue.donations).toEqual({ state: "no_accounts", message: "Donation data isn't part of this report." });
+    expect(portalReport(sampleReport())).not.toHaveProperty("donations");
   });
 });

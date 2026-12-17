@@ -42,6 +42,7 @@ import {
   type GoalsView,
 } from "@/lib/goals";
 import { EMPTY_BASE, deriveMetrics, formatMoney, type AdsBase, type AdsStoredRow } from "@/lib/google-ads-report";
+import type { ReportDonations } from "@/lib/donation-report";
 import { EMPTY_META, deriveMeta, objectiveLabel, type MetaBase, type MetaStoredRow } from "@/lib/meta-report";
 import { siteLabel, type GscItem, type GscTotals } from "@/lib/gsc-report";
 import { countDelta, networkName, postTitle, rateDelta, type Delta, type PostTotals, type SocialPost } from "@/lib/social-report";
@@ -640,6 +641,8 @@ export type MonthlyReport = {
   posts: ReportPosts;
   // Home services clients: the latest Google Maps read (SEO tab's Refresh), whenever it was.
   local?: ReportLocal | null;
+  // Nonprofit clients only (missing for others, and on reports cached before donations).
+  donations?: ReportDonations | SourceIssue;
 };
 
 export type ReportLocal = { readAt: string; area: string | null; rankings: LocalRanking[]; summary: LocalSummary; advice?: Advice[] };
@@ -840,6 +843,46 @@ export function reportDataText(r: MonthlyReport, x: ReportExtras): string {
     }
   }
 
+  // Donations (nonprofit clients)
+  if (r.donations) {
+    lines.push("");
+    if (r.donations.state !== "ok") {
+      lines.push(`Donations: not available (${clean(r.donations.message, 160)}).`);
+    } else {
+      const d = r.donations;
+      const money = (v: number | null) => (v == null ? "n/a" : formatMoney(v, d.currency, "text"));
+      const other = d.otherCurrencies ? `; ${d.otherCurrencies} donation${d.otherCurrencies === 1 ? "" : "s"} in other currencies left out` : "";
+      lines.push(`Donations to the organization (from its donation platforms and imports; days in UTC${other}):`);
+      const each: [string, (t: typeof d.current) => number, (v: number) => string][] = [
+        ["Raised", (t) => t.raised, (v) => money(v)],
+        ["Donations", (t) => t.donations, int],
+        ["Donors", (t) => t.donors, int],
+        ["First-time donors", (t) => t.firstTime, int],
+        ["Recurring donations", (t) => t.recurring, int],
+      ];
+      for (const [label, f, fmt] of each) {
+        const now = f(d.current);
+        const before = d.previous ? f(d.previous) : null;
+        const ly = d.lastYear ? f(d.lastYear) : null;
+        lines.push(compareLine(label, fmt(now), before == null ? null : fmt(before), countDelta(now, before), ly == null ? null : fmt(ly), countDelta(now, ly)));
+      }
+      if (d.campaigns.length) {
+        const list = d.campaigns.slice(0, 6).map(
+          (c) => `${clean(c.label, 70)}${c.tagged ? "" : " (not from a tagged link)"}: ${money(c.raised)} from ${int(c.donors)} donors${c.previousRaised == null ? "" : ` (${money(c.previousRaised)} the month before)`}`
+        );
+        lines.push(`- Campaigns that raised the most: ${list.join("; ")}`);
+      }
+      if (d.ads?.channels.length) {
+        const list = d.ads.channels.map((c) => {
+          const before = d.ads!.previous.find((x) => x.channel === c.channel);
+          const free = c.channel === "ad_grants" ? " (Google's free ad credit, not the organization's money)" : "";
+          return `${c.label}${free}: ${money(c.spend)} spend, ${int(c.donors)} donors from its tagged ads, ${money(c.raised)} raised, cost per donor ${money(c.costPerDonor)}${before ? ` (${money(before.costPerDonor)} the month before)` : ""}`;
+        });
+        lines.push(`- Cost per donor (ad spend against donations from the ads' tagged links): ${list.join("; ")}`);
+      }
+    }
+  }
+
   // Posts and links
   const posts = r.posts.posts;
   lines.push("");
@@ -1035,6 +1078,30 @@ export function reportCsv(r: MonthlyReport): Record<string, string>[] {
     }
   }
 
+  if (r.donations?.state === "ok") {
+    const d = r.donations;
+    const cur = d.currency ? ` (${d.currency})` : "";
+    const each: [string, (t: typeof d.current) => string][] = [
+      [`Raised${cur}`, (t) => csvMoney(t.raised)],
+      ["Donations", (t) => csvCount(t.donations)],
+      ["Donors", (t) => csvCount(t.donors)],
+      ["First-time donors", (t) => csvCount(t.firstTime)],
+      ["Recurring donations", (t) => csvCount(t.recurring)],
+    ];
+    for (const [metric, f] of each) row("Donations", "All donations", metric, f(d.current), d.previous ? f(d.previous) : "", d.lastYear ? f(d.lastYear) : "");
+    for (const c of d.campaigns) {
+      row("Donation campaigns", c.label, `Raised${cur}`, csvMoney(c.raised), c.previousRaised == null ? "" : csvMoney(c.previousRaised), "");
+      row("Donation campaigns", c.label, "Donors", csvCount(c.donors), "", "");
+    }
+    for (const c of d.ads?.channels ?? []) {
+      const before = d.ads!.previous.find((x) => x.channel === c.channel);
+      row("Cost per donor", c.label, `Spend${cur}`, csvMoney(c.spend), before ? csvMoney(before.spend) : "", "");
+      row("Cost per donor", c.label, "Donors from ads", csvCount(c.donors), before ? csvCount(before.donors) : "", "");
+      row("Cost per donor", c.label, `Cost per donor${cur}`, csvMoney(c.costPerDonor), before ? csvMoney(before.costPerDonor) : "", "");
+      row("Cost per donor", c.label, `Raised from ads${cur}`, csvMoney(c.raised), before ? csvMoney(before.raised) : "", "");
+    }
+  }
+
   for (const post of r.posts.posts) {
     const name = `${post.day} ${networkName(post.network)}: ${postTitle(post)}`;
     row("Social posts", name, "Sessions", csvCount(post.results?.sessions), "", "");
@@ -1065,9 +1132,15 @@ export function portalReportLink(origin: string, token: string, month: string): 
   return `${origin}/portal/${encodeURIComponent(token)}?report=${month}`;
 }
 
-export type ReportSource = "ga4" | "gsc" | "ads" | "meta";
+export type ReportSource = "ga4" | "gsc" | "ads" | "meta" | "donations";
 
-const SOURCE_NAMES: Record<ReportSource, string> = { ga4: "Website traffic", gsc: "Google search data", ads: "Google Ads data", meta: "Meta ads data" };
+const SOURCE_NAMES: Record<ReportSource, string> = {
+  ga4: "Website traffic",
+  gsc: "Google search data",
+  ads: "Google Ads data",
+  meta: "Meta ads data",
+  donations: "Donation data",
+};
 
 // What the client reads when a source is missing (in a portal link or a
 // printed report): they can't open the Integrations page or reconnect Google,
@@ -1098,6 +1171,7 @@ export function portalReport(r: MonthlyReport): MonthlyReport {
     gsc: r.gsc.state === "ok" ? r.gsc : clientIssue("gsc", r.gsc),
     ads: r.ads.state === "ok" ? r.ads : clientIssue("ads", r.ads),
     ...(r.meta ? { meta: r.meta.state === "ok" ? r.meta : clientIssue("meta", r.meta) } : {}),
+    ...(r.donations ? { donations: r.donations.state === "ok" ? r.donations : clientIssue("donations", r.donations) } : {}),
     posts: { ...r.posts, posts: r.posts.posts.map((p, i) => ({ ...p, id: `post-${i + 1}`, draftId: null })) },
   };
 }

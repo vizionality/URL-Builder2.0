@@ -30,7 +30,7 @@ paths:
   cards and the report's Google Maps section (sector Home services), the Ecommerce summary in the default dashboard
   (E-commerce), the sidebar (Ad Grants Health only for a client whose types
   include Nonprofit: `nonprofit` on `GET /api/clients`, one shared copy in `lib/use-client-list.ts`, reloaded when
-  this page saves), and Claude in Campaign Plans gets a line about the
+  this page saves; Donations, its Integrations tile and its monthly Report section the same way), and Claude in Campaign Plans gets a line about the
   organization (`profileText`: Ad Grants campaigns for a nonprofit, Shopping and Performance Max for e-commerce,
   LinkedIn for B2B). Not yet (backlog): the main result on dashboards, goals and reports, default layouts and UTM
   Options, sector warnings in the plan checks.
@@ -38,7 +38,7 @@ paths:
 ### Integrations (/integrations)
 - A tile per platform (icon, name, status) linking to its setup page: /integrations/google-analytics
   (GA4 connect, property, Reconnect), /integrations/search-console,
-  /integrations/google-ads, /integrations/meta-ads, /integrations/donations (Givebutter, Donorbox, Bloomerang and CSV imports, see
+  /integrations/google-ads, /integrations/meta-ads, /integrations/donations (nonprofit clients only: Givebutter, Donorbox, Bloomerang and CSV imports, see
   `donations.md`) and /integrations/attribution (the tracking snippet). OAuth start takes `?return=` to
   land back on the right page (or `?edit=1&next=`, a dashboard page of the client in `client=`: see Key event
   suggestions); a start without one clears any return page an abandoned consent left.

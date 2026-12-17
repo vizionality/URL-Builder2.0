@@ -15,6 +15,9 @@ import { clearCache, getCached, setCached } from "@/lib/response-cache";
 import { localToday } from "@/lib/dates";
 import { useEscape } from "@/lib/use-escape";
 import { useMe } from "@/lib/use-me";
+import { usePathname } from "next/navigation";
+import { currentClient, useClientList } from "@/lib/use-client-list";
+import { splitClientPath } from "@/lib/client-slug";
 import { atLeast } from "@/lib/roles";
 import { dateOrder } from "@/lib/bulk-import";
 import { CHANNEL_LABELS, type RoiRow, type RoiSummary } from "@/lib/donation-roi";
@@ -32,6 +35,7 @@ export function DonationsReport() {
   const to = useClientPath();
   const me = useMe();
   const canImport = me ? atLeast(me.role, "analyst") : false;
+  const client = currentClient(useClientList(), splitClientPath(usePathname()).slug);
   const [today] = useState(localToday);
   const [dates, setDates] = useState<DateValue>(() => ({ preset: "last28", includeToday: true, custom: presetRange("last28", today)! }));
   const range = resolveRange(dates, today);
@@ -84,7 +88,19 @@ export function DonationsReport() {
   }
 
   let body: React.ReactNode;
-  if (state?.error && !d) body = <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p>;
+  if (client && !client.nonprofit)
+    body = (
+      <Card title="Donations are for nonprofit clients">
+        <p className="text-sm text-zinc-600">
+          This client isn&apos;t marked as a nonprofit. To use Donations, add Nonprofit to its organization types on the{" "}
+          <Link href={to("/onboarding")} className="font-medium text-green-700 hover:underline">
+            Onboarding page
+          </Link>
+          .
+        </p>
+      </Card>
+    );
+  else if (state?.error && !d) body = <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p>;
   else if (!d)
     body = (
       <p className="flex items-center gap-2 py-16 text-sm text-zinc-400">
