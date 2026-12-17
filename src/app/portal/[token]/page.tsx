@@ -4,6 +4,7 @@ import { pickPortalMonth, portalMonths } from "@/lib/client-report";
 import { listReportShares } from "@/lib/client-report-store";
 import { todayUtc } from "@/lib/dates";
 import { getShareByToken, isUnlocked } from "@/lib/portal";
+import { accountPaused } from "@/lib/billing-store";
 import { PortalPassword, PortalView } from "@/components/portal/PortalView";
 
 export const metadata: Metadata = { title: "Client dashboard", robots: { index: false, follow: false } };
@@ -28,6 +29,16 @@ export default async function PortalPage({
         <div>
           <p className="text-lg font-semibold text-zinc-900">This link isn&apos;t active</p>
           <p className="mt-1 text-sm text-zinc-500">It may have been turned off. Ask your agency for a new link.</p>
+        </div>
+      </main>
+    );
+  }
+  if (await accountPaused(share.user_id)) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-zinc-50 px-4 text-center">
+        <div>
+          <p className="text-lg font-semibold text-zinc-900">This report is paused</p>
+          <p className="mt-1 text-sm text-zinc-500">Ask your agency when it will be back.</p>
         </div>
       </main>
     );

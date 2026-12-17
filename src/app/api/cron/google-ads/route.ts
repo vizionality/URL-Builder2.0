@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { cronAuthorized } from "@/lib/cron-auth";
+import { billingFilter } from "@/lib/billing-store";
 import { adsUsage, syncAccounts } from "@/lib/google-ads";
 import { AdsSetupError, accountsToSync, pruneAdsCalls, pruneAudienceDaily, pruneImageDaily, pruneSearchTerms } from "@/lib/google-ads-store";
 import { MediaSetupError, pruneUnsavedUploads } from "@/lib/media-store";
@@ -51,7 +52,10 @@ export async function GET(req: Request) {
     return null;
   });
   try {
-    const { rows: accounts, paused } = await withoutEndedTrials(await accountsToSync(), (a) => a.owner_id);
+    const { rows: current, paused } = await withoutEndedTrials(await accountsToSync(), (a) => a.owner_id);
+    // Accounts whose subscription has ended are skipped too (lib/billing.ts).
+    const billed = await billingFilter(current.map((a) => a.owner_id)).catch(() => () => true);
+    const accounts = current.filter((a) => billed(a.owner_id));
     const { outcomes, remaining } = await syncAccounts(accounts, "sync", 45_000);
     const summary = {
       pruned,

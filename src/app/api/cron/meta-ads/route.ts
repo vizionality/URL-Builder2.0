@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { cronAuthorized } from "@/lib/cron-auth";
+import { billingFilter } from "@/lib/billing-store";
 import { MetaSetupError, metaAccountsToSync, pruneMetaBreakdowns, pruneUnlinkedMeta, pruneUnlinkedMetaAudits, pruneUnlinkedMetaImages } from "@/lib/meta-store";
 import { todayUtc } from "@/lib/dates";
 import { syncMetaAccounts } from "@/lib/meta-sync";
@@ -28,7 +29,10 @@ export async function GET(req: Request) {
       if (!(e instanceof MetaSetupError)) console.error("meta-ads cron: audit cleanup failed:", e instanceof Error ? e.message : e);
     });
     const pruned = await pruneUnlinkedMeta();
-    const { rows: accounts, paused } = await withoutEndedTrials(await metaAccountsToSync(), (a) => a.ownerId);
+    const { rows: current, paused } = await withoutEndedTrials(await metaAccountsToSync(), (a) => a.ownerId);
+    // Accounts whose subscription has ended are skipped too (lib/billing.ts).
+    const billed = await billingFilter(current.map((a) => a.ownerId)).catch(() => () => true);
+    const accounts = current.filter((a) => billed(a.ownerId));
     const { outcomes, remaining } = await syncMetaAccounts(accounts, 45_000);
     const summary = {
       pruned,

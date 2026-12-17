@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { isCrossSiteWrite, isPortalRead } from "@/lib/request-guard";
+import { lockedGate, BILLING_PATH, LOCKED_MESSAGE } from "@/lib/billing";
+import { accessForSessionUser } from "@/lib/billing-store";
 import { needsWelcome, WELCOME_DONE_COOKIE, WELCOME_NEXT_COOKIE, WELCOME_NEXT_SECONDS } from "@/lib/welcome";
 import { trialGate } from "@/lib/trial-gate";
 import { trialExcludedLabel } from "@/lib/trial";
@@ -38,7 +40,32 @@ const PUBLIC_PATHS = [
   // The daily email's unsubscribe link (its token says whose email it is).
   "/unsubscribe",
   "/api/notifications/unsubscribe",
+  // Stripe's webhook (each event is checked against STRIPE_WEBHOOK_SECRET).
+  "/api/billing/webhook",
 ];
+
+// Accounts the gate found open, kept a minute per server instance so most
+// requests skip the read. A locked answer is never kept: paying opens the
+// account on the next request.
+const OPEN_FOR_MS = 60_000;
+const openUntil = new Map<string, number>();
+
+async function isLocked(userId: string): Promise<boolean> {
+  const now = Date.now();
+  if ((openUntil.get(userId) ?? 0) > now) return false;
+  let access;
+  try {
+    access = await accessForSessionUser(userId, now);
+  } catch (e) {
+    // A failed read lets the request through rather than lock everyone out.
+    console.error("billing gate:", e instanceof Error ? e.message : e);
+    return false;
+  }
+  if (access && access.level === "locked") return true;
+  if (openUntil.size > 5000) openUntil.clear();
+  openUntil.set(userId, now + OPEN_FOR_MS);
+  return false;
+}
 
 function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some(
@@ -148,6 +175,25 @@ export async function updateSession(request: NextRequest) {
       maxAge: WELCOME_NEXT_SECONDS,
     });
     return res;
+  }
+
+  // An account whose subscription has ended (lib/billing.ts): its pages go to
+  // Billing and its API writes are refused, until the owner pays. Nothing is
+  // gated while billing is off (no STRIPE_SECRET_KEY, or before the migration).
+  // Accounts on the free trial, or the free plan after it, are the next check's.
+  if (user && !isPublicPath(pathname)) {
+    const gate = lockedGate(request.method, pathname);
+    if (gate && (await isLocked(user.id))) {
+      if (gate === "api") {
+        const res = NextResponse.json({ error: LOCKED_MESSAGE, code: "billing" }, { status: 402 });
+        supabaseResponse.cookies.getAll().forEach((cookie) => res.cookies.set(cookie));
+        return res;
+      }
+      const url = request.nextUrl.clone();
+      url.pathname = BILLING_PATH;
+      url.search = "";
+      return redirectKeepingSession(url);
+    }
   }
 
   // A trial account opens only what its trial includes (lib/trial.ts): an API route answers 403, a page goes to

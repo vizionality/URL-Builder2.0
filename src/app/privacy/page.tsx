@@ -53,6 +53,14 @@ export default function PrivacyPage() {
         created and last signed in, and your settings, such as whether the daily email is on.
       </p>
 
+      <h3>Billing</h3>
+      <p>
+        When an account owner subscribes, Stripe, our payment provider, collects the card and billing details
+        on its own pages, and we never see the card number. We keep the account&rsquo;s Stripe customer and
+        subscription IDs, the plan, its status and its renewal, trial and cancellation dates, so we know what
+        the account can use.
+      </p>
+
       <h3>Your team</h3>
       <p>
         If you invite people, we keep their email addresses, roles, the clients they can see and whether
@@ -532,6 +540,7 @@ export default function PrivacyPage() {
             <li>Resend: the daily email (your email address and what the email lists)</li>
             <li>SearchApi: reading competitors&rsquo; public ads for Competitor Ads (their names, IDs and websites, and the searches and area your team sends to find them), Google results for the SEO tab, and, when someone clicks Find customer questions in Content or Campaign Plans, the topic typed there</li>
             <li>Cloudflare: bot checks on the sign-in forms</li>
+            <li>Stripe: subscriptions and payments (the account owner&rsquo;s billing details and card)</li>
           </ul>
         </li>
         <li>

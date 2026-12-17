@@ -3,6 +3,8 @@
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { BILLING_PATH } from "@/lib/billing";
 import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
 import { SignOutButton } from "@/components/auth/SignOutButton";
@@ -259,6 +261,15 @@ export function AccountClient({ profile }: { profile: Profile }) {
             </form>
           </Card>
         )}
+
+        <Card title="Billing" description="Your VizionIQ plan, payments and invoices.">
+          <Link
+            href={BILLING_PATH}
+            className="inline-flex items-center gap-2 rounded-md border border-zinc-200 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50"
+          >
+            Open billing
+          </Link>
+        </Card>
 
         <DailyEmailCard email={profile.email} />
 

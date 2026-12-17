@@ -3,7 +3,7 @@ import { pageMetadata } from "@/lib/page-metadata";
 import Link from "next/link";
 import { LegalPage } from "@/components/marketing/LegalPage";
 
-const UPDATED = "December 13, 2026";
+const UPDATED = "December 18, 2026";
 
 export const metadata: Metadata = pageMetadata({
   title: "Terms of Service",
@@ -85,11 +85,23 @@ export default function TermsPage() {
         collects.
       </p>
 
+      <h2>Subscriptions and payments</h2>
+      <p>
+        VizionIQ is a paid service, billed monthly in advance by our payment
+        provider, Stripe, until the account owner cancels. A cancellation takes
+        effect at the end of the paid month. If a payment fails and isn&rsquo;t
+        fixed within 7 days, or the subscription ends, the account is paused:
+        nothing can be changed, nightly data syncs and the daily email stop and
+        client portal links show the report as paused. We keep the account&rsquo;s
+        data, and subscribing again opens it as it was. Prices are shown before
+        you pay, and we&rsquo;ll tell you before a price changes.
+      </p>
+
       <h2>Third-party services</h2>
       <p>
         The Service integrates with third-party services including Google
         (sign-in, Google Analytics, Google Search Console, Google Ads and
-        BigQuery), Supabase, Vercel, Anthropic, Resend, and Cloudflare. Your use
+        BigQuery), Supabase, Vercel, Anthropic, Resend, Cloudflare, and Stripe. Your use
         of those integrations is also subject to the respective
         providers&rsquo; terms. We are not responsible for third-party services.
       </p>

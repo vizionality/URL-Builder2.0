@@ -1,7 +1,8 @@
 // The proxy's check that a trial account only opens what its trial includes (lib/trial.ts). Server-only.
 //
 // Only paths a trial might not open reach the database: the pages and routes every trial may use are let through
-// without a read. The answer is kept for a minute per signed-in person, so a page full of requests reads once. A
+// without a read. The answer is kept for a minute per signed-in person, so a page full of requests reads once, except
+// an ended trial's, so paying opens the account on the next request. A
 // failed read lets the request through: a database hiccup must not lock paying accounts out of their own data.
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPlanInfo } from "@/lib/google-accounts";
@@ -21,7 +22,7 @@ async function trialFor(userId: string, createdAt: string | undefined): Promise<
   const ownerId = (member?.owner_id as string | undefined) ?? userId;
   const info = await getPlanInfo(ownerId, ownerId === userId ? createdAt : null, now);
   if (remembered.size >= MAX_ENTRIES) remembered.clear();
-  remembered.set(userId, { trial: info.trial, until: now + TTL_MS });
+  if (!info.trial?.expired) remembered.set(userId, { trial: info.trial, until: now + TTL_MS });
   return info.trial;
 }
 

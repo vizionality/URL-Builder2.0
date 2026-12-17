@@ -63,7 +63,7 @@ const TRIAL_EXCLUDED_API = ["/api/competitors", "/api/seo/competitors", "/api/se
 
 // What stays open after the trial. API routes: the ones every page needs, the UTM Builder's, and the Google Analytics
 // dashboard's.
-const ACCOUNT_API = ["/api/me", "/api/clients", "/api/team/accept"];
+const ACCOUNT_API = ["/api/me", "/api/clients", "/api/team/accept", "/api/billing"];
 const UTM_API = ["/api/client-data", "/api/projects", "/api/suggest-initiatives"];
 const GA4_API = [
   "/api/ga4/overview",

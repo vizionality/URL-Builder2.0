@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { cronAuthorized } from "@/lib/cron-auth";
+import { billingFilter } from "@/lib/billing-store";
 import { emailConfigured, sendEmail } from "@/lib/email";
 import { todayUtc } from "@/lib/dates";
 import { canSeeClient } from "@/lib/roles";
@@ -173,7 +174,10 @@ export async function GET(req: Request) {
 
   const summary: Summary = { accounts: 0, reached: 0, doneEarlier: 0, sent: 0, failed: 0, nothingNew: 0, skipped: 0, unchecked: 0, leftOut: 0 };
   try {
-    const accounts = await digestAccounts();
+    // Accounts whose subscription has ended are skipped (lib/billing.ts).
+    const all = await digestAccounts();
+    const billed = await billingFilter(all.map((a) => a.ownerId)).catch(() => () => true);
+    const accounts = all.filter((a) => billed(a.ownerId));
     // Without the runs (the migration hasn't run, or they couldn't be read):
     // every account, in the plain order, and nothing recorded.
     const runs = await accountRuns(accounts.map((a) => a.ownerId)).catch((e: unknown) => {

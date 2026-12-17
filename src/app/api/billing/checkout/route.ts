@@ -1,0 +1,55 @@
+import { NextResponse } from "next/server";
+import { getAppUser } from "@/lib/team";
+import { isJsonRequest } from "@/lib/request-guard";
+import { rateLimit } from "@/lib/rate-limit";
+import { isLiveStatus, parsePlanChoice, trialDaysFor, BILLING_PATH } from "@/lib/billing";
+import { BillingSetupError, ensureCustomer, getBilling } from "@/lib/billing-store";
+import { billingConfigured, planPrices, stripe } from "@/lib/stripe";
+import { absoluteUrl } from "@/lib/site";
+
+export const dynamic = "force-dynamic";
+
+// Starts Stripe Checkout for a plan (the account owner only). JSON { plan }.
+export async function POST(request: Request) {
+  if (!isJsonRequest(request)) return NextResponse.json({ error: "Send JSON." }, { status: 415 });
+  const me = await getAppUser();
+  if (!me) return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
+  if (me.role !== "owner") return NextResponse.json({ error: "Only the account owner can pay for VizionIQ.", code: "forbidden" }, { status: 403 });
+  if (!billingConfigured()) return NextResponse.json({ error: "Billing isn't set up yet." }, { status: 503 });
+  if (!rateLimit(`billing-checkout:${me.id}`, 10, 60_000).allowed) {
+    return NextResponse.json({ error: "Too many tries. Wait a minute." }, { status: 429 });
+  }
+  const body = (await request.json().catch(() => null)) as { plan?: unknown } | null;
+  const plan = parsePlanChoice(body?.plan);
+  if (!plan) return NextResponse.json({ error: "Pick Business or Agency." }, { status: 400 });
+  const price = planPrices()[plan];
+  if (!price) return NextResponse.json({ error: `The ${plan} plan's price isn't set up yet.` }, { status: 503 });
+  try {
+    const account = await getBilling(me.id);
+    if (isLiveStatus(account?.status)) {
+      return NextResponse.json({ error: "This account already has a subscription. Use Manage billing to change it.", code: "subscribed" }, { status: 409 });
+    }
+    const customer = await ensureCustomer(me.id);
+    const trialDays = trialDaysFor(process.env.STRIPE_TRIAL_DAYS, Boolean(account?.subscriptionId));
+    const session = await stripe().checkout.sessions.create({
+      mode: "subscription",
+      customer,
+      client_reference_id: me.id,
+      line_items: [{ price, quantity: 1 }],
+      allow_promotion_codes: true,
+      subscription_data: {
+        metadata: { account_id: me.id },
+        ...(trialDays ? { trial_period_days: trialDays } : {}),
+      },
+      metadata: { account_id: me.id },
+      success_url: `${absoluteUrl(BILLING_PATH)}?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${absoluteUrl(BILLING_PATH)}?checkout=cancelled`,
+    });
+    if (!session.url) throw new Error("Checkout gave no address.");
+    return NextResponse.json({ url: session.url });
+  } catch (e) {
+    if (e instanceof BillingSetupError) return NextResponse.json({ error: e.message }, { status: 503 });
+    console.error("billing checkout failed:", e instanceof Error ? e.message : e);
+    return NextResponse.json({ error: "Checkout couldn't start. Try again in a minute." }, { status: 502 });
+  }
+}
