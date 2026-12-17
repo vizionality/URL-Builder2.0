@@ -54,7 +54,11 @@ export default async function AppLayout({
         )}
         {children}
       </div>
-      <OnboardingTour completed={Boolean(meta.tour_completed_v1)} />
+      <OnboardingTour
+        userId={user.id}
+        introCompleted={Boolean(meta.intro_completed_v1)}
+        completed={Boolean(meta.tour_completed_v1)}
+      />
     </div>
   );
 }

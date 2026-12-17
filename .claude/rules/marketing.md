@@ -16,6 +16,7 @@ paths:
   - "src/app/opengraph-image.tsx"
   - "src/lib/page-metadata.ts"
   - "src/components/OnboardingTour.tsx"
+  - "src/lib/intro-tour.ts"
 ---
 <!-- Spec for Marketing site, tags and the onboarding tour, moved word for word from CLAUDE.md; loads when this code is read or edited. -->
 
@@ -48,6 +49,11 @@ paths:
   and ui_click (each click on a tagged page, for GTM triggers). The privacy policy names those pages and events: change
   them together.
 - Testimonials (`lib/marketing/testimonials.ts`) show only once real ones are added. Never invent quotes.
-- Onboarding: `components/OnboardingTour.tsx` walks a new person through the UTM Builder and its tabs (Bulk Builder,
-  Campaign Creator, UTM Options) the first time they sign in; finishing or skipping saves
-  `tour_completed_v1` in their user metadata (and a flag in the browser).
+- Walkthroughs (`components/OnboardingTour.tsx`), each shown once per person and replayed from Account. Finishing or
+  skipping saves a flag in their user metadata and the browser:
+  - The intro to the app (`intro_completed_v1`), the first time they reach the Dashboard: the client, each sidebar group
+    with a line on every page in it, the trial, then where to start (Onboarding for admins; connecting Google Analytics
+    on the free plan, where Onboarding is locked). Steps and copy in `lib/intro-tour.ts` (unit-tested), by role, plan and
+    client type (`visibleNavItems`, the sidebar's own filter). A new sidebar page needs a line in `PAGE_INTROS`. On a
+    phone it lights up the menu button.
+  - The UTM Builder and its tabs (`tour_completed_v1`), the first time they open it.

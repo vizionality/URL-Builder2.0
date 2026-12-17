@@ -9,7 +9,7 @@ import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { createClient } from "@/lib/supabase/client";
-import { TOUR_FLAG, TOUR_REPLAY_FLAG } from "@/components/OnboardingTour";
+import { INTRO_REPLAY_FLAG, TOUR_FLAG, TOUR_REPLAY_FLAG } from "@/components/OnboardingTour";
 import { DailyEmailCard } from "@/components/notifications/DailyEmailCard";
 
 const inputClass =
@@ -102,7 +102,17 @@ export function AccountClient({ profile }: { profile: Profile }) {
     setPwSaving(false);
   }
 
-  // Product tour replay
+  // The intro again, on the Dashboard.
+  function handleReplayIntro() {
+    try {
+      localStorage.setItem(INTRO_REPLAY_FLAG, "1");
+    } catch {
+      // ignore storage failures; the Dashboard just opens.
+    }
+    router.push("/dashboard");
+  }
+
+  // The UTM Builder's walkthrough again
   const [replaying, setReplaying] = useState(false);
 
   async function handleReplayTour() {
@@ -279,16 +289,25 @@ export function AccountClient({ profile }: { profile: Profile }) {
 
         <Card
           title="Product tour"
-          description="Replay the guided walkthrough of the app's features."
+          description="See the intro to the app again, or the walkthrough of the UTM Builder."
         >
-          <button
-            type="button"
-            onClick={handleReplayTour}
-            disabled={replaying}
-            className="inline-flex items-center gap-2 rounded-md border border-zinc-200 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-60"
-          >
-            {replaying ? "Starting…" : "Replay tour"}
-          </button>
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={handleReplayIntro}
+              className="inline-flex items-center gap-2 rounded-md border border-zinc-200 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50"
+            >
+              Replay intro
+            </button>
+            <button
+              type="button"
+              onClick={handleReplayTour}
+              disabled={replaying}
+              className="inline-flex items-center gap-2 rounded-md border border-zinc-200 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-60"
+            >
+              {replaying ? "Starting…" : "UTM Builder tour"}
+            </button>
+          </div>
         </Card>
 
         <Card
