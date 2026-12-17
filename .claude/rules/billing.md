@@ -16,8 +16,9 @@ paths:
   (`lib/plans.ts`): Business and Agency, each a Stripe price in STRIPE_PRICE_BUSINESS / STRIPE_PRICE_AGENCY. The
   webhook writes `user_plans.plan` from the subscription's price; an unknown price leaves the plan as it was.
 - Off until STRIPE_SECRET_KEY is set, and until the migration `20270109_billing.sql` has run: nothing is gated then,
-  and the Billing page says billing isn't set up. The migration marks every account that exists when it runs as
-  `comped` (free, full access); untick `billing_accounts.comped` to ask one to subscribe.
+  and the Billing page says billing isn't set up. The migration marks accounts from before the free trial
+  (TRIAL_START), and any given a plan by hand, as `comped` (free, full access), never a trial
+  account; untick `billing_accounts.comped` to ask one to subscribe.
 - Tables (RLS, no policies, only `lib/billing-store.ts` queries them): `billing_accounts` (one row per account:
   Stripe customer and subscription ids, status, price, period end, cancel at period end, trial end, `past_due_since`,
   `comped`) and `billing_events` (Stripe event ids already handled). `billing_access(user)` (security definer,

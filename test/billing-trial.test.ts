@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { TRIAL_START } from "@/lib/trial";
 
 // Billing and the free trial together (lib/billing-store.ts): who the billing lock applies to. Plans by owner: "trial"
 // and "ended" have never subscribed, "lapsed" subscribed and stopped, "asked" was set to business by hand with no
@@ -55,6 +57,11 @@ describe("billing and the free trial", () => {
     const ids = ["trial", "paying", "comped", "broken", "lapsed", "asked"];
     const billed = await billingFilter(ids);
     expect(ids.filter(billed)).toEqual(["trial", "paying", "comped", "broken"]);
+  });
+
+  it("starts trials on the same date in the migration, which leaves trial accounts out of the free ones", () => {
+    const sql = readFileSync("supabase/migrations/20270109_billing.sql", "utf8");
+    expect(sql).toContain(`u.created_at < '${TRIAL_START}'`);
   });
 
   it("reads the plan only when billing would lock an account that never subscribed", async () => {
