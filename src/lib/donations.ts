@@ -10,7 +10,7 @@ import { parseDelimited } from "@/lib/bulk-import";
 // Engaging Networks brings form submissions (petitions, sign-ups, ...), not
 // donations: see lib/form-submissions.ts.
 export const DONATION_PLATFORMS = ["givebutter", "donorbox", "bloomerang"] as const;
-export const PLATFORMS = [...DONATION_PLATFORMS, "engagingnetworks"] as const;
+export const PLATFORMS = [...DONATION_PLATFORMS, "engagingnetworks", "everyaction"] as const;
 export type Platform = (typeof PLATFORMS)[number];
 export type DonationPlatform = (typeof DONATION_PLATFORMS)[number];
 export const isPlatform = (v: unknown): v is Platform => typeof v === "string" && (PLATFORMS as readonly string[]).includes(v);
@@ -21,8 +21,13 @@ export type PlatformInfo = {
   name: string;
   // What it brings: donations, or form submissions.
   kind: "donations" | "forms";
-  // Donorbox signs in with the organization's Donorbox login email as well.
+  // Donorbox signs in with the organization's Donorbox login email as well,
+  // EveryAction with the application name its API key was made for.
   needsLogin: boolean;
+  // What the platform calls its key ("API key" unless set).
+  keyLabel?: string;
+  loginKind?: "email" | "name";
+  loginLabel?: string;
   // Where the client creates the key.
   keySteps: string[];
   // Whether its donations carry the UTM fields of the link the donor came from.
@@ -41,6 +46,8 @@ export const PLATFORM_INFO: Record<Platform, PlatformInfo> = {
     name: "Donorbox",
     kind: "donations",
     needsLogin: true,
+    loginKind: "email",
+    loginLabel: "The email you sign in to Donorbox with",
     keySteps: [
       "Sign in to Donorbox.",
       "Go to Account, then API & Zapier Integration (API access is a paid Donorbox add-on).",
@@ -58,11 +65,24 @@ export const PLATFORM_INFO: Record<Platform, PlatformInfo> = {
   engagingnetworks: {
     name: "Engaging Networks",
     kind: "forms",
+    keyLabel: "private token",
     needsLogin: false,
     keySteps: [
       "Sign in to Engaging Networks as a Super Admin, in the admin dashboard.",
       "Open your name, then Account settings, then Tokens.",
       "Copy the private token (create one if there's none). Don't regenerate an existing one: anything using it would stop working.",
+    ],
+    utms: true,
+  },
+  everyaction: {
+    name: "EveryAction",
+    kind: "forms",
+    needsLogin: true,
+    loginKind: "name",
+    loginLabel: "The application name the API key was made for",
+    keySteps: [
+      "Ask your EveryAction admin, or EveryAction support, for an API key for VizionIQ with access to Changed Entity Export (online forms).",
+      "EveryAction gives an application name and an API key (it ends in |1). Copy both.",
     ],
     utms: true,
   },
@@ -83,7 +103,9 @@ export function credentialsProblem(platform: Platform, c: { apiKey?: unknown; lo
   if (!API_KEY_RE.test(apiKey)) return `That doesn't look like a ${info.name} API key. Copy the whole key and paste it again.`;
   if (info.needsLogin) {
     const login = typeof c.login === "string" ? c.login.trim() : "";
-    if (!isLogin(login)) return `Add the email you sign in to ${info.name} with.`;
+    if (info.loginKind === "name" ? !/^[A-Za-z0-9_.-]{1,100}$/.test(login) : !isLogin(login)) {
+      return info.loginKind === "name" ? `Add the application name ${info.name} gave with the API key.` : `Add the email you sign in to ${info.name} with.`;
+    }
   }
   return null;
 }

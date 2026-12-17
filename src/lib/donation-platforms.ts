@@ -1,6 +1,7 @@
 // One read from whichever platform a connection is for.
 import type { Credentials, DonationPlatform, Platform } from "@/lib/donations";
 import { findEnRegion } from "@/lib/engaging-networks";
+import { eaFields } from "@/lib/everyaction";
 import type { PlatformRead } from "@/lib/donation-api";
 import { readGivebutter } from "@/lib/givebutter";
 import { readDonorbox } from "@/lib/donorbox";
@@ -16,6 +17,11 @@ export function readPlatform(platform: DonationPlatform, c: Credentials, since: 
 // back what to keep (for Engaging Networks, with the region that took it).
 export async function testCredentials(platform: Platform, c: Credentials, since: string): Promise<Credentials> {
   if (platform === "engagingnetworks") return { apiKey: c.apiKey, login: await findEnRegion(c.apiKey) };
-  await readPlatform(platform, c, since, null, 1);
+  // EveryAction: listing the export's fields checks the key and its access to exports.
+  if (platform === "everyaction") {
+    await eaFields(c);
+    return c;
+  }
+  await readPlatform(platform as DonationPlatform, c, since, null, 1);
   return c;
 }

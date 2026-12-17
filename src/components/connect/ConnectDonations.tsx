@@ -70,7 +70,7 @@ export function ConnectDonations({ token, clientName, expiresAt, platform }: { t
             </h1>
             <p className="mt-1 text-sm text-zinc-600">
               Your team uses {SITE_NAME} to show which campaigns bring in {forms ? "sign-ups and actions" : "donations"}. Paste your {info.name}{" "}
-              {forms ? "private token" : "API key"} below so it can read your {forms ? "form submissions" : "donations"}.
+              {info.keyLabel ?? "API key"} below so it can read your {forms ? "form submissions" : "donations"}.
             </p>
             <ol className="mt-4 list-decimal space-y-1 pl-5 text-sm text-zinc-700">
               {info.keySteps.map((step) => (
@@ -82,22 +82,22 @@ export function ConnectDonations({ token, clientName, expiresAt, platform }: { t
               {info.needsLogin && (
                 <div className="mb-3">
                   <label htmlFor="platform-login" className="text-sm font-medium text-zinc-800">
-                    The email you sign in to {info.name} with
+                    {info.loginLabel ?? `The email you sign in to ${info.name} with`}
                   </label>
                   <input
                     id="platform-login"
-                    type="email"
+                    type={info.loginKind === "name" ? "text" : "email"}
                     autoComplete="off"
                     value={login}
                     maxLength={320}
                     onChange={(e) => setLogin(e.target.value)}
                     className="mt-1 w-full rounded-lg border border-zinc-200 px-3 py-2 text-sm outline-none focus:border-green-500"
-                    placeholder="you@yourorganization.org"
+                    placeholder={info.loginKind === "name" ? "Application name" : "you@yourorganization.org"}
                   />
                 </div>
               )}
               <label htmlFor="platform-key" className="text-sm font-medium text-zinc-800">
-                {info.name} {forms ? "private token" : "API key"}
+                {info.name} {info.keyLabel ?? "API key"}
               </label>
               <div className="mt-1 flex items-center gap-2 rounded-lg border border-zinc-200 px-3 focus-within:border-green-500">
                 <KeyRound size={16} className="shrink-0 text-zinc-400" aria-hidden />

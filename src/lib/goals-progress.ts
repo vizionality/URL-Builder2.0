@@ -190,7 +190,7 @@ async function readFormDays(ownerId: string, client: ClientRecord, month: string
   }
   try {
     if (!(await submissionCount(ownerId, client.id))) {
-      return { note: "Connect Engaging Networks (Integrations, Donations and forms) to track this goal.", reason: "setup" };
+      return { note: "Connect Engaging Networks or EveryAction (Integrations, Donations and forms) to track this goal.", reason: "setup" };
     }
     const start = firstDay(month);
     const rows = await submissionRows(ownerId, client.id, addDays(start, -HISTORY_DAYS), lastDay(month));
