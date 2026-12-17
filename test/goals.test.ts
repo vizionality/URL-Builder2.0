@@ -114,7 +114,7 @@ describe("goalsFor", () => {
 describe("parseGoalInput", () => {
   it("keeps whole counts and rounds money to cents", () => {
     const r = parseGoalInput({ month: DEC, leads: 120, sessions: null, adsSpend: 5000.456, adsCpl: 50, raised: 2500.456, newDonors: 40 }, DEC);
-    expect(r).toEqual({ month: DEC, values: { leads: 120, sessions: null, adsSpend: 5000.46, adsCpl: 50, raised: 2500.46, newDonors: 40 } });
+    expect(r).toEqual({ month: DEC, values: { leads: 120, sessions: null, adsSpend: 5000.46, adsCpl: 50, raised: 2500.46, newDonors: 40, formSubmissions: null, newSupporters: null } });
   });
 
   it("treats missing goals as none", () => {
@@ -458,5 +458,27 @@ describe("donation goals", () => {
     const old = { leads: 10, sessions: null, adsSpend: null, adsCpl: null };
     expect(hasGoals(old)).toBe(true);
     expect(goalLines(old, "2027-02", "2026-12-15", null, null)).toHaveLength(1);
+  });
+});
+
+describe("form goals", () => {
+  const forms = {
+    through: "2026-12-14",
+    historyFrom: "2026-10-01",
+    formSubmissions: new Map([["2026-12-02", 40], ["2026-12-09", 60]]),
+    newSupporters: new Map([["2026-12-02", 10], ["2026-12-09", 5]]),
+  };
+
+  it("paces form submissions and new supporters from the stored submissions", () => {
+    const lines = goalLines({ ...NO_GOALS, formSubmissions: 300, newSupporters: 40 }, "2026-12", "2026-12-15", null, null, null, forms);
+    expect(lines.map((l) => [l.metric, l.actual])).toEqual([
+      ["formSubmissions", 100],
+      ["newSupporters", 15],
+    ]);
+  });
+
+  it("says why in the client's words when forms aren't connected", () => {
+    const [line] = goalLines({ ...NO_GOALS, newSupporters: 40 }, "2026-12", "2026-12-15", null, null, null, { note: "Connect Engaging Networks.", reason: "setup" });
+    expect(clientGoalNote(line)).toBe("Form submission data isn't part of this report, so this goal isn't tracked here.");
   });
 });

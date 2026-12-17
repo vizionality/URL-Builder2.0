@@ -45,8 +45,9 @@ export async function PUT(req: Request) {
   const input = parseGoalInput(body, monthOf(todayUtc()));
   if ("error" in input) return NextResponse.json({ error: input.error }, { status: 400 });
   const nonprofit = isNonprofit(profileOf(client));
-  if (!nonprofit && (input.values.raised != null || input.values.newDonors != null)) {
-    return NextResponse.json({ error: "Donation goals are for nonprofit clients." }, { status: 400 });
+  const v = input.values;
+  if (!nonprofit && (v.raised != null || v.newDonors != null || v.formSubmissions != null || v.newSupporters != null)) {
+    return NextResponse.json({ error: "Donation and form goals are for nonprofit clients." }, { status: 400 });
   }
   const expected = typeof body.expectedUpdatedAt === "string" ? body.expectedUpdatedAt : null;
   try {

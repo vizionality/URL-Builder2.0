@@ -68,6 +68,8 @@ export type ActivityDetails = {
   "sources.donations_disconnected": { platform: string };
   "sources.donations_imported": { file: string | null; rows: number };
   "sources.donations_import_removed": Nothing;
+  // Older form submissions imported from an Engaging Networks export file.
+  "sources.forms_imported": { file: string | null; rows: number };
   // The tracking template the Campaign Audit expects (null: the app's default).
   "sources.audit_template": { from: string | null; to: string | null };
   "sources.key_event": { event: string };
@@ -362,6 +364,8 @@ const SENTENCES: { [A in ActivityAction]: (d: Details, ctx: Ctx) => string } = {
   "sources.donations_imported": (d) =>
     `Imported ${typeof d.rows === "number" ? `${d.rows.toLocaleString("en-US")} donation${d.rows === 1 ? "" : "s"}` : "donations"}${str(d.file) ? ` from ${str(d.file)}` : ""}`,
   "sources.donations_import_removed": () => "Removed the imported donations",
+  "sources.forms_imported": (d) =>
+    `Imported ${typeof d.rows === "number" ? `${d.rows.toLocaleString("en-US")} form submission${d.rows === 1 ? "" : "s"}` : "form submissions"}${str(d.file) ? ` from ${str(d.file)}` : ""}`,
   "sources.meta_accounts": (d) => {
     const added = objs(d.added);
     const removed = objs(d.removed);

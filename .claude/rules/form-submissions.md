@@ -43,5 +43,13 @@ paths:
   is linked: `summarizeRoi` on `asRoiRows`, so the same matching as cost per donor; spend in the currency most of
   the client's linked ad accounts use, `adSpend` with no currency), submissions by day, by kind, by page and by
   campaign (the utm_campaign, else the page name). Export (CSV of the campaigns).
-- Not yet (backlog): monthly goals for new sign-ups, a section on the monthly Report, older history from an
-  Engaging Networks query-builder export, Engaging Networks donations, and more CRMs.
+- Import older history (analysts, the page's "Import older history"): an Engaging Networks transactions export with
+  the standard column names (the nightly read reaches back only 31 days). The browser reads it (`readEnRows` in
+  `lib/form-submissions.ts`, the shared one-pass `parseDelimited`, any delimiter; up to 50 MB and 100,000 form
+  rows; says which needed column, Campaign Type or Campaign Date, is missing) and sends only the form rows' kept
+  cells, 5,000 a request, to `POST /api/form-submissions/import` (JSON only, 30 a minute), which makes each a
+  submission with `enSubmission` (the same as the nightly read, so the same IDs: days both cover count once) and
+  turns the email into a supporter code. Activity `sources.forms_imported`.
+- Monthly goals (`goals.md`): form submissions and new supporters from forms, for nonprofits.
+- Monthly Report (`reports.md`): a Form submissions section for nonprofits.
+- Not yet (backlog): Engaging Networks donations, and more CRMs.

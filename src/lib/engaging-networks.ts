@@ -7,26 +7,15 @@
 // dropped as it's read: only a supporter code is kept.
 import { createHmac } from "node:crypto";
 import { addDays, todayIn } from "@/lib/dates";
-import { parseDelimited } from "@/lib/bulk-import";
 import { PlatformError, type PlatformErrorKind } from "@/lib/donation-api";
 import { donorKey } from "@/lib/donations-server";
-import type { FormKind, Submission } from "@/lib/form-submissions";
+import { EN_FORM_TYPES, readEnRows, type EnRow, type Submission } from "@/lib/form-submissions";
 
 export const EN_REGIONS = { us: "https://us.engagingnetworks.app", us2: "https://us2.engagingnetworks.app", ca: "https://ca.engagingnetworks.app" } as const;
 export type EnRegion = keyof typeof EN_REGIONS;
 export const isEnRegion = (v: unknown): v is EnRegion => typeof v === "string" && v in EN_REGIONS;
 
-// Engaging Networks' form codes read here, and the shared kind each one is.
-export const EN_FORM_TYPES: Record<string, FormKind> = {
-  PET: "petition",
-  ETT: "message",
-  TWT: "message",
-  CTT: "call",
-  SVY: "survey",
-  EMS: "signup",
-  DCF: "form",
-  ECF: "ecard",
-};
+export { EN_FORM_TYPES };
 
 export const EN_ZONE = "America/New_York";
 // The furthest back the service reaches, and the days in one request (only
@@ -55,23 +44,6 @@ export function easternToIso(day: string, time: string): string | null {
   return new Date(guess - (asIfUtc - guess)).toISOString();
 }
 
-// The delimiter the header line uses most (comma unless the account changed it).
-function delimiterOf(text: string): string {
-  const nl = text.indexOf("\n");
-  const head = nl < 0 ? text : text.slice(0, nl);
-  let best = ",";
-  let most = 0;
-  for (const d of [",", "\t", "|", ";"]) {
-    const n = head.split(d).length - 1;
-    if (n > most) {
-      best = d;
-      most = n;
-    }
-  }
-  return best;
-}
-
-const norm = (h: string) => h.toLowerCase().replace(/[^a-z0-9]/g, "");
 const cut = (v: string | undefined, max = 300) => {
   const s = (v ?? "").trim();
   return s ? s.slice(0, max) : null;
@@ -79,55 +51,41 @@ const cut = (v: string | undefined, max = 300) => {
 
 export type EnRead = { submissions: Submission[]; seen: number; withUtm: number; utmColumns: boolean; truncated: boolean };
 
-// The submissions in an export file. A row's ID is its supporter, page, form
-// code and time, so reading the same days again updates rather than adds.
-export function parseEnExport(text: string, secret: Buffer | null): { submissions: Submission[]; seen: number; utmColumns: boolean } {
-  const rows = parseDelimited(text.replace(/^\uFEFF/, ""), delimiterOf(text));
-  if (!rows.length) return { submissions: [], seen: 0, utmColumns: false };
-  const header = rows[0].cells.map(norm);
-  const col = (name: string) => header.indexOf(norm(name));
-  const c = {
-    supporterId: col("Supporter ID"),
-    email: col("Supporter Email"),
-    created: col("Date Created"),
-    pageId: col("Campaign Number"),
-    type: col("Campaign Type"),
-    page: col("Campaign ID"),
-    date: col("Campaign Date"),
-    time: col("Campaign Time"),
-    appeal: col("Campaign Data 35"),
-    utm: [1, 2, 3, 4, 5].map((n) => col(`External Reference ${n}`)),
+// One form row as a submission (null without a usable date). Its ID is its
+// supporter, page, code and time, so reading the same days again (from the
+// API or an imported file) updates rather than adds.
+export function enSubmission(r: EnRow, secret: Buffer | null): Submission | null {
+  const type = r.type.trim().toUpperCase();
+  const kind = EN_FORM_TYPES[type];
+  if (!kind) return null;
+  const day = r.date.trim().slice(0, 10);
+  const time = r.time.trim();
+  const submittedAt = easternToIso(day, time);
+  if (!submittedAt) return null;
+  const supporterId = cut(r.supporterId, 40);
+  const pageId = cut(r.pageId, 40);
+  const [source, medium, campaign, content, term] = [0, 1, 2, 3, 4].map((i) => cut(r.utm[i]));
+  return {
+    externalId: `${supporterId ?? "0"}|${pageId ?? "0"}|${type}|${day} ${time}`.slice(0, 200),
+    submittedAt,
+    kind,
+    formType: type,
+    pageId,
+    pageName: cut(r.page),
+    supporterKey:
+      donorKey(r.email, secret) ??
+      (secret && supporterId && supporterId !== "0" ? createHmac("sha256", secret).update(`donor-id:engagingnetworks:${supporterId}`).digest("hex").slice(0, 32) : null),
+    newSupporter: r.created.trim().slice(0, 10) === day,
+    appealCode: cut(r.appeal),
+    utm: { source, medium, campaign, content, term },
   };
-  const out: Submission[] = [];
-  let seen = 0;
-  for (const r of rows.slice(1)) {
-    seen++;
-    const at = (i: number) => (i >= 0 ? r.cells[i] : undefined);
-    const type = (at(c.type) ?? "").trim().toUpperCase();
-    const kind = EN_FORM_TYPES[type];
-    if (!kind) continue;
-    const day = (at(c.date) ?? "").trim().slice(0, 10);
-    const time = (at(c.time) ?? "").trim();
-    const submittedAt = easternToIso(day, time);
-    if (!submittedAt) continue;
-    const supporterId = cut(at(c.supporterId), 40);
-    const pageId = cut(at(c.pageId), 40);
-    const email = at(c.email);
-    const [source, medium, campaign, content, term] = c.utm.map((i) => cut(at(i)));
-    out.push({
-      externalId: `${supporterId ?? "0"}|${pageId ?? "0"}|${type}|${day} ${time}`.slice(0, 200),
-      submittedAt,
-      kind,
-      formType: type,
-      pageId,
-      pageName: cut(at(c.page)),
-      supporterKey: donorKey(email, secret) ?? (secret && supporterId && supporterId !== "0" ? createHmac("sha256", secret).update(`donor-id:engagingnetworks:${supporterId}`).digest("hex").slice(0, 32) : null),
-      newSupporter: (at(c.created) ?? "").trim().slice(0, 10) === day,
-      appealCode: cut(at(c.appeal)),
-      utm: { source, medium, campaign, content, term },
-    });
-  }
-  return { submissions: out, seen, utmColumns: c.utm.some((i) => i >= 0) };
+}
+
+// The submissions in an export file.
+export function parseEnExport(text: string, secret: Buffer | null): { submissions: Submission[]; seen: number; utmColumns: boolean } {
+  const read = readEnRows(text);
+  const submissions = read.rows.map((r) => enSubmission(r, secret)).filter((s): s is Submission => s !== null);
+  return { submissions, seen: read.seen, utmColumns: read.utmColumns };
 }
 
 async function exportDays(region: EnRegion, token: string, from: string, to: string, types: string[]): Promise<string> {

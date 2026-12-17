@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Loader2 } from "lucide-react";
+import { Loader2, Upload, X } from "lucide-react";
 import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
 import { DateRangePicker, resolveRange, type DateValue } from "@/components/dashboard/DateRangePicker";
@@ -12,12 +12,15 @@ import { api, useClientPath } from "@/lib/client-scope";
 import { downloadCsv } from "@/lib/csv";
 import { formatMoney } from "@/lib/google-ads-report";
 import { bucketLabel, pctDelta, presetRange } from "@/lib/report";
-import { getCached, setCached } from "@/lib/response-cache";
+import { clearCache, getCached, setCached } from "@/lib/response-cache";
+import { useEscape } from "@/lib/use-escape";
+import { useMe } from "@/lib/use-me";
+import { atLeast } from "@/lib/roles";
 import { localToday } from "@/lib/dates";
 import { currentClient, useClientList } from "@/lib/use-client-list";
 import { splitClientPath } from "@/lib/client-slug";
 import { CHANNEL_LABELS, type RoiSummary } from "@/lib/donation-roi";
-import type { SubmissionGroup, SubmissionSummary, SubmissionTotals } from "@/lib/form-submissions";
+import { readEnRows, type EnRow, type SubmissionGroup, type SubmissionSummary, type SubmissionTotals } from "@/lib/form-submissions";
 
 type Ads = (RoiSummary & { google: boolean; meta: boolean; notes: string[]; currency: string | null }) | null;
 type Data = { state: "setup" } | ({ state: "ok"; startDate: string; endDate: string; ads: Ads } & SubmissionSummary);
@@ -37,6 +40,10 @@ export function FormSubmissionsReport() {
   const range = resolveRange(dates, today);
   const url = api(`/api/form-submissions?startDate=${range.startDate}&endDate=${range.endDate > today ? today : range.endDate}`);
   const [state, setState] = useState<{ url: string; data: Data | null; error: string | null } | null>(null);
+  const me = useMe();
+  const canImport = me ? atLeast(me.role, "analyst") : false;
+  const [importing, setImporting] = useState(false);
+  const [reloads, setReloads] = useState(0);
 
   useEffect(() => {
     const cached = getCached<Data>(url);
@@ -55,7 +62,7 @@ export function FormSubmissionsReport() {
       })
       .catch((e) => !ac.signal.aborted && setState({ url, data: null, error: e instanceof Error ? e.message : "Couldn't load." }));
     return () => ac.abort();
-  }, [url]);
+  }, [url, reloads]);
 
   const d = state?.data ?? null;
   const ok = d?.state === "ok" ? d : null;
@@ -225,13 +232,136 @@ export function FormSubmissionsReport() {
           <Link href={to("/integrations/donations")} className="text-sm font-medium text-green-700 hover:underline">
             Form sources
           </Link>
+          {canImport && ok && (
+            <button
+              type="button"
+              onClick={() => setImporting(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50"
+            >
+              <Upload size={14} /> Import older history
+            </button>
+          )}
           <div className="ml-auto">
             <DateRangePicker value={dates} today={today} onChange={setDates} />
           </div>
         </div>
         {body}
       </main>
+      {importing && (
+        <ImportSheet
+          onClose={() => setImporting(false)}
+          onDone={() => {
+            clearCache();
+            setReloads((x) => x + 1);
+          }}
+        />
+      )}
     </>
+  );
+}
+
+const PART = 5000;
+
+// Import older history: an Engaging Networks export (a query-builder export
+// of transactions, with the same column names as the nightly read). The
+// browser reads the file and sends only the form rows' kept cells, in parts;
+// each email becomes a supporter code on the server.
+function ImportSheet({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const [file, setFile] = useState<{ name: string; rows: EnRow[]; seen: number; utmColumns: boolean; problem: string | null } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  useEscape(onClose, !busy);
+
+  async function choose(f: File | undefined) {
+    setNote(null);
+    if (!f) return;
+    if (f.size > 50 * 1024 * 1024) return setNote({ ok: false, text: "That file is over 50 MB. Export a shorter date range." });
+    const read = readEnRows(await f.text());
+    const problem = read.missing.length
+      ? `The file has no ${read.missing.join(" or ")} column. Export transactions from Engaging Networks with their standard column names.`
+      : read.tooMany
+        ? "The file has more than 100,000 form submissions. Export a shorter date range."
+        : !read.rows.length
+          ? "No petitions, sign-ups or other form submissions in this file."
+          : null;
+    setFile({ name: f.name, rows: read.rows, seen: read.seen, utmColumns: read.utmColumns, problem });
+  }
+
+  async function run() {
+    if (!file || file.problem) return;
+    setBusy(true);
+    setNote(null);
+    let saved = 0;
+    let skipped = 0;
+    try {
+      for (let i = 0; i < file.rows.length; i += PART) {
+        const r = await fetch(api("/api/form-submissions/import"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ rows: file.rows.slice(i, i + PART), file: file.name, last: i + PART >= file.rows.length }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(typeof d.error === "string" ? d.error : "Couldn't import.");
+        saved += d.saved ?? 0;
+        skipped += d.skipped ?? 0;
+      }
+      setNote({ ok: true, text: `Imported ${n(saved)} form submissions${skipped ? `; ${n(skipped)} rows had no usable date and were skipped` : ""}.` });
+      onDone();
+    } catch (e) {
+      setNote({ ok: false, text: `${e instanceof Error ? e.message : "Couldn't import."}${saved ? ` ${n(saved)} were imported before that.` : ""}` });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/20" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
+      <div role="dialog" aria-modal="true" aria-label="Import older history" className="flex h-full w-full max-w-lg flex-col bg-white shadow-xl">
+        <div className="flex items-center justify-between border-b border-zinc-100 px-5 py-4">
+          <h2 className="text-base font-semibold text-zinc-900">Import older history</h2>
+          <button type="button" onClick={onClose} disabled={busy} aria-label="Close" className="rounded p-1 text-zinc-400 hover:bg-zinc-100">
+            <X size={18} />
+          </button>
+        </div>
+        <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4 text-sm">
+          <p className="text-zinc-600">
+            The nightly read only reaches back 31 days. For older months, export transactions from Engaging Networks (Data &amp; Reports, a query of
+            transactions, exported with the standard columns) and import the file here. Days already read count once. Names and addresses are never
+            read, and each email becomes a one-way supporter code.
+          </p>
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-zinc-300 px-4 py-3 text-zinc-700 hover:bg-zinc-50">
+            <Upload size={16} /> {file ? file.name : "Choose an export file"}
+            <input type="file" accept=".csv,.tsv,.txt,text/csv" className="sr-only" onChange={(e) => void choose(e.target.files?.[0])} />
+          </label>
+          {file?.problem && <p className="text-red-700">{file.problem}</p>}
+          {file && !file.problem && (
+            <p className="text-zinc-600">
+              {`${n(file.rows.length)} form submissions in ${n(file.seen)} rows.`}
+              {!file.utmColumns && " The file has no External Reference columns, so these can't be matched to campaigns by UTM."}
+            </p>
+          )}
+          {note && <p className={note.ok ? "text-green-700" : "text-red-700"}>{note.text}</p>}
+        </div>
+        <div className="flex items-center gap-2 border-t border-zinc-100 px-5 py-4">
+          <button
+            type="button"
+            onClick={() => void run()}
+            disabled={!file || !!file.problem || busy}
+            className="inline-flex items-center gap-2 rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
+          >
+            {busy ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />} Import
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={busy}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 

@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { asRoiRows, summarizeSubmissions, type StoredSubmission } from "@/lib/form-submissions";
-import { easternToIso, findEnRegion, parseEnExport, readEngagingNetworks } from "@/lib/engaging-networks";
+import { asRoiRows, readEnRows, summarizeSubmissions, type StoredSubmission } from "@/lib/form-submissions";
+import { formsReport } from "@/lib/form-report";
+import { easternToIso, enSubmission, findEnRegion, parseEnExport, readEngagingNetworks } from "@/lib/engaging-networks";
 
 const KEY = randomBytes(32);
 afterEach(() => vi.unstubAllGlobals());
@@ -122,5 +123,59 @@ describe("the Form submissions page", () => {
     expect(roi[0]).toMatchObject({ amount: 0, donor_key: "a", utm_source: "google", utm_campaign: "river" });
     expect(firstSeen.get("a")).toBe("2026-12-10");
     expect(firstSeen.has("b")).toBe(false);
+  });
+});
+
+describe("importing an export file", () => {
+  it("keeps only form rows' needed cells in the browser, and the server makes the same IDs as the nightly read", () => {
+    const read = readEnRows(csv);
+    expect(read).toMatchObject({ seen: 3, utmColumns: true, missing: [], tooMany: false });
+    expect(read.rows).toHaveLength(2);
+    expect(Object.keys(read.rows[0]).sort()).toEqual(["appeal", "created", "date", "email", "page", "pageId", "supporterId", "time", "type", "utm"]);
+    expect(JSON.stringify(read.rows)).not.toMatch(/Doe|Main St|Springfield/);
+    const fromImport = enSubmission(read.rows[0], KEY);
+    const fromApi = parseEnExport(csv, KEY).submissions[0];
+    expect(fromImport).toEqual(fromApi);
+  });
+
+  it("says which columns a file lacks", () => {
+    expect(readEnRows("Supporter ID,Campaign ID\n1,Page").missing).toEqual(["Campaign Type", "Campaign Date"]);
+  });
+});
+
+describe("form submissions on the report", () => {
+  const p = {
+    current: { start: "2026-11-01", end: "2026-11-30" },
+    previous: { start: "2026-10-01", end: "2026-10-31" },
+    lastYear: { start: "2025-11-01", end: "2025-11-30" },
+  };
+  const s = (day: string, o: Partial<StoredSubmission> = {}): StoredSubmission => ({
+    submitted_at: `${day}T12:00:00.000Z`,
+    form_kind: "petition",
+    page_name: "Save the River",
+    supporter_key: null,
+    new_supporter: false,
+    appeal_code: null,
+    utm_source: null,
+    utm_medium: null,
+    utm_campaign: null,
+    ...o,
+  });
+  const rows = [
+    s("2026-11-05", { supporter_key: "a", new_supporter: true, utm_source: "facebook", utm_medium: "paid_social", utm_campaign: "river" }),
+    s("2026-11-06", { supporter_key: "b", form_kind: "signup", page_name: "Newsletter" }),
+    s("2026-10-10", { supporter_key: "c" }),
+  ];
+
+  it("compares the month and works out cost per new supporter", () => {
+    const r = formsReport(rows, p, { current: [{ platform: "meta", grant: false, campaign: "River", spend: 50 }], previous: [], notes: [], currency: "USD" });
+    expect(r.current).toEqual({ submissions: 2, supporters: 2, newSupporters: 1 });
+    expect(r.previous).toEqual({ submissions: 1, supporters: 1, newSupporters: 0 });
+    expect(r.lastYear).toBeNull();
+    expect(r.kinds.map((k) => [k.label, k.submissions, k.previous])).toEqual([
+      ["Email sign-ups", 1, null],
+      ["Petitions", 1, 1],
+    ]);
+    expect(r.ads!.channels[0]).toMatchObject({ channel: "meta", spend: 50, donations: 1, costPerFirstTime: 50 });
   });
 });

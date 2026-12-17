@@ -15,6 +15,7 @@ import { adsDataEnd, pickScope, scopeCoverage } from "@/lib/google-ads-report";
 import { isNonprofit, profileOf } from "@/lib/onboarding";
 import { DonationsSetupError, donationCounts, donationRows, firstSeen } from "@/lib/donations-store";
 import { mainCurrency } from "@/lib/donation-report";
+import { FormsSetupError, submissionCount, submissionRows } from "@/lib/form-submissions-store";
 import {
   HISTORY_DAYS,
   addMonths,
@@ -28,6 +29,7 @@ import {
   valuesOf,
   type AdsDays,
   type DonationDays,
+  type FormDays,
   type Ga4Days,
   type GoalRow,
   type GoalsEdit,
@@ -52,6 +54,7 @@ type ViewOptions = {
 const needsGa4 = (v: { leads: number | null; sessions: number | null }) => v.leads != null || v.sessions != null;
 const needsAds = (v: { adsSpend: number | null; adsCpl: number | null }) => v.adsSpend != null || v.adsCpl != null;
 const needsDonations = (v: { raised?: number | null; newDonors?: number | null }) => v.raised != null || v.newDonors != null;
+const needsForms = (v: { formSubmissions?: number | null; newSupporters?: number | null }) => v.formSubmissions != null || v.newSupporters != null;
 
 export async function goalsView(o: ViewOptions): Promise<GoalsView> {
   const utcToday = todayUtc();
@@ -74,9 +77,10 @@ export async function goalsView(o: ViewOptions): Promise<GoalsView> {
   const row = goalsFor(o.rows, month);
   const goals = valuesOf(row);
   const scope = Array.isArray(accounts) ? adsScope(accounts, row?.currency ?? null) : null;
-  const [ads, donations] = await Promise.all([
+  const [ads, donations, forms] = await Promise.all([
     needsAds(goals) && firstDay(month) <= today && accounts ? readAdsDays(o.ownerId, accounts, scope, month) : null,
     needsDonations(goals) && firstDay(month) <= today ? readDonationDays(o.ownerId, o.client, month, row?.donationsCurrency ?? null) : null,
+    needsForms(goals) && firstDay(month) <= today ? readFormDays(o.ownerId, o.client, month) : null,
   ]);
 
   return {
@@ -87,7 +91,7 @@ export async function goalsView(o: ViewOptions): Promise<GoalsView> {
     updatedBy: row?.updatedBy ?? null,
     updatedAt: row?.updatedAt ?? null,
     currency: row?.currency ?? (scope && !("note" in scope) ? scope.currency || null : null),
-    lines: goalLines(goals, month, today, ga4 ? ga4Days(ga4, month, today) : null, ads, donations),
+    lines: goalLines(goals, month, today, ga4 ? ga4Days(ga4, month, today) : null, ads, donations, forms),
     nonprofit: isNonprofit(profileOf(o.client)),
   };
 }
@@ -173,6 +177,43 @@ async function readDonationDays(ownerId: string, client: ClientRecord, month: st
     if (err instanceof DonationsSetupError) return { note: "Donations aren't set up in this app yet.", reason: "setup" };
     console.error("Goals: donations failed:", err instanceof Error ? err.message.slice(0, 200) : "unknown");
     return { note: "Donations couldn't load. Try again later.", reason: "error" };
+  }
+}
+
+// ---------- Form submissions (the app's stored submissions; days in UTC) ----------
+
+// Submissions and new supporters by day for the month, with the 8 weeks before
+// it. A new supporter counts once, on the day their record was created.
+async function readFormDays(ownerId: string, client: ClientRecord, month: string): Promise<FormDays | Unavailable> {
+  if (!isNonprofit(profileOf(client))) {
+    return { note: "Form goals are for nonprofit clients: add Nonprofit to the client's types on Onboarding.", reason: "setup" };
+  }
+  try {
+    if (!(await submissionCount(ownerId, client.id))) {
+      return { note: "Connect Engaging Networks (Integrations, Donations and forms) to track this goal.", reason: "setup" };
+    }
+    const start = firstDay(month);
+    const rows = await submissionRows(ownerId, client.id, addDays(start, -HISTORY_DAYS), lastDay(month));
+    const formSubmissions = new Map<string, number>();
+    const newSupporters = new Map<string, number>();
+    const counted = new Set<string>();
+    let earliest = start;
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      const day = String(r.submitted_at).slice(0, 10);
+      if (day < earliest) earliest = day;
+      formSubmissions.set(day, (formSubmissions.get(day) ?? 0) + 1);
+      const who = r.supporter_key ?? `anon:${i}`;
+      if (r.new_supporter && !counted.has(who)) {
+        counted.add(who);
+        newSupporters.set(day, (newSupporters.get(day) ?? 0) + 1);
+      }
+    }
+    return { through: addDays(todayUtc(), -1), historyFrom: earliest, formSubmissions, newSupporters };
+  } catch (err) {
+    if (err instanceof FormsSetupError) return { note: "Form submissions aren't set up in this app yet.", reason: "setup" };
+    console.error("Goals: form submissions failed:", err instanceof Error ? err.message.slice(0, 200) : "unknown");
+    return { note: "Form submissions couldn't load. Try again later.", reason: "error" };
   }
 }
 

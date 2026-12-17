@@ -30,6 +30,8 @@ import { isNonprofit, profileOf } from "@/lib/onboarding";
 import { DonationsSetupError, donationCounts, donationRows, firstSeen } from "@/lib/donations-store";
 import { adSpend } from "@/lib/donation-ads";
 import { donationsReport, mainCurrency, type ReportDonations } from "@/lib/donation-report";
+import { FormsSetupError, submissionCount, submissionRows } from "@/lib/form-submissions-store";
+import { formsReport, type ReportForms } from "@/lib/form-report";
 import { bulkSocialPosts, contentSocialPosts, dayPosted, socialPostResults, type PostTotals } from "@/lib/social-report";
 import {
   BREAKDOWN_KEYS,
@@ -108,7 +110,7 @@ export async function loadReport(o: LoadOptions): Promise<LoadedReport | null> {
     return Number.isFinite(t) ? todayIn(zone, new Date(t)) : "";
   };
 
-  const [ga4Part, goals, gsc, ads, meta, posts, local, donations] = await Promise.all([
+  const [ga4Part, goals, gsc, ads, meta, posts, local, donations, forms] = await Promise.all([
     "ctx" in ga4 ? readGa4(ga4, periods, today, o.ai) : { section: ga4, drivers: null },
     readGoals(o, goalRowList, ga4),
     readGsc(conn, periods, today, o.ai),
@@ -117,6 +119,7 @@ export async function loadReport(o: LoadOptions): Promise<LoadedReport | null> {
     readPosts(o, "ctx" in ga4 ? ga4.ctx : null, periods, dayOf, bulk),
     readLocal(o),
     readDonations(o, periods),
+    readForms(o, periods),
   ]);
   return {
     report: {
@@ -132,6 +135,7 @@ export async function loadReport(o: LoadOptions): Promise<LoadedReport | null> {
       posts,
       local,
       ...(donations ? { donations } : {}),
+      ...(forms ? { forms } : {}),
     },
     extras: { drivers: ga4Part.drivers, queries: gsc.queries, pages: gsc.pages },
   };
@@ -546,6 +550,30 @@ async function readDonations(o: LoadOptions, p: ReportPeriods): Promise<ReportDo
     if (err instanceof DonationsSetupError) return issue("setup", "Donations aren't set up in this app yet.");
     console.error("Report: donations failed:", errText(err));
     return issue("error", "Donations couldn't load. Try again.");
+  }
+}
+
+// ---------- Form submissions (nonprofit clients) ----------
+
+// The app's stored submissions (no CRM request) and the synced Google Ads and
+// Meta spend for cost per sign-up. Undefined for a client that isn't a
+// nonprofit, so the report leaves forms out.
+async function readForms(o: LoadOptions, p: ReportPeriods): Promise<ReportForms | SourceIssue | undefined> {
+  if (!isNonprofit(profileOf(o.client))) return undefined;
+  try {
+    if (!(await submissionCount(o.ownerId, o.client.id))) return issue("no_accounts", "No form submissions are connected for this client.");
+    const [older, recent, now, before] = await Promise.all([
+      submissionRows(o.ownerId, o.client.id, p.lastYear.start, p.lastYear.end),
+      submissionRows(o.ownerId, o.client.id, p.previous.start, p.current.end),
+      adSpend(o.ownerId, o.client.id, p.current.start, p.current.end, null),
+      adSpend(o.ownerId, o.client.id, p.previous.start, p.previous.end, null),
+    ]);
+    const hasAds = now.google || now.meta || now.notes.length > 0;
+    return formsReport([...older, ...recent], p, hasAds ? { current: now.rows, previous: before.rows, notes: now.notes, currency: now.currency } : null);
+  } catch (err) {
+    if (err instanceof FormsSetupError) return issue("setup", "Form submissions aren't set up in this app yet.");
+    console.error("Report: form submissions failed:", errText(err));
+    return issue("error", "Form submissions couldn't load. Try again.");
   }
 }
 

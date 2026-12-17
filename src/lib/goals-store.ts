@@ -23,6 +23,8 @@ const COLUMNS = "client_id, month, leads, sessions, ads_spend, ads_cpl, currency
 // The donation goals (migration 20270104_goals_donations.sql); read without
 // them until it runs.
 const DONATION_COLUMNS = "raised, new_donors, donations_currency";
+// The form goals (migration 20270106_goals_forms.sql).
+const FORM_COLUMNS = "form_submissions, new_supporters";
 const missingColumn = (e: { code?: string } | null) => ["42703", "PGRST204"].includes(e?.code ?? "");
 
 type DbRow = {
@@ -38,6 +40,8 @@ type DbRow = {
   raised?: number | string | null;
   new_donors?: number | string | null;
   donations_currency?: string | null;
+  form_submissions?: number | string | null;
+  new_supporters?: number | string | null;
 };
 
 // bigint and numeric columns may arrive as strings.
@@ -56,6 +60,8 @@ function toRow(r: DbRow): GoalRow {
     adsCpl: goal(r.ads_cpl),
     raised: goal(r.raised),
     newDonors: goal(r.new_donors),
+    formSubmissions: goal(r.form_submissions),
+    newSupporters: goal(r.new_supporters),
     currency: r.currency,
     donationsCurrency: r.donations_currency ?? null,
     updatedBy: r.updated_by,
@@ -68,7 +74,11 @@ export async function goalRowsByClient(ownerId: string, clientIds: string[]): Pr
   const out = new Map<string, GoalRow[]>();
   if (!clientIds.length) return out;
   const admin = createAdminClient();
-  let columns = `${COLUMNS}, ${DONATION_COLUMNS}`;
+  // Every column, else without the form goals', else without the donation
+  // goals' too (whichever migrations haven't run).
+  const tiers = [`${COLUMNS}, ${DONATION_COLUMNS}, ${FORM_COLUMNS}`, `${COLUMNS}, ${DONATION_COLUMNS}`, COLUMNS];
+  let tier = 0;
+  let columns = tiers[0];
   for (let from = 0; ; from += 1000) {
     const read = () =>
       admin
@@ -80,8 +90,8 @@ export async function goalRowsByClient(ownerId: string, clientIds: string[]): Pr
         .order("month")
         .range(from, from + 999);
     let { data, error } = await read();
-    if (missingColumn(error) && columns !== COLUMNS) {
-      columns = COLUMNS;
+    while (missingColumn(error) && tier < tiers.length - 1) {
+      columns = tiers[++tier];
       ({ data, error } = await read());
     }
     check(error);
@@ -113,6 +123,7 @@ export async function saveGoalRow(
   donationsCurrency: string | null = null
 ): Promise<boolean> {
   const donation = values.raised != null || values.newDonors != null;
+  const form = values.formSubmissions != null || values.newSupporters != null;
   const core = {
     leads: values.leads,
     sessions: values.sessions,
@@ -122,18 +133,22 @@ export async function saveGoalRow(
     updated_by: by,
     updated_at: new Date().toISOString(),
   };
-  const all = {
+  const withDonations = {
     ...core,
     raised: values.raised ?? null,
     new_donors: values.newDonors ?? null,
     donations_currency: values.raised != null ? donationsCurrency : null,
   };
-  // Before the donation goals' migration runs, a save without them still goes through.
+  const all = { ...withDonations, form_submissions: values.formSubmissions ?? null, new_supporters: values.newSupporters ?? null };
+  // Before a goals migration runs, a save without its goals still goes through.
+  const tiers: Record<string, unknown>[] = [all];
+  if (!form) tiers.push(withDonations);
+  if (!form && !donation) tiers.push(core);
   const table = () => createAdminClient().from("client_goals");
   if (expected === null) {
     const insert = (fields: Record<string, unknown>) => table().insert({ owner_id: ownerId, client_id: clientId, month: `${month}-01`, ...fields });
-    let { error } = await insert(all);
-    if (missingColumn(error) && !donation) ({ error } = await insert(core));
+    let { error } = await insert(tiers[0]);
+    for (let i = 1; missingColumn(error) && i < tiers.length; i++) ({ error } = await insert(tiers[i]));
     // Someone saved this month first.
     if (error?.code === "23505") return false;
     check(error);
@@ -141,8 +156,8 @@ export async function saveGoalRow(
   }
   const update = (fields: Record<string, unknown>) =>
     table().update(fields).eq("owner_id", ownerId).eq("client_id", clientId).eq("month", `${month}-01`).eq("updated_at", expected).select("client_id");
-  let { data, error } = await update(all);
-  if (missingColumn(error) && !donation) ({ data, error } = await update(core));
+  let { data, error } = await update(tiers[0]);
+  for (let i = 1; missingColumn(error) && i < tiers.length; i++) ({ data, error } = await update(tiers[i]));
   check(error);
   return Boolean(data?.length);
 }

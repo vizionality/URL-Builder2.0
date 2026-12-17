@@ -9,7 +9,8 @@ paths:
 ### Monthly goals (Clients page and dashboard)
 - Monthly targets per client, each optional: leads (GA4 key events, `detectKeyMetric`), sessions (GA4), Google Ads
   spend and Google Ads cost per lead (synced spend divided by synced conversions; lower is better), and for a
-  nonprofit client donations raised and new donors (from the app's stored donations, see `donations.md`; `source` in
+  nonprofit client donations raised and new donors (from the app's stored donations, see `donations.md`) and form
+  submissions and new supporters from forms (from the stored submissions, see `form-submissions.md`; `source` in
   `GOAL_INFO`). Pure logic in
   `lib/goals.ts` (unit-tested), the daily numbers in `lib/goals-progress.ts`, the editor, lines and card in
   `components/goals/`.
@@ -20,7 +21,9 @@ paths:
   `20270104_goals_donations.sql`: raised, new_donors and donations_currency, the currency most of the client's
   donations in the last year used when saved, `donationsCurrencyFor`) are optional in `GoalValues`, so rows and
   reports from before them still read; until the migration runs, reads and saves without a donation goal go
-  through without those columns.
+  through without those columns. The form goals (migration `20270106_goals_forms.sql`: form_submissions,
+  new_supporters) work the same way: reads try every column, then without the form goals', then without the
+  donation goals' too; a save without a goal whose columns are missing still goes through.
 - `GET /api/goals` (any team member who can see the client, not share links; `month` from 3 years back to a year
   ahead, default this month in the client's time zone: its GA4 property's, else its Google Ads accounts', else UTC):
   the goals in effect, the month they were set in and a line per goal; `edit=1` gives only what the editor needs.
@@ -44,6 +47,8 @@ paths:
   client ever; they pace at the month's own rate against the 8 weeks before, every weekday the same
   (`DONATION_PACE`), as donations come in bursts; on track and behind like leads. Without donations, or for a
   client that isn't a nonprofit, the goal says why; the raised line carries its own currency (`currency` on the line).
+  Form goals (`readFormDays`): submissions by day, and new supporters each counted once on the day they submitted
+  as new, paced like donations; without submissions the goal says to connect Engaging Networks.
 - Clients page: each card shows this month's goals with Edit goals, or Set monthly goals (analyst+);
   `/api/clients/overview` adds `goals` for clients with goals around this month. Dashboard: the Monthly goals card
-  (Edit goals for analyst+). The editor is a side sheet: a month picker, the goals (four, six for a nonprofit), Clear all.
+  (Edit goals for analyst+). The editor is a side sheet: a month picker, the goals (four, eight for a nonprofit), Clear all.

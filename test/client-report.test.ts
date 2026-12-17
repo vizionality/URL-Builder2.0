@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { donationsReport } from "@/lib/donation-report";
+import { formsReport } from "@/lib/form-report";
 import type { StoredDonation } from "@/lib/donations";
 import type { RangeRow } from "@/lib/explain";
 import type { GoalLine, GoalsView } from "@/lib/goals";
@@ -811,5 +812,24 @@ describe("donations on the report", () => {
     const issue = portalReport({ ...sampleReport(), donations: { state: "no_accounts", message: "No donations are connected or imported for this client." } });
     expect(issue.donations).toEqual({ state: "no_accounts", message: "Donation data isn't part of this report." });
     expect(portalReport(sampleReport())).not.toHaveProperty("donations");
+  });
+});
+
+describe("form submissions on the report's text, CSV and portal", () => {
+  const p = reportPeriods("2026-11", "2026-12-13")!;
+  const forms = formsReport(
+    [
+      { submitted_at: "2026-11-05T12:00:00.000Z", form_kind: "petition", page_name: "Save the River", supporter_key: "a", new_supporter: true, appeal_code: null, utm_source: null, utm_medium: null, utm_campaign: null },
+    ],
+    p,
+    null
+  );
+
+  it("tells Claude, fills the CSV and keeps setup messages from the client", () => {
+    const r: MonthlyReport = { ...sampleReport(), forms };
+    expect(reportDataText(r, { drivers: null, queries: null, pages: null })).toContain("Form submissions (petitions, sign-ups");
+    expect(reportCsv(r).some((x) => x.Section === "Form submissions" && x.Metric === "New supporters" && x["This month"] === "1")).toBe(true);
+    const issue = portalReport({ ...sampleReport(), forms: { state: "no_accounts", message: "No form submissions are connected for this client." } });
+    expect(issue.forms).toEqual({ state: "no_accounts", message: "Form submission data isn't part of this report." });
   });
 });
