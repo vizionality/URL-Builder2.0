@@ -55,8 +55,14 @@ $$;
 revoke all on function public.billing_access(uuid) from public, anon, authenticated;
 grant execute on function public.billing_access(uuid) to service_role;
 
--- Accounts that exist today keep working for free (comped). Untick comped for
--- an account to ask it to subscribe.
+-- Accounts from before the free trial, and those given a plan by hand, keep
+-- working for free (comped). Untick comped for an account to ask it to
+-- subscribe. Trial accounts are left out, so they subscribe like any new
+-- sign-up: the same rule as the app's (getPlanInfo, and TRIAL_START in
+-- src/lib/trial.ts, which a test keeps equal to the date here).
 insert into public.billing_accounts (user_id, comped)
-select id, true from auth.users
+select u.id, true
+from auth.users u
+left join public.user_plans p on p.user_id = u.id
+where coalesce(p.plan <> 'trial', u.created_at < '2026-12-17T00:00:00Z', true)
 on conflict (user_id) do nothing;

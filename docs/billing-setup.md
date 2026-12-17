@@ -37,8 +37,9 @@ Then redeploy.
 
 ## 6. In Supabase
 Run `supabase/migrations/20270109_billing.sql` in the SQL editor **before** adding `STRIPE_SECRET_KEY`. It marks
-every account that exists now as free (comped), so nobody is locked out. New sign-ups after that
-start the 30-day free trial, then keep the free plan until they subscribe.
+accounts from before the free trial (December 17, 2026), and any you gave a plan by hand, as free (comped), so nobody
+is locked out. Trial accounts aren't marked: like new sign-ups, they keep the free plan after their 30 days until they
+subscribe.
 
 ## Local test (test mode)
 1. Put the test secret key and test price IDs in `.env.local`.
