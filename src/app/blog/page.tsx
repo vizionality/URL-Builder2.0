@@ -46,7 +46,7 @@ export default function BlogIndexPage() {
       <main className="mx-auto max-w-3xl px-4 py-16 sm:px-6">
         <header className="mb-12">
           <h1 className="text-3xl font-bold tracking-tight text-zinc-900 sm:text-4xl">
-            The UTMBuilder Blog
+            The VizionIQ Blog
           </h1>
           <p className="mt-3 text-lg text-zinc-600">
             Practical guides on UTM tracking, campaign naming, and making sense

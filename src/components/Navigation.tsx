@@ -97,10 +97,7 @@ function Logo() {
       <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-green-600 font-bold text-white">
         V
       </div>
-      <div>
-        <p className="text-sm font-semibold leading-tight text-zinc-900">VizionIQ</p>
-        <p className="text-xs leading-tight text-zinc-500">Campaign Tracker</p>
-      </div>
+      <p className="text-sm font-semibold leading-tight text-zinc-900">VizionIQ</p>
     </div>
   );
 }
@@ -219,14 +216,7 @@ export function MobileTabBar() {
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-green-600 text-sm font-bold text-white">
             V
           </div>
-          <div>
-            <p className="text-sm font-semibold leading-tight text-zinc-900">
-              VizionIQ
-            </p>
-            <p className="text-[10px] leading-tight text-zinc-500">
-              Campaign Tracker
-            </p>
-          </div>
+          <p className="text-sm font-semibold leading-tight text-zinc-900">VizionIQ</p>
         </div>
         <button
           type="button"

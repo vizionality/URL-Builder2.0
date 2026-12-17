@@ -10,7 +10,7 @@ import { BlogTeaser } from "@/components/marketing/BlogTeaser";
 
 export const metadata: Metadata = {
   title: {
-    absolute: "UTMBuilder: Build, standardize & track campaign URLs",
+    absolute: "VizionIQ: Build, standardize & track campaign URLs",
   },
   description:
     "Create consistent UTM campaign URLs in seconds, build them in bulk, standardize naming, and track performance with real GA4 reporting.",
@@ -18,10 +18,10 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     url: "/",
-    title: "UTMBuilder: Build, standardize & track campaign URLs",
+    title: "VizionIQ: Build, standardize & track campaign URLs",
     description:
       "Create consistent UTM campaign URLs in seconds, build them in bulk, standardize naming, and track performance with real GA4 reporting.",
-    siteName: "UTMBuilder",
+    siteName: "VizionIQ",
   },
 };
 

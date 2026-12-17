@@ -26,7 +26,7 @@ function Cell({ value }: { value: boolean | string }) {
 
 export function ComparisonTable({
   rows,
-  ourLabel = "UTMBuilder",
+  ourLabel = "VizionIQ",
   theirLabel = "Basic single-link builders",
 }: {
   rows: ComparisonRow[];

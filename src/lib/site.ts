@@ -11,9 +11,8 @@ export const SITE_URL: string =
     ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
     : "http://localhost:3000");
 
-export const SITE_NAME = "UTMBuilder";
+export const SITE_NAME = "VizionIQ";
 
-export const SITE_TAGLINE = "Campaign Tracker";
 
 // Absolute URL helper for canonical links, sitemaps, and JSON-LD.
 export function absoluteUrl(path = "/"): string {

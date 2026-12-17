@@ -26,8 +26,8 @@ Standing rules from the owner, for every session:
   done or parked.
 
 ## Shared layout (match the mockups)
-- Left sidebar: green logo block "VizionIQ" (the letter V), subtitle "Campaign Tracker". The app, its welcome page and
-  the daily email are VizionIQ; the public marketing site and blog still say UTMBuilder (`SITE_NAME`).
+- Left sidebar: green logo block "VizionIQ" (the letter V), no subtitle. The app, the marketing site, the blog and the
+  daily email all say VizionIQ (`SITE_NAME`).
 - The app's AI is called VizionIQ in everything people see (buttons, messages, the Activity log, exports); never name
   the model. The privacy policy says "VizionIQ's AI, which runs on an AI model made by Anthropic". Code and specs may
   still say Claude.
@@ -122,7 +122,7 @@ true to the code in the same change, as this file was:
   SEARCHAPI_API_KEY: Competitor Ads (competitors' public ads through SearchApi; without it no ads are read).
   META_APP_ID, META_APP_SECRET, META_CONFIG_ID (the Login for Business configuration), META_REDIRECT_URI and
   META_TOKEN_KEY (encrypts the stored Meta token): Meta Ads, read-only.
-  RESEND_API_KEY and EMAIL_FROM (e.g. `UTMBuilder <digest@yourdomain.com>`, on a domain verified in Resend): the daily
+  RESEND_API_KEY and EMAIL_FROM (e.g. `VizionIQ <digest@yourdomain.com>`, on a domain verified in Resend): the daily
   email; without both, nothing is sent.
 
 ## Rules

@@ -121,7 +121,7 @@ function Content() {
         real one?&quot;
       </p>
 
-      <h2>How UTMBuilder hands you one source of truth</h2>
+      <h2>How VizionIQ hands you one source of truth</h2>
       <p>
         This is the precise mess the <Link href="/app">UTM Options</Link> and
         Campaign Creator features were built to end. You set your approved sources
@@ -152,7 +152,7 @@ export const post: BlogPost = {
   excerpt:
     "Five people, five spellings of facebook lined up like mugshots, and a report nobody trusts. Here is how to build a single source of truth for UTM tagging your whole team follows, without becoming the naming police.",
   datePublished: "2026-08-15",
-  author: "The UTMBuilder Team",
+  author: "The VizionIQ Team",
   readingTime: "6 min read",
   keywords: [
     "utm source of truth",

@@ -14,7 +14,7 @@ import { absoluteUrl, SITE_NAME } from "@/lib/site";
 
 const TITLE = "What a free UTM builder should actually include";
 const DESCRIPTION =
-  "Most single-link builders stop at generating one URL. Compare what you get with UTMBuilder at the free tier: bulk building, saved projects, shared naming, templates and CSV export. No signup to try.";
+  "Most single-link builders stop at generating one URL. Compare what you get with VizionIQ at the free tier: bulk building, saved projects, shared naming, templates and CSV export. No signup to try.";
 
 export const metadata: Metadata = {
   title: { absolute: TITLE },
@@ -60,7 +60,7 @@ export default function BestUtmBuilderLanding() {
         eyebrow="Compare"
         icon={Scale}
         title="What a free UTM builder should actually include"
-        subtitle="Most single-link builders stop at generating one URL. If you tag more than the occasional link, here is what to look for, and what you get with UTMBuilder at the free tier."
+        subtitle="Most single-link builders stop at generating one URL. If you tag more than the occasional link, here is what to look for, and what you get with VizionIQ at the free tier."
         bullets={[
           "Bulk building, not one link at a time",
           "Saved projects so links never get lost",
@@ -76,7 +76,7 @@ export default function BestUtmBuilderLanding() {
               Free tier, side by side
             </h2>
             <p className="mt-3 text-zinc-600">
-              How UTMBuilder compares with a basic single-link builder on the
+              How VizionIQ compares with a basic single-link builder on the
               things that matter once you are tagging at any real volume.
             </p>
           </div>
@@ -84,7 +84,7 @@ export default function BestUtmBuilderLanding() {
             <ComparisonTable rows={ROWS} />
           </div>
           <p className="mt-4 text-xs text-zinc-400">
-            Comparison reflects UTMBuilder&apos;s free tier and typical
+            Comparison reflects VizionIQ&apos;s free tier and typical
             single-link builders. Features and pricing of other tools vary.
           </p>
         </div>

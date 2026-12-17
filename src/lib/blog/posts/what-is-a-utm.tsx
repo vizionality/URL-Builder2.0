@@ -238,7 +238,7 @@ function Content() {
       </p>
       <p>
         That is exactly why we built{" "}
-        <Link href="/app">UTMBuilder</Link>. Set your approved sources, mediums,
+        <Link href="/app">VizionIQ</Link>. Set your approved sources, mediums,
         and campaign names once, then fire off consistent, correctly encoded
         links, one at a time or by the dozen, and your reports stay clean no
         matter who on the crew is doing the tagging. Buy the ticket, take the ride,
@@ -246,10 +246,10 @@ function Content() {
       </p>
       <BlogImage
         src="/blog/utm-builder.png"
-        alt="The UTM Builder in UTMBuilder showing a filled form and the generated, correctly encoded UTM URL with a Copy button"
+        alt="The UTM Builder in VizionIQ showing a filled form and the generated, correctly encoded UTM URL with a Copy button"
         width={2000}
         height={2162}
-        caption="The UTM Builder in UTMBuilder: fill a few fields, get a correctly encoded link, copy it in one click."
+        caption="The UTM Builder in VizionIQ: fill a few fields, get a correctly encoded link, copy it in one click."
       />
     </>
   );
@@ -263,7 +263,7 @@ export const post: BlogPost = {
   excerpt:
     "A UTM is a small, vicious string of text that rats out where your visitors came from. Here is what each parameter confesses, how to build one that does not fall apart, and the mistakes that gut most tracking.",
   datePublished: "2026-08-12",
-  author: "The UTMBuilder Team",
+  author: "The VizionIQ Team",
   readingTime: "6 min read",
   keywords: [
     "what is a utm",

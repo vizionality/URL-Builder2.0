@@ -105,7 +105,7 @@ function Content() {
 
       <h2>Keep the workflow, dump the wreckage</h2>
       <p>
-        The <Link href="/app">Bulk Builder</Link> in UTMBuilder is a
+        The <Link href="/app">Bulk Builder</Link> in VizionIQ is a
         spreadsheet-style grid on purpose, because that workflow is genuinely
         good and we are not too proud to admit it. The difference is that every
         row pulls from dropdowns of your saved sources and mediums, the encoding
@@ -134,7 +134,7 @@ export const post: BlogPost = {
   excerpt:
     "Broken CONCATENATE formulas, silent typos, a file that freezes at 2,000 rows, and five conflicting copies on five laptops. Here is why the UTM spreadsheet eats itself at scale, and how to keep the grid without the wreckage.",
   datePublished: "2026-08-16",
-  author: "The UTMBuilder Team",
+  author: "The VizionIQ Team",
   readingTime: "6 min read",
   keywords: [
     "utm spreadsheet",
