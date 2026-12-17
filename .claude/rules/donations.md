@@ -16,7 +16,8 @@ paths:
   column guessing, small readers, `summarizeDonations`) and `lib/donations-server.ts` (the donor code,
   `parseGivebutter`, `importedDonation`), unit-tested.
 - Data (migration `20270101_donations.sql`, RLS-no-policies, only `lib/donations-store.ts` queries them):
-  `donation_connections` (one per client and platform: the API key encrypted with AES-256-GCM and DONATIONS_KEY,
+  `donation_connections` (one per client and platform, givebutter, donorbox or bloomerang (migration
+  `20270103_donations_platforms.sql` widens the checks): the API key, for Donorbox its login email and key on two lines, encrypted with AES-256-GCM and DONATIONS_KEY,
   `lib/donations-key.ts`; status pending, ok, reconnect, error, rate_limited with the platform's HTTP code; who
   connected) and `donations` (per client, source givebutter or csv and the platform's ID: when, amount, currency,
   recurring, `donor_key`, the platform's campaign or appeal, utm_source, medium, campaign, content, term). Never
@@ -30,21 +31,42 @@ paths:
   query string. Refunded ones are removed. The field names are from Givebutter's docs and third-party mirrors,
   not yet a live response: Test and connect reports how many it read and how many carry UTMs.
   `lib/donations-sync.ts`: 400 days the first time, then the last 45. 401 or 403 means reconnect, 429 slow down.
-- Setup (`/c/<slug>/integrations/donations`, the Donations tile on Integrations): `GET /api/donations/connection`
-  (any team member: status and counts), `POST` (admins, JSON only, 6 a minute: `{ apiKey }` saves it and reads at
-  once, or `{ action: "sync" }`), `DELETE` (admins: deletes the key; donations stay). Activity
+- The platforms share `lib/donation-api.ts` (one GET with a timeout and no redirects, `PlatformError`: 401 or 403
+  auth, 429 rate) and `lib/donation-platforms.ts` (`readPlatform`, `testCredentials`: one page before credentials
+  are kept). Each platform's name, whether it needs a login, its key steps and whether it has UTMs are in
+  `PLATFORM_INFO` (`lib/donations.ts`; `credentialsProblem`, `packCredentials`).
+- Donorbox (`lib/donorbox.ts`, `parseDonorbox`, from Donorbox's API docs on GitHub): GET
+  `https://donorbox.org/api/v1/donations?date_from=&order=desc`, HTTP Basic with the organization's Donorbox login
+  email and API key (a paid Donorbox add-on), 100 a page up to 50 pages, newest first until a page is all older.
+  `amount` less `amount_refunded`; a full refund, or a status like refunded, failed or cancelled, takes it out.
+  `donation_date`, `currency`, `recurring`, `campaign.name`, `donor.email` (donor code), and `utm_source`,
+  `utm_medium`, `utm_campaign`, `utm_content`, `utm_term` on the donation.
+- Bloomerang (`lib/bloomerang.ts`, `parseBloomerang`; field names from third-party clients, as Bloomerang's own
+  docs weren't reachable: a live read is the check): GET `https://api.bloomerang.co/v2/transactions` with the
+  private key in `X-API-Key`, `type=Donation|RecurringDonationPayment|PledgePayment`, newest entered first, 50 a
+  page up to 100 pages (no date filter: it stops at a page all before the window). `Date` (a day), `Amount`,
+  `IsRefunded` Yes takes it out; no currency (the report's main one) and no UTMs: the campaign is the first
+  designation's appeal, else campaign, else fund name (from the designation, else looked up once by ID from
+  `/appeals`, `/campaigns`, `/funds`, best effort). Gifts carry the constituent's `AccountId`, not an email, so the
+  donor code is `donorKeyFromId` (HMAC of the platform and ID): Bloomerang donors match only among Bloomerang gifts.
+- Setup (`/c/<slug>/integrations/donations`, the Donations tile on Integrations; a card per platform):
+  `GET /api/donations/connection` (any team member: each platform's status, its newest key request link and the
+  counts per source), `POST` (admins, JSON only, 6 a minute: `{ platform, apiKey, login? }` tests the credentials
+  with one page, saves them and reads at once, or `{ platform, action: "sync" }`), `DELETE ?platform=` (admins:
+  deletes the key; donations stay). Activity
   `sources.donations_connected` / `_disconnected`.
 - Key request links (admins, the same page's "Or ask the client to paste it"; migration
   `20270102_donation_key_requests.sql`, RLS-no-policies, queried only in `lib/donations-store.ts`; until it runs the
-  page says to run it): `POST /api/donations/key-link` (JSON only, 10 a minute) makes a private link
+  page says to run it): `POST /api/donations/key-link` (JSON only, 10 a minute) (`{ platform }`) makes a private link
   `/connect/<token>` that the admin copies and sends the client themselves (the app never emails clients). The token
   (32 random bytes, base64url, `KEY_LINK_TOKEN_RE`) is in that answer only: the table keeps its SHA-256 hash
   (`keyLinkHash`), the client, who made it, when it expires (7 days), was used or cancelled (`keyLinkState`). A new
   link cancels the client's open one; `DELETE` cancels it. `GET /api/donations/connection` gives the newest link's
   state. The public page (`app/connect/[token]`, noindex, kept out of robots, `components/connect/ConnectDonations.tsx`)
-  shows the client's name, steps to create a Givebutter key and a box to paste it; `POST /api/connect/donations`
+  shows the client's name, the platform's steps to create a key and a box to paste it (and the login email for
+  Donorbox); `POST /api/connect/donations`
   (public, JSON only, the token's shape checked first, 5 a minute per address and link, 10 per link) reads one page
-  from Givebutter with the key first, so a wrong key doesn't use the link up, then marks the link used (only while
+  from the platform with the key first, so a wrong key doesn't use the link up, then marks the link used (only while
   open), saves the key encrypted as if its maker connected it, runs the first read and never shows the key again.
   Activity `sources.donations_key_link` (made, cancelled) and `sources.donations_connected` with `viaLink`.
 - CSV import (analysts, the page's Import a CSV): the browser reads the file (`readCsv`, the shared one-pass
@@ -61,5 +83,6 @@ paths:
   counted aside). Export (CSV of the campaigns).
 - Nightly: `/api/cron/donations` (vercel.json 10:45 UTC) reads each connection, least recently synced first, for
   about 45 seconds.
-- Not yet (backlog): Donorbox and Bloomerang connections, the webhook, cost per donor and ROAS against Google Ads
+- Not yet (backlog): matching Bloomerang appeals to campaigns by name, counting a gift once when a platform also
+  sends it into Bloomerang, the webhook, cost per donor and ROAS against Google Ads
   and Meta spend, Donations in Monthly goals, the monthly Report and Ad Grants Health.

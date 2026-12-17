@@ -71,11 +71,12 @@ stored, how it splits into PRs):
 3. Donations from nonprofit CRMs and donation platforms. Part 1 built (Dec 18): the Donations page (nonprofit
    clients), Givebutter read-only with the client's API key (nightly), CSV import with Givebutter, Donorbox and
    Bloomerang columns, donor codes instead of emails. Key request links (Dec 18): the client pastes their own key without an
-   account. The owner's first clients use Donorbox, Bloomerang and
-   Givebutter. Next: Donorbox (check a live response for UTMs first; its API may need a paid plan), Bloomerang
-   (no UTMs: match its campaigns and appeals by name), the webhook, then cost per donor and ROAS against Google Ads
-   and Meta, Monthly goals, the Report and Ad Grants Health. Givebutter can send donations into Bloomerang: count
-   each once.
+   account. Donorbox and Bloomerang connections (Dec 18): Donorbox with its login email and API key (a paid
+   Donorbox add-on) and its UTM fields; Bloomerang with a private key, gifts named by appeal, campaign or fund
+   (no UTMs). Both untested against a live account: check the first Test and connect of each (Bloomerang's field
+   names are from third-party clients). Next: match Bloomerang appeals to campaigns by name, the webhook, then
+   cost per donor and ROAS against Google Ads and Meta, Monthly goals, the Report and Ad Grants Health.
+   Givebutter or Donorbox can send donations into Bloomerang: count each once.
 4. Meta paid spend, read-only like Google Ads (LinkedIn later), so paid social shows beside the results. Part 1
    built (December 2026): connect Meta (Facebook Login for Business with ads_read and ads_management, used read-only, token encrypted) and pick each
    client's ad accounts on /integrations/meta-ads. Part 2 built: the nightly sync of daily campaign

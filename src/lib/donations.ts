@@ -5,7 +5,82 @@
 import { addDays } from "@/lib/dates";
 import { parseDelimited } from "@/lib/bulk-import";
 
-export type DonationSource = "givebutter" | "csv";
+// The donation platforms a client can connect (read-only, with an API key the
+// client creates), and what each needs.
+export const PLATFORMS = ["givebutter", "donorbox", "bloomerang"] as const;
+export type Platform = (typeof PLATFORMS)[number];
+export const isPlatform = (v: unknown): v is Platform => typeof v === "string" && (PLATFORMS as readonly string[]).includes(v);
+
+export type DonationSource = Platform | "csv";
+
+export type PlatformInfo = {
+  name: string;
+  // Donorbox signs in with the organization's Donorbox login email as well.
+  needsLogin: boolean;
+  // Where the client creates the key.
+  keySteps: string[];
+  // Whether its donations carry the UTM fields of the link the donor came from.
+  utms: boolean;
+};
+
+export const PLATFORM_INFO: Record<Platform, PlatformInfo> = {
+  givebutter: {
+    name: "Givebutter",
+    needsLogin: false,
+    keySteps: ["Sign in to Givebutter.", "Go to Settings, then Integrations, then API.", "Create a new API key and copy it."],
+    utms: true,
+  },
+  donorbox: {
+    name: "Donorbox",
+    needsLogin: true,
+    keySteps: [
+      "Sign in to Donorbox.",
+      "Go to Account, then API & Zapier Integration (API access is a paid Donorbox add-on).",
+      "Generate an API key and copy it. Donorbox shows it only once.",
+    ],
+    utms: true,
+  },
+  bloomerang: {
+    name: "Bloomerang",
+    needsLogin: false,
+    keySteps: ["Sign in to Bloomerang as an admin.", "Open your user settings (your name, then Settings), then API Key.", "Create a private API key and copy it."],
+    utms: false,
+  },
+};
+
+// The shape of a platform's API key as pasted (letters, digits and a few
+// separators), and of a Donorbox login email.
+export const API_KEY_RE = /^[A-Za-z0-9|._-]{16,400}$/;
+const LOGIN_RE = /^[^\s@:]+@[^\s@:]+$/;
+export const isLogin = (v: string) => v.length <= 320 && LOGIN_RE.test(v) && v.slice(v.indexOf("@")).includes(".");
+
+export type Credentials = { apiKey: string; login: string | null };
+
+// What's wrong with pasted credentials, or null.
+export function credentialsProblem(platform: Platform, c: { apiKey?: unknown; login?: unknown }): string | null {
+  const info = PLATFORM_INFO[platform];
+  const apiKey = typeof c.apiKey === "string" ? c.apiKey.trim() : "";
+  if (!API_KEY_RE.test(apiKey)) return `That doesn't look like a ${info.name} API key. Copy the whole key and paste it again.`;
+  if (info.needsLogin) {
+    const login = typeof c.login === "string" ? c.login.trim() : "";
+    if (!isLogin(login)) return `Add the email you sign in to ${info.name} with.`;
+  }
+  return null;
+}
+
+export function cleanCredentials(platform: Platform, c: { apiKey?: unknown; login?: unknown }): Credentials {
+  return {
+    apiKey: typeof c.apiKey === "string" ? c.apiKey.trim() : "",
+    login: PLATFORM_INFO[platform].needsLogin && typeof c.login === "string" ? c.login.trim() : null,
+  };
+}
+
+// Stored as one encrypted string: the key, or the login and the key on two lines.
+export const packCredentials = (c: Credentials) => (c.login ? `${c.login}\n${c.apiKey}` : c.apiKey);
+export function unpackCredentials(stored: string): Credentials {
+  const i = stored.indexOf("\n");
+  return i < 0 ? { apiKey: stored, login: null } : { apiKey: stored.slice(i + 1), login: stored.slice(0, i) };
+}
 
 export type Donation = {
   externalId: string;
@@ -107,10 +182,6 @@ export function guessColumns(header: string[]): Partial<Record<CsvField, number>
   }
   return out;
 }
-
-// The shape of a donation platform's API key as pasted (Givebutter's keys are
-// letters, digits and a few separators).
-export const API_KEY_RE = /^[A-Za-z0-9|._-]{20,400}$/;
 
 export const MAX_IMPORT_ROWS = 20_000;
 

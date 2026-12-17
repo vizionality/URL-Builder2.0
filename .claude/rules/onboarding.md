@@ -38,7 +38,7 @@ paths:
 ### Integrations (/integrations)
 - A tile per platform (icon, name, status) linking to its setup page: /integrations/google-analytics
   (GA4 connect, property, Reconnect), /integrations/search-console,
-  /integrations/google-ads, /integrations/meta-ads, /integrations/donations (Givebutter and CSV imports, see
+  /integrations/google-ads, /integrations/meta-ads, /integrations/donations (Givebutter, Donorbox, Bloomerang and CSV imports, see
   `donations.md`) and /integrations/attribution (the tracking snippet). OAuth start takes `?return=` to
   land back on the right page (or `?edit=1&next=`, a dashboard page of the client in `client=`: see Key event
   suggestions); a start without one clears any return page an abandoned consent left.
