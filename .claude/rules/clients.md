@@ -4,6 +4,9 @@ paths:
   - "src/lib/client-scope.ts"
   - "src/lib/client-redirect.ts"
   - "src/lib/plans.ts"
+  - "src/lib/trial.ts"
+  - "src/lib/trial-gate.ts"
+  - "src/app/**/locked/**"
   - "src/lib/team.ts"
   - "src/lib/roles.ts"
   - "src/lib/use-me.ts"
@@ -45,9 +48,25 @@ paths:
   needs a client and updates its row. Layouts and their history need a client too. Links use `useClientPath()`.
 - Sidebar `ClientSwitcher`: current client, search, switch to the same page for another client, and
   Add client (then straight to its GA4 property picker). `GET/POST /api/clients`.
-- Plans (`lib/plans.ts`, unit-tested; `user_plans` table, default 'business'): Business = 1 client and
+- Plans (`lib/plans.ts`, unit-tested; `user_plans` table, default 'business'): Trial and Business = 1 client and
   1 Google login, Agency = unlimited. Enforced in `POST /api/clients` and the OAuth callback
-  (`?ga4=plan_limit`). No billing yet: set a plan in Supabase.
+  (`?ga4=plan_limit`). No billing yet: set a plan in Supabase. `getPlanInfo` (`lib/google-accounts.ts`) reads it:
+  a row decides; with no row, an account made on or after `TRIAL_START` is a trial and an older one is business.
+- Free trial (`lib/trial.ts`, pure, unit-tested in `test/trial.test.ts`; migration `20270109_trial_plan.sql` lets a
+  row say 'trial' with an optional `trial_ends_at`, read with "*" so nothing needs it first): one calendar month from
+  sign-up (`trialEndFrom`). While it runs, the Dashboard's Google Analytics tab and its custom pages, Integrations'
+  Google Analytics setup and the UTM Builder (all four tabs) are open; once it ends, only the UTM Builder, which
+  is free. Clients, Account, sign-out and invites stay open. Everything else stays in the sidebar and the
+  dashboard's tab row greyed out with a lock (`trialNavOpen`, `trialTabOpen`, `PageTabs`' `isLocked`), leading to
+  `/locked?f=<feature>` (`app/(app)/locked/page.tsx`): the feature, the days left and Book a demo (`DEMO_URL`).
+  The sidebar shows the days left under the client switcher (`TrialNote`) and asks for no Content or Campaign
+  Plans counts; the dashboard leaves out the Monthly goals card. Enforced in the proxy (`lib/trial-gate.ts`, from
+  `lib/supabase/middleware.ts`): for a signed-in person on a path `trialAllows` doesn't open even in an ended trial,
+  it reads the account's plan (a team member's is the owner's; kept a minute per person; a failed read lets the
+  request through), then answers an API route 403 `trial_locked` or sends a page to /locked. `GET /api/me` gives
+  `plan` and `trial` (`endsAt`, `expired`, `daysLeft`; `trialOf` in `lib/use-me.ts`). To open everything for
+  someone: `insert into user_plans (user_id, plan) values ('<id>', 'business') on conflict (user_id) do update set
+  plan = excluded.plan;`
 - Several Google logins (`google_accounts`, migration `20260929_google_accounts_and_plans.sql`, which
   copies each user's login and points existing clients at it). Each client stores `google_account_id`
   (GA4) and `gsc_google_account_id` (Search Console); `getGa4Connection` reads with those logins.

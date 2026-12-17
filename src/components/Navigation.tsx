@@ -4,12 +4,13 @@ import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, UserRound, X } from "lucide-react";
+import { Lock, Menu, UserRound, X } from "lucide-react";
 import { isNavActive, NAV_ITEMS, navSections, type NavItem } from "@/lib/nav";
 import { splitClientPath } from "@/lib/client-slug";
 import { ClientSwitcher } from "@/components/clients/ClientSwitcher";
 import { currentClient, useClientList } from "@/lib/use-client-list";
-import { hasRole, useMe } from "@/lib/use-me";
+import { hasRole, trialOf, useMe } from "@/lib/use-me";
+import { lockedHref, trialNavOpen, type TrialState } from "@/lib/trial";
 import { atLeast } from "@/lib/roles";
 import { useContentAttention } from "@/lib/use-content-attention";
 import { usePlanAttention } from "@/lib/use-plan-attention";
@@ -30,8 +31,10 @@ function useVisibleItems(): NavItem[] {
 // commented on.
 function useBadges(): Record<string, number> {
   const me = useMe();
-  const content = useContentAttention(Boolean(me && (atLeast(me.role, "analyst") || me.canApproveContent)));
-  const plans = usePlanAttention(Boolean(me && atLeast(me.role, "analyst")));
+  // A trial has neither Content nor Campaign Plans, so it asks for neither count.
+  const full = Boolean(me && me.plan !== "trial");
+  const content = useContentAttention(full && Boolean(me && (atLeast(me.role, "analyst") || me.canApproveContent)));
+  const plans = usePlanAttention(full && Boolean(me && atLeast(me.role, "analyst")));
   return { "/content": content?.total ?? 0, "/campaign-plans": plans?.total ?? 0 };
 }
 
@@ -58,7 +61,9 @@ import { SignOutButton } from "@/components/auth/SignOutButton";
 // account's own pages and setup under a grey line (the same line as above the
 // profile). `bleed` is the container's side padding, so the line runs the full
 // width.
-function NavItems({ items, pathname, badges, bleed }: { items: NavItem[]; pathname: string; badges: Record<string, number>; bleed: string }) {
+// In a trial, an item the trial doesn't include stays in its place, greyed out with a lock, and leads to the
+// page that offers a demo (lib/trial.ts).
+function NavItems({ items, pathname, badges, bleed, trial }: { items: NavItem[]; pathname: string; badges: Record<string, number>; bleed: string; trial: TrialState | null }) {
   return (
     <>
       {navSections(items).map((group, i) => (
@@ -72,6 +77,20 @@ function NavItems({ items, pathname, badges, bleed }: { items: NavItem[]; pathna
           {group.items.map((item) => {
             const { href, active } = navLink(item, pathname);
             const Icon = item.icon;
+            if (trial && !trialNavOpen(item.href, trial.expired)) {
+              return (
+                <Link
+                  key={item.href}
+                  href={lockedHref(item.label)}
+                  title="Not in your free trial"
+                  className="flex items-center gap-3 rounded-lg px-3 py-1.5 text-sm font-medium text-zinc-400 transition-colors hover:bg-zinc-50"
+                >
+                  <Icon size={18} className="opacity-60" />
+                  {item.label}
+                  <Lock size={13} className="ml-auto" aria-label="Locked" />
+                </Link>
+              );
+            }
             return (
               <Link
                 key={item.href}
@@ -89,6 +108,22 @@ function NavItems({ items, pathname, badges, bleed }: { items: NavItem[]; pathna
         </div>
       ))}
     </>
+  );
+}
+
+// Days left in the trial, under the client switcher, with the way to the full VizionIQ.
+function TrialNote({ trial }: { trial: TrialState | null }) {
+  if (!trial) return null;
+  return (
+    <Link
+      href={lockedHref("Full VizionIQ")}
+      className="mt-2 block rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-xs text-green-800 hover:bg-green-100"
+    >
+      <span className="block font-semibold">
+        {trial.expired ? "Free trial ended" : `Free trial: ${trial.daysLeft} days left`}
+      </span>
+      <span className="block text-green-700">Book a demo to open everything</span>
+    </Link>
   );
 }
 
@@ -156,6 +191,7 @@ export function Sidebar({ profile }: { profile?: SidebarProfile }) {
   const pathname = usePathname();
   const items = useVisibleItems();
   const badges = useBadges();
+  const trial = trialOf(useMe());
   return (
     // Pinned to the window's height, so a long page scrolls past it instead of
     // stretching it (which left an empty column above the profile); the items
@@ -164,9 +200,10 @@ export function Sidebar({ profile }: { profile?: SidebarProfile }) {
       <Logo />
       <div className="px-3 pb-3">
         <ClientSwitcher />
+        <TrialNote trial={trial} />
       </div>
       <nav data-tour="nav" className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
-        <NavItems items={items} pathname={pathname} badges={badges} bleed="-mx-3 px-3" />
+        <NavItems items={items} pathname={pathname} badges={badges} bleed="-mx-3 px-3" trial={trial} />
       </nav>
       <div className="space-y-1 border-t border-zinc-200 px-3 py-3">
         <ProfileMenu profile={profile} />
@@ -183,6 +220,7 @@ export function MobileTabBar() {
   const pathname = usePathname();
   const items = useVisibleItems();
   const badges = useBadges();
+  const trial = trialOf(useMe());
   // The items something needs this person on, for a dot on the menu button.
   const waiting = items.filter((item) => (badges[item.href] ?? 0) > 0).map((item) => item.label);
   const [open, setOpen] = useState(false);
@@ -264,8 +302,9 @@ export function MobileTabBar() {
             <div className="space-y-1 p-3">
               <div className="pb-2">
                 <ClientSwitcher />
+                <TrialNote trial={trial} />
               </div>
-              <NavItems items={items} pathname={pathname} badges={badges} bleed="-mx-3 px-3" />
+              <NavItems items={items} pathname={pathname} badges={badges} bleed="-mx-3 px-3" trial={trial} />
             </div>
             <div className="space-y-1 border-t border-zinc-200 p-3">
               <Link

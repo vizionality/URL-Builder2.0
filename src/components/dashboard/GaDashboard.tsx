@@ -1211,7 +1211,7 @@ export function GaDashboard({
                 ),
                 ...tables,
                 // The client's monthly goals: their own dates, not on share links.
-                ...(readOnly ? {} : { goals: <GoalsCard slug={clientSlug} canEdit={hasRole(me, "analyst")} /> }),
+                ...(readOnly || me?.plan === "trial" ? {} : { goals: <GoalsCard slug={clientSlug} canEdit={hasRole(me, "analyst")} /> }),
                 ...Object.fromEntries(
                   extraParts(layout)
                     .filter((id) => !id.startsWith("sc.") && !isChartWidget(id))

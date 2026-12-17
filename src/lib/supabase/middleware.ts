@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { isCrossSiteWrite, isPortalRead } from "@/lib/request-guard";
 import { needsWelcome, WELCOME_DONE_COOKIE, WELCOME_NEXT_COOKIE, WELCOME_NEXT_SECONDS } from "@/lib/welcome";
+import { trialGate } from "@/lib/trial-gate";
 
 // Paths that an unauthenticated visitor is allowed to reach. "/" is the
 // public marketing landing page (the ad destination); "/blog" is the public,
@@ -144,6 +145,29 @@ export async function updateSession(request: NextRequest) {
       maxAge: WELCOME_NEXT_SECONDS,
     });
     return res;
+  }
+
+  // A trial account opens only what its trial includes (lib/trial.ts): an API route answers 403, a page goes to
+  // /locked, which offers a demo. Public paths and portal reads are never a trial's to lock.
+  if (user && !isPublicPath(pathname) && !portalApiCall) {
+    const gate = await trialGate(user.id, user.created_at, pathname);
+    if (!gate.allowed) {
+      if (pathname.startsWith("/api/")) {
+        return NextResponse.json(
+          {
+            error: gate.expired
+              ? "Your free trial has ended. Book a demo to open the full VizionIQ."
+              : "This is part of the full VizionIQ. Book a demo to open it.",
+            code: "trial_locked",
+          },
+          { status: 403 }
+        );
+      }
+      const url = request.nextUrl.clone();
+      url.pathname = "/locked";
+      url.search = "";
+      return redirectKeepingSession(url);
+    }
   }
 
   // IMPORTANT: return supabaseResponse to keep cookies in sync.

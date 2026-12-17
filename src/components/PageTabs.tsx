@@ -5,6 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useClientPath } from "@/lib/client-scope";
 import { splitClientPath } from "@/lib/client-slug";
+import { Lock } from "lucide-react";
+import { lockedHref } from "@/lib/trial";
 
 // One tab of a page's tab row; the current one is underlined in green.
 export function tabClass(active: boolean): string {
@@ -23,6 +25,7 @@ export function PageTabs({
   tour,
   extra,
   children,
+  isLocked,
 }: {
   label: string;
   tabs: readonly { href: string; label: string }[];
@@ -30,6 +33,8 @@ export function PageTabs({
   tour?: string;
   extra?: React.ReactNode;
   children?: React.ReactNode;
+  // A trial's tabs it doesn't include: greyed out with a lock, leading to the page that offers a demo.
+  isLocked?: (href: string) => boolean;
 }) {
   const pathname = splitClientPath(usePathname()).rest;
   const to = useClientPath();
@@ -52,7 +57,18 @@ export function PageTabs({
   return (
     <div className="flex items-end gap-1 border-b border-zinc-200 bg-white px-4 pt-2 sm:px-6">
       <nav ref={navRef} aria-label={label} data-tour={tour} className="flex items-end gap-1 overflow-x-auto">
-        {tabs.map((t) => (
+        {tabs.map((t) =>
+          isLocked?.(t.href) ? (
+            <Link
+              key={t.href}
+              href={lockedHref(t.label)}
+              title="Not in your free trial"
+              className="-mb-px inline-flex items-center gap-1 whitespace-nowrap border-b-2 border-transparent px-3 pb-2.5 pt-1 text-sm font-medium text-zinc-300 hover:text-zinc-400"
+            >
+              {t.label}
+              <Lock size={12} aria-label="Locked" />
+            </Link>
+          ) : (
           <Link
             key={t.href}
             href={to(t.href)}
@@ -61,7 +77,8 @@ export function PageTabs({
           >
             {t.label}
           </Link>
-        ))}
+          )
+        )}
         {extra}
       </nav>
       {children}

@@ -8,7 +8,8 @@ import { PageTabs, tabClass } from "@/components/PageTabs";
 import { api, useClientPath } from "@/lib/client-scope";
 import { splitClientPath } from "@/lib/client-slug";
 import { atLeast } from "@/lib/roles";
-import { hasRole, useMe } from "@/lib/use-me";
+import { hasRole, trialOf, useMe } from "@/lib/use-me";
+import { trialTabOpen } from "@/lib/trial";
 import {
   addPage,
   cleanPageName,
@@ -55,6 +56,7 @@ export function DashboardTabs({ locked }: { locked?: boolean } = {}) {
   const [stored, setPages] = useDashboardPages();
   const pages = cleanPages(stored);
   const me = useMe();
+  const trial = trialOf(me);
   const isAdmin = me ? atLeast(me.role, "admin") : false;
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -153,6 +155,7 @@ export function DashboardTabs({ locked }: { locked?: boolean } = {}) {
     <PageTabs
       label="Dashboard pages"
       tabs={BUILT_IN}
+      isLocked={trial ? (href) => !trialTabOpen(href, trial.expired) : undefined}
       extra={customActive && (
         <span className={tabClass(true)} aria-current="page">{customActive.name}</span>
       )}

@@ -70,7 +70,7 @@ true to the code in the same change, as this file was:
 - `goals.md`: Monthly goals (Clients page and dashboard).
 - `reports.md`: Reports (/reports): the monthly report, Claude's summary, print, the portal's monthly reports.
 - `onboarding.md`: Onboarding page (/onboarding) and Integrations (/integrations, Google OAuth).
-- `clients.md`: Clients (agency mode), the client portal, plans, team members and roles.
+- `clients.md`: Clients (agency mode), the client portal, plans and the free trial, team members and roles.
 - `auth.md`: Auth (sign-in, welcome step, proxy, headers) and the Account page.
 - `activity.md`: Activity log (/activity).
 - `notifications.md`: Notifications (the daily email).

@@ -2,13 +2,17 @@
 
 import { useEffect, useState } from "react";
 import { atLeast, type Role } from "@/lib/roles";
+import type { Plan } from "@/lib/plans";
+import type { TrialState } from "@/lib/trial";
 
 export type Me = {
   role: Role;
   clients: string[] | null;
   ownerEmail: string | null;
   email: string;
-  plan: "business" | "agency";
+  plan: Plan;
+  // Set for a trial account: when it ends and whether it has (lib/trial.ts).
+  trial?: TrialState | null;
   canApproveContent?: boolean;
 };
 
@@ -20,6 +24,11 @@ let cached: Promise<Me | null> | null = null;
 // loaded (and if it couldn't be), so a button they can't use never shows.
 export function hasRole(me: Me | null, min: Role): boolean {
   return me != null && atLeast(me.role, min);
+}
+
+// The trial, when the account is one (null until the person has loaded, and for any other plan).
+export function trialOf(me: Me | null): TrialState | null {
+  return me?.plan === "trial" ? (me.trial ?? { endsAt: "", expired: true, daysLeft: 0 }) : null;
 }
 
 export function useMe(): Me | null {

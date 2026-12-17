@@ -1,6 +1,7 @@
 // Connected Google logins (several per user in agency mode) and the user's plan.
 import { createAdminClient } from "@/lib/supabase/admin";
 import { parsePlan, type Plan } from "@/lib/plans";
+import { startsAsTrial, trialEndFrom, trialState, type TrialState } from "@/lib/trial";
 
 export type GoogleAccount = {
   id: string;
@@ -77,8 +78,31 @@ export async function markNeedsReconnect(userId: string, accountId: string, mess
     .eq("id", accountId);
 }
 
-export async function getPlan(userId: string): Promise<Plan> {
+export type PlanInfo = { plan: Plan; trial: TrialState | null };
+
+// The account's plan, and for a trial when it ends. A row in user_plans decides (a trial row ends at its
+// trial_ends_at, else a month after sign-up); with no row, an account made since trials began is a trial
+// (lib/trial.ts) and an older one is business. `createdAt`: the owner's sign-up time when the caller has it,
+// which saves reading it. Team members pass the owner's id: the owner's plan is theirs.
+export async function getPlanInfo(userId: string, createdAt?: string | null, now = Date.now()): Promise<PlanInfo> {
   const admin = createAdminClient();
-  const { data } = await admin.from("user_plans").select("plan").eq("user_id", userId).maybeSingle();
-  return parsePlan(data?.plan);
+  // "*" so the read keeps working before the trial migration adds trial_ends_at.
+  const { data, error } = await admin.from("user_plans").select("*").eq("user_id", userId).maybeSingle();
+  if (error) throw new Error(`Couldn't read the plan: ${error.message}`);
+  if (data && parsePlan(data.plan) !== "trial") return { plan: parsePlan(data.plan), trial: null };
+  let created = createdAt ?? null;
+  if (!data || !data.trial_ends_at) {
+    if (created === null) {
+      const { data: owner } = await admin.auth.admin.getUserById(userId);
+      created = owner?.user?.created_at ?? null;
+    }
+    if (!data && !startsAsTrial(created)) return { plan: "business", trial: null };
+  }
+  const endsAt = typeof data?.trial_ends_at === "string" ? data.trial_ends_at : trialEndFrom(created ?? "");
+  return { plan: "trial", trial: trialState(endsAt, now) };
+}
+
+// Just the plan. A failed read is business, as it always was here: the limits it guards are the old ones.
+export async function getPlan(userId: string): Promise<Plan> {
+  return (await getPlanInfo(userId).catch(() => null))?.plan ?? "business";
 }
