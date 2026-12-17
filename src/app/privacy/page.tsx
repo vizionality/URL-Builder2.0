@@ -571,8 +571,8 @@ export default function PrivacyPage() {
         </li>
       </ul>
       <p>
-        Your browser also stores a copy of your builder data and a few settings, such as chart choices and
-        whether you&rsquo;ve taken the tour, and, while the tab is open, the text of a document you imported
+        Your browser also stores a copy of your builder data and a few settings, such as chart choices,
+        whether you&rsquo;ve taken the tour and whether you chose the light or dark look, and, while the tab is open, the text of a document you imported
         into a campaign plan. The copy of your builder data is marked with a one-way code made from your
         account&rsquo;s ID: if someone else signs in on that browser, it&rsquo;s removed as soon as the app
         answers for them, and none of it is saved to their account. Changes that haven&rsquo;t saved to your

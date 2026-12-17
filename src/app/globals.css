@@ -170,3 +170,253 @@ body {
     height: auto !important;
   }
 }
+
+/* ---------- Dark mode (the signed-in app only) ----------
+   lib/theme.ts puts `dark` on <html> while an app page is open (ThemeSync);
+   the marketing site, portal, review and key request links never get it, and
+   printing always uses the light look (these rules are for the screen only).
+   The gray scale flips through Tailwind's own color variables, so every page
+   follows without dark: classes; the tints below (status boxes, links, chips)
+   are set one class at a time. A `.light-island` (the social post previews)
+   keeps the light look inside a dark page. */
+@media screen {
+  html.dark {
+    color-scheme: dark;
+    --background: #0e1012;
+    --foreground: #e4e6e9;
+    --color-zinc-50: #1a1c20;
+    --color-zinc-100: #23262b;
+    --color-zinc-200: #30343a;
+    --color-zinc-300: #464b53;
+    --color-zinc-400: #7d838c;
+    --color-zinc-500: #9ba1aa;
+    --color-zinc-600: #b4b9c1;
+    --color-zinc-700: #cdd1d7;
+    --color-zinc-800: #e2e5e9;
+    --color-zinc-900: #f1f3f5;
+    --color-zinc-950: #fafafa;
+  }
+  html.dark .light-island {
+    color-scheme: light;
+    --color-zinc-50: oklch(98.5% 0 none);
+    --color-zinc-100: oklch(96.7% 0.001 286.375);
+    --color-zinc-200: oklch(92% 0.004 286.32);
+    --color-zinc-300: oklch(87.1% 0.006 286.286);
+    --color-zinc-400: oklch(70.5% 0.015 286.067);
+    --color-zinc-500: oklch(55.2% 0.016 285.938);
+    --color-zinc-600: oklch(44.2% 0.017 285.786);
+    --color-zinc-700: oklch(37% 0.013 285.805);
+    --color-zinc-800: oklch(27.4% 0.006 286.033);
+    --color-zinc-900: oklch(21% 0.006 285.885);
+    --color-zinc-950: oklch(14.1% 0.005 285.823);
+  }
+
+  /* Charts (recharts draws its lines and labels with fixed colors). */
+  html.dark .recharts-cartesian-grid line {
+    stroke: #2a2e34;
+  }
+  html.dark .recharts-cartesian-axis-line,
+  html.dark .recharts-cartesian-axis-tick-line {
+    stroke: #3a3f47;
+  }
+  html.dark .recharts-cartesian-axis-tick-value,
+  html.dark .recharts-text,
+  html.dark .recharts-legend-item-text {
+    fill: #9ba1aa;
+  }
+  html.dark .recharts-default-tooltip {
+    background-color: #1a1c20 !important;
+    border-color: #30343a !important;
+  }
+  html.dark .recharts-tooltip-label {
+    color: #e4e6e9;
+  }
+  html.dark .recharts-tooltip-cursor {
+    fill: rgb(255 255 255 / 0.05);
+  }
+}
+
+/* The dark tints, as utilities with Tailwind's own weight (`:where` adds none),
+   so hover and other state classes on the same element still win. */
+@layer utilities {
+  @media screen {
+  /* Surfaces: white cards and panels become a raised dark gray. */
+  :where(html.dark) .bg-white:where(:not(.light-island, .light-island *)),
+  :where(html.dark) .hover\:bg-white:hover:where(:not(.light-island, .light-island *)) {
+    background-color: #16181b;
+  }
+  :where(html.dark) .bg-white\/80:where(:not(.light-island *)),
+  :where(html.dark) .bg-white\/90:where(:not(.light-island *)),
+  :where(html.dark) .bg-white\/95:where(:not(.light-island *)) {
+    background-color: rgb(22 24 27 / 0.9);
+  }
+  /* Near-black chips with white text (selected states) stay dark. */
+  :where(html.dark) .bg-zinc-900,
+  :where(html.dark) .bg-zinc-800 {
+    background-color: #3a3f47;
+  }
+  :where(html.dark) .bg-zinc-700,
+  :where(html.dark) .hover\:bg-zinc-700:hover,
+  :where(html.dark) .hover\:bg-zinc-800:hover {
+    background-color: #4a5059;
+  }
+  :where(html.dark) .bg-slate-900\/55 {
+    background-color: rgb(0 0 0 / 0.6);
+  }
+
+  /* Green (the accent): tinted boxes, borders and text. Buttons keep their color. */
+  :where(html.dark) .bg-green-50,
+  :where(html.dark) .bg-green-50\/30,
+  :where(html.dark) .bg-green-50\/40,
+  :where(html.dark) .bg-green-50\/50,
+  :where(html.dark) .bg-green-50\/60,
+  :where(html.dark) .hover\:bg-green-50:hover {
+    background-color: rgb(18 183 149 / 0.13);
+  }
+  :where(html.dark) .bg-green-100,
+  :where(html.dark) .hover\:bg-green-100:hover {
+    background-color: rgb(18 183 149 / 0.22);
+  }
+  :where(html.dark) .bg-green-200 {
+    background-color: rgb(18 183 149 / 0.32);
+  }
+  :where(html.dark) .border-green-100 {
+    border-color: rgb(18 183 149 / 0.22);
+  }
+  :where(html.dark) .border-green-200 {
+    border-color: rgb(18 183 149 / 0.35);
+  }
+  :where(html.dark) .border-green-300 {
+    border-color: rgb(18 183 149 / 0.5);
+  }
+  :where(html.dark) .divide-green-100 > :not(:last-child) {
+    border-color: rgb(18 183 149 / 0.22);
+  }
+  :where(html.dark) .ring-green-200 {
+    --tw-ring-color: rgb(18 183 149 / 0.35);
+  }
+  :where(html.dark) .text-green-700 {
+    color: #2fcaa9;
+  }
+  :where(html.dark) .text-green-800 {
+    color: #5fdfc3;
+  }
+  :where(html.dark) .text-green-900 {
+    color: #98ead7;
+  }
+  :where(html.dark) .text-green-950 {
+    color: #c6f4e9;
+  }
+
+  /* Amber (warnings). */
+  :where(html.dark) .bg-amber-50,
+  :where(html.dark) .bg-amber-50\/50,
+  :where(html.dark) .bg-amber-50\/60 {
+    background-color: rgb(245 158 11 / 0.13);
+  }
+  :where(html.dark) .bg-amber-100 {
+    background-color: rgb(245 158 11 / 0.22);
+  }
+  :where(html.dark) .bg-amber-200 {
+    background-color: rgb(245 158 11 / 0.32);
+  }
+  :where(html.dark) .border-amber-100,
+  :where(html.dark) .border-amber-200 {
+    border-color: rgb(245 158 11 / 0.35);
+  }
+  :where(html.dark) .border-amber-300 {
+    border-color: rgb(245 158 11 / 0.5);
+  }
+  :where(html.dark) .ring-amber-200 {
+    --tw-ring-color: rgb(245 158 11 / 0.35);
+  }
+  :where(html.dark) .text-amber-600,
+  :where(html.dark) .text-amber-700 {
+    color: #fbbf24;
+  }
+  :where(html.dark) .text-amber-800 {
+    color: #fcd34d;
+  }
+  :where(html.dark) .text-amber-900 {
+    color: #fde68a;
+  }
+  :where(html.dark) .text-amber-950 {
+    color: #fef3c7;
+  }
+
+  /* Red and rose (errors, refusals). Red buttons keep their color. */
+  :where(html.dark) .bg-red-50,
+  :where(html.dark) .bg-red-50\/60,
+  :where(html.dark) .hover\:bg-red-50:hover {
+    background-color: rgb(239 68 68 / 0.13);
+  }
+  :where(html.dark) .bg-red-100 {
+    background-color: rgb(239 68 68 / 0.22);
+  }
+  :where(html.dark) .bg-red-200 {
+    background-color: rgb(239 68 68 / 0.32);
+  }
+  :where(html.dark) .border-red-200 {
+    border-color: rgb(239 68 68 / 0.35);
+  }
+  :where(html.dark) .text-red-600 {
+    color: #f87171;
+  }
+  :where(html.dark) .text-red-700 {
+    color: #fca5a5;
+  }
+  :where(html.dark) .text-red-800 {
+    color: #fecaca;
+  }
+  :where(html.dark) .bg-rose-50,
+  :where(html.dark) .bg-rose-50\/40 {
+    background-color: rgb(244 63 94 / 0.13);
+  }
+  :where(html.dark) .border-rose-200,
+  :where(html.dark) .border-rose-300 {
+    border-color: rgb(244 63 94 / 0.38);
+  }
+  :where(html.dark) .ring-rose-200 {
+    --tw-ring-color: rgb(244 63 94 / 0.38);
+  }
+  :where(html.dark) .text-rose-600 {
+    color: #fb7185;
+  }
+  :where(html.dark) .text-rose-700 {
+    color: #fda4af;
+  }
+  :where(html.dark) .text-rose-800 {
+    color: #fecdd3;
+  }
+  :where(html.dark) .text-rose-900 {
+    color: #ffe4e6;
+  }
+
+  /* Sky and violet (information, a few labels). */
+  :where(html.dark) .bg-sky-50,
+  :where(html.dark) .bg-sky-50\/50 {
+    background-color: rgb(14 165 233 / 0.13);
+  }
+  :where(html.dark) .border-sky-200 {
+    border-color: rgb(14 165 233 / 0.38);
+  }
+  :where(html.dark) .ring-sky-200 {
+    --tw-ring-color: rgb(14 165 233 / 0.38);
+  }
+  :where(html.dark) .text-sky-600 {
+    color: #38bdf8;
+  }
+  :where(html.dark) .text-sky-700 {
+    color: #7dd3fc;
+  }
+  :where(html.dark) .text-sky-800 {
+    color: #bae6fd;
+  }
+  :where(html.dark) .text-sky-900 {
+    color: #e0f2fe;
+  }
+  :where(html.dark) .text-violet-700 {
+    color: #c4b5fd;
+  }
+  }
+}

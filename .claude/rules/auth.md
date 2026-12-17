@@ -55,4 +55,6 @@ paths:
 - Daily email card (`components/notifications/DailyEmailCard.tsx`): the person's own switch for the daily email (see
   Notifications), when the last one went out, Preview today's email (what it would say now, shown in a sandboxed
   frame) and Send it to me now (once email is set up). Notes say when the migration or the email settings are missing.
+- Appearance card: Light, Dark or Match my device (`ThemeToggle`; also in the sidebar under the profile and in the
+  phone menu), kept in this browser (see Shared layout in CLAUDE.md).
 - Reachable from a profile menu in the sidebar.

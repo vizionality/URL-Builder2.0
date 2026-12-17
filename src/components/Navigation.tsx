@@ -1,5 +1,6 @@
 "use client";
 
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -169,7 +170,10 @@ export function Sidebar({ profile }: { profile?: SidebarProfile }) {
       </nav>
       <div className="space-y-1 border-t border-zinc-200 px-3 py-3">
         <ProfileMenu profile={profile} />
-        <SignOutButton />
+        <div className="flex items-center justify-between gap-2">
+          <SignOutButton />
+          <ThemeToggle compact />
+        </div>
       </div>
     </aside>
   );
@@ -276,6 +280,9 @@ export function MobileTabBar() {
                 Account
               </Link>
               <SignOutButton className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-zinc-600 hover:bg-zinc-100 disabled:opacity-60" />
+              <div className="px-3 py-2">
+                <ThemeToggle />
+              </div>
             </div>
           </nav>
         </>

@@ -43,7 +43,12 @@ Standing rules from the owner, for every session:
 - Top header per page: title + subtitle left; Export and Save buttons right where the page has them (Save = green
   primary). A page with several views has a row of tabs under the header (`components/PageTabs.tsx`): the
   dashboard's pages and the UTM Builder's tabs.
-- Light theme, rounded cards, soft borders, subtle shadows, green accent. Mobile-friendly.
+- Light theme, rounded cards, soft borders, subtle shadows, green accent. Mobile-friendly. Dark mode for the signed-in
+  app only (Light, Dark or Match my device, the default, kept in the browser: `lib/theme.ts`, `ThemeSync` in the app
+  layout with an inline script so it never flashes, `ThemeToggle` in the sidebar, the phone menu and Account): the
+  gray scale flips through Tailwind's color variables and the tints are overridden per class in `globals.css`, at
+  Tailwind's weight so hover classes still win; screen only, so printing is light; the marketing site, portal,
+  review and key request links stay light; `.light-island` keeps a light look inside (the social post previews).
 
 ## Pages
 Builder and report pages are per client, under `/c/<slug>/` (see Clients); the paths below are relative to it.
