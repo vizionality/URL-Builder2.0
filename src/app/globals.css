@@ -421,18 +421,18 @@ body {
   }
 }
 
-/* The sign-in panel's rotating cards (components/auth/OfferingCards.tsx): the bar that fills for the current
-   pair. Its end shows the next, so this length is how long each stays; none with reduced motion, so nothing rotates. In a
+/* The sign-in panel's rotating cards (components/auth/OfferingCards.tsx): an unseen element's animation, whose end
+   shows the next set, so this length is how long each stays; none with reduced motion, so nothing rotates. In a
    layer, so the cards' pause classes win over it. */
 @keyframes offering-timer {
   from {
-    transform: scaleX(0);
+    opacity: 0;
   }
 }
 @layer components {
   @media (prefers-reduced-motion: no-preference) {
     .offering-timer {
-      animation: offering-timer 7s linear forwards;
+      animation: offering-timer 5s linear forwards;
     }
   }
 }
