@@ -6,7 +6,7 @@ import { DEMO_URL } from "@/lib/trial";
 import { SiteHeader } from "@/components/marketing/SiteHeader";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
 import { Integrations } from "@/components/marketing/Integrations";
-import { ProductShot, type ShotRegion, type ShotStop } from "@/components/marketing/ProductShot";
+import { ProductShot, type ShotStop } from "@/components/marketing/ProductShot";
 
 const DESCRIPTION =
   "VizionIQ checks your Google Ad Grant against the program's rules every night: click-through rate, conversions, grant use and account structure.";
@@ -24,23 +24,11 @@ export const metadata: Metadata = pageMetadata({
 // lib/ad-grants-structure.ts and lib/ad-grants-alerts.ts (see Ad Grants Health in .claude/rules/google-ads.md).
 // The screenshots are the app's own screen with an invented organization's sample data.
 
-// The screenshots' parts, in the order they appear, and where the pointer goes (fractions of each image).
-const HERO_PARTS: ShotRegion[] = [
-  { top: 0, bottom: 1, right: 0.16 },
-  { top: 0, bottom: 0.105, left: 0.16 },
-  { top: 0.105, bottom: 0.52, left: 0.16 },
-  { top: 0.52, bottom: 1, left: 0.16 },
-];
+// Where each screenshot's dot goes (fractions of the image).
 // "At risk this month", then December's click-through rate in the table.
 const HERO_POINTER: ShotStop[] = [
   { x: 0.243, y: 0.269, click: true },
   { x: 0.461, y: 0.707, click: true },
-];
-const STRUCTURE_PARTS: ShotRegion[] = [
-  { top: 0, bottom: 0.12 },
-  { top: 0.12, bottom: 0.55 },
-  { top: 0.55, bottom: 0.63 },
-  { top: 0.63, bottom: 1 },
 ];
 // "Show 3" under the Quality Score check, then "Mark as checked" on the website rules.
 const STRUCTURE_POINTER: ShotStop[] = [
@@ -186,7 +174,6 @@ export default function GoogleAdGrantHealthLanding() {
             width={2400}
             height={1392}
             priority
-            regions={HERO_PARTS}
             cursor={HERO_POINTER}
             alt="VizionIQ's Ad Grants Health page for a sample organization: click-through rate at risk this month at 4.90%, conversions recorded, grant use for the month, and a month by month table."
           />
@@ -260,7 +247,6 @@ export default function GoogleAdGrantHealthLanding() {
             src="/images/vizioniq/ad-grants-structure.webp"
             width={2000}
             height={2270}
-            regions={STRUCTURE_PARTS}
             cursor={STRUCTURE_POINTER}
             alt="The account structure checks for a sample grant account, with the keywords and campaigns to fix, and the checklist of rules to check by hand with when each is next due."
           />

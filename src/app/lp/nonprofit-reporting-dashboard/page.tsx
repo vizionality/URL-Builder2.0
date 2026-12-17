@@ -6,7 +6,7 @@ import { DEMO_URL } from "@/lib/trial";
 import { SiteHeader } from "@/components/marketing/SiteHeader";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
 import { Integrations } from "@/components/marketing/Integrations";
-import { ProductShot, type ShotRegion, type ShotStop } from "@/components/marketing/ProductShot";
+import { ProductShot, type ShotStop } from "@/components/marketing/ProductShot";
 
 const TITLE = "Nonprofit reporting dashboard";
 const DESCRIPTION =
@@ -27,16 +27,8 @@ export const metadata: Metadata = pageMetadata({
 // must be true of the app today; the feature rows match the agency site's checked list (its
 // lib/vizioniq-features.ts), and the screenshots are the app's own screens with an invented organization's data.
 
-// The hero screenshot's parts, in the order they appear, and where the pointer goes (fractions of the image):
-// the sidebar, the header and tabs, the filters, the summary cards, the chart. The pointer passes the AI Overview
-// tab, then clicks Ask VizionIQ on a card.
-const HERO_PARTS: ShotRegion[] = [
-  { top: 0, bottom: 1, right: 0.16 },
-  { top: 0, bottom: 0.14, left: 0.16 },
-  { top: 0.14, bottom: 0.26, left: 0.16 },
-  { top: 0.26, bottom: 0.51, left: 0.16 },
-  { top: 0.51, bottom: 1, left: 0.16 },
-];
+// Where the hero screenshot's dot goes (fractions of the image): past the AI Overview tab, then a click on Ask
+// VizionIQ on a card.
 const HERO_POINTER: ShotStop[] = [
   { x: 0.303, y: 0.118 },
   { x: 0.953, y: 0.451, click: true },
@@ -213,7 +205,6 @@ export default function NonprofitReportingDashboardLanding() {
             width={2400}
             height={1536}
             priority
-            regions={HERO_PARTS}
             cursor={HERO_POINTER}
             alt="VizionIQ's GA4 dashboard during the free trial, for a sample organization: views, users, sessions, engagement rate and key events, then users by month against last year. The sidebar shows the free trial's days left, with every page open."
           />
