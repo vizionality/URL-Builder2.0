@@ -33,7 +33,7 @@ describe("the home address", () => {
   });
 
   it("leaves the other public pages where they are", async () => {
-    for (const path of ["/sign-in", "/sign-up", "/blog", "/lp/utm-for-teams", "/privacy", "/terms"]) {
+    for (const path of ["/sign-in", "/sign-up", "/forgot-password", "/reset-password", "/blog", "/lp/utm-for-teams", "/privacy", "/terms"]) {
       expect((await visit(path)).headers.get("location"), path).toBeNull();
     }
   });

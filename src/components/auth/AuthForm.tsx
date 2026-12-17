@@ -1,21 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Turnstile, type TurnstileInstance } from "@marsidev/react-turnstile";
+import type { TurnstileInstance } from "@marsidev/react-turnstile";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { safeNextPath } from "@/lib/safe-redirect";
 import { TRIAL_DAYS } from "@/lib/trial";
+import { needsCaptcha, SecurityCheck } from "@/components/auth/SecurityCheck";
 
-const inputClass =
+export const inputClass =
   "w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500";
-const labelClass = "block text-sm font-medium text-zinc-700 mb-1";
-
-// Cloudflare Turnstile guards the email forms against bot signups (Supabase
-// verifies the token when CAPTCHA protection is on). Unset in local dev: no
-// widget and no token required.
-const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
+export const labelClass = "block text-sm font-medium text-zinc-700 mb-1";
 
 export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
   const searchParams = useSearchParams();
@@ -30,7 +26,6 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
   const [message, setMessage] = useState<string | null>(null);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const turnstile = useRef<TurnstileInstance | null>(null);
-  const needsCaptcha = Boolean(TURNSTILE_SITE_KEY);
   // Tokens are single use: clear and re-issue after every attempt.
   function resetCaptcha() {
     setCaptchaToken(null);
@@ -195,7 +190,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
             onChange={(e) => setEmail(e.target.value)}
           />
         </div>
-        <div>
+        <div className="relative">
           <label className={labelClass} htmlFor="password">
             Password
           </label>
@@ -210,25 +205,15 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
+          {/* After the field, so Tab goes from the email straight to the password. */}
+          {!isSignUp && (
+            <Link href="/forgot-password" className="absolute right-0 top-0 text-sm font-medium text-green-700 hover:underline">
+              Forgot password?
+            </Link>
+          )}
         </div>
 
-        {needsCaptcha && (
-          <Turnstile
-            ref={turnstile}
-            siteKey={TURNSTILE_SITE_KEY}
-            options={{ size: "flexible", theme: "light" }}
-            onSuccess={(t) => setCaptchaToken(t)}
-            onExpire={() => {
-              setCaptchaToken(null);
-              setError("The security check expired. It will refresh, then try again.");
-              turnstile.current?.reset();
-            }}
-            onError={() => {
-              setCaptchaToken(null);
-              setError("The security check couldn't load. Check your connection or disable blockers, then refresh.");
-            }}
-          />
-        )}
+        <SecurityCheck ref={turnstile} onToken={setCaptchaToken} onError={setError} />
 
         {error && <p className="text-sm text-red-600">{error}</p>}
         {message && <p className="text-sm text-green-700">{message}</p>}
