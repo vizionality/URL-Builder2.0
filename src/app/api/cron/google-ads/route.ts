@@ -4,6 +4,7 @@ import { adsUsage, syncAccounts } from "@/lib/google-ads";
 import { AdsSetupError, accountsToSync, pruneAdsCalls, pruneAudienceDaily, pruneImageDaily, pruneSearchTerms } from "@/lib/google-ads-store";
 import { MediaSetupError, pruneUnsavedUploads } from "@/lib/media-store";
 import { ActivitySetupError, pruneActivity } from "@/lib/activity-store";
+import { withoutEndedTrials } from "@/lib/trial-syncs";
 
 export const maxDuration = 60;
 export const dynamic = "force-dynamic";
@@ -15,7 +16,8 @@ export const dynamic = "force-dynamic";
 // night. First deletes request log rows older than 30 days, search-term,
 // image and audience result days older than 120, Media Library files a day old that no
 // saved image uses (for up to 5 seconds) and activity log entries older than
-// 2 years, so the cleanup runs even when the sync fails.
+// 2 years, so the cleanup runs even when the sync fails. Accounts whose free
+// trial has ended are skipped (lib/trial-syncs.ts).
 export async function GET(req: Request) {
   if (!process.env.CRON_SECRET) return NextResponse.json({ error: "CRON_SECRET is not set." }, { status: 500 });
   if (!cronAuthorized(req)) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
@@ -49,7 +51,7 @@ export async function GET(req: Request) {
     return null;
   });
   try {
-    const accounts = await accountsToSync();
+    const { rows: accounts, paused } = await withoutEndedTrials(await accountsToSync(), (a) => a.owner_id);
     const { outcomes, remaining } = await syncAccounts(accounts, "sync", 45_000);
     const summary = {
       pruned,
@@ -59,6 +61,7 @@ export async function GET(req: Request) {
       prunedUploads,
       prunedActivity,
       accounts: accounts.length,
+      pausedAfterTrial: paused,
       synced: outcomes.length,
       ok: outcomes.filter((o) => o.status === "ok").length,
       rows: outcomes.reduce((n, o) => n + o.rows, 0),

@@ -6,6 +6,7 @@ paths:
   - "src/lib/plans.ts"
   - "src/lib/trial.ts"
   - "src/lib/trial-gate.ts"
+  - "src/lib/trial-syncs.ts"
   - "src/app/**/locked/**"
   - "src/lib/team.ts"
   - "src/lib/roles.ts"
@@ -64,7 +65,9 @@ paths:
   `isLocked`), leading to `/locked?f=<feature>` (`app/(app)/locked/page.tsx`): what stays free and Book a demo
   (`DEMO_URL`, the agency site's book-a-call form). The sidebar shows the days left, or the free plan, under the
   client switcher (`TrialNote`); after the trial it asks for no Content or Campaign Plans counts and the dashboard
-  leaves out the Monthly goals card. Enforced in the proxy (`lib/trial-gate.ts`, from
+  leaves out the Monthly goals card. After the trial the nightly Google Ads, Meta and donations syncs skip the
+  account (`withoutEndedTrials`, `lib/trial-syncs.ts`, unit-tested; a failed plan read keeps it syncing); opening it
+  up starts them again the next night. Enforced in the proxy (`lib/trial-gate.ts`, from
   `lib/supabase/middleware.ts`): for a signed-in person on a path `trialAllows` doesn't open even in an ended trial,
   it reads the account's plan (a team member's is the owner's; kept a minute per person; a failed read lets the
   request through), then answers an API route 403 `trial_locked` or sends a page to /locked. `GET /api/me` gives

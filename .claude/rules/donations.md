@@ -101,7 +101,7 @@ paths:
   (Search)"); a name two ad campaigns share matches neither. They're counted (`byName`) and the card, the report and
   its summary say they're likely from the ads, not certain.
 - Nightly: `/api/cron/donations` (vercel.json 10:45 UTC) reads each connection, least recently synced first, for
-  about 45 seconds.
+  about 45 seconds, skipping accounts whose free trial has ended (`lib/trial-syncs.ts`).
 - Not yet (backlog): counting a gift once when a platform also
   sends it into Bloomerang, the webhook, cost per donor in the page's Export and Ad
   Grants Health. Monthly goals for raised and new donors: see `goals.md`. On the monthly Report: see `reports.md`.

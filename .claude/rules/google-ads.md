@@ -54,7 +54,8 @@ paths:
   criterion resource name Undo removes, status active / existing (already in Google Ads, never removed) / removed,
   who and when; one live row per campaign + keyword + match type). `google_ads_accounts` gains terms_backfilled_at,
   terms_deep_synced_at, terms_synced_at and terms_error.
-- Sync: Vercel Cron (`vercel.json`, 10:00 UTC) calls `/api/cron/google-ads` with `CRON_SECRET`. One searchStream per
+- Sync: Vercel Cron (`vercel.json`, 10:00 UTC) calls `/api/cron/google-ads` with `CRON_SECRET`. Accounts whose owner's free
+  trial has ended are skipped (`lib/trial-syncs.ts`), as the Meta Ads sync skips them. One searchStream per
   account: 90 days the first time, 30 days once a week (late conversions), otherwise the last 3 days; those days are
   replaced: the new rows are written first (`upsertInChunks`), then the rows of those days the run didn't write are
   deleted, so a run cut short keeps the earlier rows instead of leaving days empty (search terms and images too,
