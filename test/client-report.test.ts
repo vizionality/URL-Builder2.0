@@ -7,6 +7,7 @@ import {
   REPORT_SYSTEM_PROMPT,
   SUMMARY_MAX,
   adsSummary,
+  metaSummary,
   cleanSummary,
   clientIssue,
   dayByDay,
@@ -705,5 +706,58 @@ describe("the client portal", () => {
   it("names a printed report after the client and the month", () => {
     expect(printTitle("Acme Co", reportPeriods("2026-11", "2026-12-13")!)).toBe("Acme Co report, November 2026");
     expect(printTitle("  ", reportPeriods("2026-12", "2026-12-13")!)).toBe("Client report, December 2026 so far");
+  });
+});
+
+describe("Meta in the monthly report", () => {
+  const META = { spend: 0, impressions: 0, clicks: 0, linkClicks: 0, leads: 0, purchases: 0, purchaseValue: 0 };
+  const withMeta = (): MonthlyReport => ({
+    ...sampleReport(),
+    meta: {
+      state: "ok",
+      currency: "USD",
+      accounts: 1,
+      otherCurrencies: 0,
+      syncing: 0,
+      through: "2026-11-30",
+      current: { ...META, spend: 300, impressions: 20000, linkClicks: 500, leads: 15 },
+      previous: { ...META, spend: 200, impressions: 15000, linkClicks: 400, leads: 10 },
+      lastYear: null,
+      campaigns: [{ key: "9:1", name: "Spring leads", objective: "OUTCOME_LEADS", current: { ...META, spend: 300, leads: 15 }, previous: { ...META, spend: 200, leads: 10 } }],
+    },
+  });
+
+  it("sums the month, the month before and a year earlier", () => {
+    const periods = reportPeriods("2026-11", "2026-12-13")!;
+    const row = (date: string, spend: number, leads: number) => ({
+      ad_account_id: "9",
+      date,
+      campaign_id: "1",
+      campaign_name: "C",
+      objective: "OUTCOME_LEADS",
+      spend,
+      impressions: 100,
+      clicks: 5,
+      link_clicks: 4,
+      leads,
+      purchases: 0,
+      purchase_value: 0,
+    });
+    const s = metaSummary([row("2026-11-03", 10, 1), row("2026-10-03", 5, 2), row("2025-11-03", 7, 0)], periods, null);
+    expect([s.current.spend, s.previous?.spend, s.lastYear?.spend]).toEqual([10, 5, 7]);
+    expect(s.campaigns[0]).toMatchObject({ name: "C", previous: { spend: 5, leads: 2 } });
+    const late = metaSummary([row("2026-11-03", 10, 1)], periods, "2026-10-20");
+    expect([late.previous, late.lastYear]).toEqual([null, null]);
+  });
+
+  it("tells Claude, fills the CSV and keeps setup messages from the client", () => {
+    const text = reportDataText(withMeta(), { drivers: null, queries: null, pages: null });
+    expect(text).toContain("Meta ads, Facebook and Instagram (1 ad account, USD)");
+    expect(text).toContain("Spring leads (Leads): $300 spend ($200 the month before), 15 leads (10)");
+    const rows = reportCsv(withMeta());
+    expect(rows.some((r) => Object.values(r).includes("Meta Ads") && Object.values(r).includes("Leads"))).toBe(true);
+    const issue = portalReport({ ...sampleReport(), meta: { state: "waiting", message: "The client's Meta ad accounts are still on their first sync." } });
+    expect(issue.meta).toEqual({ state: "waiting", message: "Meta ads data isn't ready yet." });
+    expect(portalReport(sampleReport())).not.toHaveProperty("meta");
   });
 });

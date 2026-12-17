@@ -10,8 +10,8 @@ paths:
 <!-- Spec for Reports and the client portal's monthly reports, moved word for word from CLAUDE.md; loads when this code is read or edited. -->
 
 ### Reports (/c/<slug>/reports)
-- A client's month of results, to send them: GA4, the month's goals, Search Console, Google Ads and the posts that went
-  out, each against the month before and the same month a year earlier (while the month is under way, its days so far
+- A client's month of results, to send them: GA4, the month's goals, Search Console, Google Ads, Meta Ads and the
+  posts that went out, each against the month before and the same month a year earlier (while the month is under way, its days so far
   against the same days of both). Sidebar, Reporting (every role); `/reports` redirects to the client;
   `?month=YYYY-MM` opens a month (this month back 36 months; default last month). `components/reports/ClientReport.tsx`
   and `ReportSummary.tsx`; pure helpers in `lib/client-report.ts` (unit-tested), the reads in `lib/client-report-data.ts`.
@@ -29,6 +29,14 @@ paths:
   month (up to 100), each with GA4 sessions and key events by its utm_content from the day before it went out, and the
   UTM links built in the Bulk Builder in those days by campaign. A source that isn't set up is listed once at the end
   ("Not in this report"); one that fails says so with Try again, and such a report isn't kept in the browser's cache.
+- Meta Ads (after Google Ads; `readMeta` in `lib/client-report-data.ts`, `metaSummary`, `meta` on the report, optional
+  for reports cached before it): from the synced `meta_ads_campaign_daily` rows only (never a Meta request), like
+  Google Ads: the ad accounts in the currency most of them use, from the first day all of them have rows through
+  the day before the oldest sync (`metaDataEnd`), so the month before and a year earlier count as many days. Tiles:
+  spend, link clicks, leads, cost per lead, and purchases and ROAS when any of the three periods has purchases; the
+  campaigns with the most spend (objective, spend and its change, link clicks, leads, cost per lead). Claude's text
+  (`reportDataText`), the CSV (Meta Ads and Meta Ads campaigns rows) and the portal (`clientIssue` source `meta`)
+  include it; a client without linked ad accounts lists it under "Not in this report".
 - Google Maps (Home services clients only, after Google search): the latest "Your place on Google Maps" read from the
   SEO tab, whenever it was, with its date and area (`readLocal` in `lib/client-report-data.ts`, `local` on the report,
   never a SearchApi request): found on how many searches, best spot, rating and reviews, and each search's spot with

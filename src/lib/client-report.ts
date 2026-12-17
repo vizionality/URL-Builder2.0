@@ -42,6 +42,7 @@ import {
   type GoalsView,
 } from "@/lib/goals";
 import { EMPTY_BASE, deriveMetrics, formatMoney, type AdsBase, type AdsStoredRow } from "@/lib/google-ads-report";
+import { EMPTY_META, deriveMeta, objectiveLabel, type MetaBase, type MetaStoredRow } from "@/lib/meta-report";
 import { siteLabel, type GscItem, type GscTotals } from "@/lib/gsc-report";
 import { countDelta, networkName, postTitle, rateDelta, type Delta, type PostTotals, type SocialPost } from "@/lib/social-report";
 
@@ -468,6 +469,61 @@ export function adsSummary(rows: AdsStoredRow[], p: Pick<ReportPeriods, "current
   };
 }
 
+// ---------- Meta Ads ----------
+
+export type ReportMetaCampaign = { key: string; name: string; objective: string | null; current: MetaBase; previous: MetaBase | null };
+export type MetaSummary = { current: MetaBase; previous: MetaBase | null; lastYear: MetaBase | null; campaigns: ReportMetaCampaign[] };
+
+function addMeta(acc: MetaBase, r: MetaStoredRow): void {
+  acc.spend += n0(r.spend);
+  acc.impressions += n0(r.impressions);
+  acc.clicks += n0(r.clicks);
+  acc.linkClicks += n0(r.link_clicks);
+  acc.leads += n0(r.leads);
+  acc.purchases += n0(r.purchases);
+  acc.purchaseValue += n0(r.purchase_value);
+}
+
+// Like adsSummary, for the synced Meta rows.
+export function metaSummary(rows: MetaStoredRow[], p: Pick<ReportPeriods, "current" | "previous" | "lastYear">, dataStart: string | null, limit = TABLE_ROWS): MetaSummary {
+  const covered = (q: Period) => !dataStart || dataStart <= q.start;
+  const current = { ...EMPTY_META };
+  const previous = covered(p.previous) ? { ...EMPTY_META } : null;
+  const lastYear = covered(p.lastYear) ? { ...EMPTY_META } : null;
+  const campaigns = new Map<string, ReportMetaCampaign & { last: string }>();
+  for (const r of rows) {
+    const date = String(r.date).slice(0, 10);
+    if (dataStart && date < dataStart) continue;
+    if (lastYear && inPeriod(date, p.lastYear)) addMeta(lastYear, r);
+    const now = inPeriod(date, p.current);
+    const before = !!previous && inPeriod(date, p.previous);
+    if (!now && !before) continue;
+    if (now) addMeta(current, r);
+    if (before && previous) addMeta(previous, r);
+    const key = `${r.ad_account_id}:${r.campaign_id}`;
+    const name = r.campaign_name || `Campaign ${r.campaign_id}`;
+    let c = campaigns.get(key);
+    if (!c) {
+      c = { key, name, objective: r.objective, current: { ...EMPTY_META }, previous: previous ? { ...EMPTY_META } : null, last: date };
+      campaigns.set(key, c);
+    }
+    if (date >= c.last) Object.assign(c, { name, objective: r.objective, last: date });
+    if (now) addMeta(c.current, r);
+    if (before && c.previous) addMeta(c.previous, r);
+  }
+  const active = (b: MetaBase) => b.spend > 0 || b.impressions > 0 || b.linkClicks > 0 || b.leads > 0 || b.purchases > 0;
+  return {
+    current,
+    previous,
+    lastYear,
+    campaigns: [...campaigns.values()]
+      .filter((c) => active(c.current))
+      .sort((a, b) => b.current.spend - a.current.spend || b.current.linkClicks - a.current.linkClicks || a.name.localeCompare(b.name))
+      .slice(0, limit)
+      .map((c): ReportMetaCampaign => ({ key: c.key, name: c.name, objective: c.objective, current: c.current, previous: c.previous })),
+  };
+}
+
 // ---------- Posts and links ----------
 
 export type ReportPost = SocialPost & {
@@ -548,6 +604,16 @@ export type ReportAds = {
   through: string | null;
 } & AdsSummary;
 
+// Meta Ads, the same way as Google Ads (accounts, currency, sync coverage).
+export type ReportMeta = {
+  state: "ok";
+  currency: string;
+  accounts: number;
+  otherCurrencies: number;
+  syncing: number;
+  through: string | null;
+} & MetaSummary;
+
 export type ReportPosts = {
   // Content's posted drafts, or why they're missing (the Bulk Builder's
   // Social posts rows list either way).
@@ -569,6 +635,8 @@ export type MonthlyReport = {
   goals: GoalsView | null;
   gsc: ReportGsc | SourceIssue;
   ads: ReportAds | SourceIssue;
+  // Missing on reports cached before Meta was added.
+  meta?: ReportMeta | SourceIssue;
   posts: ReportPosts;
   // Home services clients: the latest Google Maps read (SEO tab's Refresh), whenever it was.
   local?: ReportLocal | null;
@@ -734,6 +802,41 @@ export function reportDataText(r: MonthlyReport, x: ReportExtras): string {
         return `${clean(c.name, 70)}: ${money(m.spend)} spend${b ? ` (${money(b.spend)} the month before)` : ""}, ${decimal(m.conversions)} conversions${b ? ` (${decimal(b.conversions)})` : ""}`;
       });
       lines.push(`- Campaigns with the most spend: ${list.join("; ")}`);
+    }
+  }
+
+  // Meta Ads
+  if (r.meta) {
+    lines.push("");
+    if (r.meta.state !== "ok") {
+      lines.push(`Meta ads (Facebook and Instagram): not available (${clean(r.meta.message, 160)}).`);
+    } else {
+      const a = r.meta;
+      const money = (v: number | null) => (v == null ? "n/a" : formatMoney(v, a.currency || null, "text"));
+      const behind = a.through && a.through < p.current.end ? `; synced data through ${formatDay(a.through)}, against the same days of the month before and a year earlier` : "";
+      const left =
+        (a.otherCurrencies ? `; ${a.otherCurrencies} linked ad account${a.otherCurrencies === 1 ? "" : "s"} in other currencies left out` : "") +
+        (a.syncing ? `; ${a.syncing} ad account${a.syncing === 1 ? "" : "s"} still on the first sync left out` : "");
+      lines.push(`Meta ads, Facebook and Instagram (${a.accounts} ad account${a.accounts === 1 ? "" : "s"}${a.currency ? `, ${a.currency}` : ""}${behind}${left}):`);
+      const now = deriveMeta(a.current);
+      const before = a.previous ? deriveMeta(a.previous) : null;
+      const ly = a.lastYear ? deriveMeta(a.lastYear) : null;
+      lines.push(compareLine("Spend", money(now.spend), before ? money(before.spend) : null, countDelta(now.spend, before?.spend ?? null), ly ? money(ly.spend) : null, countDelta(now.spend, ly?.spend ?? null)));
+      lines.push(compareLine("Link clicks", int(now.linkClicks), before ? int(before.linkClicks) : null, countDelta(now.linkClicks, before?.linkClicks ?? null), ly ? int(ly.linkClicks) : null, countDelta(now.linkClicks, ly?.linkClicks ?? null)));
+      lines.push(compareLine("Leads", decimal(now.leads), before ? decimal(before.leads) : null, countDelta(now.leads, before?.leads ?? null), ly ? decimal(ly.leads) : null, countDelta(now.leads, ly?.leads ?? null)));
+      lines.push(`- Cost per lead: ${money(now.costPerLead)}; ${before ? `${money(before.costPerLead)} the month before` : "no data the month before"}`);
+      if (now.purchases > 0 || (before?.purchases ?? 0) > 0) {
+        lines.push(compareLine("Purchases", decimal(now.purchases), before ? decimal(before.purchases) : null, countDelta(now.purchases, before?.purchases ?? null), ly ? decimal(ly.purchases) : null, countDelta(now.purchases, ly?.purchases ?? null)));
+        lines.push(`- Return on ad spend (purchase value / spend): ${now.roas == null ? "n/a" : now.roas.toFixed(2)}; ${before ? `${before.roas == null ? "n/a" : before.roas.toFixed(2)} the month before` : "no data the month before"}`);
+      }
+      if (a.campaigns.length) {
+        const list = a.campaigns.slice(0, 6).map((c) => {
+          const m = deriveMeta(c.current);
+          const b = c.previous ? deriveMeta(c.previous) : null;
+          return `${clean(c.name, 70)} (${objectiveLabel(c.objective)}): ${money(m.spend)} spend${b ? ` (${money(b.spend)} the month before)` : ""}, ${decimal(m.leads)} leads${b ? ` (${decimal(b.leads)})` : ""}`;
+        });
+        lines.push(`- Campaigns with the most spend: ${list.join("; ")}`);
+      }
     }
   }
 
@@ -906,6 +1009,32 @@ export function reportCsv(r: MonthlyReport): Record<string, string>[] {
     }
   }
 
+  if (r.meta?.state === "ok") {
+    const a = r.meta;
+    const cur = a.currency ? ` (${a.currency})` : "";
+    const now = deriveMeta(a.current);
+    const before = a.previous ? deriveMeta(a.previous) : null;
+    const ly = a.lastYear ? deriveMeta(a.lastYear) : null;
+    const each: [string, (m: ReturnType<typeof deriveMeta>) => string][] = [
+      [`Spend${cur}`, (m) => csvMoney(m.spend)],
+      ["Impressions", (m) => csvCount(m.impressions)],
+      ["Link clicks", (m) => csvCount(m.linkClicks)],
+      ["Leads", (m) => csvCount(m.leads)],
+      [`Cost per lead${cur}`, (m) => csvMoney(m.costPerLead)],
+      ["Purchases", (m) => csvCount(m.purchases)],
+      [`Purchase value${cur}`, (m) => csvMoney(m.purchaseValue)],
+    ];
+    const days = cut(a.through);
+    if (days) dates("Meta Ads", "All campaigns", days);
+    for (const [metric, f] of each) row("Meta Ads", "All campaigns", metric, f(now), before ? f(before) : "", ly ? f(ly) : "");
+    for (const c of a.campaigns) {
+      const m = deriveMeta(c.current);
+      const b = c.previous ? deriveMeta(c.previous) : null;
+      row("Meta Ads campaigns", c.name, `Spend${cur}`, csvMoney(m.spend), b ? csvMoney(b.spend) : "", "");
+      row("Meta Ads campaigns", c.name, "Leads", csvCount(m.leads), b ? csvCount(b.leads) : "", "");
+    }
+  }
+
   for (const post of r.posts.posts) {
     const name = `${post.day} ${networkName(post.network)}: ${postTitle(post)}`;
     row("Social posts", name, "Sessions", csvCount(post.results?.sessions), "", "");
@@ -936,9 +1065,9 @@ export function portalReportLink(origin: string, token: string, month: string): 
   return `${origin}/portal/${encodeURIComponent(token)}?report=${month}`;
 }
 
-export type ReportSource = "ga4" | "gsc" | "ads";
+export type ReportSource = "ga4" | "gsc" | "ads" | "meta";
 
-const SOURCE_NAMES: Record<ReportSource, string> = { ga4: "Website traffic", gsc: "Google search data", ads: "Google Ads data" };
+const SOURCE_NAMES: Record<ReportSource, string> = { ga4: "Website traffic", gsc: "Google search data", ads: "Google Ads data", meta: "Meta ads data" };
 
 // What the client reads when a source is missing (in a portal link or a
 // printed report): they can't open the Integrations page or reconnect Google,
@@ -968,6 +1097,7 @@ export function portalReport(r: MonthlyReport): MonthlyReport {
     goals: r.goals ? { ...r.goals, updatedBy: null, lines: clientGoalLines(r.goals.lines) } : null,
     gsc: r.gsc.state === "ok" ? r.gsc : clientIssue("gsc", r.gsc),
     ads: r.ads.state === "ok" ? r.ads : clientIssue("ads", r.ads),
+    ...(r.meta ? { meta: r.meta.state === "ok" ? r.meta : clientIssue("meta", r.meta) } : {}),
     posts: { ...r.posts, posts: r.posts.posts.map((p, i) => ({ ...p, id: `post-${i + 1}`, draftId: null })) },
   };
 }
