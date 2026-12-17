@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { Sidebar, MobileTabBar } from "@/components/Navigation";
 import { OnboardingTour } from "@/components/OnboardingTour";
 import { createClient } from "@/lib/supabase/server";
+import { ThemeSync } from "@/components/theme/ThemeSync";
+import { THEME_SCRIPT } from "@/lib/theme";
 
 export default async function AppLayout({
   children,
@@ -29,6 +31,9 @@ export default async function AppLayout({
 
   return (
     <div className="flex min-h-full">
+      {/* Before the app paints, so a dark page never flashes light. */}
+      <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      <ThemeSync />
       <Sidebar profile={profile} />
       <div className="flex min-h-screen flex-1 flex-col min-w-0">
         <MobileTabBar />

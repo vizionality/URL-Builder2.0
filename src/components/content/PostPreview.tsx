@@ -66,7 +66,8 @@ export function PostPreview({
   const more = li ? "see more" : "See more";
 
   return (
-    <div className={`w-full ${view === "phone" ? "max-w-[360px]" : "max-w-[555px]"} rounded-lg border border-zinc-200 bg-white text-zinc-900 shadow-sm`}>
+    // light-island: the preview keeps the networks' own light look in dark mode.
+    <div className={`light-island w-full ${view === "phone" ? "max-w-[360px]" : "max-w-[555px]"} rounded-lg border border-zinc-200 bg-white text-zinc-900 shadow-sm`}>
       <div className="flex items-start gap-2 px-3 pt-3">
         <span
           className={`flex h-10 w-10 shrink-0 items-center justify-center ${li ? "rounded-full bg-[#0A66C2]/10 text-[#0A66C2]" : "rounded-full bg-[#1877F2]/10 text-[#1877F2]"} text-sm font-semibold`}

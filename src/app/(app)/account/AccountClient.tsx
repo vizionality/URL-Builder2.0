@@ -1,5 +1,6 @@
 "use client";
 
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Header } from "@/components/Header";
@@ -260,6 +261,10 @@ export function AccountClient({ profile }: { profile: Profile }) {
         )}
 
         <DailyEmailCard email={profile.email} />
+
+        <Card title="Appearance" description="Light, dark, or match your device. Kept in this browser. Client portal links, review links and printed reports stay light.">
+          <ThemeToggle />
+        </Card>
 
         <Card
           title="Product tour"
