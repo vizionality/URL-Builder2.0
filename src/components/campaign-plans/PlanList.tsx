@@ -325,7 +325,7 @@ function PlanRow({ plan: p, href }: { plan: PlanListItem; href: string }) {
 type NewMode = "claude" | "import" | "blank" | "copy";
 
 const MODES: { mode: NewMode; label: string; hint: string }[] = [
-  { mode: "claude", label: "Draft with Claude", hint: "From a brief, in the format of a past plan" },
+  { mode: "claude", label: "Draft with VizionIQ", hint: "From a brief, in the format of a past plan" },
   { mode: "import", label: "Import a plan", hint: "A Word document or pasted text" },
   { mode: "blank", label: "A blank plan", hint: "Type in each campaign" },
   { mode: "copy", label: "A copy of a plan", hint: "Next year's version, or a variation" },
@@ -465,8 +465,8 @@ export function NewPlanSheet({
             <div className="space-y-1">
               <p className="text-xs text-zinc-500">
                 {mode === "claude"
-                  ? "Claude outlines the plan first: campaigns, ad groups and budgets, to check before it writes each ad group's keywords and ads. Takes up to a minute."
-                  : "Claude reads the plan's campaigns and ad groups first; its keywords and ads come next, on the plan itself. Takes up to a minute."}
+                  ? "VizionIQ outlines the plan first: campaigns, ad groups and budgets, to check before it writes each ad group's keywords and ads. Takes up to a minute."
+                  : "VizionIQ reads the plan's campaigns and ad groups first; its keywords and ads come next, on the plan itself. Takes up to a minute."}
               </p>
               <UsageLine usage={claude?.usage} />
             </div>

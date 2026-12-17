@@ -106,7 +106,7 @@ export function MetaAskAi({ ask, isAdmin, onClose }: { ask: MetaAsk; isAdmin: bo
         <div className="flex-1 space-y-4 overflow-y-auto px-4 py-3">
           {turns.length === 0 && (
             <div className="space-y-2">
-              <p className="text-sm text-zinc-600">The app gathers the synced Meta numbers (campaigns, placements, ages and regions) and Claude explains them.</p>
+              <p className="text-sm text-zinc-600">The app gathers the synced Meta numbers (campaigns, placements, ages and regions) and VizionIQ explains them.</p>
               {suggestions.map((s, i) => (
                 <button
                   key={s}

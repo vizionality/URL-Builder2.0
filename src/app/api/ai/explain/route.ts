@@ -91,14 +91,14 @@ function failure(err: unknown, signal: AbortSignal) {
 }
 
 function anthropicFailure(err: unknown): string {
-  if (err instanceof Anthropic.RateLimitError) return "Claude is busy right now. Try again in a minute.";
+  if (err instanceof Anthropic.RateLimitError) return "VizionIQ is busy right now. Try again in a minute.";
   if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) {
     console.error("Ask AI: Anthropic rejected the API key:", err.status);
     return "The server's AI key isn't working. An admin needs to check ANTHROPIC_API_KEY.";
   }
   if (err instanceof Anthropic.APIError) console.error("Ask AI: Anthropic error:", err.status, err.message.slice(0, 200));
   else console.error("Ask AI: answer failed:", err instanceof Error ? err.message.slice(0, 200) : "unknown");
-  return "Claude couldn't answer right now. Try again shortly.";
+  return "VizionIQ couldn't answer right now. Try again shortly.";
 }
 
 // One card's chat with the dashboard's filters (no GA4, no AI), oldest first,
@@ -280,7 +280,7 @@ export async function POST(request: Request) {
     const work = (async () => {
       send({ type: "numbers", explain: numbers });
       if (deadline - Date.now() < MIN_ANSWER_MS) {
-        send({ type: "error", error: "Gathering the numbers took too long to leave Claude time to answer. Try again." });
+        send({ type: "error", error: "Gathering the numbers took too long to leave VizionIQ time to answer. Try again." });
         return;
       }
       const anthropic = new Anthropic({ apiKey, maxRetries: 1, timeout: 45_000 });
@@ -308,7 +308,7 @@ export async function POST(request: Request) {
         // Cut off part way: count the most it can have used against the budget.
         const partial = s.currentMessage;
         if (partial) await save({ answer: "", status: "cut", model: partial.model || MODEL, usage: cutUsage(partial, MAX_TOKENS) });
-        send({ type: "error", error: outOfTime ? "Claude took too long to answer. Try again." : anthropicFailure(err) });
+        send({ type: "error", error: outOfTime ? "VizionIQ took too long to answer. Try again." : anthropicFailure(err) });
         return;
       } finally {
         clearTimeout(timer);
@@ -324,7 +324,7 @@ export async function POST(request: Request) {
       const status: AiAnswerRow["status"] = message.stop_reason === "refusal" ? "refused" : answer ? "ok" : "cut";
       const finalText = status === "ok" && message.stop_reason === "max_tokens" ? `${answer} (cut short)` : answer;
       const saved = await save({ answer: status === "ok" ? finalText : "", status, model: message.model || MODEL, usage: message.usage });
-      if (status === "refused") return send({ type: "error", error: "Claude declined to answer this one. Try asking it another way." });
+      if (status === "refused") return send({ type: "error", error: "VizionIQ declined to answer this one. Try asking it another way." });
       if (status === "cut") return send({ type: "error", error: "The AI ran out of room before answering. Try again." });
       const usage = isAdmin ? await monthUsage(me.id).catch(() => null) : null;
       // Answered but not saved: shown anyway (the next question can't follow on from it).

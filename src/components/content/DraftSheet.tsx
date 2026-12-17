@@ -298,7 +298,7 @@ export function DraftSheet({
           items={items}
           pillars={current && (current.generationId || current.pillars.length) ? current.pillars : null}
           brandPillars={voice.pillars}
-          pillarsNote="As Claude wrote it. Edits since aren't read again."
+          pillarsNote="As VizionIQ wrote it. Edits since aren't read again."
         />
 
         {canEdit && status === "posted" && (
@@ -421,7 +421,7 @@ export function DraftSheet({
                   {current.createdBy ? ` by ${current.createdBy}` : ""}
                   {current.generationId && (
                     <span className="ml-1 inline-flex items-center gap-0.5 text-xs text-violet-700">
-                      <Sparkles size={11} aria-hidden /> drafted by Claude
+                      <Sparkles size={11} aria-hidden /> drafted by VizionIQ
                     </span>
                   )}
                 </dd>

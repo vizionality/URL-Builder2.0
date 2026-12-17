@@ -139,7 +139,9 @@ export const MAX_GROUPS = 100;
 export const MAX_ADS = 20;
 export const MAX_LIST = 500;
 export const MAX_ASSETS = 100;
-export const MAX_PICKS = 4;
+// The most picked images a group keeps (the largest platform maximum,
+// `maxImagesFor` in campaign-plan-images.ts).
+export const MAX_PICKS = 20;
 export const PICK_WHY_CHARS = 200;
 export const TITLE_CHARS = 200;
 

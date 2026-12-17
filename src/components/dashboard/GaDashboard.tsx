@@ -865,7 +865,7 @@ export function GaDashboard({
           customPage
             ? (pageName ?? "Custom page")
             : aiOnly
-              ? "Traffic from AI assistants (ChatGPT, Perplexity, Gemini, Copilot, Claude, ...)"
+              ? "Traffic from AI assistants (ChatGPT, Perplexity, Gemini, Copilot, VizionIQ, ...)"
               : "GA4 performance overview"
         }
         actions={

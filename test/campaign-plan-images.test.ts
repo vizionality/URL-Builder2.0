@@ -12,6 +12,7 @@ import {
   pickTask,
   pickableGoogle,
   picksFromClaude,
+  maxImagesFor,
   takesImages,
   uploadLabel,
   type PlanImage,
@@ -113,12 +114,14 @@ describe("picks in the plan", () => {
       { ref: "g:1:2" },
       "not a pick",
     ]);
-    expect(picks).toHaveLength(MAX_PICKS);
+    expect(picks).toHaveLength(5);
     expect(picks![0]).toEqual({ id: "p1", ref: `u:${U1}`, name: "Patio set", why: "Spring light" });
     expect(picks![1].ref).toBe("g:123:456");
     expect(picks![1].name).toBe("Image");
     expect(picks![1].why.length).toBeLessThanOrEqual(200);
-    expect(picks!.map((p) => p.ref)).toEqual([`u:${U1}`, "g:123:456", `u:${U2}`, `u:${U3}`]);
+    expect(picks!.map((p) => p.ref)).toEqual([`u:${U1}`, "g:123:456", `u:${U2}`, `u:${U3}`, "g:1:2"]);
+    const many = cleanPicks(Array.from({ length: 30 }, (_, i) => ({ ref: `g:1:${i + 1}` })));
+    expect(many).toHaveLength(MAX_PICKS);
   });
 
   it("get ids unique across the plan", () => {
@@ -226,11 +229,11 @@ describe("what Claude is asked", () => {
     const p = plan([meta, pmax]);
     const task = pickTask({ plan: p, groups: pickGroups(p, ["g1", "g4"]), imageCount: 7, today: "2026-12-15" });
     expect(task).toContain("Pick images from the 7 images above for each ad group below. Today is 2026-12-15.");
-    expect(task).toContain('Ad group 1: the ad set "Patio sets" in the campaign "Spring Sale" (Meta: Leads)\n  Runs: 2027-03-01 to 2027-04-30\n  Locations: Phoenix, AZ');
+    expect(task).toContain('Ad group 1: the ad set "Patio sets" in the campaign "Spring Sale" (Meta: Leads)\n  Images to pick: 10 (the most this campaign type takes)\n  Runs: 2027-03-01 to 2027-04-30\n  Locations: Phoenix, AZ');
     expect(task).toContain("  Offer: 20% off patio sets");
     expect(task).toContain("  Images the plan asks for: A family dinner on a patio");
-    expect(task).toContain('Ad group 2: the asset group "All patio" in the campaign "PMax Spring" (Google Ads: Performance Max)\n  Runs: 2027-03-15 to 2027-04-30');
-    expect(task).toContain(`Pick up to ${MAX_PICKS} images`);
+    expect(task).toContain('Ad group 2: the asset group "All patio" in the campaign "PMax Spring" (Google Ads: Performance Max)\n  Images to pick: 20 (the most this campaign type takes)\n  Runs: 2027-03-15 to 2027-04-30');
+    expect(task).toContain("pick the number of images it lists (the most its campaign type takes)");
     expect(task).toContain('{"groups":[{"group":1,"picks":[{"image":7,"why":""}]}]}');
     expect(task).not.toMatch(/[\u2013\u2014]/);
     expect(PICKS_INTRO).not.toMatch(/[\u2013\u2014]/);
@@ -269,12 +272,23 @@ describe("what Claude picks", () => {
         ],
       },
       images,
-      ["g1", "g4"]
+      ["g1", "g4"],
+      [4, 10]
     );
     expect([...got.keys()]).toEqual(["g1", "g4"]);
     expect(got.get("g1")!.map((p) => p.ref)).toEqual([images[2].ref, images[0].ref, images[3].ref, images[4].ref]);
     expect(got.get("g1")![0]).toEqual({ id: "", ref: images[2].ref, name: "Image 3", why: "Green lawn, March light" });
     expect(got.get("g4")).toEqual([]);
+  });
+
+  it("caps each group at its campaign type's most", () => {
+    expect(maxImagesFor({ platform: "google", type: "pmax" })).toBe(20);
+    expect(maxImagesFor({ platform: "google", type: "display" })).toBe(15);
+    expect(maxImagesFor({ platform: "meta", type: "sales" })).toBe(10);
+    expect(maxImagesFor({ platform: "microsoft", type: "pmax" })).toBe(16);
+    const reply = { groups: [{ group: 1, picks: images.map((_, i) => ({ image: i + 1 })) }] };
+    expect(picksFromClaude(reply, images, ["g1"], [2]).get("g1")).toHaveLength(2);
+    expect(picksFromClaude(reply, images, ["g1"]).get("g1")).toHaveLength(6);
   });
 
   it("leaves out ad groups Claude didn't answer for, and reads nothing from a reply that isn't the shape asked", () => {

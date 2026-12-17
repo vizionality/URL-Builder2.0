@@ -61,7 +61,7 @@ export function DraftChecklist({
         <div className="rounded-md bg-zinc-50 px-3 py-2">
           <p className="flex items-center gap-1.5 text-xs font-medium text-zinc-600">
             <Sparkles size={13} className="text-violet-500" aria-hidden />
-            {"Messaging pillars (Claude's read)"}
+            {"Messaging pillars (VizionIQ's read)"}
           </p>
           {pillars.length ? (
             <div className="mt-1.5 flex flex-wrap gap-1.5">

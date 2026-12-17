@@ -45,14 +45,14 @@ function failure(err: unknown, what: string): NextResponse {
 }
 
 function anthropicFailure(err: unknown): string {
-  if (err instanceof Anthropic.RateLimitError) return "Claude is busy right now. Try again in a minute.";
+  if (err instanceof Anthropic.RateLimitError) return "VizionIQ is busy right now. Try again in a minute.";
   if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) {
     console.error("Report summary: Anthropic rejected the API key:", err.status);
     return "The server's AI key isn't working. An admin needs to check ANTHROPIC_API_KEY.";
   }
   if (err instanceof Anthropic.APIError) console.error("Report summary: Anthropic error:", err.status, err.message.slice(0, 200));
   else console.error("Report summary: failed:", err instanceof Error ? err.message.slice(0, 200) : "unknown");
-  return "Claude couldn't write the summary right now. Try again shortly.";
+  return "VizionIQ couldn't write the summary right now. Try again shortly.";
 }
 
 const monthOf = (v: unknown): string | null => (isReportMonth(v, todayUtc()) ? v : null);
@@ -176,7 +176,7 @@ export async function POST(req: Request) {
 
   const work = (async () => {
     if (deadline - Date.now() < MIN_ANSWER_MS) {
-      send({ type: "error", error: "Gathering the numbers took too long to leave Claude time to write. Try again." });
+      send({ type: "error", error: "Gathering the numbers took too long to leave VizionIQ time to write. Try again." });
       return;
     }
     const anthropic = new Anthropic({ apiKey, maxRetries: 1, timeout: 45_000 });
@@ -204,7 +204,7 @@ export async function POST(req: Request) {
       // Cut off part way: count the most it can have used against the budget.
       const partial = s.currentMessage;
       if (partial) await record({ status: "cut", model: partial.model || MODEL, usage: cutUsage(partial, MAX_TOKENS) });
-      send({ type: "error", error: outOfTime ? "Claude took too long to write the summary. Try again." : anthropicFailure(err) });
+      send({ type: "error", error: outOfTime ? "VizionIQ took too long to write the summary. Try again." : anthropicFailure(err) });
       return;
     } finally {
       clearTimeout(timer);
@@ -219,8 +219,8 @@ export async function POST(req: Request) {
     );
     const status = message.stop_reason === "refusal" ? "refused" : text ? "ok" : "cut";
     await record({ status, model: message.model || MODEL, usage: message.usage });
-    if (status === "refused") return send({ type: "error", error: "Claude declined to write this summary. Try again, or write your own." });
-    if (status === "cut") return send({ type: "error", error: "Claude ran out of room before writing the summary. Try again." });
+    if (status === "refused") return send({ type: "error", error: "VizionIQ declined to write this summary. Try again, or write your own." });
+    if (status === "cut") return send({ type: "error", error: "VizionIQ ran out of room before writing the summary. Try again." });
     const finalText = message.stop_reason === "max_tokens" ? `${text} (cut short)` : text;
     let saved;
     try {
@@ -233,10 +233,10 @@ export async function POST(req: Request) {
       );
     } catch (err) {
       console.error("Report summary: couldn't save:", err instanceof Error ? err.message.slice(0, 200) : "unknown");
-      return send({ type: "error", error: "Claude wrote the summary but it couldn't be saved. Try again." });
+      return send({ type: "error", error: "VizionIQ wrote the summary but it couldn't be saved. Try again." });
     }
     if (!saved) {
-      return send({ type: "error", error: "Someone saved a summary while Claude was writing, so theirs is kept.", code: "conflict" });
+      return send({ type: "error", error: "Someone saved a summary while VizionIQ was writing, so theirs is kept.", code: "conflict" });
     }
     recordActivity(me, "reports.summary_written", { month }, client);
     const usage = isAdmin ? await aiMonthUsage(me.id).catch(() => null) : null;

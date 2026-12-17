@@ -489,7 +489,7 @@ function Suggest({
         d.source === "ads"
           ? "From this client's top Google Ads searches (last 30 days)."
           : d.source === "ai"
-            ? "Claude's guess from the client's website. Edit them to match what customers search."
+            ? "VizionIQ's guess from the client's website. Edit them to match what customers search."
             : (d.note ?? "Type the searches customers use, one per line.")
       );
     } catch (e) {

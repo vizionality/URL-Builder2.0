@@ -132,6 +132,6 @@ describe("savedNote", () => {
   });
 
   it("says when Claude is still writing", () => {
-    expect(savedNote({ ...base, claudeWriting: true })).toMatch(/until you send it\. Claude is still writing: each part saves as it finishes\.$/);
+    expect(savedNote({ ...base, claudeWriting: true })).toMatch(/until you send it\. VizionIQ is still writing: each part saves as it finishes\.$/);
   });
 });

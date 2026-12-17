@@ -116,7 +116,7 @@ export function setupSteps(s: SetupState): SetupStep[] {
     {
       id: "profile",
       title: "Tell us about the organization",
-      text: "Its type and sector. They shape the setup steps and what Claude suggests in Campaign Plans.",
+      text: "Its type and sector. They shape the setup steps and what VizionIQ suggests in Campaign Plans.",
       done: s.profile.types.length > 0,
       optional: false,
       href: "#profile",

@@ -276,7 +276,7 @@ export function GapSlot({
                 Cancel
               </button>
             </div>
-            <p className="text-xs text-zinc-400">Claude picks from the dashboard&apos;s charts and metrics; the numbers come from GA4.</p>
+            <p className="text-xs text-zinc-400">VizionIQ picks from the dashboard&apos;s charts and metrics; the numbers come from GA4.</p>
           </form>
         ) : (
           <>

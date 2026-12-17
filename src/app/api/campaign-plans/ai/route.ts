@@ -74,7 +74,7 @@ import {
   type PlanOp,
 } from "@/lib/campaign-plans";
 import { CampaignPlansSetupError, addPlanEvent, countPlans, getPlan, insertPlanWithin, savePlanContent, type PlanRecord } from "@/lib/campaign-plan-store";
-import { PICKS_INTRO, PICK_GROUPS_PER_CALL, applyPicks, pickGroups, pickTask, picksFromClaude } from "@/lib/campaign-plan-images";
+import { PICKS_INTRO, PICK_GROUPS_PER_CALL, applyPicks, maxImagesFor, pickGroups, pickTask, picksFromClaude } from "@/lib/campaign-plan-images";
 import { pickSources, planCandidates, smallImages } from "@/lib/plan-image-files";
 
 // One Claude call per request, so each fits the limit: the outline of a new
@@ -90,7 +90,8 @@ const MIN_CALL_MS = 10_000;
 
 const MODEL = "claude-opus-5-5";
 // Thinking counts toward these; low effort keeps it short.
-const MAX_TOKENS = { outline: 8192, copy: 6144, rewrite: 6144, fix: 2048, pick: 4096 } as const;
+// pick: up to 12 groups of up to 20 images, each with a short reason.
+const MAX_TOKENS = { outline: 8192, copy: 6144, rewrite: 6144, fix: 2048, pick: 12288 } as const;
 // How long reading the images for a pick may take, at most.
 const IMAGES_MS = 15_000;
 // Claude calls per person per minute (writing a plan's copy runs 3 at a time).
@@ -111,19 +112,19 @@ function failure(err: unknown, what: string): NextResponse {
 }
 
 function anthropicFailure(err: unknown): string {
-  if (err instanceof Anthropic.RateLimitError) return "Claude is busy right now. Try again in a minute.";
+  if (err instanceof Anthropic.RateLimitError) return "VizionIQ is busy right now. Try again in a minute.";
   if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) {
     console.error("Campaign plans AI: Anthropic rejected the API key:", err.status);
     return "The server's AI key isn't working. An admin needs to check ANTHROPIC_API_KEY.";
   }
   if (err instanceof Anthropic.APIError) console.error("Campaign plans AI: Anthropic error:", err.status, err.message.slice(0, 200));
   else console.error("Campaign plans AI: failed:", err instanceof Error ? err.message.slice(0, 200) : "unknown");
-  return "Claude couldn't do this right now. Try again shortly.";
+  return "VizionIQ couldn't do this right now. Try again shortly.";
 }
 
 const gone = () => NextResponse.json({ error: "This plan was deleted.", code: "deleted" }, { status: 404 });
 const sectionGone = (what: string) => NextResponse.json({ error: `Someone removed this ${what}.`, code: "gone" }, { status: 404 });
-const unreadable = () => NextResponse.json({ error: "Claude's reply couldn't be read. Try again." }, { status: 502 });
+const unreadable = () => NextResponse.json({ error: "VizionIQ's reply couldn't be read. Try again." }, { status: 502 });
 
 // The brand voice, with the names of the client's audiences (GA4 and Google
 // Ads; names only, never numbers).
@@ -182,7 +183,7 @@ async function callClaude(c: {
   onText?: (all: string, delta: string) => void;
 }): Promise<CallResult> {
   if (c.deadline - Date.now() < MIN_CALL_MS) {
-    return { ok: false, error: "There wasn't enough time left for Claude. Try again.", status: 503, partial: "", outOfTime: true };
+    return { ok: false, error: "There wasn't enough time left for VizionIQ. Try again.", status: 503, partial: "", outOfTime: true };
   }
   const record = async (status: "ok" | "refused" | "cut", model: string, usage: UsageLike) => {
     const cost = usageCost(usage, MODEL);
@@ -244,7 +245,7 @@ async function callClaude(c: {
     if (partial) await record("cut", partial.model || MODEL, cutUsage(partial, c.maxTokens));
     return {
       ok: false,
-      error: outOfTime ? "Claude took too long. Try again." : anthropicFailure(err),
+      error: outOfTime ? "VizionIQ took too long. Try again." : anthropicFailure(err),
       status: outOfTime ? 504 : 502,
       partial: streamed,
       outOfTime,
@@ -259,7 +260,7 @@ async function callClaude(c: {
     .join("");
   const refused = message.stop_reason === "refusal";
   await record(refused ? "refused" : text ? "ok" : "cut", message.model || MODEL, message.usage);
-  if (refused) return { ok: false, error: "Claude declined to write this. Try other words, or write it yourself.", status: 422, partial: "", outOfTime: false };
+  if (refused) return { ok: false, error: "VizionIQ declined to write this. Try other words, or write it yourself.", status: 422, partial: "", outOfTime: false };
   return { ok: true, text, truncated: message.stop_reason === "max_tokens" };
 }
 
@@ -303,19 +304,19 @@ export async function POST(req: Request) {
   const limit = rateLimit(`plan-ai:${me.sessionUserId}`, RATE_LIMIT, 60_000);
   if (!limit.allowed) {
     return NextResponse.json(
-      { error: "Too many requests to Claude in a minute. Wait a moment and try again." },
+      { error: "Too many requests to VizionIQ in a minute. Wait a moment and try again." },
       { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } }
     );
   }
   // Refused before the budget is read: each field has a limit, the total not.
   if (action === "rewrite" && rewriteTooBig(body.value)) {
     return NextResponse.json(
-      { error: `This is too long for Claude to rewrite in one go (over ${REWRITE_VALUE_CHARS.toLocaleString("en-US")} characters). Shorten it or split it, then try again.` },
+      { error: `This is too long for VizionIQ to rewrite in one go (over ${REWRITE_VALUE_CHARS.toLocaleString("en-US")} characters). Shorten it or split it, then try again.` },
       { status: 413 }
     );
   }
   const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) return NextResponse.json({ error: "Claude isn't set up on the server yet." }, { status: 501 });
+  if (!apiKey) return NextResponse.json({ error: "VizionIQ isn't set up on the server yet." }, { status: 501 });
   try {
     const before = await aiMonthUsage(me.id);
     if (before.spent >= before.cap) {
@@ -431,7 +432,7 @@ async function outline({ me, client, body }: Ctx, apiKey: string, deadline: numb
     const cut = !r.ok || r.truncated;
     const parts = jsonObjects(text);
     if (!parts.some((p) => p.part === "campaign" || p.part === "details")) {
-      return send({ type: "error", error: cut ? "Claude ran out of time before writing the plan. Try again." : "Claude couldn't turn this into a plan. Try again." });
+      return send({ type: "error", error: cut ? "VizionIQ ran out of time before writing the plan. Try again." : "VizionIQ couldn't turn this into a plan. Try again." });
     }
     const outlined = planWithKnownLinks(outlineToPlan(parts, { title, currency, brief, examplePlanId: example?.rec.id ?? null }), known);
     const plan = fixedTitle ? { ...outlined, title: fixedTitle } : outlined;
@@ -442,17 +443,17 @@ async function outline({ me, client, body }: Ctx, apiKey: string, deadline: numb
       if (!saved) {
         return send({
           type: "error",
-          error: `This client reached ${MAX_PLANS_PER_CLIENT} plans while Claude was writing, so the plan wasn't saved. Delete old ones, then try again.`,
+          error: `This client reached ${MAX_PLANS_PER_CLIENT} plans while VizionIQ was writing, so the plan wasn't saved. Delete old ones, then try again.`,
         });
       }
       rec = saved;
       const note =
-        (mode === "draft" ? `Drafted by Claude from a brief${example ? `, in the format of "${example.rec.title}"` : ""}.` : `Imported${fileName ? ` from "${fileName}"` : ""} with Claude.`) +
-        (cut ? " Claude stopped before the end of the outline: check for missing campaigns." : "");
+        (mode === "draft" ? `Drafted by VizionIQ from a brief${example ? `, in the format of "${example.rec.title}"` : ""}.` : `Imported${fileName ? ` from "${fileName}"` : ""} with VizionIQ.`) +
+        (cut ? " VizionIQ stopped before the end of the outline: check for missing campaigns." : "");
       await addPlanEvent(me.id, rec.id, { kind: "created", note }, { id: me.sessionUserId, email: me.email || null });
     } catch (err) {
       console.error("Campaign plans AI: couldn't save the plan:", err instanceof Error ? err.message.slice(0, 200) : "unknown");
-      return send({ type: "error", error: err instanceof CampaignPlansSetupError ? err.message : "Claude wrote the plan but it couldn't be saved. Try again." });
+      return send({ type: "error", error: err instanceof CampaignPlansSetupError ? err.message : "VizionIQ wrote the plan but it couldn't be saved. Try again." });
     }
     recordActivity(
       me,
@@ -561,7 +562,7 @@ async function pick({ me, client, body }: Ctx, apiKey: string, deadline: number)
   if (!groups.length) return NextResponse.json({ plan: rec, answered: 0, groups: 0, picked: 0, usage: await usageFor(me) }, noStore);
   const candidates = await planCandidates(me.id, client);
   if (!candidates.length) {
-    return NextResponse.json({ error: "The Media Library has no images Claude can pick from for this client yet.", code: "no_images" }, { status: 409 });
+    return NextResponse.json({ error: "The Media Library has no images VizionIQ can pick from for this client yet.", code: "no_images" }, { status: 409 });
   }
   // Enough time left for Claude after the images are read.
   const small = await smallImages(candidates, Math.min(Date.now() + IMAGES_MS, deadline - MIN_CALL_MS - 5_000));
@@ -578,7 +579,12 @@ async function pick({ me, client, body }: Ctx, apiKey: string, deadline: number)
   if (!r.ok) return NextResponse.json({ error: r.error }, { status: r.status });
   const reply = jsonReply(r.text);
   if (!reply) return unreadable();
-  const picks = picksFromClaude(reply, images, groups.map((g) => g.group.id));
+  const picks = picksFromClaude(
+    reply,
+    images,
+    groups.map((g) => g.group.id),
+    groups.map((g) => maxImagesFor(g.campaign))
+  );
 
   // Saved into the ad groups still without picks, on the plan as it is now.
   let current = rec;

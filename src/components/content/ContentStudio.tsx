@@ -306,7 +306,7 @@ export function ContentStudio() {
     }
     if (!finished) {
       setLive(null);
-      setGenError("The connection dropped before the drafts came through. If Claude finished, they show here after a reload.");
+      setGenError("The connection dropped before the drafts came through. If VizionIQ finished, they show here after a reload.");
     }
   }
 
@@ -559,7 +559,7 @@ function Composer({
               })}
             </div>
             <p className="mt-1.5 text-xs text-zinc-500">
-              {pillars.length ? `Leaning on ${pillars.join(", ")}.` : "Pick the ones this post should lean on, or none to let Claude choose."}
+              {pillars.length ? `Leaning on ${pillars.join(", ")}.` : "Pick the ones this post should lean on, or none to let VizionIQ choose."}
               {also.length ? ` The voice also sets ${also.join(", ")}.` : ""}
             </p>
           </>
@@ -601,7 +601,7 @@ function Composer({
             value={points}
             onChange={(e) => setPoints(e.target.value)}
             className={inputClass}
-            placeholder="Facts, results, offers or dates to include. Claude won't make any up: it leaves [placeholders] instead."
+            placeholder="Facts, results, offers or dates to include. VizionIQ won't make any up: it leaves [placeholders] instead."
           />
           <CustomerQuestions topic={topic} onAdd={(q, s) => setPoints((cur) => questionsBlock(cur, q, s, MAX_POINTS))} />
         </div>
@@ -760,7 +760,7 @@ function Generated({
 
       {shown.drafts.length === 0 ? (
         <div className="flex items-center gap-2 px-5 py-8 text-sm text-zinc-500">
-          <Loader2 size={16} className="animate-spin" aria-hidden /> Claude is thinking about the angles…
+          <Loader2 size={16} className="animate-spin" aria-hidden /> VizionIQ is thinking about the angles…
         </div>
       ) : (
         <>

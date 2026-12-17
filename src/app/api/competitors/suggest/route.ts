@@ -117,7 +117,7 @@ export async function GET(req: NextRequest) {
     });
     return NextResponse.json({ phrases, source: "ai" });
   } catch {
-    return NextResponse.json({ phrases: [], source: "none", note: "Claude couldn't suggest searches right now: type them yourself." });
+    return NextResponse.json({ phrases: [], source: "none", note: "VizionIQ couldn't suggest searches right now: type them yourself." });
   }
 }
 
