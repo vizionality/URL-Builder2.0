@@ -67,8 +67,8 @@ stored, how it splits into PRs):
 4. Meta paid spend, read-only like Google Ads (LinkedIn later), so paid social shows beside the results. Part 1
    built (December 2026): connect Meta (Facebook Login for Business with ads_read and ads_management, used read-only, token encrypted) and pick each
    client's ad accounts on /integrations/meta-ads. Part 2 built: the nightly sync of daily campaign
-   results (spend, reach, clicks, leads, purchases, every action type). Still to do: part 3, a Meta Ads dashboard tab
-   and Meta on the monthly Report; then Meta on the Search Terms and Campaign Audit pages, with Google Ads / Meta
+   results (spend, reach, clicks, leads, purchases, every action type). Part 3 started: the Meta Ads dashboard tab. Still to do: Meta on the monthly
+   Report and Ask AI on the tab's cards; then Meta on the Search Terms and Campaign Audit pages, with Google Ads / Meta
    tabs (owner's ask, Dec 16; more platforms later). Waiting on Meta: the owner's business portfolio
    is restricted from advertising (review requested), so the app has no portfolio, Business Verification or App
    Review yet; until then only people with a role on the Meta app can log in.

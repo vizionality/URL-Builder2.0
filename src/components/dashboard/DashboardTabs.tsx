@@ -38,6 +38,7 @@ const BUILT_IN = [
   { href: "/dashboard/bots", label: "Bot Detection" },
   { href: "/dashboard/attribution", label: "Attribution" },
   { href: "/dashboard/ads", label: "Google Ads" },
+  { href: "/dashboard/meta", label: "Meta Ads" },
   { href: "/dashboard/seo", label: "SEO Dashboard" },
   { href: "/dashboard/social", label: "Social Media" },
 ];

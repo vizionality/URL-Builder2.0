@@ -274,3 +274,75 @@ export async function pruneUnlinkedMeta(): Promise<number> {
   }
   return removed;
 }
+
+// ---------- The Meta Ads tab (part 3) ----------
+
+export const MAX_META_REPORT_ROWS = 100_000;
+
+export class MetaReportTooLargeError extends Error {
+  constructor() {
+    super("This range has too much Meta data to show at once. Pick a shorter range or one ad account.");
+    this.name = "MetaReportTooLargeError";
+  }
+}
+
+const META_REPORT_COLUMNS =
+  "ad_account_id, date, campaign_id, campaign_name, objective, spend, impressions, clicks, link_clicks, leads, purchases, purchase_value";
+
+export type MetaReportRow = {
+  ad_account_id: string;
+  date: string;
+  campaign_id: string;
+  campaign_name: string | null;
+  objective: string | null;
+  spend: number | string | null;
+  impressions: number | string | null;
+  clicks: number | string | null;
+  link_clicks: number | string | null;
+  leads: number | string | null;
+  purchases: number | string | null;
+  purchase_value: number | string | null;
+};
+
+// The synced rows of these ad accounts in [start, end], 1,000 at a time.
+export async function metaReportRows(ownerId: string, ids: string[], start: string, end: string): Promise<MetaReportRow[]> {
+  if (!ids.length || start > end) return [];
+  const db = createAdminClient();
+  const out: MetaReportRow[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db
+      .from("meta_ads_campaign_daily")
+      .select(META_REPORT_COLUMNS)
+      .eq("owner_id", ownerId)
+      .in("ad_account_id", ids)
+      .gte("date", start)
+      .lte("date", end)
+      .order("ad_account_id")
+      .order("date")
+      .order("campaign_id")
+      .range(from, from + 999);
+    check(error);
+    out.push(...((data ?? []) as MetaReportRow[]));
+    if (out.length > MAX_META_REPORT_ROWS) throw new MetaReportTooLargeError();
+    if (!data || data.length < 1000) return out;
+  }
+}
+
+// The first day each ad account has synced rows for (accounts without any are left out).
+export async function metaFirstDays(ownerId: string, ids: string[]): Promise<Map<string, string>> {
+  const db = createAdminClient();
+  const out = new Map<string, string>();
+  for (const id of ids) {
+    const { data, error } = await db
+      .from("meta_ads_campaign_daily")
+      .select("date")
+      .eq("owner_id", ownerId)
+      .eq("ad_account_id", id)
+      .order("date", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+    check(error);
+    if (data?.date) out.set(id, String(data.date).slice(0, 10));
+  }
+  return out;
+}
