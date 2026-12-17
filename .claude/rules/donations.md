@@ -34,6 +34,19 @@ paths:
   (any team member: status and counts), `POST` (admins, JSON only, 6 a minute: `{ apiKey }` saves it and reads at
   once, or `{ action: "sync" }`), `DELETE` (admins: deletes the key; donations stay). Activity
   `sources.donations_connected` / `_disconnected`.
+- Key request links (admins, the same page's "Or ask the client to paste it"; migration
+  `20270102_donation_key_requests.sql`, RLS-no-policies, queried only in `lib/donations-store.ts`; until it runs the
+  page says to run it): `POST /api/donations/key-link` (JSON only, 10 a minute) makes a private link
+  `/connect/<token>` that the admin copies and sends the client themselves (the app never emails clients). The token
+  (32 random bytes, base64url, `KEY_LINK_TOKEN_RE`) is in that answer only: the table keeps its SHA-256 hash
+  (`keyLinkHash`), the client, who made it, when it expires (7 days), was used or cancelled (`keyLinkState`). A new
+  link cancels the client's open one; `DELETE` cancels it. `GET /api/donations/connection` gives the newest link's
+  state. The public page (`app/connect/[token]`, noindex, kept out of robots, `components/connect/ConnectDonations.tsx`)
+  shows the client's name, steps to create a Givebutter key and a box to paste it; `POST /api/connect/donations`
+  (public, JSON only, the token's shape checked first, 5 a minute per address and link, 10 per link) reads one page
+  from Givebutter with the key first, so a wrong key doesn't use the link up, then marks the link used (only while
+  open), saves the key encrypted as if its maker connected it, runs the first read and never shows the key again.
+  Activity `sources.donations_key_link` (made, cancelled) and `sources.donations_connected` with `viaLink`.
 - CSV import (analysts, the page's Import a CSV): the browser reads the file (`readCsv`, the shared one-pass
   `parseDelimited`; up to 20,000 rows and 20 MB), guesses columns from Givebutter, Donorbox and Bloomerang headers
   (`guessColumns`; the team can change them; Date and Amount are needed) and sends only the mapped cells, 5,000 rows

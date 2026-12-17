@@ -22,6 +22,10 @@ const PUBLIC_PATHS = [
   // without an account (each route checks the link's token and password).
   "/review",
   "/api/review",
+  // Donation key request links: the client pastes their platform's API key
+  // without an account (the route checks the link's token).
+  "/connect",
+  "/api/connect",
   // One-line tracking snippet: the script and its collector are public.
   "/t.js",
   "/api/collect",

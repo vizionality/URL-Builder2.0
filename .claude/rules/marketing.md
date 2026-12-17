@@ -25,7 +25,7 @@ paths:
   NEXT_PUBLIC_GTM_ID / NEXT_PUBLIC_META_PIXEL_ID are set) run on the public pages only: `TAGGED_PAGES` in `lib/tags.ts`
   (home, blog, landing pages, privacy, terms and the welcome page; unit-tested), and only in a tab whose first page was
   one of them. There every link to another page of the site loads it in full (`fullLoadTarget`), so the tags never
-  reach the app, sign-in, sign-up, client portal links, campaign plan review links, invites, shared projects or
+  reach the app, sign-in, sign-up, client portal links, campaign plan review links, donation key request links, invites, shared projects or
   unsubscribe (where addresses and
   buttons carry Google data or tokens), and the referrer they read is only the origin (`Referrer-Policy:
   strict-origin`, see Auth); the Pixel doesn't follow page changes (`disablePushState`). Events

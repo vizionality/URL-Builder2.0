@@ -152,7 +152,9 @@ export default function PrivacyPage() {
         code on our server (a keyed hash that can&rsquo;t be turned back into the email) and the email is
         discarded. The API key is stored encrypted on our servers and used only to read donations; we never
         change anything in the client&rsquo;s Givebutter account. An admin can disconnect it at any time,
-        which deletes the key.
+        which deletes the key. Instead of sending the key to your team, the client can paste it on a private
+        key request link an admin makes: it works once, for 7 days, needs no account, and we keep only a
+        one-way hash of the link, when it was made, used or cancelled, and who made it.
       </p>
 
       <h3>Visitors to your clients&rsquo; websites</h3>

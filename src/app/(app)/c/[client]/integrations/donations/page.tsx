@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, CheckCircle2, Loader2, RefreshCw } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Copy, Link2, Loader2, RefreshCw } from "lucide-react";
 import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
 import { BackToIntegrations } from "@/components/integrations/IntegrationIcons";
@@ -10,11 +10,14 @@ import { api, useClientPath } from "@/lib/client-scope";
 import { useMe } from "@/lib/use-me";
 import { atLeast } from "@/lib/roles";
 import { formatWhen } from "@/lib/dates";
+import { copyText } from "@/lib/clipboard";
 
 type Status = {
   configured: boolean;
   givebutter: { status: string; syncedAt: string | null; connectedAt: string; errorCode: string | null } | null;
   counts: { givebutter: number; csv: number };
+  // The newest key request link; { setup: true } before its migration runs.
+  keyLink: { state: "active" | "used" | "cancelled" | "expired"; createdAt: string; expiresAt: string; usedAt: string | null } | { setup: true } | null;
 };
 
 const primary = "inline-flex items-center gap-1.5 rounded-lg bg-green-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50";
@@ -38,6 +41,10 @@ export default function DonationsIntegrationPage() {
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState<"connect" | "sync" | "disconnect" | null>(null);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  // The link just made: its address is shown only now (the server keeps a hash).
+  const [newLink, setNewLink] = useState<string | null>(null);
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [linkNote, setLinkNote] = useState<string | null>(null);
 
   const load = useCallback(() => {
     fetch(api("/api/donations/connection"))
@@ -89,7 +96,38 @@ export default function DonationsIntegrationPage() {
     }
   }
 
+  async function makeLink() {
+    setLinkBusy(true);
+    setLinkNote(null);
+    try {
+      const d = await fetch(api("/api/donations/key-link"), { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).then(readJson);
+      setNewLink(`${window.location.origin}/connect/${d.token as string}`);
+      load();
+    } catch (e) {
+      setLinkNote(e instanceof Error ? e.message : "Couldn't make the link.");
+    } finally {
+      setLinkBusy(false);
+    }
+  }
+
+  async function cancelLink() {
+    if (!window.confirm("Cancel the key request link? It stops working at once.")) return;
+    setLinkBusy(true);
+    setLinkNote(null);
+    try {
+      await fetch(api("/api/donations/key-link"), { method: "DELETE" }).then(readJson);
+      setNewLink(null);
+      load();
+    } catch (e) {
+      setLinkNote(e instanceof Error ? e.message : "Couldn't cancel the link.");
+    } finally {
+      setLinkBusy(false);
+    }
+  }
+
   const gb = status?.givebutter ?? null;
+  const link = status?.keyLink && !("setup" in status.keyLink) ? status.keyLink : null;
+  const linksNeedSetup = Boolean(status?.keyLink && "setup" in status.keyLink);
   return (
     <>
       <Header title="Donations" subtitle="Integration setup" />
@@ -166,6 +204,52 @@ export default function DonationsIntegrationPage() {
                       </form>
                     )}
                     {!gb && <p className="text-xs text-zinc-500">The client creates the key in Givebutter: Settings, Integrations, API.</p>}
+                    {(!gb || gb.status === "reconnect") && (
+                      <div className="space-y-2 rounded-lg border border-zinc-200 p-3">
+                        <p className="font-medium text-zinc-800">Or ask the client to paste it</p>
+                        <p className="text-xs text-zinc-500">
+                          A private link you send them yourself. They open it without an account, paste their key, and it connects. It works once, for 7 days.
+                        </p>
+                        {linksNeedSetup ? (
+                          <p className="rounded-md bg-amber-50 px-3 py-2 text-amber-800">
+                            Key request links aren&apos;t set up in the database yet. Run supabase/migrations/20270102_donation_key_requests.sql in Supabase, then refresh.
+                          </p>
+                        ) : (
+                          <>
+                            {newLink ? (
+                              <div className="space-y-1">
+                                <div className="flex items-center gap-2">
+                                  <input readOnly value={newLink} aria-label="Key request link" className="min-w-0 flex-1 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs" onFocus={(e) => e.target.select()} />
+                                  <button type="button" onClick={() => void copyText(newLink).then(() => setLinkNote("Copied."))} className={secondary}>
+                                    <Copy size={14} /> Copy
+                                  </button>
+                                </div>
+                                <p className="text-xs text-zinc-500">Copy it now: it isn&apos;t shown again. If you lose it, make a new one.</p>
+                              </div>
+                            ) : link?.state === "active" ? (
+                              <p className="text-zinc-600">
+                                A link is waiting for the client, made {formatWhen(link.createdAt)}, until {formatWhen(link.expiresAt)}.
+                              </p>
+                            ) : link?.state === "expired" ? (
+                              <p className="text-zinc-500">The last link expired without being used.</p>
+                            ) : null}
+                            <div className="flex flex-wrap gap-2">
+                              <button type="button" onClick={() => void makeLink()} disabled={linkBusy} className={secondary}>
+                                {linkBusy ? <Loader2 size={14} className="animate-spin" /> : <Link2 size={14} />}{" "}
+                                {link?.state === "active" || newLink ? "Make a new link" : "Make a key request link"}
+                              </button>
+                              {(link?.state === "active" || newLink) && (
+                                <button type="button" onClick={() => void cancelLink()} disabled={linkBusy} className={secondary}>
+                                  Cancel link
+                                </button>
+                              )}
+                            </div>
+                            {(link?.state === "active" || newLink) && <p className="text-xs text-zinc-500">A new link cancels the one before.</p>}
+                          </>
+                        )}
+                        {linkNote && <p className="text-xs text-zinc-600">{linkNote}</p>}
+                      </div>
+                    )}
                     {gb && gb.status !== "reconnect" && (
                       <div className="flex flex-wrap gap-2">
                         <button type="button" onClick={() => void send("sync")} disabled={busy !== null} className={secondary}>

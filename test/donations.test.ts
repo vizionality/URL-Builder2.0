@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { guessColumns, readAmount, readCsv, readUtm, rowsToImport, summarizeDonations, type StoredDonation } from "@/lib/donations";
-import { donorKey, importedDonation, parseGivebutter } from "@/lib/donations-server";
+import { API_KEY_RE, guessColumns, readAmount, readCsv, readUtm, rowsToImport, summarizeDonations, type StoredDonation } from "@/lib/donations";
+import { KEY_LINK_TOKEN_RE, donorKey, importedDonation, keyLinkHash, keyLinkState, newKeyLinkToken, parseGivebutter } from "@/lib/donations-server";
 import { hasNextPage, readGivebutter } from "@/lib/givebutter";
 import { describeActivity } from "@/lib/activity";
 
@@ -162,5 +162,41 @@ describe("the Donations page", () => {
   it("describes donation changes in the Activity log", () => {
     expect(describeActivity("sources.donations_connected", { platform: "Givebutter", again: false }, null)).toBe("Connected Givebutter for donations (read-only)");
     expect(describeActivity("sources.donations_imported", { file: "gifts.csv", rows: 12 }, null)).toBe("Imported 12 donations from gifts.csv");
+  });
+});
+
+describe("key request links", () => {
+  it("makes random tokens of the shape the routes check, stored only as a hash", () => {
+    const a = newKeyLinkToken();
+    const b = newKeyLinkToken();
+    expect(a).toMatch(KEY_LINK_TOKEN_RE);
+    expect(a).not.toBe(b);
+    expect(keyLinkHash(a)).toMatch(/^[0-9a-f]{64}$/);
+    expect(keyLinkHash(a)).toBe(keyLinkHash(a));
+    expect(keyLinkHash(a)).not.toContain(a);
+    expect(KEY_LINK_TOKEN_RE.test("short")).toBe(false);
+    expect(KEY_LINK_TOKEN_RE.test(`${a}x`)).toBe(false);
+  });
+
+  it("works once, until it expires or is cancelled", () => {
+    const now = new Date("2026-12-18T12:00:00Z");
+    const base = { expiresAt: "2026-12-25T12:00:00Z", usedAt: null, revokedAt: null };
+    expect(keyLinkState(base, now)).toBe("active");
+    expect(keyLinkState({ ...base, expiresAt: "2026-12-18T11:59:59Z" }, now)).toBe("expired");
+    expect(keyLinkState({ ...base, revokedAt: "2026-12-18T10:00:00Z" }, now)).toBe("cancelled");
+    expect(keyLinkState({ ...base, usedAt: "2026-12-18T10:00:00Z", revokedAt: "2026-12-18T11:00:00Z" }, now)).toBe("used");
+  });
+
+  it("checks the pasted key's shape", () => {
+    expect(API_KEY_RE.test("a".repeat(40))).toBe(true);
+    expect(API_KEY_RE.test("123|abcDEF_ghi-jkl.mnopqrstu")).toBe(true);
+    expect(API_KEY_RE.test("too short")).toBe(false);
+    expect(API_KEY_RE.test("has spaces in it which is wrong")).toBe(false);
+  });
+
+  it("says in the Activity log when the client connected through a link", () => {
+    expect(describeActivity("sources.donations_connected", { platform: "Givebutter", again: false, viaLink: true }, null)).toContain("the client pasted the key");
+    expect(describeActivity("sources.donations_key_link", { platform: "Givebutter", action: "created" }, null)).toContain("key request link");
+    expect(describeActivity("sources.donations_key_link", { platform: "Givebutter", action: "cancelled" }, null)).toContain("Cancelled");
   });
 });

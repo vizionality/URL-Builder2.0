@@ -5,8 +5,8 @@ done or newly parked. Last updated Dec 15, 2026.
 
 ## The owner's to-do (outside the code)
 
-- Donations: add DONATIONS_KEY in Vercel (`openssl rand -base64 32`), run `20270101_donations.sql`, then paste a
-  client's Givebutter API key on Integrations, Donations.
+- Donations: DONATIONS_KEY is in Vercel (Dec 18). Next, on Integrations, Donations, paste a client's Givebutter API
+  key or make a key request link for the client, and check what Test and connect reads.
 - VizionIQ rename (Dec 17): in Google Cloud, Google Auth Platform, Branding, set the app name to VizionIQ (Google's
   verification compares it with the homepage); in Vercel, change EMAIL_FROM's name to VizionIQ if it still says
   UTMBuilder.
@@ -70,7 +70,8 @@ stored, how it splits into PRs):
    images) and Conversions (each action, its windows) scorecards, from the same snapshot.
 3. Donations from nonprofit CRMs and donation platforms. Part 1 built (Dec 18): the Donations page (nonprofit
    clients), Givebutter read-only with the client's API key (nightly), CSV import with Givebutter, Donorbox and
-   Bloomerang columns, donor codes instead of emails. The owner's first clients use Donorbox, Bloomerang and
+   Bloomerang columns, donor codes instead of emails. Key request links (Dec 18): the client pastes their own key without an
+   account. The owner's first clients use Donorbox, Bloomerang and
    Givebutter. Next: Donorbox (check a live response for UTMs first; its API may need a paid plan), Bloomerang
    (no UTMs: match its campaigns and appeals by name), the webhook, then cost per donor and ROAS against Google Ads
    and Meta, Monthly goals, the Report and Ad Grants Health. Givebutter can send donations into Bloomerang: count
