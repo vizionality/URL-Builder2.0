@@ -74,8 +74,9 @@ stored, how it splits into PRs):
    account. Donorbox and Bloomerang connections (Dec 18): Donorbox with its login email and API key (a paid
    Donorbox add-on) and its UTM fields; Bloomerang with a private key, gifts named by appeal, campaign or fund
    (no UTMs). Both untested against a live account: check the first Test and connect of each (Bloomerang's field
-   names are from third-party clients). Next: match Bloomerang appeals to campaigns by name, the webhook, then
-   cost per donor and ROAS against Google Ads and Meta, Monthly goals, the Report and Ad Grants Health.
+   names are from third-party clients). Cost per donor (Dec 18): Google Ads, Ad Grants and Meta spend against
+   donations from their tagged ads, by channel and ad campaign, on the Donations page. Next: match Bloomerang
+   appeals to campaigns by name, the webhook, Monthly goals, the Report (with cost per donor) and Ad Grants Health.
    Givebutter or Donorbox can send donations into Bloomerang: count each once.
 4. Meta paid spend, read-only like Google Ads (LinkedIn later), so paid social shows beside the results. Part 1
    built (December 2026): connect Meta (Facebook Login for Business with ads_read and ads_management, used read-only, token encrypted) and pick each

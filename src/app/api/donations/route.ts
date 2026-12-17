@@ -5,10 +5,13 @@ import { isIsoDate } from "@/lib/dates";
 import { previousPeriod } from "@/lib/report";
 import { summarizeDonations } from "@/lib/donations";
 import { DonationsSetupError, donationRows, firstSeen } from "@/lib/donations-store";
+import { summarizeRoi } from "@/lib/donation-roi";
+import { adSpend } from "@/lib/donation-ads";
 
 // The Donations page (any team member, not share links): the client's
 // donations in the range against the period before, day by day and by
-// campaign. From the app's own stored donations only.
+// campaign, and cost per donor against the Google Ads and Meta spend the
+// nightly syncs stored (`ads`, null when neither is connected).
 export async function GET(req: NextRequest) {
   const me = await getAppUser();
   if (!me) return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
@@ -26,7 +29,14 @@ export async function GET(req: NextRequest) {
     const rows = await donationRows(me.id, client.id, prev.start, end);
     const keys = rows.map((r) => r.donor_key).filter((k): k is string => !!k);
     const first = await firstSeen(me.id, client.id, keys);
-    return NextResponse.json({ state: "ok", startDate: start, endDate: end, ...summarizeDonations(rows, { start, end, prevStart: prev.start, prevEnd: prev.end, firstSeen: first }) });
+    const summary = summarizeDonations(rows, { start, end, prevStart: prev.start, prevEnd: prev.end, firstSeen: first });
+    const spend = await adSpend(me.id, client.id, start, end, summary.currency);
+    const inCurrency = rows.filter((r) => (r.currency ?? "") === (summary.currency ?? ""));
+    const ads =
+      spend.google || spend.meta || spend.notes.length
+        ? { google: spend.google, meta: spend.meta, notes: spend.notes, ...summarizeRoi(inCurrency, spend.rows, { start, end, firstSeen: first }) }
+        : null;
+    return NextResponse.json({ state: "ok", startDate: start, endDate: end, ...summary, ads });
   } catch (e) {
     if (e instanceof DonationsSetupError) return NextResponse.json({ state: "setup" });
     throw e;

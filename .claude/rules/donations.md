@@ -81,8 +81,20 @@ paths:
   the change vs the period before, raised by day, and by campaign (the utm_campaign, else the platform's campaign,
   else "Not from a tagged link"; same name in any case is one), in the currency most donations use (the rest are
   counted aside). Export (CSV of the campaigns).
+- Cost per donor (the page's card, under the tiles; `lib/donation-roi.ts`, pure, unit-tested; spend from
+  `lib/donation-ads.ts`): the Google Ads and Meta campaign spend the nightly syncs stored for the client's linked,
+  synced accounts in the range (no call to Google or Meta; accounts in another currency than the donations' are
+  left out, with a note), against donations that came from their ads (`adPlatformOf`: a Google source with a paid
+  utm_medium (cpc, paid and the like) or a Google Ads source; a Facebook, Instagram or Meta source with a paid
+  medium; organic social isn't ads). A donation matches an ad campaign when its utm_campaign equals the campaign's
+  name without case, spaces or punctuation (`campaignKey`). Channels: Google Ads (paid), Google Ad Grants (accounts
+  marked Ad Grants: Google's free credit, labeled so) and Meta Ads. An unmatched Google donation goes to paid Google
+  Ads when there's paid spend, else Ad Grants, and is counted aside (`unmatched`). Each row: spend, donations,
+  donors (a donation without a donor code is its own donor), cost per donor, per first-time donor, raised and the
+  return (raised for each 1 of spend); then the same by ad campaign. `ads` on `GET /api/donations`, null when the
+  client has neither platform.
 - Nightly: `/api/cron/donations` (vercel.json 10:45 UTC) reads each connection, least recently synced first, for
   about 45 seconds.
 - Not yet (backlog): matching Bloomerang appeals to campaigns by name, counting a gift once when a platform also
-  sends it into Bloomerang, the webhook, cost per donor and ROAS against Google Ads
-  and Meta spend, Donations in Monthly goals, the monthly Report and Ad Grants Health.
+  sends it into Bloomerang, the webhook, cost per donor on the monthly Report and in the
+  Export, Donations in Monthly goals, the monthly Report and Ad Grants Health.
