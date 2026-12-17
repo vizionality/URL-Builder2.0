@@ -18,7 +18,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
     default: "UTM Builder Dashboard",
-    template: "%s | UTMBuilder",
+    template: "%s | VizionIQ",
   },
   description: "Build, standardize, and track UTM campaign URLs.",
 };

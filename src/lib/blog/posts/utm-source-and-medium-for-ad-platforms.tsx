@@ -263,7 +263,7 @@ function Content() {
       <p>
         The reason this never stops being confusing is that it lives in the soft
         tissue of human memory, which fails at the worst possible moment. So take
-        it out of your head. In <Link href="/app">UTMBuilder</Link> you set your
+        it out of your head. In <Link href="/app">VizionIQ</Link> you set your
         approved sources and mediums once and start from a template for each
         platform, so the right <code>paid_social</code> or <code>cpc</code> is
         already sitting in the box and nobody has to gamble. That is how a cheat
@@ -272,10 +272,10 @@ function Content() {
       </p>
       <BlogImage
         src="/blog/utm-builder.png"
-        alt="The UTMBuilder form with utm_source set to google and utm_medium set to cpc, producing a tagged URL"
+        alt="The VizionIQ form with utm_source set to google and utm_medium set to cpc, producing a tagged URL"
         width={2000}
         height={2162}
-        caption="Source and medium filled in for you in UTMBuilder, so the right cpc or paid_social lands every time."
+        caption="Source and medium filled in for you in VizionIQ, so the right cpc or paid_social lands every time."
       />
     </>
   );
@@ -289,7 +289,7 @@ export const post: BlogPost = {
   excerpt:
     "Is Facebook a source or a medium? Should ads be social, paid_social, or cpc? A cheat sheet you can nail to the wall for every platform, and why the medium quietly runs your whole GA4 report.",
   datePublished: "2026-08-14",
-  author: "The UTMBuilder Team",
+  author: "The VizionIQ Team",
   readingTime: "7 min read",
   keywords: [
     "utm source vs medium",

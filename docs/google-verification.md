@@ -84,8 +84,8 @@ sign-in screen will name the `supabase.co` address rather than your app and logo
 that domain. Google gives an account the same ID in every project, so existing users keep their accounts.
 
 **Steps for A** (the client secret goes only into Supabase, never into chat, code or email):
-1. Google Cloud console, the project picker, New project: name it `UTMBuilder Sign-in`.
-2. In that project, Google Auth Platform, Get started: app name `UTMBuilder`, user support email, Audience External,
+1. Google Cloud console, the project picker, New project: name it `VizionIQ Sign-in`.
+2. In that project, Google Auth Platform, Get started: app name `VizionIQ`, user support email, Audience External,
    your contact email.
 3. Branding: application home page `https://app.vizionality.com`, privacy policy
    `https://app.vizionality.com/privacy`, terms `https://app.vizionality.com/terms`. Authorized domains:
@@ -157,7 +157,7 @@ screen to the video (step 5).
 ## What to enter in Google Auth Platform
 
 **Branding**
-- App name: the name on the homepage, `UTMBuilder` (the header shows `UTMBuilder`; Google compares them).
+- App name: the name on the homepage, `VizionIQ` (the header shows `VizionIQ`; Google compares them).
 - User support email: the address on `/privacy`.
 - Logo: 120 x 120 px, square, PNG or JPG, up to 1 MB.
 - Application home page: `https://app.vizionality.com`
@@ -183,7 +183,7 @@ sensitive scope review takes about 10 business days, a restricted one about 6 we
 Paste one per scope. Google asks why a narrower scope wouldn't work.
 
 **`https://www.googleapis.com/auth/analytics.readonly`**
-> UTMBuilder is a reporting dashboard for marketing agencies. After an admin connects Google Analytics, the app lists
+> VizionIQ is a reporting dashboard for marketing agencies. After an admin connects Google Analytics, the app lists
 > the GA4 properties the login can access so the admin can pick one for each client, then runs Analytics Data API
 > reports to show users, sessions, key events, traffic sources, campaigns and landing pages in the app's dashboards,
 > monthly client reports, campaign performance table and alerts, and, on its Audiences page, the results of the

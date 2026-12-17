@@ -1,18 +1,13 @@
 import Link from "next/link";
-import { SITE_NAME, SITE_TAGLINE } from "@/lib/site";
+import { SITE_NAME } from "@/lib/site";
 
 export function SiteLogo() {
   return (
     <Link href="/" className="flex items-center gap-3">
       <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-green-600 font-bold text-white">
-        U
+        V
       </div>
-      <div>
-        <p className="text-sm font-semibold leading-tight text-zinc-900">
-          {SITE_NAME}
-        </p>
-        <p className="text-xs leading-tight text-zinc-500">{SITE_TAGLINE}</p>
-      </div>
+      <p className="text-sm font-semibold leading-tight text-zinc-900">{SITE_NAME}</p>
     </Link>
   );
 }

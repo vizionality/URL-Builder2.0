@@ -36,7 +36,7 @@ async function homepage(domain: string): Promise<string> {
     const res = await fetch(`https://${domain}/`, {
       redirect: "follow",
       signal: AbortSignal.timeout(6000),
-      headers: { Accept: "text/html", "User-Agent": "UTMBuilder competitor suggestions" },
+      headers: { Accept: "text/html", "User-Agent": "VizionIQ competitor suggestions" },
       cache: "no-store",
     });
     const host = new URL(res.url).hostname.replace(/^www\./, "");

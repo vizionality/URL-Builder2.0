@@ -1,4 +1,4 @@
-# UTMBuilder
+# VizionIQ
 
 A campaign tracking app for agencies and marketing teams: build and standardize UTM links, then see how the campaigns
 perform with real data from Google Analytics 4, Search Console and Google Ads.
