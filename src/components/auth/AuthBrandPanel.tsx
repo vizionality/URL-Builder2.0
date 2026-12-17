@@ -17,7 +17,7 @@ export function AuthBrandPanel() {
         className="pointer-events-none absolute bottom-0 right-0 h-96 w-96 translate-x-1/3 translate-y-1/4 rounded-full bg-emerald-400/20 blur-3xl"
       />
 
-      <div className="relative z-10 flex w-full flex-col justify-center px-12 py-16 xl:px-16">
+      <div className="relative z-10 flex w-full flex-col justify-center px-12 py-12 xl:px-16">
         {/* Brand lockup */}
         <div>
           <p className="text-sm font-semibold leading-tight text-white">
@@ -28,7 +28,7 @@ export function AuthBrandPanel() {
           </p>
         </div>
 
-        <h2 className="mt-10 max-w-md text-4xl font-bold leading-tight tracking-tight text-white">
+        <h2 className="mt-8 max-w-md text-4xl font-bold leading-tight tracking-tight text-white">
           Build. Standardize. Track.
           <br />
           All in one place.
@@ -41,7 +41,7 @@ export function AuthBrandPanel() {
         <OfferingCards />
 
         {/* Honest trust signals (no fabricated partner logos) */}
-        <div className="mt-6">
+        <div className="mt-4">
           <p className="text-[11px] font-medium uppercase tracking-widest text-green-100/70">
             What you get
           </p>
