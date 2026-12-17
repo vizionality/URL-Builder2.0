@@ -87,6 +87,11 @@ export default function TermsPage() {
 
       <h2>Subscriptions and payments</h2>
       <p>
+        New accounts start with a 30-day free trial, with no card needed. When
+        it ends, the Google Analytics dashboard and the UTM Builder stay free,
+        and the rest opens again with a subscription.
+      </p>
+      <p>
         VizionIQ is a paid service, billed monthly in advance by our payment
         provider, Stripe, until the account owner cancels. A cancellation takes
         effect at the end of the paid month. If a payment fails and isn&rsquo;t
