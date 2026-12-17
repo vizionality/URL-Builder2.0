@@ -53,7 +53,7 @@ paths:
   skipping saves a flag in their user metadata and the browser:
   - The intro to the app (`intro_completed_v1`), the first time they reach the Dashboard: the client, each sidebar group
     with a line on every page in it, the trial, then where to start (Onboarding for admins; connecting Google Analytics
-    on the free plan, where Onboarding is locked). Steps and copy in `lib/intro-tour.ts` (unit-tested), by role, plan and
+    after the trial, where the steps point at the plans). Steps and copy in `lib/intro-tour.ts` (unit-tested), by role, plan and
     client type (`visibleNavItems`, the sidebar's own filter). A new sidebar page needs a line in `PAGE_INTROS`. On a
     phone it lights up the menu button.
   - The UTM Builder and its tabs (`tour_completed_v1`), the first time they open it.

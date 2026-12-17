@@ -8,7 +8,7 @@ import { Lock, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { introSteps, type Placement, type TourStep } from "@/lib/intro-tour";
 import { currentClient, useClientList } from "@/lib/use-client-list";
-import { trialOf, useMe } from "@/lib/use-me";
+import { trialOf, useMe, tierOfMe } from "@/lib/use-me";
 
 export const TOUR_FLAG = "utm.tour.v1";
 // Set by the "Replay tour" button on the Account page. When present, the tour
@@ -188,7 +188,7 @@ function IntroTour({ userId, completed }: { userId: string; completed: boolean }
     setActive(false);
   }, [doneKey]);
 
-  const steps = useMemo(() => (me ? introSteps({ role: me.role, trial: trialOf(me), nonprofit }) : []), [me, nonprofit]);
+  const steps = useMemo(() => (me ? introSteps({ role: me.role, trial: trialOf(me), nonprofit, tier: tierOfMe(me) }) : []), [me, nonprofit]);
   return active && steps.length > 0 ? <Tour steps={steps} onFinish={finish} /> : null;
 }
 

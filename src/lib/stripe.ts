@@ -21,7 +21,9 @@ export function stripe(): Stripe {
 
 export function planPrices(): PlanPrices {
   return {
-    business: process.env.STRIPE_PRICE_BUSINESS || undefined,
-    agency: process.env.STRIPE_PRICE_AGENCY || undefined,
+    essentials_month: process.env.STRIPE_PRICE_ESSENTIALS_MONTHLY || undefined,
+    essentials_year: process.env.STRIPE_PRICE_ESSENTIALS_YEARLY || undefined,
+    pro_month: process.env.STRIPE_PRICE_PRO_MONTHLY || undefined,
+    pro_year: process.env.STRIPE_PRICE_PRO_YEARLY || undefined,
   };
 }

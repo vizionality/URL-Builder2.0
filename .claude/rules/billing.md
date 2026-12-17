@@ -12,9 +12,12 @@ paths:
 <!-- Spec for Billing; loads when this code is read or edited. -->
 
 ## Billing (Stripe subscriptions)
-- Per account, monthly: the owner pays and team members are covered. Two plans, the existing limits
-  (`lib/plans.ts`): Business and Agency, each a Stripe price in STRIPE_PRICE_BUSINESS / STRIPE_PRICE_AGENCY. The
-  webhook writes `user_plans.plan` from the subscription's price; an unknown price leaves the plan as it was.
+- Per account, monthly or yearly: the owner pays and team members are covered. Two plans are paid in the app
+  (`lib/plans.ts`): Essentials and Pro, each with a monthly and a yearly Stripe price (STRIPE_PRICE_ESSENTIALS_MONTHLY,
+  STRIPE_PRICE_ESSENTIALS_YEARLY, STRIPE_PRICE_PRO_MONTHLY, STRIPE_PRICE_PRO_YEARLY; `priceFor`, `priceInfo`). Managed
+  is custom and invoiced, set by hand in `user_plans`. The webhook writes `user_plans.plan` from the subscription's
+  price; an unknown price leaves the plan as it was. Customers can also pay by invoice: then set the plan by hand
+  (SQL in `clients.md`) and leave billing off for them (comped).
 - Off until STRIPE_SECRET_KEY is set, and until the migration `20270109_billing.sql` has run: nothing is gated then,
   and the Billing page says billing isn't set up. The migration marks accounts from before the free trial
   (TRIAL_START), and any given a plan by hand, as `comped` (free, full access), never a trial
@@ -28,7 +31,7 @@ paths:
   period of GRACE_DAYS (7) from `past_due_since`, with a banner on every app page; anything else (canceled, unpaid,
   incomplete, paused, or never subscribed) is locked.
 - The free trial comes first (`accessFor`, `lib/billing-store.ts`): an account that has never subscribed and is on the
-  trial, or the free plan after it, is never locked by billing; `lib/trial.ts` decides what it opens (see Free trial in
+  trial, or past it, is never locked by billing; `lib/tiers.ts` decides what it opens (see Free trial in
   `clients.md`), with Billing and its API routes always open so it can subscribe. Once it has subscribed, its plan
   comes from the price and only billing decides.
 - A locked account (`lockedGate`, the proxy in `lib/supabase/middleware.ts`): app pages redirect to

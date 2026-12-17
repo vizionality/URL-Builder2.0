@@ -86,7 +86,7 @@ export default function UtmForTeamsLanding() {
 
       <CampaignCTA
         title="Set up your first client project today"
-        subtitle="Give every marketer one place to build and one way to name. Free to start, no credit card."
+        subtitle="Give every marketer one place to build and one way to name. 30-day free trial, no credit card."
       />
 
       <SiteFooter />

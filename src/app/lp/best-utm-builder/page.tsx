@@ -40,7 +40,7 @@ const ROWS: ComparisonRow[] = [
   { label: "Templates for every channel", us: true, them: false },
   { label: "Copy all links or export to CSV", us: true, them: false },
   { label: "Try it with no signup", us: true, them: "Sometimes" },
-  { label: "Free to start, no credit card", us: true, them: "Varies" },
+  { label: "30-day free trial, no credit card", us: true, them: "Varies" },
   { label: "Real GA4 reporting", us: true, them: false },
 ];
 
@@ -101,7 +101,7 @@ export default function BestUtmBuilderLanding() {
 
       <CampaignCTA
         title="See the difference for yourself"
-        subtitle="Try the builder with no signup, then create a free account for bulk building and saved projects. No credit card."
+        subtitle="Try the builder with no signup, then start a 30-day free trial for bulk building and saved projects. No credit card."
       />
 
       <SiteFooter />

@@ -1,7 +1,7 @@
-// Which accounts the nightly syncs skip: those whose 30-day trial has ended (lib/trial.ts). Their free plan keeps only
-// the GA4 dashboard and the UTM Builder, which read Google Analytics live, so syncing their Google Ads, Meta and
-// donation accounts would spend the shared Google Ads API budget and the platforms' rate limits on pages they can't
-// open. Opening an account up (a user_plans row) starts its syncs again the next night. Server-only.
+// Which accounts the nightly syncs skip: those whose 30-day trial has ended (lib/trial.ts). Nothing is open after it
+// until the account has a plan, so syncing their Google Ads, Meta and donation accounts would spend the shared Google
+// Ads API budget and the platforms' rate limits on pages they can't open. Opening an account up (a user_plans row)
+// starts its syncs again the next night. Server-only.
 import { getPlanInfo } from "@/lib/google-accounts";
 
 // The owners among `ownerIds` whose trial has ended. A failed plan read keeps the owner syncing: a database hiccup

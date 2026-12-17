@@ -21,10 +21,10 @@ type ClientItem = { slug: string; name: string };
 const selectClass =
   "rounded-md border border-zinc-200 bg-white px-2 py-1.5 text-sm text-zinc-900 focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500";
 
-// Team members and roles (agency plan). Admins and the owner manage it.
+// Team members and roles (Pro, Managed and the old Agency plan). Admins and the owner manage it.
 export default function TeamPage() {
   const [members, setMembers] = useState<Member[] | null>(null);
-  const [plan, setPlan] = useState<"business" | "agency">("business");
+  const [teamAllowed, setTeamAllowed] = useState(false);
   const [clients, setClients] = useState<ClientItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [email, setEmail] = useState("");
@@ -40,7 +40,7 @@ export default function TeamPage() {
         const d = await r.json();
         if (!r.ok) throw new Error(d.error);
         setMembers(d.members);
-        setPlan(d.plan);
+        setTeamAllowed(d.canHaveTeam === true);
       })
       .catch((e) => setError(e instanceof Error && e.message ? e.message : "Couldn't load the team."));
   }, []);
@@ -110,8 +110,8 @@ export default function TeamPage() {
     <>
       <Header title="Team" subtitle="Invite people and choose what they can do" />
       <main className="flex-1 space-y-6 px-4 py-6 sm:px-6">
-        {plan !== "agency" && members && (
-          <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">Team members are part of the Agency plan.</p>
+        {!teamAllowed && members && (
+          <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">Team members are part of the Pro plan.</p>
         )}
         <Card title="Invite a team member" description="You'll get an invite link to send. They sign in with the invited email to join.">
           <form onSubmit={invite} className="space-y-3">
@@ -133,7 +133,7 @@ export default function TeamPage() {
             <ClientPicker clients={clients} value={picked} onChange={setPicked} />
             <button
               type="submit"
-              disabled={busy || plan !== "agency"}
+              disabled={busy || !teamAllowed}
               className="inline-flex items-center gap-2 rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-60"
             >
               {busy && <Loader2 size={14} className="animate-spin" />} Create invite link

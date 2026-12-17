@@ -22,8 +22,8 @@ paths:
   redirect logged-out visitors to sign-in (and back to that page after). Otherwise sign-in lands on the
   Dashboard (`/dashboard`, the last client's), as do `/`, `/sign-in` and `/sign-up` while signed in. Signed out, `/` goes to
   VizionIQ's page on the agency site (see `marketing.md`), and signing out lands on `/sign-in`.
-- Free trial: after the welcome step, the proxy keeps an account whose trial has ended to what its free plan opens (`lib/trial-gate.ts`;
-  see Free trial in `clients.md`).
+- Free trial and plans: after the welcome step, the proxy keeps each account to what its plan opens, and an ended
+  trial to Account and Billing (`lib/tier-gate.ts`; see What each plan opens in `clients.md`).
 - Welcome step (`lib/welcome.ts`, unit-tested): the proxy sends a new account's first full page load of the app
   (created in the last 30 days, no `signup_tracked` in its user metadata) to `/welcome`, keeping the page it asked for
   in the httpOnly `welcome_next` cookie (10 minutes), never in the URL. The welcome page (`components/auth/
@@ -31,7 +31,7 @@ paths:
   that page; if the save fails, the `welcome_done` cookie (30 days) keeps the account from coming back to it. Email
   sign-in ends with a full page load (`window.location.assign`) so the proxy sees it; Google sign-in arrives through
   the OAuth callback's redirect. The proxy's redirects keep its refreshed session cookies (`redirectKeepingSession`).
-- Sign-up offers the free trial and says what stays free after it (`TRIAL_DAYS`); sign-in welcomes people back and
+- Sign-up offers the free trial and says what it costs after it (`TRIAL_DAYS`); sign-in welcomes people back and
   links to it. Someone sent here by a team invite (`redirectedFrom` under /invite/) sees "join your team" instead of the
   trial on both, and the links between the two pages keep `redirectedFrom`. "Free to start" on the cards beside the form
   opens sign-up from sign-in and is a plain label elsewhere.

@@ -135,7 +135,8 @@ true to the code in the same change, as this file was:
   donation platforms' and CRMs' API keys and keys the donor and supporter codes.
   RESEND_API_KEY and EMAIL_FROM (e.g. `VizionIQ <digest@yourdomain.com>`, on a domain verified in Resend): the daily
   email; without both, nothing is sent.
-  STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_BUSINESS and STRIPE_PRICE_AGENCY (STRIPE_TRIAL_DAYS optional):
+  STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_ESSENTIALS_MONTHLY, STRIPE_PRICE_ESSENTIALS_YEARLY,
+  STRIPE_PRICE_PRO_MONTHLY and STRIPE_PRICE_PRO_YEARLY (STRIPE_TRIAL_DAYS optional):
   billing (see `billing.md`); without the secret key, billing is off and nothing is gated.
 
 ## Rules

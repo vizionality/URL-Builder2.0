@@ -9,8 +9,9 @@ import { isNavActive, navSections, type NavItem } from "@/lib/nav";
 import { splitClientPath } from "@/lib/client-slug";
 import { ClientSwitcher } from "@/components/clients/ClientSwitcher";
 import { currentClient, useClientList } from "@/lib/use-client-list";
-import { trialOf, useMe } from "@/lib/use-me";
-import { lockedHref, trialNavOpen, type TrialState } from "@/lib/trial";
+import { tierOfMe, trialOf, useMe } from "@/lib/use-me";
+import type { TrialState } from "@/lib/trial";
+import { lockedHref, navOpen, type Tier } from "@/lib/tiers";
 import { atLeast } from "@/lib/roles";
 import { visibleNavItems } from "@/lib/intro-tour";
 import { useContentAttention } from "@/lib/use-content-attention";
@@ -30,10 +31,10 @@ function useVisibleItems(): NavItem[] {
 // commented on.
 function useBadges(): Record<string, number> {
   const me = useMe();
-  // After a trial, Content and Campaign Plans are locked, so it asks for neither count.
-  const full = Boolean(me && !trialOf(me)?.expired);
-  const content = useContentAttention(full && Boolean(me && (atLeast(me.role, "analyst") || me.canApproveContent)));
-  const plans = usePlanAttention(full && Boolean(me && atLeast(me.role, "analyst")));
+  // A page the plan locks (Content on Essentials, everything after a trial) asks for no count.
+  const tier = tierOfMe(me);
+  const content = useContentAttention(Boolean(me) && navOpen("/content", tier) && Boolean(me && (atLeast(me.role, "analyst") || me.canApproveContent)));
+  const plans = usePlanAttention(Boolean(me) && navOpen("/campaign-plans", tier) && Boolean(me && atLeast(me.role, "analyst")));
   return { "/content": content?.total ?? 0, "/campaign-plans": plans?.total ?? 0 };
 }
 
@@ -60,9 +61,9 @@ import { SignOutButton } from "@/components/auth/SignOutButton";
 // account's own pages and setup under a grey line (the same line as above the
 // profile). `bleed` is the container's side padding, so the line runs the full
 // width.
-// After a trial, an item the free plan doesn't include stays in its place, greyed out with a lock, and leads to
-// the page that offers a demo (lib/trial.ts). During the trial everything is open.
-function NavItems({ items, pathname, badges, bleed, trial }: { items: NavItem[]; pathname: string; badges: Record<string, number>; bleed: string; trial: TrialState | null }) {
+// An item the plan doesn't include (lib/tiers.ts) stays in its place, greyed out with a lock, and leads to the page
+// that shows the plans.
+function NavItems({ items, pathname, badges, bleed, tier }: { items: NavItem[]; pathname: string; badges: Record<string, number>; bleed: string; tier: Tier }) {
   return (
     <>
       {navSections(items).map((group, i) => (
@@ -77,12 +78,12 @@ function NavItems({ items, pathname, badges, bleed, trial }: { items: NavItem[];
           {group.items.map((item) => {
             const { href, active } = navLink(item, pathname);
             const Icon = item.icon;
-            if (trial && !trialNavOpen(item.href, trial.expired)) {
+            if (!navOpen(item.href, tier)) {
               return (
                 <Link
                   key={item.href}
                   href={lockedHref(item.label)}
-                  title="Not in the free plan"
+                  title="Not in your plan"
                   className="flex items-center gap-3 rounded-lg px-3 py-1.5 text-sm font-medium text-zinc-400 transition-colors hover:bg-zinc-50"
                 >
                   <Icon size={18} className="opacity-60" />
@@ -112,20 +113,20 @@ function NavItems({ items, pathname, badges, bleed, trial }: { items: NavItem[];
   );
 }
 
-// Days left in the trial (or, after it, what stays free), under the client switcher, with the way to a demo.
+// Days left in the trial (or that it has ended), under the client switcher, with the way to the plans.
 function TrialNote({ trial }: { trial: TrialState | null }) {
   if (!trial) return null;
   return (
     <Link
-      href={lockedHref("Full VizionIQ")}
+      href={lockedHref("VizionIQ plans")}
       data-tour="trial"
       className="mt-2 block rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-xs text-green-800 hover:bg-green-100"
     >
       <span className="block font-semibold">
-        {trial.expired ? "Free plan: GA4 and UTM Builder" : `Free trial: ${trial.daysLeft} days left`}
+        {trial.expired ? "Your free trial has ended" : `Free trial: ${trial.daysLeft} days left`}
       </span>
       <span className="block text-green-700">
-        {trial.expired ? "Book a demo to open everything" : "Book a demo to keep everything"}
+        {trial.expired ? "Pick a plan to open VizionIQ again" : "Pick a plan to keep everything"}
       </span>
     </Link>
   );
@@ -195,7 +196,7 @@ export function Sidebar({ profile }: { profile?: SidebarProfile }) {
   const pathname = usePathname();
   const items = useVisibleItems();
   const badges = useBadges();
-  const trial = trialOf(useMe());
+  const me = useMe();
   return (
     // Pinned to the window's height, so a long page scrolls past it instead of
     // stretching it (which left an empty column above the profile); the items
@@ -206,10 +207,10 @@ export function Sidebar({ profile }: { profile?: SidebarProfile }) {
         <div data-tour="client">
           <ClientSwitcher />
         </div>
-        <TrialNote trial={trial} />
+        <TrialNote trial={trialOf(me)} />
       </div>
       <nav data-tour="nav" className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
-        <NavItems items={items} pathname={pathname} badges={badges} bleed="-mx-3 px-3" trial={trial} />
+        <NavItems items={items} pathname={pathname} badges={badges} bleed="-mx-3 px-3" tier={tierOfMe(me)} />
       </nav>
       <div className="space-y-1 border-t border-zinc-200 px-3 py-3">
         <ProfileMenu profile={profile} />
@@ -226,7 +227,7 @@ export function MobileTabBar() {
   const pathname = usePathname();
   const items = useVisibleItems();
   const badges = useBadges();
-  const trial = trialOf(useMe());
+  const me = useMe();
   // The items something needs this person on, for a dot on the menu button.
   const waiting = items.filter((item) => (badges[item.href] ?? 0) > 0).map((item) => item.label);
   const [open, setOpen] = useState(false);
@@ -309,9 +310,9 @@ export function MobileTabBar() {
             <div className="space-y-1 p-3">
               <div className="pb-2">
                 <ClientSwitcher />
-                <TrialNote trial={trial} />
+                <TrialNote trial={trialOf(me)} />
               </div>
-              <NavItems items={items} pathname={pathname} badges={badges} bleed="-mx-3 px-3" trial={trial} />
+              <NavItems items={items} pathname={pathname} badges={badges} bleed="-mx-3 px-3" tier={tierOfMe(me)} />
             </div>
             <div className="space-y-1 border-t border-zinc-200 p-3">
               <Link

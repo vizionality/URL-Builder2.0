@@ -45,11 +45,11 @@ export function CampaignHero({
               href="/sign-up"
               className="inline-flex items-center gap-2 rounded-md bg-green-600 px-6 py-3 text-sm font-medium text-white hover:bg-green-700"
             >
-              Start building free
+              Start your free trial
               <ArrowRight size={16} />
             </Link>
             <p className="mt-3 text-sm text-zinc-500">
-              Free to start, no credit card required
+              30-day free trial, no credit card required
             </p>
           </div>
         </div>

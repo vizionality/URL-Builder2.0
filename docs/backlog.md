@@ -1,12 +1,17 @@
 # Backlog
 
 Open items and parked plans, so a new session can pick up where the last one stopped. Update it when something is
-done or newly parked. Last updated Dec 15, 2026.
+done or newly parked. Last updated Dec 17, 2026.
 
 ## The owner's to-do (outside the code)
 
-- Billing (Stripe, Dec 18): create the two products and prices, the Customer Portal settings and the webhook, add
-  the STRIPE_ env vars in Vercel and run `supabase/migrations/20270109_billing.sql` (steps in `docs/billing-setup.md`).
+- Plans (Dec 17): run `supabase/migrations/20270110_tiers.sql` in Supabase before this release (it lets
+  `user_plans` say essentials, pro or managed). Until Stripe is on, open each customer's plan by hand after the demo
+  and invoice them (`docs/billing-setup.md`, "Paying by invoice instead"). The agency site's `/book-a-demo` page must
+  be live first: the app's Book a demo buttons go there.
+- Billing (Stripe, later): create the two products (Essentials, Pro) with a monthly and a yearly price each, the
+  Customer Portal settings and the webhook, add the STRIPE_ env vars in Vercel and run
+  `supabase/migrations/20270109_billing.sql` (steps in `docs/billing-setup.md`).
 
 - Donations: DONATIONS_KEY is in Vercel (Dec 18). Next, on Integrations, Donations, paste a client's Givebutter API
   key or make a key request link for the client, and check what Test and connect reads.

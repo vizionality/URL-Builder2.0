@@ -1,5 +1,6 @@
 "use client";
 
+import type { Plan } from "@/lib/plans";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -19,7 +20,7 @@ type Account = {
   sites: string[];
   error: string | null;
 };
-type Data = { plan: "business" | "agency"; limits: { clients: number | null; googleAccounts: number | null }; accounts: Account[] };
+type Data = { plan: Plan; limits: { clients: number | null; googleAccounts: number | null }; accounts: Account[] };
 type Draft = {
   step: number;
   name: string;
@@ -70,7 +71,7 @@ export default function AddClientPage() {
     if (typeof window === "undefined") return null;
     const s = new URLSearchParams(window.location.search).get("ga4");
     if (s === "connected") return "Google account connected.";
-    if (s === "plan_limit") return "Your Business plan includes one Google account. Upgrade to Agency to connect more.";
+    if (s === "plan_limit") return "Your plan's Google accounts are all in use. A bigger plan connects more.";
     if (s === "error" || s === "norefresh") return "Connecting to Google didn't finish. Try again.";
     if (s === "forbidden") return "Only an admin can connect a Google account.";
     return null;
@@ -153,12 +154,13 @@ export default function AddClientPage() {
   if (clientsInfo && !clientsInfo.canAddClient) {
     return (
       <>
-        <Header title="Add client" subtitle="Agency plan" />
+        <Header title="Add client" subtitle="Your plan's clients" />
         <main className="flex-1 px-4 py-6 sm:px-6">
-          <Card title="Your plan includes one client" description="The Business plan covers one business and one Google Analytics account.">
+          <Card title="Your plan's clients are all in use" description="Essentials includes 1 client, Pro up to 3, and Managed as many as you need.">
             <p className="text-sm text-zinc-600">
-              Upgrade to the Agency plan to manage several clients, each with its own GA4 property, Search Console site
-              and dashboards, and to connect more than one Google account.
+              A bigger plan lets you add more clients, each with its own GA4 property, Search Console site and
+              dashboards, and connect more Google accounts.{" "}
+              <a href="/locked?f=More%20clients" className="font-medium text-green-700 hover:underline">See the plans</a>
             </p>
           </Card>
         </main>
@@ -283,7 +285,7 @@ export default function AddClientPage() {
               )}
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-100 pt-4">
                 {atGoogleLimit ? (
-                  <p className="text-xs text-zinc-500">Connecting more Google accounts is part of the Agency plan.</p>
+                  <p className="text-xs text-zinc-500">Your plan&apos;s Google accounts are all in use. A bigger plan connects more.</p>
                 ) : (
                   <a href={connectHref} className="inline-flex items-center gap-1.5 text-sm font-medium text-green-700 hover:underline">
                     <Plus className="h-4 w-4" /> Connect another Google account

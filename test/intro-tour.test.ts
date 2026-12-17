@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { introSteps, PAGE_INTROS } from "@/lib/intro-tour";
 import { NAV_ITEMS } from "@/lib/nav";
-import { trialAllows } from "@/lib/trial";
+import { tierAllows } from "@/lib/tiers";
 
 const trial = (expired: boolean) => ({ endsAt: "2027-01-16T00:00:00Z", expired, daysLeft: expired ? 0 : 30 });
 const labels = (steps: ReturnType<typeof introSteps>) => steps.flatMap((s) => s.items ?? []).map((i) => i.label);
@@ -25,22 +25,28 @@ describe("the app's intro", () => {
     expect(labels(viewer)).not.toContain("UTM Builder");
   });
 
-  it("only offers pages the trial or free plan opens, and marks the rest", () => {
+  it("only offers pages the plan opens, and marks the rest", () => {
     for (const expired of [false, true]) {
+      const tier = expired ? "ended" : "trial";
       const steps = introSteps({ role: "owner", trial: trial(expired), nonprofit: true });
-      expect(trialAllows(last(steps).action!.href, expired)).toBe(true);
+      expect(tierAllows(last(steps).action!.href, tier)).toBe(true);
       const items = steps.flatMap((s) => s.items ?? []);
       for (const i of items) {
         const href = NAV_ITEMS.find((n) => n.label === i.label)!.href;
-        expect(i.locked, i.label).toBe(!trialAllows(href, expired));
+        expect(i.locked, i.label).toBe(!tierAllows(href, tier));
       }
     }
+    const essentials = introSteps({ role: "owner", trial: null, nonprofit: true, tier: "essentials" });
+    const locked = essentials.flatMap((s) => s.items ?? []).filter((i) => i.locked).map((i) => i.label);
+    expect(locked).toEqual(expect.arrayContaining(["Content", "Audiences", "Competitor Ads"]));
+    expect(locked).not.toContain("Campaign Plans");
+    expect(locked).not.toContain("Ad Grants Health");
   });
 
   it("mentions the trial only on one", () => {
     const titles = (t: ReturnType<typeof trial> | null) => introSteps({ role: "owner", trial: t, nonprofit: false }).map((s) => s.title);
     expect(titles(null).join()).not.toMatch(/free/);
     expect(titles(trial(false))).toContain("Your free trial");
-    expect(titles(trial(true))).toContain("Your free plan");
+    expect(titles(trial(true))).toContain("Your free trial has ended");
   });
 });

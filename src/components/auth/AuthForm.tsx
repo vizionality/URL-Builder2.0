@@ -44,7 +44,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
   const intro = isSignUp
     ? isInvite
       ? "Sign up to join your team on VizionIQ."
-      : `All the reporting free for ${TRIAL_DAYS} days, no credit card. After that, the GA4 dashboard and the UTM Builder stay free.`
+      : `All the reporting free for ${TRIAL_DAYS} days, no credit card. After that, plans start at $50 a month.`
     : isInvite
       ? "Sign in to join your team on VizionIQ."
       : "Sign in to your VizionIQ dashboard.";

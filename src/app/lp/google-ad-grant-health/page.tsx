@@ -19,7 +19,7 @@ export const metadata: Metadata = pageMetadata({
 
 // The ads page for Ad Grants Health. Schedule a demo (the agency site's request form, DEMO_URL) leads, with Start a
 // free trial beside it: the 30-day trial opens everything, Ad Grants Health included (lib/trial.ts), and the note
-// under the buttons says what stays free after it.
+// under the buttons says what comes after it.
 // Every claim must be true of the app today: the rules, statuses and checks are those in lib/ad-grants.ts,
 // lib/ad-grants-structure.ts and lib/ad-grants-alerts.ts (see Ad Grants Health in .claude/rules/google-ads.md).
 // The screenshots are the app's own screen with an invented organization's sample data.
@@ -101,7 +101,7 @@ const FAQS = [
   },
   {
     q: "Is it part of the free trial?",
-    a: "Yes, for 30 days, with the rest of VizionIQ. After the trial, the GA4 dashboard and the UTM Builder stay free, and Ad Grants Health comes with a plan. Schedule a demo to keep it.",
+    a: "Yes, for 30 days, with the rest of VizionIQ. After the trial, Ad Grants Health comes with every plan, from Essentials at $50 a month. Schedule a demo to keep it.",
   },
   {
     q: "Can you manage the grant for us?",
@@ -115,7 +115,7 @@ const FAQS = [
 ];
 
 const TRIAL_NOTE =
-  "All the reporting free for 30 days, Ad Grants Health included, no credit card. After that, the GA4 dashboard and the UTM Builder stay free.";
+  "All the reporting free for 30 days, Ad Grants Health included, no credit card. After that, plans start at $50 a month.";
 
 function Actions() {
   return (
