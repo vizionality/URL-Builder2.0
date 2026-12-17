@@ -30,6 +30,10 @@ paths:
   that page; if the save fails, the `welcome_done` cookie (30 days) keeps the account from coming back to it. Email
   sign-in ends with a full page load (`window.location.assign`) so the proxy sees it; Google sign-in arrives through
   the OAuth callback's redirect. The proxy's redirects keep its refreshed session cookies (`redirectKeepingSession`).
+- Sign-up offers the free trial and says what stays free after it (`TRIAL_DAYS`); sign-in welcomes people back and
+  links to it. Someone sent here by a team invite (`redirectedFrom` under /invite/) sees "join your team" instead of the
+  trial on both, and the links between the two pages keep `redirectedFrom`. "Free to start" on the cards beside the form
+  opens sign-up from sign-in and is a plain label elsewhere.
 - Beside the sign-in, sign-up and welcome pages on large screens, `AuthBrandPanel` rotates through feature cards three
   at a time (`components/auth/OfferingCards.tsx`: Reporting Dashboard, Campaign Audit and Cost per Donor, then
   Donations, Ad Grants Health and Monthly Reports), 5 seconds a set. It holds while the pointer or keyboard focus is on

@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { ArrowRight, ClipboardCheck, FileText, HandHeart, HeartPulse, LayoutDashboard, Pause, Play, Target } from "lucide-react";
 
 // The feature cards beside the sign-in and sign-up forms, three at a time. Every claim must be true of the app today.
@@ -8,6 +10,9 @@ import { ArrowRight, ClipboardCheck, FileText, HandHeart, HeartPulse, LayoutDash
 // An unseen element's CSS animation is the timer: when it ends, the next set shows. So pausing it (the pointer over the
 // cards, keyboard focus in them, or the Pause button) holds the rotation where it is. On small screens, where the panel
 // is hidden, it doesn't run; with reduced motion it doesn't either, and a button shows the other set instead.
+//
+// "Free to start" opens the sign-up page from sign-in. On sign-up and the welcome step, where people have already
+// started, it's a plain label.
 const SETS = [
   [
     {
@@ -46,6 +51,7 @@ const SETS = [
 ];
 
 export function OfferingCards() {
+  const linksToSignUp = usePathname() === "/sign-in";
   const [active, setActive] = useState(0);
   const [stopped, setStopped] = useState(false);
   const next = () => setActive((active + 1) % SETS.length);
@@ -75,10 +81,18 @@ export function OfferingCards() {
                     <h3 className="text-lg font-semibold text-white">
                       {card.title}
                     </h3>
-                    <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-md bg-white px-3 py-1.5 text-xs font-semibold text-green-700">
-                      Free to start
-                      <ArrowRight size={13} />
-                    </span>
+                    {linksToSignUp ? (
+                      <Link
+                        href="/sign-up"
+                        aria-label={`Free to start: ${card.title}`}
+                        className="ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-md bg-white px-3 py-1.5 text-xs font-semibold text-green-700 hover:bg-green-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                      >
+                        Free to start
+                        <ArrowRight size={13} aria-hidden />
+                      </Link>
+                    ) : (
+                      <span className="ml-auto shrink-0 text-xs font-semibold text-green-50">Free to start</span>
+                    )}
                   </div>
                   <p className="mt-3 text-sm leading-relaxed text-green-50/85">
                     {card.body}
