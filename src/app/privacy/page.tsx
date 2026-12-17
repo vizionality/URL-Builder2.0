@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/page-metadata";
 import { LegalPage } from "@/components/marketing/LegalPage";
-import { absoluteUrl } from "@/lib/site";
 
 const UPDATED = "December 18, 2026";
 const USER_DATA_POLICY = "https://developers.google.com/terms/api-services-user-data-policy";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Privacy Policy",
+  template: true,
   description:
     "What Vizionality UTM Builder collects, how it uses, stores, shares and protects it, including data from Google APIs, and the choices you have.",
-  alternates: { canonical: absoluteUrl("/privacy") },
-};
+  path: "/privacy",
+});
 
 // Keep this page true to what the code does: when a change adds data, a
 // provider, a Google permission or a place data goes, update the matching

@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/page-metadata";
 import Link from "next/link";
 import { LegalPage } from "@/components/marketing/LegalPage";
-import { absoluteUrl } from "@/lib/site";
 
 const UPDATED = "December 13, 2026";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Terms of Service",
+  template: true,
   description:
     "The terms governing your use of the Vizionality UTM Builder application.",
-  alternates: { canonical: absoluteUrl("/terms") },
-};
+  path: "/terms",
+});
 
 export default function TermsPage() {
   return (

@@ -13,6 +13,8 @@ paths:
   - "src/app/terms/**"
   - "src/app/sitemap.ts"
   - "src/app/robots.ts"
+  - "src/app/opengraph-image.tsx"
+  - "src/lib/page-metadata.ts"
   - "src/components/OnboardingTour.tsx"
 ---
 <!-- Spec for Marketing site, tags and the onboarding tour, moved word for word from CLAUDE.md; loads when this code is read or edited. -->
@@ -21,6 +23,10 @@ paths:
 - Home (`app/page.tsx`: the live `HeroBuilder`, features in `components/marketing/FeatureSections.tsx`), landing
   pages for ad campaigns (`app/lp/*`: every claim must be true of the app today), the blog (`app/blog`, posts in
   `lib/blog/posts`), privacy and terms, `sitemap.ts` and `robots.ts` (the app, its API and client pages disallowed).
+- Metadata: every public page builds its title, description, canonical and share tags with `pageMetadata`
+  (`lib/page-metadata.ts`, unit-tested), which adds the generated share image (`app/opengraph-image.tsx`, public in
+  the proxy) and fits descriptions to 160 characters (`fitDescription`: whole sentences, else a cut with an
+  ellipsis). Sign-in and sign-up set a title and description only (robots.txt keeps them out of search).
 - Tags: Google Tag Manager and the Meta Pixel (`components/analytics/SiteAnalytics.tsx`, only when
   NEXT_PUBLIC_GTM_ID / NEXT_PUBLIC_META_PIXEL_ID are set) run on the public pages only: `TAGGED_PAGES` in `lib/tags.ts`
   (home, blog, landing pages, privacy, terms and the welcome page; unit-tested), and only in a tab whose first page was

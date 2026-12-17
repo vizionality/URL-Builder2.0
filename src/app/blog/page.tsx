@@ -1,32 +1,21 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/page-metadata";
 import { ArrowRight } from "lucide-react";
 import { SiteHeader } from "@/components/marketing/SiteHeader";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
 import { getAllPosts } from "@/lib/blog";
-import { absoluteUrl, SITE_NAME } from "@/lib/site";
 
 const TITLE = "Blog: UTM tracking, campaign naming & analytics";
 const DESCRIPTION =
   "Practical guides on UTM parameters, campaign naming, and measuring marketing traffic, written for people who actually run campaigns.";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: TITLE,
+  template: true,
   description: DESCRIPTION,
-  alternates: { canonical: absoluteUrl("/blog") },
-  openGraph: {
-    type: "website",
-    url: absoluteUrl("/blog"),
-    title: TITLE,
-    description: DESCRIPTION,
-    siteName: SITE_NAME,
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: TITLE,
-    description: DESCRIPTION,
-  },
-};
+  path: "/blog",
+});
 
 function formatDate(iso: string): string {
   return new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", {

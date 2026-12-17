@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/page-metadata";
 import { Sparkles, Check, ArrowRight } from "lucide-react";
 import { SiteHeader } from "@/components/marketing/SiteHeader";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
@@ -8,22 +9,12 @@ import { FeatureSections } from "@/components/marketing/FeatureSections";
 import { Testimonials } from "@/components/marketing/Testimonials";
 import { BlogTeaser } from "@/components/marketing/BlogTeaser";
 
-export const metadata: Metadata = {
-  title: {
-    absolute: "VizionIQ: Build, standardize & track campaign URLs",
-  },
+export const metadata: Metadata = pageMetadata({
+  title: "VizionIQ: Build, standardize & track campaign URLs",
   description:
     "Create consistent UTM campaign URLs in seconds, build them in bulk, standardize naming, and track performance with real GA4 reporting.",
-  alternates: { canonical: "/" },
-  openGraph: {
-    type: "website",
-    url: "/",
-    title: "VizionIQ: Build, standardize & track campaign URLs",
-    description:
-      "Create consistent UTM campaign URLs in seconds, build them in bulk, standardize naming, and track performance with real GA4 reporting.",
-    siteName: "VizionIQ",
-  },
-};
+  path: "/",
+});
 
 const STEPS = [
   {

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/page-metadata";
 import { SlidersHorizontal, Sparkles } from "lucide-react";
 import { SiteHeader } from "@/components/marketing/SiteHeader";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
@@ -9,15 +10,15 @@ import {
   CampaignCreatorMock,
   UtmOptionsMock,
 } from "@/components/marketing/FeatureSections";
-import { absoluteUrl, SITE_NAME } from "@/lib/site";
 
 const TITLE = "A UTM naming convention your team will actually follow";
 const DESCRIPTION =
   "Steal a simple, durable UTM naming standard: lowercase sources, a fixed list of mediums, and dated campaign names. Then enforce it automatically. Free to start.";
 
-export const metadata: Metadata = {
-  title: { absolute: TITLE },
+export const metadata: Metadata = pageMetadata({
+  title: TITLE,
   description: DESCRIPTION,
+  path: "/lp/utm-naming-convention",
   keywords: [
     "utm naming convention",
     "utm naming best practices",
@@ -25,15 +26,7 @@ export const metadata: Metadata = {
     "utm taxonomy",
     "utm governance",
   ],
-  alternates: { canonical: absoluteUrl("/lp/utm-naming-convention") },
-  openGraph: {
-    type: "website",
-    url: absoluteUrl("/lp/utm-naming-convention"),
-    title: TITLE,
-    description: DESCRIPTION,
-    siteName: SITE_NAME,
-  },
-};
+});
 
 export default function UtmNamingConventionLanding() {
   return (

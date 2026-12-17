@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/page-metadata";
 import { Scale, Table2 } from "lucide-react";
 import { SiteHeader } from "@/components/marketing/SiteHeader";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
@@ -10,15 +11,15 @@ import {
   type ComparisonRow,
 } from "@/components/marketing/ComparisonTable";
 import { BulkBuilderMock } from "@/components/marketing/FeatureSections";
-import { absoluteUrl, SITE_NAME } from "@/lib/site";
 
 const TITLE = "What a free UTM builder should actually include";
 const DESCRIPTION =
-  "Most single-link builders stop at generating one URL. Compare what you get with VizionIQ at the free tier: bulk building, saved projects, shared naming, templates and CSV export. No signup to try.";
+  "Most UTM builders stop at one link. See what VizionIQ's free tier adds: bulk building, saved projects, shared naming, templates and CSV export.";
 
-export const metadata: Metadata = {
-  title: { absolute: TITLE },
+export const metadata: Metadata = pageMetadata({
+  title: TITLE,
   description: DESCRIPTION,
+  path: "/lp/best-utm-builder",
   keywords: [
     "best utm builder",
     "best free utm builder",
@@ -26,15 +27,7 @@ export const metadata: Metadata = {
     "best campaign url builder",
     "utm builder vs spreadsheet",
   ],
-  alternates: { canonical: absoluteUrl("/lp/best-utm-builder") },
-  openGraph: {
-    type: "website",
-    url: absoluteUrl("/lp/best-utm-builder"),
-    title: TITLE,
-    description: DESCRIPTION,
-    siteName: SITE_NAME,
-  },
-};
+});
 
 // Every "us" claim must be true of the app today (ad campaigns point here).
 const ROWS: ComparisonRow[] = [

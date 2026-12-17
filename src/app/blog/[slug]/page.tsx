@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/page-metadata";
 import { notFound } from "next/navigation";
 import { ArrowRight, ChevronRight } from "lucide-react";
 import { SiteHeader } from "@/components/marketing/SiteHeader";
@@ -20,29 +21,13 @@ export async function generateMetadata({
   const post = getPost(slug);
   if (!post) return {};
 
-  const url = absoluteUrl(`/blog/${post.slug}`);
-  return {
-    title: { absolute: post.title },
+  return pageMetadata({
+    title: post.title,
     description: post.description,
+    path: `/blog/${post.slug}`,
     keywords: post.keywords,
-    authors: [{ name: post.author }],
-    alternates: { canonical: url },
-    openGraph: {
-      type: "article",
-      url,
-      title: post.title,
-      description: post.description,
-      siteName: SITE_NAME,
-      publishedTime: post.datePublished,
-      modifiedTime: post.dateModified ?? post.datePublished,
-      authors: [post.author],
-    },
-    twitter: {
-      card: "summary_large_image",
-      title: post.title,
-      description: post.description,
-    },
-  };
+    article: { publishedTime: post.datePublished, modifiedTime: post.dateModified, author: post.author },
+  });
 }
 
 function formatDate(iso: string): string {

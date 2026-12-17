@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/page-metadata";
 import { Table2, SlidersHorizontal } from "lucide-react";
 import { SiteHeader } from "@/components/marketing/SiteHeader";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
@@ -9,24 +10,16 @@ import {
   BulkBuilderMock,
   UtmOptionsMock,
 } from "@/components/marketing/FeatureSections";
-import { absoluteUrl, SITE_NAME } from "@/lib/site";
 
 const TITLE = "The UTM spreadsheet upgrade, without the typos";
 const DESCRIPTION =
-  "Keep the spreadsheet workflow, lose the errors. Build tagged URLs in bulk with dropdowns and encoding handled for you, save every link, and export to CSV. Free to start.";
+  "Keep the spreadsheet workflow, lose the errors. Build tagged URLs in bulk with dropdowns and encoding handled, save every link and export to CSV.";
 
-export const metadata: Metadata = {
-  title: { absolute: TITLE },
+export const metadata: Metadata = pageMetadata({
+  title: TITLE,
   description: DESCRIPTION,
-  alternates: { canonical: absoluteUrl("/lp/utm-spreadsheet") },
-  openGraph: {
-    type: "website",
-    url: absoluteUrl("/lp/utm-spreadsheet"),
-    title: TITLE,
-    description: DESCRIPTION,
-    siteName: SITE_NAME,
-  },
-};
+  path: "/lp/utm-spreadsheet",
+});
 
 export default function UtmSpreadsheetLanding() {
   return (

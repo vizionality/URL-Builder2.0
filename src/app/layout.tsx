@@ -17,10 +17,10 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "UTM Builder Dashboard",
+    default: "VizionIQ",
     template: "%s | VizionIQ",
   },
-  description: "Build, standardize, and track UTM campaign URLs.",
+  description: "Campaign links, GA4 reporting and results in one dashboard.",
 };
 
 export default function RootLayout({

@@ -16,6 +16,8 @@ const PUBLIC_PATHS = [
   "/auth",
   "/privacy",
   "/terms",
+  // The generated link preview (app/opengraph-image.tsx): social sites fetch it signed out.
+  "/opengraph-image",
   // Read-only client portals (the link's token is checked by the page).
   "/portal",
   "/api/portal",

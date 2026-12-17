@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/page-metadata";
 import { Users, Table2, SlidersHorizontal, Sparkles } from "lucide-react";
 import { SiteHeader } from "@/components/marketing/SiteHeader";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
@@ -10,24 +11,16 @@ import {
   UtmOptionsMock,
   CampaignCreatorMock,
 } from "@/components/marketing/FeatureSections";
-import { absoluteUrl, SITE_NAME } from "@/lib/site";
 
 const TITLE = "UTM tracking for teams and agencies";
 const DESCRIPTION =
-  "One tool, one naming standard, every client. Keep each client or campaign in its own project, share one list of approved sources and mediums, and export clean CSVs. Free to start.";
+  "One tool, one naming standard, every client. Keep each client in its own project, share approved sources and mediums, and export clean CSVs.";
 
-export const metadata: Metadata = {
-  title: { absolute: TITLE },
+export const metadata: Metadata = pageMetadata({
+  title: TITLE,
   description: DESCRIPTION,
-  alternates: { canonical: absoluteUrl("/lp/utm-for-teams") },
-  openGraph: {
-    type: "website",
-    url: absoluteUrl("/lp/utm-for-teams"),
-    title: TITLE,
-    description: DESCRIPTION,
-    siteName: SITE_NAME,
-  },
-};
+  path: "/lp/utm-for-teams",
+});
 
 export default function UtmForTeamsLanding() {
   return (
