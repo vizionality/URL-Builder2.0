@@ -1,37 +1,30 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useClientPath } from "@/lib/client-scope";
 import { splitClientPath } from "@/lib/client-slug";
-import { X } from "lucide-react";
+import { Lock, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { introSteps, type Placement, type TourStep } from "@/lib/intro-tour";
+import { currentClient, useClientList } from "@/lib/use-client-list";
+import { trialOf, useMe } from "@/lib/use-me";
 
 export const TOUR_FLAG = "utm.tour.v1";
 // Set by the "Replay tour" button on the Account page. When present, the tour
 // starts on the next visit to /app regardless of the completed flags.
 export const TOUR_REPLAY_FLAG = "utm.tour.replay";
 
-type Placement = "top" | "bottom" | "right" | "left";
+// The same for the intro, which starts on the next visit to the Dashboard.
+export const INTRO_REPLAY_FLAG = "vizioniq.intro.replay";
 
-type Step = {
-  path: string;
-  // Optional: a CSS selector to spotlight. Steps without one are shown as a
-  // centered "page intro" card over the live (dimmed) page.
-  selector?: string;
-  title: string;
-  body: string;
-  placement: Placement;
-};
-
-// The guided walkthrough shown to a user the first time they sign in. It
-// starts on the UTM Builder, spotlighting its features, goes through its tabs
-// in order, ending on UTM Options. Completing or skipping
+// The UTM Builder's own walkthrough, shown the first time a person opens it: its
+// features, then its tabs in order, ending on UTM Options. Completing or skipping
 // records the flag (localStorage + Supabase) so it never auto-runs again.
-const STEPS: Step[] = [
+const UTM_STEPS: TourStep[] = [
   {
     path: "/app",
-    selector: '[data-tour="nav"]',
+    selector: '[data-tour="nav"], [data-tour="menu"]',
     title: "Your toolkit",
     body: "Switch between the Dashboard, the UTM Builder, Campaign Plans, Reports and more from this sidebar.",
     placement: "right",
@@ -114,15 +107,94 @@ const STEPS: Step[] = [
 const BUBBLE_WIDTH = 320;
 const GAP = 14;
 
-export function OnboardingTour({ completed = false }: { completed?: boolean }) {
-  // Tour steps use client-relative paths (/app, /bulk, ...).
-  const pathname = splitClientPath(usePathname()).rest;
-  const to = useClientPath();
-  const router = useRouter();
+// The first element a selector matches that shows (the sidebar is hidden on a
+// phone, its menu button on a computer).
+function visibleTarget(selector: string): Element | null {
+  return (
+    [...document.querySelectorAll(selector)].find((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    }) ?? null
+  );
+}
+
+function takeFlag(key: string): boolean {
+  try {
+    const set = localStorage.getItem(key) === "1";
+    if (set) localStorage.removeItem(key);
+    return set;
+  } catch {
+    return false;
+  }
+}
+
+// Saves a finished tour to the account, so it doesn't come back on another
+// device. Fire-and-forget: a failed write just means it may show again there.
+function saveDone(flag: "tour_completed_v1" | "intro_completed_v1") {
+  createClient()
+    .auth.updateUser({ data: { [flag]: true } })
+    .catch(() => {});
+}
+
+// Both walkthroughs: the app's intro on the Dashboard and the UTM Builder's own.
+export function OnboardingTour({
+  userId,
+  introCompleted = false,
+  completed = false,
+}: {
+  userId: string;
+  introCompleted?: boolean;
+  completed?: boolean;
+}) {
+  return (
+    <>
+      <IntroTour userId={userId} completed={introCompleted} />
+      <UtmTour completed={completed} />
+    </>
+  );
+}
+
+// The intro to the whole app, once per person, the first time they reach the
+// Dashboard (where signing in lands). It waits for their role and plan, which
+// decide the pages it names.
+function IntroTour({ userId, completed }: { userId: string; completed: boolean }) {
+  const { slug, rest: pathname } = splitClientPath(usePathname());
+  const me = useMe();
+  const nonprofit = currentClient(useClientList(), slug)?.nonprofit === true;
   const [active, setActive] = useState(false);
-  const [step, setStep] = useState(0);
-  const [rect, setRect] = useState<DOMRect | null>(null);
-  const rafRef = useRef<number | null>(null);
+  const doneKey = `vizioniq.intro.${userId}`;
+  const ready = me !== null && slug !== null && pathname === "/dashboard";
+
+  useEffect(() => {
+    if (!ready) return;
+    if (!takeFlag(INTRO_REPLAY_FLAG)) {
+      if (completed) return;
+      try {
+        if (localStorage.getItem(doneKey) === "1") return;
+      } catch {
+        return;
+      }
+    }
+    void Promise.resolve().then(() => setActive(true));
+  }, [ready, completed, doneKey]);
+
+  const finish = useCallback(() => {
+    try {
+      localStorage.setItem(doneKey, "1");
+    } catch {
+      // ignore storage failures; worst case the intro shows again.
+    }
+    saveDone("intro_completed_v1");
+    setActive(false);
+  }, [doneKey]);
+
+  const steps = useMemo(() => (me ? introSteps({ role: me.role, trial: trialOf(me), nonprofit }) : []), [me, nonprofit]);
+  return active && steps.length > 0 ? <Tour steps={steps} onFinish={finish} /> : null;
+}
+
+function UtmTour({ completed }: { completed: boolean }) {
+  const pathname = splitClientPath(usePathname()).rest;
+  const [active, setActive] = useState(false);
 
   // Auto-start once, only on the UTM Builder home page. The state update is
   // deferred to a microtask so it doesn't run synchronously in the effect.
@@ -132,33 +204,15 @@ export function OnboardingTour({ completed = false }: { completed?: boolean }) {
     if (pathname !== "/app") return;
 
     // An explicit replay request overrides the completed flags.
-    let replay = false;
-    try {
-      replay = localStorage.getItem(TOUR_REPLAY_FLAG) === "1";
-      if (replay) localStorage.removeItem(TOUR_REPLAY_FLAG);
-    } catch {
-      replay = false;
-    }
-
-    if (!replay) {
+    if (!takeFlag(TOUR_REPLAY_FLAG)) {
       if (completed) return;
-      let done = true;
       try {
-        done = localStorage.getItem(TOUR_FLAG) === "1";
+        if (localStorage.getItem(TOUR_FLAG) === "1") return;
       } catch {
-        done = true;
+        return;
       }
-      if (done) return;
     }
-    let cancelled = false;
-    Promise.resolve().then(() => {
-      if (cancelled) return;
-      setStep(0);
-      setActive(true);
-    });
-    return () => {
-      cancelled = true;
-    };
+    void Promise.resolve().then(() => setActive(true));
   }, [pathname, completed]);
 
   const finish = useCallback(() => {
@@ -167,26 +221,45 @@ export function OnboardingTour({ completed = false }: { completed?: boolean }) {
     } catch {
       // ignore storage failures; worst case the tour shows again.
     }
-    // Persist to the account so the tour doesn't reappear on other devices.
-    // Fire-and-forget: a failed write just means it may show again elsewhere.
-    createClient()
-      .auth.updateUser({ data: { tour_completed_v1: true } })
-      .catch(() => {});
+    saveDone("tour_completed_v1");
     setActive(false);
+  }, []);
+
+  return active ? <Tour steps={UTM_STEPS} onFinish={finish} /> : null;
+}
+
+// Runs a walkthrough: dims the page, lights up each step's target and puts its card beside it.
+function Tour({ steps, onFinish: finish }: { steps: TourStep[]; onFinish: () => void }) {
+  // Steps on another page use client-relative paths (/app, /bulk, ...).
+  const pathname = splitClientPath(usePathname()).rest;
+  const to = useClientPath();
+  const router = useRouter();
+  const [step, setStep] = useState(0);
+  const [rect, setRect] = useState<DOMRect | null>(null);
+  const [cardHeight, setCardHeight] = useState(180);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const rafRef = useRef<number | null>(null);
+
+  // The card's own height, so a longer one still fits on the screen.
+  useEffect(() => {
+    const card = cardRef.current;
+    if (!card) return;
+    const observer = new ResizeObserver(() => setCardHeight(card.offsetHeight));
+    observer.observe(card);
+    return () => observer.disconnect();
   }, []);
 
   // Drive the current step: navigate to its page if needed, then locate and
   // measure its target. All setState happens in async callbacks (rAF / timers)
   // so nothing runs synchronously in the effect body.
   useEffect(() => {
-    if (!active) return;
-    const s = STEPS[step];
+    const s = steps[step];
     if (!s) return;
 
     // If the step lives on another page, navigate there. The layout (and this
     // component) persist across the client navigation, so when `pathname`
     // updates this effect re-runs and proceeds to measure.
-    if (pathname !== s.path) {
+    if (s.path && pathname !== s.path) {
       const id = requestAnimationFrame(() => setRect(null));
       router.push(to(s.path));
       return () => cancelAnimationFrame(id);
@@ -200,19 +273,14 @@ export function OnboardingTour({ completed = false }: { completed?: boolean }) {
 
     const selector = s.selector;
     function measure() {
-      const el = document.querySelector(selector);
-      const r = el?.getBoundingClientRect();
-      // Ignore hidden/zero-size targets (e.g. the desktop sidebar on mobile)
-      // so the bubble falls back to a centered position instead of pinning
-      // to the top-left corner.
-      setRect(r && r.width > 0 && r.height > 0 ? r : null);
+      setRect(visibleTarget(selector)?.getBoundingClientRect() ?? null);
     }
 
     // The target may not be in the DOM yet right after a navigation; poll
     // briefly until it appears, then settle.
     let tries = 0;
     const poll = window.setInterval(() => {
-      const el = document.querySelector(selector);
+      const el = visibleTarget(selector);
       tries += 1;
       if (el) {
         el.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -235,24 +303,21 @@ export function OnboardingTour({ completed = false }: { completed?: boolean }) {
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", measure, true);
     };
-  }, [active, step, pathname, router, to]);
+  }, [steps, step, pathname, router, to]);
 
   // Keyboard: Escape skips, arrows move.
   useEffect(() => {
-    if (!active) return;
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") finish();
-      if (e.key === "ArrowRight") setStep((s) => Math.min(s + 1, STEPS.length - 1));
+      if (e.key === "ArrowRight") setStep((s) => Math.min(s + 1, steps.length - 1));
       if (e.key === "ArrowLeft") setStep((s) => Math.max(s - 1, 0));
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [active, finish]);
+  }, [steps.length, finish]);
 
-  if (!active) return null;
-
-  const current = STEPS[step];
-  const isLast = step === STEPS.length - 1;
+  const current = steps[step];
+  const isLast = step === steps.length - 1;
 
   // Highlight box around the target (falls back to a centered bubble).
   const pad = 6;
@@ -265,7 +330,7 @@ export function OnboardingTour({ completed = false }: { completed?: boolean }) {
       }
     : null;
 
-  const bubblePos = computeBubblePosition(rect, current.placement);
+  const bubblePos = computeBubblePosition(rect, current.placement, cardHeight);
 
   return (
     <div className="fixed inset-0 z-[100]">
@@ -288,19 +353,15 @@ export function OnboardingTour({ completed = false }: { completed?: boolean }) {
       )}
 
       {/* Click-catcher so the page underneath isn't interactive mid-tour. */}
-      <button
-        type="button"
-        aria-label="Skip tour"
-        onClick={finish}
-        className="absolute inset-0 h-full w-full cursor-default"
-      />
+      <div aria-hidden className="absolute inset-0" />
 
       {/* Comment bubble */}
       <div
+        ref={cardRef}
         role="dialog"
         aria-modal="true"
         aria-label={current.title}
-        className="absolute rounded-xl border border-zinc-200 bg-white p-4 shadow-xl"
+        className="absolute max-h-[calc(100dvh-16px)] overflow-y-auto rounded-xl border border-zinc-200 bg-white p-4 shadow-xl"
         style={{ width: BUBBLE_WIDTH, ...bubblePos }}
       >
         <div className="flex items-start justify-between gap-3">
@@ -315,10 +376,21 @@ export function OnboardingTour({ completed = false }: { completed?: boolean }) {
           </button>
         </div>
         <p className="mt-1.5 text-sm leading-relaxed text-zinc-600">{current.body}</p>
+        {current.items && (
+          <ul className="mt-2 space-y-1.5">
+            {current.items.map((item) => (
+              <li key={item.label} className="text-sm leading-snug text-zinc-600">
+                <span className="font-medium text-zinc-900">{item.label}</span>
+                {item.locked && <Lock size={12} aria-label="Not in your plan" className="ml-1 inline align-[-1px] text-zinc-400" />}
+                <span className="block text-xs text-zinc-500">{item.text}</span>
+              </li>
+            ))}
+          </ul>
+        )}
 
         <div className="mt-4 flex items-center justify-between">
           <div className="flex items-center gap-1.5">
-            {STEPS.map((_, i) => (
+            {steps.map((_, i) => (
               <span
                 key={i}
                 className={`h-1.5 rounded-full transition-all ${
@@ -339,12 +411,15 @@ export function OnboardingTour({ completed = false }: { completed?: boolean }) {
             )}
             <button
               type="button"
-              onClick={() =>
-                isLast ? finish() : setStep((s) => Math.min(s + 1, STEPS.length - 1))
-              }
+              autoFocus
+              onClick={() => {
+                if (!isLast) return setStep((s) => Math.min(s + 1, steps.length - 1));
+                finish();
+                if (current.action) router.push(to(current.action.href));
+              }}
               className="rounded-md bg-green-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-green-700"
             >
-              {isLast ? "Got it" : "Next"}
+              {isLast ? (current.action?.label ?? "Got it") : "Next"}
             </button>
           </div>
         </div>
@@ -366,19 +441,22 @@ export function OnboardingTour({ completed = false }: { completed?: boolean }) {
 // Positions the bubble beside the target rect, clamped to the viewport.
 function computeBubblePosition(
   rect: DOMRect | null,
-  placement: Placement
+  placement: Placement,
+  height: number
 ): { top: number; left: number } {
   const vw = typeof window !== "undefined" ? window.innerWidth : 1024;
   const vh = typeof window !== "undefined" ? window.innerHeight : 768;
-  const estHeight = 180;
 
   if (!rect) {
-    return { top: vh / 2 - estHeight / 2, left: vw / 2 - BUBBLE_WIDTH / 2 };
+    return { top: vh / 2 - height / 2, left: vw / 2 - BUBBLE_WIDTH / 2 };
   }
 
   let top: number;
   let left: number;
-  switch (placement) {
+  // Beside the target when there's room, else below it (phones).
+  const fits =
+    placement === "right" ? rect.right + GAP + BUBBLE_WIDTH <= vw : placement === "left" ? rect.left - GAP - BUBBLE_WIDTH >= 0 : true;
+  switch (fits ? placement : "bottom") {
     case "right":
       top = rect.top;
       left = rect.right + GAP;
@@ -388,7 +466,7 @@ function computeBubblePosition(
       left = rect.left - BUBBLE_WIDTH - GAP;
       break;
     case "top":
-      top = rect.top - estHeight - GAP;
+      top = rect.top - height - GAP;
       left = rect.left + rect.width / 2 - BUBBLE_WIDTH / 2;
       break;
     case "bottom":
@@ -400,6 +478,6 @@ function computeBubblePosition(
 
   // Clamp inside the viewport with an 8px margin.
   left = Math.max(8, Math.min(left, vw - BUBBLE_WIDTH - 8));
-  top = Math.max(8, Math.min(top, vh - estHeight - 8));
+  top = Math.max(8, Math.min(top, vh - height - 8));
   return { top, left };
 }

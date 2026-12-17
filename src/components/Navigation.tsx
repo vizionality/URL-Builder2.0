@@ -5,13 +5,14 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Lock, Menu, UserRound, X } from "lucide-react";
-import { isNavActive, NAV_ITEMS, navSections, type NavItem } from "@/lib/nav";
+import { isNavActive, navSections, type NavItem } from "@/lib/nav";
 import { splitClientPath } from "@/lib/client-slug";
 import { ClientSwitcher } from "@/components/clients/ClientSwitcher";
 import { currentClient, useClientList } from "@/lib/use-client-list";
-import { hasRole, trialOf, useMe } from "@/lib/use-me";
+import { trialOf, useMe } from "@/lib/use-me";
 import { lockedHref, trialNavOpen, type TrialState } from "@/lib/trial";
 import { atLeast } from "@/lib/roles";
+import { visibleNavItems } from "@/lib/intro-tour";
 import { useContentAttention } from "@/lib/use-content-attention";
 import { usePlanAttention } from "@/lib/use-plan-attention";
 
@@ -20,9 +21,7 @@ import { usePlanAttention } from "@/lib/use-plan-attention";
 function useVisibleItems(): NavItem[] {
   const me = useMe();
   const client = currentClient(useClientList(), splitClientPath(usePathname()).slug);
-  return NAV_ITEMS.filter(
-    (item) => (!item.minRole || hasRole(me, item.minRole)) && (item.onlyFor !== "nonprofit" || client?.nonprofit === true)
-  );
+  return visibleNavItems(me?.role ?? null, client?.nonprofit === true);
 }
 
 // What needs this person, as a count on the item (by href): Content drafts
@@ -69,6 +68,7 @@ function NavItems({ items, pathname, badges, bleed, trial }: { items: NavItem[];
       {navSections(items).map((group, i) => (
         <div
           key={group.id}
+          data-tour={`nav-${group.id}`}
           className={`space-y-0.5 ${group.title ? (i > 0 ? "mt-3" : "") : `${bleed} mt-2 border-t border-zinc-200 pt-2`}`}
         >
           {group.title && (
@@ -95,6 +95,7 @@ function NavItems({ items, pathname, badges, bleed, trial }: { items: NavItem[];
               <Link
                 key={item.href}
                 href={href}
+                data-tour={`nav${item.href}`}
                 className={`flex items-center gap-3 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
                   active ? "bg-green-50 text-green-700" : "text-zinc-600 hover:bg-zinc-100"
                 }`}
@@ -117,6 +118,7 @@ function TrialNote({ trial }: { trial: TrialState | null }) {
   return (
     <Link
       href={lockedHref("Full VizionIQ")}
+      data-tour="trial"
       className="mt-2 block rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-xs text-green-800 hover:bg-green-100"
     >
       <span className="block font-semibold">
@@ -201,7 +203,9 @@ export function Sidebar({ profile }: { profile?: SidebarProfile }) {
     <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col self-start border-r border-zinc-200 bg-white md:flex print:hidden">
       <Logo />
       <div className="px-3 pb-3">
-        <ClientSwitcher />
+        <div data-tour="client">
+          <ClientSwitcher />
+        </div>
         <TrialNote trial={trial} />
       </div>
       <nav data-tour="nav" className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
@@ -264,6 +268,7 @@ export function MobileTabBar() {
         </div>
         <button
           type="button"
+          data-tour="menu"
           onClick={() => setOpen((v) => !v)}
           aria-label={
             open ? "Close menu" : waiting.length > 0 ? `Open menu (${waiting.join(" and ")} ${waiting.length === 1 ? "needs" : "need"} you)` : "Open menu"
