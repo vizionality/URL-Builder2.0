@@ -467,3 +467,43 @@ export async function metaBreakdownRows(ownerId: string, ids: string[], start: s
     if (!data || data.length < 1000) return out;
   }
 }
+
+// ---------- Campaign Audit ----------
+
+export type MetaAuditRow = { ad_account_id: string; read_at: string | null; snapshot: unknown; error: string | null };
+
+export async function getMetaAudit(ownerId: string, adAccountId: string): Promise<MetaAuditRow | null> {
+  const { data, error } = await createAdminClient()
+    .from("meta_ads_audit")
+    .select("ad_account_id, read_at, snapshot, error")
+    .eq("owner_id", ownerId)
+    .eq("ad_account_id", adAccountId)
+    .maybeSingle();
+  check(error);
+  return (data as MetaAuditRow | null) ?? null;
+}
+
+// A new snapshot, or (with snapshot null) the error of a failed read, which
+// keeps the last snapshot.
+export async function saveMetaAudit(ownerId: string, adAccountId: string, snapshot: object | null, errorCode: string | null): Promise<void> {
+  const db = createAdminClient();
+  const now = new Date().toISOString();
+  const row: Record<string, unknown> = snapshot
+    ? { owner_id: ownerId, ad_account_id: adAccountId, read_at: now, snapshot, error: null, updated_at: now }
+    : { owner_id: ownerId, ad_account_id: adAccountId, error: errorCode, updated_at: now };
+  const { error } = await db.from("meta_ads_audit").upsert(row, { onConflict: "owner_id,ad_account_id" });
+  check(error);
+}
+
+export async function pruneUnlinkedMetaAudits(): Promise<void> {
+  const db = createAdminClient();
+  const { data: links, error } = await db.from("meta_ad_account_links").select("owner_id, ad_account_id").limit(10000);
+  check(error);
+  const linked = new Set((links ?? []).map((l) => `${l.owner_id}:${l.ad_account_id}`));
+  const { data: rows, error: e2 } = await db.from("meta_ads_audit").select("owner_id, ad_account_id").limit(10000);
+  check(e2);
+  for (const r of rows ?? []) {
+    if (linked.has(`${r.owner_id}:${r.ad_account_id}`)) continue;
+    check((await db.from("meta_ads_audit").delete().eq("owner_id", r.owner_id).eq("ad_account_id", r.ad_account_id)).error);
+  }
+}

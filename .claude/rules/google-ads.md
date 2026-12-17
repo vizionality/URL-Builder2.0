@@ -164,9 +164,24 @@ paths:
   /api/google-ads/negatives` (analyst+, up to 20 campaigns a request, only accounts linked to the client and terms the
   synced data has in that campaign). Performance Max takes negatives only in Google Ads itself, so its terms get Copy
   only. Viewers see the page without Pause / Undo.
-- Platform tabs: the Search Terms page has Google Ads / Meta tabs under the header (`components/PlatformTabs.tsx`,
-  `SEARCH_TERMS_TABS`; more platforms later; `AUDIT_TABS` waits for the Meta audit); the sidebar section is called
-  Paid ads.
+- Platform tabs: the Search Terms page and Campaign Audit have Google Ads / Meta tabs under the header
+  (`components/PlatformTabs.tsx`, `SEARCH_TERMS_TABS`, `AUDIT_TABS`; more platforms later); the sidebar section is
+  called Paid ads.
+- Campaign Audit, Meta tab (`/c/<slug>/campaign-audit/meta`, `components/campaign-audit/MetaAudit.tsx`): read-only,
+  no Fix. Each nightly Meta sync (after the breakdowns) and an admin's Audit now (`POST /api/meta/audit`, JSON only,
+  `{ account }`, 3 a minute) read the ad account's active campaigns, ad sets and ads and each ad set's last 7 days
+  (`lib/meta-audit-read.ts`, 4 GET reads, up to 5 pages each) into one compact snapshot (`parseCampaign`,
+  `parseAdSet`, `parseAd`) in `meta_ads_audit` (migration `20261230_meta_ads_audit.sql`, RLS-no-policies, only
+  `lib/meta-store.ts` queries it; replaced each read, a failed read keeps the last snapshot with Meta's code; never
+  fails the sync; deleted once no client shows the account). `GET /api/meta/audit?account=` (any team member, not
+  share links; never a Meta request) scores it with `metaAuditChecks` (`lib/meta-audit.ts`, pure, unit-tested), in
+  four groups: Tracking and UTMs (UTMs in each running ad's URL parameters or link: fail; a pixel or dataset on ad
+  sets optimizing for website conversions: fail), Structure (3 to 6 running ads per ad set, Learning limited:
+  review; campaign names with underscores: fail, as on Google Ads), Delivery and approval (disapproved or with
+  issues: fail; 7-day frequency over 4, active ad sets with no spend in 7 days: review) and Settings (attribution
+  other than 7-day click, 1-day view; manual placements; a special ad category missing for finance and real estate
+  clients; an end date: review). Results Pass, Fail, Review, N/A with totals, each with the ads, ad sets or
+  campaigns to look at (up to 50), Export (CSV).
 - Search Terms, Meta tab (`/c/<slug>/search-terms/meta`, `components/search-terms/MetaWhereWho.tsx`): Meta has no
   search terms, so it shows where the ads ran and who they reached. The nightly Meta sync (after the campaigns, same
   90 / 30 / 7 day window, GET only, level=account, time_increment=1) reads three breakdowns

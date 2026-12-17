@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { cronAuthorized } from "@/lib/cron-auth";
-import { MetaSetupError, metaAccountsToSync, pruneMetaBreakdowns, pruneUnlinkedMeta } from "@/lib/meta-store";
+import { MetaSetupError, metaAccountsToSync, pruneMetaBreakdowns, pruneUnlinkedMeta, pruneUnlinkedMetaAudits } from "@/lib/meta-store";
 import { todayUtc } from "@/lib/dates";
 import { syncMetaAccounts } from "@/lib/meta-sync";
 
@@ -18,6 +18,9 @@ export async function GET(req: Request) {
     // Breakdown rows past 120 days (skipped until the breakdowns migration has run).
     await pruneMetaBreakdowns(todayUtc()).catch((e) => {
       if (!(e instanceof MetaSetupError)) console.error("meta-ads cron: breakdown cleanup failed:", e instanceof Error ? e.message : e);
+    });
+    await pruneUnlinkedMetaAudits().catch((e) => {
+      if (!(e instanceof MetaSetupError)) console.error("meta-ads cron: audit cleanup failed:", e instanceof Error ? e.message : e);
     });
     const pruned = await pruneUnlinkedMeta();
     const accounts = await metaAccountsToSync();

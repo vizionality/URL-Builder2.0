@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Loader2, RefreshCw, Wrench } from "lucide-react";
 import { Header } from "@/components/Header";
+import { AUDIT_TABS, PlatformTabs } from "@/components/PlatformTabs";
 import { Card } from "@/components/Card";
 import { Notice, accountName, initialAccount } from "@/components/dashboard/GoogleAdsReport";
 import { api, useClientPath } from "@/lib/client-scope";
@@ -277,6 +278,7 @@ export function CampaignAudit() {
   return (
     <>
       <Header title="Campaign Audit" subtitle="Google Ads settings checked against the team's audit list" onExport={ok ? exportCsv : undefined} />
+      <PlatformTabs tabs={AUDIT_TABS} />
       <main className="flex-1 px-4 py-6 sm:px-6" inert={pending !== null}>
         {data && "account" in data && (
           <div className="mb-6 flex flex-wrap items-center gap-3">

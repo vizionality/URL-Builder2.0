@@ -1,5 +1,6 @@
 import { todayIn } from "@/lib/dates";
 import { MetaApiError, metaConfig } from "@/lib/meta-api";
+import { readMetaAudit } from "@/lib/meta-audit-read";
 import { BREAKDOWN_KINDS, fetchBreakdownDaily, fetchCampaignDaily, syncWindow } from "@/lib/meta-insights";
 import {
   getMetaConnection,
@@ -8,6 +9,7 @@ import {
   replaceMetaBreakdowns,
   replaceMetaDaily,
   saveBreakdownsError,
+  saveMetaAudit,
   saveMetaSyncState,
   type MetaAccountToSync,
   type MetaConnection,
@@ -31,6 +33,26 @@ async function syncBreakdowns(a: MetaAccountToSync, win: { since: string; until:
       return;
     }
     await saveBreakdownsError(a.ownerId, a.adAccountId, String(e.code ?? e.status).slice(0, 40)).catch(() => {});
+  }
+}
+
+// The Campaign Audit's settings read (GET only). A failure keeps the last
+// snapshot with its error and never fails the sync; skipped until the audit
+// migration has run.
+export async function auditAccount(ownerId: string, adAccountId: string, token: string, appSecret: string): Promise<"ok" | "setup" | MetaApiError> {
+  try {
+    const snapshot = await readMetaAudit(adAccountId, token, appSecret);
+    await saveMetaAudit(ownerId, adAccountId, snapshot, null);
+    return "ok";
+  } catch (e) {
+    if (e instanceof MetaSetupError) return "setup";
+    if (!(e instanceof MetaApiError)) {
+      console.error("meta: audit read failed:", e instanceof Error ? e.message : e);
+      await saveMetaAudit(ownerId, adAccountId, null, "error").catch(() => {});
+      return new MetaApiError("other", null, 500);
+    }
+    await saveMetaAudit(ownerId, adAccountId, null, String(e.code ?? e.status).slice(0, 40)).catch(() => {});
+    return e;
   }
 }
 
@@ -75,6 +97,7 @@ export async function syncMetaAccounts(
       });
       outcomes.push({ adAccountId: a.adAccountId, status: "ok", rows: rows.length });
       await syncBreakdowns(a, win, conn.token, cfg.appSecret);
+      await auditAccount(a.ownerId, a.adAccountId, conn.token, cfg.appSecret);
     } catch (e) {
       if (!(e instanceof MetaApiError)) throw e;
       const status = statusFor(e);
