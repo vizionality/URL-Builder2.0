@@ -44,6 +44,8 @@ const DESCRIPTIONS: Record<Platform, string> = {
     "Reads the client's Bloomerang gifts every night (donations, recurring and pledge payments). Bloomerang doesn't keep UTM fields, so gifts are grouped by their appeal, campaign or fund name.",
   engagingnetworks:
     "Reads the client's form submissions every night (petitions, messages and calls to officials, surveys, data capture forms, email sign-ups and e-cards), with the UTM fields Engaging Networks saves on each, for the Form submissions page. Engaging Networks keeps 31 days for this, so the first read reaches that far back.",
+  actionnetwork:
+    "Reads the client's form submissions, petition signatures, letter campaign messages and survey responses every night for the Form submissions page. Action Network keeps no UTM fields: each submission's source code (?source= on the link) is kept instead, so these can't be matched to ad campaigns by UTM. The first read reaches back 90 days. API keys are an Action Network partner feature.",
   everyaction:
     "Reads the client's online form submissions every night (petitions, advocacy, sign-ups, surveys and other forms; not contributions) for the Form submissions page. EveryAction prepares each export in the background, so new submissions can take until the next sync to show. The first read reaches back 90 days. The API key needs access to EveryAction's Changed Entity Export.",
 };

@@ -10,7 +10,7 @@ import { parseDelimited } from "@/lib/bulk-import";
 // Engaging Networks brings form submissions (petitions, sign-ups, ...), not
 // donations: see lib/form-submissions.ts.
 export const DONATION_PLATFORMS = ["givebutter", "donorbox", "bloomerang"] as const;
-export const PLATFORMS = [...DONATION_PLATFORMS, "engagingnetworks", "everyaction"] as const;
+export const PLATFORMS = [...DONATION_PLATFORMS, "engagingnetworks", "everyaction", "actionnetwork"] as const;
 export type Platform = (typeof PLATFORMS)[number];
 export type DonationPlatform = (typeof DONATION_PLATFORMS)[number];
 export const isPlatform = (v: unknown): v is Platform => typeof v === "string" && (PLATFORMS as readonly string[]).includes(v);
@@ -85,6 +85,17 @@ export const PLATFORM_INFO: Record<Platform, PlatformInfo> = {
       "EveryAction gives an application name and an API key (it ends in |1). Copy both.",
     ],
     utms: true,
+  },
+  actionnetwork: {
+    name: "Action Network",
+    kind: "forms",
+    needsLogin: false,
+    keySteps: [
+      "Sign in to Action Network.",
+      "Open Start Organizing, then API & Sync (API keys are a partner feature: ask Action Network if the page is missing).",
+      "Pick the group's list, generate an API key and copy it.",
+    ],
+    utms: false,
   },
 };
 

@@ -39,7 +39,7 @@ paths:
 - A tile per platform (icon, name, status) linking to its setup page: /integrations/google-analytics
   (GA4 connect, property, Reconnect), /integrations/search-console,
   /integrations/google-ads, /integrations/meta-ads, /integrations/donations (nonprofit clients only: Givebutter, Donorbox, Bloomerang and CSV imports, see
-  `donations.md`, and Engaging Networks and EveryAction form submissions, see `form-submissions.md`) and /integrations/attribution (the tracking snippet). OAuth start takes `?return=` to
+  `donations.md`, and Engaging Networks, EveryAction and Action Network form submissions, see `form-submissions.md`) and /integrations/attribution (the tracking snippet). OAuth start takes `?return=` to
   land back on the right page (or `?edit=1&next=`, a dashboard page of the client in `client=`: see Key event
   suggestions); a start without one clears any return page an abandoned consent left.
 - Admins only, the reads too: OAuth start and callback (a non-admin lands back with `?ga4=forbidden`), the

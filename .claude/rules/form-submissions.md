@@ -3,6 +3,7 @@ paths:
   - "src/lib/form-submissions*.ts"
   - "src/lib/engaging-networks.ts"
   - "src/lib/everyaction.ts"
+  - "src/lib/action-network.ts"
   - "src/components/forms/**"
   - "src/app/**/form-submissions/**"
   - "src/app/api/form-submissions/**"
@@ -56,6 +57,16 @@ paths:
   forms are left out); the supporter code is from the email, else the VAN ID; new when a new-contact column says so;
   the source code is kept as the appeal code; times with no offset are read as UTC. Synced through the job's
   `dateChangedTo`.
+- Action Network (`lib/action-network.ts`, read-only, from its API docs; migration `20270108_action_network.sql`
+  widens the platform and source checks): the API key (a partner feature) in the `OSDI-API-Token` header to
+  `https://actionnetwork.org/api/v2`; Test and connect reads one page of forms (`anCheck`). A read takes the people
+  created since the window start (to tell new supporters: a person created the day they submitted), then for each of
+  `AN_ACTIONS` (forms' submissions as form, petitions' signatures as petition, letter campaigns' outreaches as
+  message, surveys' responses as survey; not events or donations) the actions, most recently changed first, and each
+  one's items with `filter=created_date gt '<day>'`, 25 a page. No UTM fields exist: the referrer data's source code
+  (`?source=`) is the appeal code, so cost per sign-up can't match these to ads. The supporter code is from the
+  person's ID (no email is read). At most 60 requests a read, 200 ms apart (`AN_MAX_REQUESTS`): beyond that the read
+  is cut short (truncated). 90 days the first time, then the last 7.
 - The page (`GET /api/form-submissions`, any team member, not share links, up to 5 years; days in UTC): tiles
   (submissions, supporters, new supporters) against the period before, cost per sign-up (when Google Ads or Meta
   is linked: `summarizeRoi` on `asRoiRows`, so the same matching as cost per donor; spend in the currency most of
@@ -70,4 +81,5 @@ paths:
   turns the email into a supporter code. Activity `sources.forms_imported`.
 - Monthly goals (`goals.md`): form submissions and new supporters from forms, for nonprofits.
 - Monthly Report (`reports.md`): a Form submissions section for nonprofits.
-- Not yet (backlog): Engaging Networks donations, more CRMs (Action Network, Salesforce, Neon).
+- Not yet (backlog): Engaging Networks donations, more CRMs (Salesforce, Neon), matching source codes to ad
+  campaigns by name.

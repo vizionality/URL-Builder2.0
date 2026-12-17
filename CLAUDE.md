@@ -71,7 +71,7 @@ true to the code in the same change, as this file was:
 - `notifications.md`: Notifications (the daily email).
 - `signals.md`: Signals, the Anomalies tab and Screener.
 - `donations.md`: Donations (/donations, nonprofit clients): Givebutter, Donorbox, Bloomerang, CSV imports, donor codes.
-- `form-submissions.md`: Form submissions (/form-submissions, nonprofit clients): Engaging Networks, EveryAction and other CRMs.
+- `form-submissions.md`: Form submissions (/form-submissions, nonprofit clients): Engaging Networks, EveryAction, Action Network and other CRMs.
 - `marketing.md`: Marketing site, tags and the onboarding tour.
 
 ## Accounts, clients and roles (summary; details in `clients.md` and `auth.md`)
