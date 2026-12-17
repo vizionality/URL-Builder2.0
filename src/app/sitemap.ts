@@ -17,6 +17,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "utm-for-teams",
     "utm-naming-convention",
     "best-utm-builder",
+    "nonprofit-reporting-dashboard",
   ]) {
     entries.push({
       url: absoluteUrl(`/lp/${slug}`),

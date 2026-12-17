@@ -21,7 +21,9 @@ paths:
 
 ## Marketing site (public)
 - Home (`app/page.tsx`: the live `HeroBuilder`, features in `components/marketing/FeatureSections.tsx`), landing
-  pages for ad campaigns (`app/lp/*`: every claim must be true of the app today), the blog (`app/blog`, posts in
+  pages for ad campaigns (`app/lp/*`: every claim must be true of the app today; `lp/nonprofit-reporting-dashboard`
+  offers the free trial (`lib/trial.ts`) and a demo (`DEMO_URL`), with the agency site's screenshots in
+  `public/images/vizioniq`), the blog (`app/blog`, posts in
   `lib/blog/posts`), privacy and terms, `sitemap.ts` and `robots.ts` (the app, its API and client pages disallowed).
 - Metadata: every public page builds its title, description, canonical and share tags with `pageMetadata`
   (`lib/page-metadata.ts`, unit-tested), which adds the generated share image (`app/opengraph-image.tsx`, public in
