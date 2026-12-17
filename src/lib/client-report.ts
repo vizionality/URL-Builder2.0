@@ -879,6 +879,9 @@ export function reportDataText(r: MonthlyReport, x: ReportExtras): string {
           return `${c.label}${free}: ${money(c.spend)} spend, ${int(c.donors)} donors from its tagged ads, ${money(c.raised)} raised, cost per donor ${money(c.costPerDonor)}${before ? ` (${money(before.costPerDonor)} the month before)` : ""}`;
         });
         lines.push(`- Cost per donor (ad spend against donations from the ads' tagged links): ${list.join("; ")}`);
+        if (d.ads.byName) {
+          lines.push(`- Of those, ${d.ads.byName} gift${d.ads.byName === 1 ? " was" : "s were"} matched to an ad campaign only by the appeal's name in the donor database (likely from the ads, not certain).`);
+        }
       }
     }
   }

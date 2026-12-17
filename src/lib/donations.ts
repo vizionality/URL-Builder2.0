@@ -215,6 +215,8 @@ export function rowsToImport(read: CsvRead, columns: Partial<Record<CsvField, nu
 // ---------- The Donations page ----------
 
 export type StoredDonation = {
+  // Where it came from (a platform or csv); older cached reports lack it.
+  source?: DonationSource;
   donated_at: string;
   amount: number | string;
   currency: string | null;

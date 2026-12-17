@@ -93,9 +93,13 @@ paths:
   Ads when there's paid spend, else Ad Grants, and is counted aside (`unmatched`). Each row: spend, donations,
   donors (a donation without a donor code is its own donor), cost per donor, per first-time donor, raised and the
   return (raised for each 1 of spend); then the same by ad campaign. `ads` on `GET /api/donations`, null when the
-  client has neither platform.
+  client has neither platform. Bloomerang gifts (no UTMs, `source` bloomerang) count for an ad campaign whose name
+  matches their appeal, campaign or fund once words that only say what kind it is are left out (`nameKey`: appeal,
+  campaign, fund, ads, search, google, meta, grants and the like; "Year End Appeal 2026" matches "Year End 2026
+  (Search)"); a name two ad campaigns share matches neither. They're counted (`byName`) and the card, the report and
+  its summary say they're likely from the ads, not certain.
 - Nightly: `/api/cron/donations` (vercel.json 10:45 UTC) reads each connection, least recently synced first, for
   about 45 seconds.
-- Not yet (backlog): matching Bloomerang appeals to campaigns by name, counting a gift once when a platform also
+- Not yet (backlog): counting a gift once when a platform also
   sends it into Bloomerang, the webhook, cost per donor in the page's Export and Ad
   Grants Health. Monthly goals for raised and new donors: see `goals.md`. On the monthly Report: see `reports.md`.

@@ -34,10 +34,23 @@ export type ReportDonations = {
   campaigns: ReportDonationCampaign[];
   // Cost per donor by channel, this month and the month before; null when the
   // client has neither Google Ads nor Meta linked.
-  ads: { channels: RoiRow[]; previous: RoiRow[]; notes: string[] } | null;
+  // `byName`: Bloomerang gifts counted for an ad campaign by their appeal's
+  // name (missing on reports cached before it).
+  ads: { channels: RoiRow[]; previous: RoiRow[]; notes: string[]; byName?: number } | null;
 };
 
 const NEVER = "9999-12-31";
+
+function adsPart(
+  rows: StoredDonation[],
+  spend: { current: SpendRow[]; previous: SpendRow[]; notes: string[] },
+  p: { current: Period; previous: Period },
+  firstSeen: Map<string, string>
+): NonNullable<ReportDonations["ads"]> {
+  const now = summarizeRoi(rows, spend.current, { start: p.current.start, end: p.current.end, firstSeen });
+  const before = summarizeRoi(rows, spend.previous, { start: p.previous.start, end: p.previous.end, firstSeen });
+  return { channels: now.channels, previous: before.channels, notes: spend.notes, byName: now.byName };
+}
 
 // The currency most of the rows use ("" for rows without one).
 export function mainCurrency(rows: StoredDonation[]): string {
@@ -83,12 +96,6 @@ export function donationsReport(
       firstTime: c.firstTime,
       previousRaised: prevRaised.get(c.key) ?? null,
     })),
-    ads: spend
-      ? {
-          channels: summarizeRoi(mine, spend.current, { start: p.current.start, end: p.current.end, firstSeen }).channels,
-          previous: summarizeRoi(mine, spend.previous, { start: p.previous.start, end: p.previous.end, firstSeen }).channels,
-          notes: spend.notes,
-        }
-      : null,
+    ads: spend ? adsPart(mine, spend, p, firstSeen) : null,
   };
 }

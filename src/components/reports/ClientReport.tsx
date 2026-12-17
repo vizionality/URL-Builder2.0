@@ -1309,6 +1309,11 @@ function DonationsSection({ donations, labels, isAdmin, onRetry }: SectionProps 
               </tbody>
             </table>
           </div>
+          {(d.ads!.byName ?? 0) > 0 && (
+            <p className="mt-2 text-xs text-zinc-500">
+              {`Includes ${plural(d.ads!.byName!, "gift")} matched to an ad campaign by its appeal's name, so likely, not certainly, from the ads.`}
+            </p>
+          )}
           {d.ads!.notes.length > 0 && (
             <AgencyOnly>
               <p className="mt-2 text-xs text-zinc-500">{d.ads!.notes.join(" ")}</p>

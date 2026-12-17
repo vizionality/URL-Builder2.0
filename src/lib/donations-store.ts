@@ -187,7 +187,7 @@ export async function donationRows(ownerId: string, clientId: string, start: str
   for (let from = 0; out.length < MAX_ROWS; from += 1000) {
     const { data, error } = await db
       .from("donations")
-      .select("donated_at, amount, currency, recurring, donor_key, campaign, utm_source, utm_medium, utm_campaign")
+      .select("source, donated_at, amount, currency, recurring, donor_key, campaign, utm_source, utm_medium, utm_campaign")
       .eq("owner_id", ownerId)
       .eq("client_id", clientId)
       .gte("donated_at", `${start}T00:00:00Z`)

@@ -34,7 +34,23 @@ export function adPlatformOf(source: string | null, medium: string | null): "goo
 // "Year End 2026" and "year_end_2026" are one campaign.
 export const campaignKey = (name: string | null | undefined): string => (name ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
+// Words that name what kind of thing it is rather than which one, left out
+// when a Bloomerang appeal is matched to an ad campaign by name: "Year End
+// Appeal 2026" and "Year End 2026 (Search)" are both "yearend2026".
+const FILLER = new Set(["appeal", "appeals", "campaign", "campaigns", "fund", "ads", "ad", "search", "display", "pmax", "google", "meta", "facebook", "instagram", "grants", "grant"]);
+
+export function nameKey(name: string | null | undefined): string {
+  return (name ?? "")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w && !FILLER.has(w))
+    .join("");
+}
+
 export type SpendRow = { platform: "google" | "meta"; grant: boolean; campaign: string; spend: number };
+
+// Bloomerang keeps no UTM fields: its gifts can only be matched to ads by name.
+const NAME_MATCHED_SOURCES = new Set(["bloomerang"]);
 
 export type RoiRow = {
   key: string;
@@ -58,6 +74,9 @@ export type RoiSummary = {
   campaigns: RoiRow[];
   // Donations from ads whose campaign didn't match a campaign with spend.
   unmatched: number;
+  // Bloomerang gifts (no UTMs) counted for an ad campaign because their
+  // appeal, campaign or fund has its name: likely from the ads, not certain.
+  byName: number;
 };
 
 type Acc = Omit<RoiRow, "costPerDonor" | "costPerFirstTime" | "costPerDonation" | "roas"> & { donorSet: Set<string>; firstSet: Set<string> };
@@ -123,6 +142,17 @@ export function summarizeRoi(
     // A paid campaign wins a name both kinds of Google account use.
     if (known[s.platform].get(k) !== "google_ads") known[s.platform].set(k, channel);
   }
+  // Ad campaigns by name without filler words, for gifts without UTMs; a name
+  // two campaigns share matches neither.
+  const byNameIndex = new Map<string, { channel: AdChannel; key: string } | null>();
+  for (const [id, c] of campaigns) {
+    const n = nameKey(c.label);
+    if (!n) continue;
+    const k = id.slice(id.indexOf(":") + 1);
+    const was = byNameIndex.get(n);
+    byNameIndex.set(n, was === undefined || (was && was.channel === c.channel && was.key === k) ? { channel: c.channel, key: k } : null);
+  }
+  let byName = 0;
   const paidGoogle = (channels.get("google_ads")?.spend ?? 0) > 0;
   let unmatched = 0;
   let anon = 0;
@@ -130,10 +160,19 @@ export function summarizeRoi(
     const day = String(r.donated_at).slice(0, 10);
     if (day < o.start || day > o.end) continue;
     const platform = adPlatformOf(r.utm_source, r.utm_medium);
-    if (!platform) continue;
-    const k = campaignKey(r.utm_campaign);
-    const matched = k ? known[platform].get(k) : undefined;
-    if (!matched) unmatched++;
+    let matched: AdChannel | undefined;
+    let k: string;
+    if (platform) {
+      k = campaignKey(r.utm_campaign);
+      matched = k ? known[platform].get(k) : undefined;
+      if (!matched) unmatched++;
+    } else {
+      const hit = r.source && NAME_MATCHED_SOURCES.has(r.source) && !r.utm_source && r.campaign ? byNameIndex.get(nameKey(r.campaign)) : null;
+      if (!hit) continue;
+      matched = hit.channel;
+      k = hit.key;
+      byName++;
+    }
     const channel: AdChannel = matched ?? (platform === "meta" ? "meta" : paidGoogle || !channels.has("ad_grants") ? "google_ads" : "ad_grants");
     const amount = Number(r.amount) || 0;
     const donor = r.donor_key ?? `anon:${anon++}`;
@@ -156,5 +195,6 @@ export function summarizeRoi(
       .filter((c) => c.spend > 0)
       .sort((a, b) => b.spend - a.spend || a.label.localeCompare(b.label)),
     unmatched,
+    byName,
   };
 }
