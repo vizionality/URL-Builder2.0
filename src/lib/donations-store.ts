@@ -231,3 +231,136 @@ export async function donationCounts(ownerId: string, clientId: string): Promise
   const [givebutter, csv] = await Promise.all([count("givebutter"), count("csv")]);
   return { givebutter, csv };
 }
+
+// ---------- Key request links (donation_key_requests) ----------
+
+export const KEY_REQUESTS_MIGRATION = "20270102_donation_key_requests.sql";
+
+export class KeyRequestsSetupError extends Error {
+  constructor() {
+    super(`The key request links table is missing. Run supabase/migrations/${KEY_REQUESTS_MIGRATION} in Supabase.`);
+    this.name = "KeyRequestsSetupError";
+  }
+}
+
+function checkLinks(error: { code?: string } | null): void {
+  if (!error) return;
+  if (["42P01", "PGRST205", "PGRST204", "42703"].includes(error.code ?? "")) throw new KeyRequestsSetupError();
+  throw error;
+}
+
+export type KeyRequest = {
+  id: string;
+  ownerId: string;
+  clientId: string;
+  platform: Platform;
+  createdBy: string;
+  createdAt: string;
+  expiresAt: string;
+  usedAt: string | null;
+  revokedAt: string | null;
+};
+
+type KeyRequestRow = {
+  id: string;
+  owner_id: string;
+  client_id: string;
+  platform: Platform;
+  created_by: string;
+  created_at: string;
+  expires_at: string;
+  used_at: string | null;
+  revoked_at: string | null;
+};
+
+const LINK_COLUMNS = "id, owner_id, client_id, platform, created_by, created_at, expires_at, used_at, revoked_at";
+
+function toKeyRequest(r: KeyRequestRow): KeyRequest {
+  return {
+    id: r.id,
+    ownerId: r.owner_id,
+    clientId: r.client_id,
+    platform: r.platform,
+    createdBy: r.created_by,
+    createdAt: r.created_at,
+    expiresAt: r.expires_at,
+    usedAt: r.used_at,
+    revokedAt: r.revoked_at,
+  };
+}
+
+// Cancels the client's open links for the platform (not used, not cancelled).
+export async function revokeKeyRequests(ownerId: string, clientId: string, platform: Platform): Promise<number> {
+  const { data, error } = await createAdminClient()
+    .from("donation_key_requests")
+    .update({ revoked_at: new Date().toISOString() })
+    .eq("owner_id", ownerId)
+    .eq("client_id", clientId)
+    .eq("platform", platform)
+    .is("used_at", null)
+    .is("revoked_at", null)
+    .select("id");
+  checkLinks(error);
+  return (data ?? []).length;
+}
+
+// A new link (cancels any earlier open one for the client and platform).
+export async function createKeyRequest(
+  ownerId: string,
+  clientId: string,
+  platform: Platform,
+  tokenHash: string,
+  createdBy: string,
+  expiresAt: string
+): Promise<KeyRequest> {
+  await revokeKeyRequests(ownerId, clientId, platform);
+  const { data, error } = await createAdminClient()
+    .from("donation_key_requests")
+    .insert({ owner_id: ownerId, client_id: clientId, platform, token_hash: tokenHash, created_by: createdBy, expires_at: expiresAt })
+    .select(LINK_COLUMNS)
+    .single();
+  checkLinks(error);
+  return toKeyRequest(data as KeyRequestRow);
+}
+
+// The client's newest link for the platform, whatever its state.
+export async function latestKeyRequest(ownerId: string, clientId: string, platform: Platform): Promise<KeyRequest | null> {
+  const { data, error } = await createAdminClient()
+    .from("donation_key_requests")
+    .select(LINK_COLUMNS)
+    .eq("owner_id", ownerId)
+    .eq("client_id", clientId)
+    .eq("platform", platform)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  checkLinks(error);
+  return data ? toKeyRequest(data as KeyRequestRow) : null;
+}
+
+export async function keyRequestByHash(tokenHash: string): Promise<KeyRequest | null> {
+  const { data, error } = await createAdminClient().from("donation_key_requests").select(LINK_COLUMNS).eq("token_hash", tokenHash).maybeSingle();
+  checkLinks(error);
+  return data ? toKeyRequest(data as KeyRequestRow) : null;
+}
+
+// Marks the link used, only if it's still open: false when someone else used,
+// cancelled or outlived it first.
+export async function claimKeyRequest(id: string): Promise<boolean> {
+  const now = new Date().toISOString();
+  const { data, error } = await createAdminClient()
+    .from("donation_key_requests")
+    .update({ used_at: now })
+    .eq("id", id)
+    .is("used_at", null)
+    .is("revoked_at", null)
+    .gt("expires_at", now)
+    .select("id");
+  checkLinks(error);
+  return (data ?? []).length === 1;
+}
+
+// Opens a claimed link again (the key couldn't be saved after all).
+export async function releaseKeyRequest(id: string): Promise<void> {
+  checkLinks((await createAdminClient().from("donation_key_requests").update({ used_at: null }).eq("id", id)).error);
+}

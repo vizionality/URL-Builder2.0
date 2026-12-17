@@ -5,7 +5,9 @@ import { isJsonRequest } from "@/lib/request-guard";
 import { rateLimit } from "@/lib/rate-limit";
 import { recordActivity } from "@/lib/activity-store";
 import { hasDonationsKey } from "@/lib/donations-key";
-import { DonationsSetupError, deleteConnection, donationCounts, getConnection, saveConnection } from "@/lib/donations-store";
+import { DonationsSetupError, KeyRequestsSetupError, deleteConnection, donationCounts, getConnection, latestKeyRequest, saveConnection, type KeyRequest } from "@/lib/donations-store";
+import { keyLinkState } from "@/lib/donations-server";
+import { API_KEY_RE } from "@/lib/donations";
 import { syncConnection } from "@/lib/donations-sync";
 
 export const maxDuration = 60;
@@ -25,23 +27,39 @@ function setup(e: unknown) {
   throw e;
 }
 
-// The client's Givebutter connection and how many donations the app has.
+// The newest key request link's state (null before the links migration runs).
+async function keyLink(ownerId: string, clientId: string) {
+  let link: KeyRequest | null;
+  try {
+    link = await latestKeyRequest(ownerId, clientId, "givebutter");
+  } catch (e) {
+    if (e instanceof KeyRequestsSetupError) return { setup: true as const };
+    throw e;
+  }
+  return link ? { state: keyLinkState(link), createdAt: link.createdAt, expiresAt: link.expiresAt, usedAt: link.usedAt } : null;
+}
+
+// The client's Givebutter connection, its key request link and how many
+// donations the app has.
 export async function GET(req: NextRequest) {
   const ctx = await context(req, "viewer");
   if ("error" in ctx) return ctx.error;
   try {
-    const [conn, counts] = await Promise.all([getConnection(ctx.me.id, ctx.client.id, "givebutter"), donationCounts(ctx.me.id, ctx.client.id)]);
+    const [conn, counts, link] = await Promise.all([
+      getConnection(ctx.me.id, ctx.client.id, "givebutter"),
+      donationCounts(ctx.me.id, ctx.client.id),
+      keyLink(ctx.me.id, ctx.client.id),
+    ]);
     return NextResponse.json({
       configured: hasDonationsKey(),
       givebutter: conn ? { status: conn.status, syncedAt: conn.syncedAt, connectedAt: conn.connectedAt, errorCode: conn.errorCode } : null,
       counts,
+      keyLink: link,
     });
   } catch (e) {
     return setup(e);
   }
 }
-
-const API_KEY = /^[A-Za-z0-9|._-]{20,400}$/;
 
 // Connects Givebutter (admins, JSON only): { apiKey }, or { action: "sync" }
 // to read now. The key is tested with a read before it's kept.
@@ -58,7 +76,7 @@ export async function POST(req: NextRequest) {
   try {
     if (body?.action !== "sync") {
       const apiKey = typeof body?.apiKey === "string" ? body.apiKey.trim() : "";
-      if (!API_KEY.test(apiKey)) return NextResponse.json({ error: "Paste the API key from Givebutter (Settings, Integrations, API)." }, { status: 400 });
+      if (!API_KEY_RE.test(apiKey)) return NextResponse.json({ error: "Paste the API key from Givebutter (Settings, Integrations, API)." }, { status: 400 });
       const before = await getConnection(me.id, client.id, "givebutter");
       await saveConnection(me.id, client.id, "givebutter", apiKey, me.sessionUserId);
       recordActivity(me, "sources.donations_connected", { platform: "Givebutter", again: Boolean(before) }, client);

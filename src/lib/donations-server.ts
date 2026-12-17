@@ -1,6 +1,6 @@
 // Donations, server side: the donor code (HMAC, node:crypto), Givebutter's
 // transactions and imported CSV rows as donations. Pure, unit-tested.
-import { createHmac } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { readDate, dateOrder } from "@/lib/bulk-import";
 import { currencyOf, readAmount, readUtm, text, yes, type Donation, type ImportRow } from "@/lib/donations";
 
@@ -80,3 +80,26 @@ export function importDateOrder(rows: ImportRow[]): "mdy" | "dmy" {
   return o === "dmy" ? "dmy" : "mdy";
 }
 
+
+// ---------- Key request links ----------
+
+// A link's token: 32 random bytes in base64url (43 characters). Only its
+// SHA-256 hash is stored, so the link can't be read back from the database.
+export const KEY_LINK_TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
+export const KEY_LINK_DAYS = 7;
+
+export function newKeyLinkToken(): string {
+  return randomBytes(32).toString("base64url");
+}
+
+export function keyLinkHash(token: string): string {
+  return createHash("sha256").update(`donation-key-link:${token}`).digest("hex");
+}
+
+export type KeyLinkState = "active" | "used" | "cancelled" | "expired";
+
+export function keyLinkState(link: { expiresAt: string; usedAt: string | null; revokedAt: string | null }, now = new Date()): KeyLinkState {
+  if (link.usedAt) return "used";
+  if (link.revokedAt) return "cancelled";
+  return Date.parse(link.expiresAt) > now.getTime() ? "active" : "expired";
+}

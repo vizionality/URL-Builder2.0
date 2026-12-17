@@ -108,6 +108,10 @@ export function guessColumns(header: string[]): Partial<Record<CsvField, number>
   return out;
 }
 
+// The shape of a donation platform's API key as pasted (Givebutter's keys are
+// letters, digits and a few separators).
+export const API_KEY_RE = /^[A-Za-z0-9|._-]{20,400}$/;
+
 export const MAX_IMPORT_ROWS = 20_000;
 
 export type CsvRead = { header: string[]; rows: string[][]; error: string | null };
