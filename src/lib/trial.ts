@@ -10,8 +10,8 @@
 // Accounts made on or after this day with no row in user_plans are trials; older ones keep the business plan.
 export const TRIAL_START = "2026-12-17T00:00:00Z";
 
-// Where "Book a demo" goes: the agency's booking page.
-export const DEMO_URL = "https://calendly.com/vizionality/intro-call";
+// Where "Book a demo" goes: the request form on the agency site (there is no calendar to open).
+export const DEMO_URL = "https://vizionality.com/book-a-call";
 
 // `daysLeft` is worked out when the state is read (on the server), so pages show it without reading the clock.
 export type TrialState = { endsAt: string; expired: boolean; daysLeft: number };

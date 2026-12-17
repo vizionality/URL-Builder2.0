@@ -58,7 +58,7 @@ paths:
   Google Analytics setup and the UTM Builder (all four tabs) are open; once it ends, only the UTM Builder, which
   is free. Clients, Account, sign-out and invites stay open. Everything else stays in the sidebar and the
   dashboard's tab row greyed out with a lock (`trialNavOpen`, `trialTabOpen`, `PageTabs`' `isLocked`), leading to
-  `/locked?f=<feature>` (`app/(app)/locked/page.tsx`): the feature, the days left and Book a demo (`DEMO_URL`).
+  `/locked?f=<feature>` (`app/(app)/locked/page.tsx`): the feature, the days left and Book a demo (`DEMO_URL`, the agency site's book-a-call form).
   The sidebar shows the days left under the client switcher (`TrialNote`) and asks for no Content or Campaign
   Plans counts; the dashboard leaves out the Monthly goals card. Enforced in the proxy (`lib/trial-gate.ts`, from
   `lib/supabase/middleware.ts`): for a signed-in person on a path `trialAllows` doesn't open even in an ended trial,
