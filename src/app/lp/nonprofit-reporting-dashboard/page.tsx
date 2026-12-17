@@ -10,7 +10,7 @@ import { ProductShot, type ShotRegion, type ShotStop } from "@/components/market
 
 const TITLE = "Nonprofit reporting dashboard";
 const DESCRIPTION =
-  "Try all of VizionIQ free for 30 days: GA4, donations, sign-ups, ad spend and the monthly report. The GA4 dashboard stays free after.";
+  "Try VizionIQ free for 30 days: GA4, donations, sign-ups, ad spend and the monthly report. The GA4 dashboard stays free after.";
 
 export const metadata: Metadata = pageMetadata({
   title: `${TITLE} | VizionIQ`,
@@ -43,7 +43,7 @@ const HERO_POINTER: ShotStop[] = [
 ];
 
 const TRIAL_NOTE =
-  "Everything free for 30 days, no credit card. After that, the GA4 dashboard and the UTM Builder stay free. Schedule a demo to keep the rest.";
+  "All the reporting free for 30 days, no credit card. After that, the GA4 dashboard and the UTM Builder stay free. Schedule a demo to keep the rest.";
 
 const IN_TRIAL = [
   {
@@ -135,7 +135,7 @@ const CARE = [
 const FAQS = [
   {
     q: "What's in the free trial?",
-    a: "All of VizionIQ for 30 days: the GA4 dashboard, donations, form submissions, Google Ads and Meta reporting, Ad Grants Health, monthly goals and the monthly report, for one organization.",
+    a: "30 days of VizionIQ's reporting for one organization: the GA4 dashboard, donations, form submissions, Google Ads and Meta reporting, Ad Grants Health, monthly goals and the monthly report. Competitor Ads isn't part of the trial.",
   },
   { q: "Do I need a credit card?", a: "No. Create an account and connect GA4. There's nothing to pay and nothing to cancel." },
   {

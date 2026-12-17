@@ -3,7 +3,7 @@ import { CalendarCheck, Lock } from "lucide-react";
 import { Header } from "@/components/Header";
 import { getAppUser } from "@/lib/team";
 import { getPlanInfo } from "@/lib/google-accounts";
-import { DEMO_URL } from "@/lib/trial";
+import { DEMO_URL, trialExcludedLabel } from "@/lib/trial";
 
 // Where an account lands on a page its free plan doesn't include once its 30-day trial has ended (lib/trial.ts): the
 // greyed-out sidebar items and tabs link here, and the proxy sends any other way in here too. During the trial the
@@ -16,6 +16,8 @@ export default async function LockedPage({ searchParams }: { searchParams: Promi
   const trial = info?.trial ?? null;
   const ended = trial?.expired === true;
   const during = trial !== null && !ended;
+  // A page the trial never opens (Competitor Ads), reached during the trial.
+  const excluded = during && feature !== "" && feature === trialExcludedLabel(`/${feature.toLowerCase().replace(/ /g, "-")}`);
 
   return (
     <>
@@ -31,15 +33,19 @@ export default async function LockedPage({ searchParams }: { searchParams: Promi
           <h2 className="mt-4 text-lg font-semibold text-zinc-900">
             {ended
               ? `${feature && feature !== "Full VizionIQ" ? feature : "This"} isn't in the free plan`
-              : during
-                ? `Everything is open for ${trial.daysLeft} more days`
+              : excluded
+                ? `${feature} isn't part of the free trial`
+                : during
+                ? `Your free trial has ${trial.daysLeft} days left`
                 : `${feature || "This"} is part of the full VizionIQ`}
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-zinc-600">
             {ended
               ? "Your 30-day free trial has ended. The GA4 dashboard and the UTM Builder stay free. Book a demo and we'll open the rest again: donations, form submissions, ads, goals and the monthly report."
-              : during
-                ? "Your free trial includes all of VizionIQ. When it ends, the GA4 dashboard and the UTM Builder stay free. Book a demo to keep the rest: donations, form submissions, ads, goals and the monthly report."
+              : excluded
+                ? "It uses a paid search service, so it opens with a plan. Book a demo and we'll open it for you. The rest of VizionIQ is yours to try until your trial ends."
+                : during
+                ? "Your free trial includes VizionIQ's reporting and tools, apart from Competitor Ads. When it ends, the GA4 dashboard and the UTM Builder stay free. Book a demo to keep the rest: donations, form submissions, ads, goals and the monthly report."
                 : "Book a demo and we'll open it for you."}
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">

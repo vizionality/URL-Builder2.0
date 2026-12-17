@@ -127,7 +127,7 @@ const FAQS = [
 ];
 
 const TRIAL_NOTE =
-  "Everything free for 30 days, Ad Grants Health included, no credit card. After that, the GA4 dashboard and the UTM Builder stay free.";
+  "All the reporting free for 30 days, Ad Grants Health included, no credit card. After that, the GA4 dashboard and the UTM Builder stay free.";
 
 function Actions() {
   return (

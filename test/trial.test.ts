@@ -7,6 +7,7 @@ import {
   trialAllows,
   trialDaysLeft,
   trialEndFrom,
+  trialExcludedLabel,
   trialNavOpen,
   trialState,
   trialTabOpen,
@@ -42,11 +43,21 @@ describe("trial dates", () => {
 
 describe("during the trial", () => {
   it("opens every page, API route, sidebar item and tab", () => {
-    for (const path of ["/c/acme/donations", "/c/acme/ad-grants", "/c/acme/reports", "/c/acme/dashboard/seo", "/api/donations", "/api/goals", "/api/google-ads/grants", "/api/reports/summary"]) {
+    for (const path of ["/c/acme/donations", "/c/acme/ad-grants", "/c/acme/reports", "/c/acme/dashboard/seo", "/api/donations", "/api/goals", "/api/google-ads/grants", "/api/reports/summary", "/api/gsc/report"]) {
       expect(trialAllows(path, false)).toBe(true);
     }
-    expect(NAV_ITEMS.every((i) => trialNavOpen(i.href, false))).toBe(true);
+    expect(NAV_ITEMS.filter((i) => !trialNavOpen(i.href, false)).map((i) => i.label)).toEqual(["Competitor Ads"]);
     expect(trialTabOpen("/dashboard/seo", false)).toBe(true);
+  });
+
+  it("never opens what spends the shared SearchApi searches", () => {
+    for (const expired of [false, true]) {
+      for (const path of ["/c/acme/competitor-ads", "/competitor-ads", "/api/competitors", "/api/competitors/search", "/api/seo/competitors", "/api/seo/local/listing", "/api/questions"]) {
+        expect(trialAllows(path, expired)).toBe(false);
+      }
+    }
+    expect(trialExcludedLabel("/c/acme/competitor-ads")).toBe("Competitor Ads");
+    expect(trialExcludedLabel("/c/acme/donations")).toBeNull();
   });
 });
 

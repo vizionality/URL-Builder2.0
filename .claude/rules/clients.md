@@ -54,7 +54,9 @@ paths:
   a row decides; with no row, an account made on or after `TRIAL_START` is a trial and an older one is business.
 - Free trial (`lib/trial.ts`, pure, unit-tested in `test/trial.test.ts`; migration `20270109_trial_plan.sql` lets a
   row say 'trial' with an optional `trial_ends_at`, read with "*" so nothing needs it first): 30 days from sign-up
-  (`TRIAL_DAYS`, `trialEndFrom`) with everything open, within the plan's limits (1 client, 1 Google login) and a
+  (`TRIAL_DAYS`, `trialEndFrom`) with everything open except what spends the shared SearchApi searches
+  (`TRIAL_EXCLUDED_PAGES` and `TRIAL_EXCLUDED_API`: Competitor Ads, the SEO tab's competitor and Google Maps
+  checks, customer questions; never open in a trial, the locked page names them, `trialExcludedLabel`), within the plan's limits (1 client, 1 Google login) and a
   smaller AI budget (`AI_TRIAL_BUDGET_USD`, default $5, in `lib/ai-budget.ts`; it stays after the trial). Once it
   ends, the free plan keeps the Dashboard's Google Analytics tab and its custom pages, Integrations' Google Analytics
   setup and the UTM Builder (all four tabs); Clients, Account, sign-out and invites stay open. Everything else stays

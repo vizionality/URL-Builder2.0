@@ -3,6 +3,7 @@ import { createServerClient } from "@supabase/ssr";
 import { isCrossSiteWrite, isPortalRead } from "@/lib/request-guard";
 import { needsWelcome, WELCOME_DONE_COOKIE, WELCOME_NEXT_COOKIE, WELCOME_NEXT_SECONDS } from "@/lib/welcome";
 import { trialGate } from "@/lib/trial-gate";
+import { trialExcludedLabel } from "@/lib/trial";
 
 // Paths that an unauthenticated visitor is allowed to reach. "/" is the
 // public marketing landing page (the ad destination); "/blog" is the public,
@@ -159,7 +160,7 @@ export async function updateSession(request: NextRequest) {
           {
             error: gate.expired
               ? "Your free trial has ended. Book a demo to open the full VizionIQ."
-              : "This is part of the full VizionIQ. Book a demo to open it.",
+              : "This isn't part of the free trial. Book a demo to open it.",
             code: "trial_locked",
           },
           { status: 403 }
@@ -168,6 +169,8 @@ export async function updateSession(request: NextRequest) {
       const url = request.nextUrl.clone();
       url.pathname = "/locked";
       url.search = "";
+      const excluded = trialExcludedLabel(pathname);
+      if (excluded) url.searchParams.set("f", excluded);
       return redirectKeepingSession(url);
     }
   }
