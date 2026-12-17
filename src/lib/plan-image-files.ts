@@ -25,7 +25,9 @@ import {
   linkedAccounts,
   type ImageId,
 } from "@/lib/google-ads-store";
-import { RAN_LATELY_DAYS, parseRef, pickCandidates, type PickView, type PlanImage, type UploadCandidate } from "@/lib/campaign-plan-images";
+import { RAN_LATELY_DAYS, parseRef, pickCandidates, type MetaCandidate, type PickView, type PlanImage, type UploadCandidate } from "@/lib/campaign-plan-images";
+import { MetaSetupError, linkedMetaAccounts, metaImagesByRefs, metaImagesFor } from "@/lib/meta-store";
+import { isMetaImageUrl } from "@/lib/meta-images";
 
 // The long side of the copy Claude sees.
 export const PICK_IMAGE_SIDE = 400;
@@ -36,7 +38,8 @@ const AT_ONCE = 8;
 // Small copies kept in memory, so the next batch of ad groups reads them again for free.
 const CACHE_MAX = 300;
 
-// Whether an admin let Claude see this client's Google Ads images.
+// Whether an admin let Claude see this client's ad account images (Google Ads
+// and Meta: one switch).
 export const googleAllowed = (client: ClientRecord): boolean => client.claude_ads_images === true;
 
 async function uploadCandidates(ownerId: string, clientId: string): Promise<UploadCandidate[]> {
@@ -84,19 +87,45 @@ async function googleCandidates(ownerId: string, clientId: string): Promise<Goog
   }
 }
 
+// The client's Meta ad images, from the nightly read of its linked ad accounts.
+async function metaCandidates(ownerId: string, clientId: string): Promise<MetaCandidate[]> {
+  try {
+    const linked = await linkedMetaAccounts(ownerId, clientId);
+    const rows = await metaImagesFor(ownerId, linked.map((a) => a.id));
+    return rows
+      .filter((r) => r.url && isMetaImageUrl(r.url))
+      .map((r) => ({
+        adAccountId: r.ad_account_id,
+        hash: r.hash,
+        name: r.name ?? "",
+        url: r.url as string,
+        width: r.width,
+        height: r.height,
+        running: r.running,
+        createdTime: r.created_time,
+      }));
+  } catch (e) {
+    if (e instanceof MetaSetupError) return [];
+    throw e;
+  }
+}
+
 // The images Claude may pick from for this client.
 export async function planCandidates(ownerId: string, client: ClientRecord): Promise<PlanImage[]> {
-  const [uploads, google] = await Promise.all([
+  const allowed = googleAllowed(client);
+  const [uploads, google, meta] = await Promise.all([
     uploadCandidates(ownerId, client.id),
-    googleAllowed(client) ? googleCandidates(ownerId, client.id) : Promise.resolve([]),
+    allowed ? googleCandidates(ownerId, client.id) : Promise.resolve([]),
+    allowed ? metaCandidates(ownerId, client.id) : Promise.resolve([]),
   ]);
-  return pickCandidates({ uploads, google });
+  return pickCandidates({ uploads, google, meta });
 }
 
 // What the Write with Claude panel says Claude looks at: the uploads, the
-// linked Google Ads accounts, and whether an admin let Claude see their images.
+// linked Google Ads and Meta ad accounts, and whether an admin let Claude see
+// their images.
 export async function pickSources(ownerId: string, client: ClientRecord) {
-  const [uploads, accounts] = await Promise.all([
+  const [uploads, accounts, metaAccounts] = await Promise.all([
     countUploads(ownerId, client.id).catch((e) => {
       if (e instanceof MediaSetupError) return 0;
       throw e;
@@ -108,8 +137,15 @@ export async function pickSources(ownerId: string, client: ClientRecord) {
         throw e;
       }
     ),
+    linkedMetaAccounts(ownerId, client.id).then(
+      (a) => a.length,
+      (e) => {
+        if (e instanceof MetaSetupError) return 0;
+        throw e;
+      }
+    ),
   ]);
-  return { uploads, googleAccounts: accounts, googleAllowed: googleAllowed(client) };
+  return { uploads, googleAccounts: accounts, metaAccounts, googleAllowed: googleAllowed(client) };
 }
 
 // ---------- Showing the picks ----------
@@ -126,10 +162,12 @@ export async function pickViews(ownerId: string, clientId: string, refs: string[
   const out: Record<string, PickView> = {};
   const uploadIds: string[] = [];
   const googleIds: ImageId[] = [];
+  const metaIds: { adAccountId: string; hash: string }[] = [];
   for (const ref of refs.slice(0, MAX_VIEWS)) {
     const p = parseRef(ref);
     if (p?.kind === "upload") uploadIds.push(p.id);
     else if (p?.kind === "google") googleIds.push({ customerId: p.customerId, assetId: p.assetId });
+    else if (p?.kind === "meta") metaIds.push({ adAccountId: p.adAccountId, hash: p.hash });
   }
   if (uploadIds.length) {
     try {
@@ -150,6 +188,17 @@ export async function pickViews(ownerId: string, clientId: string, refs: string[
       }
     } catch (e) {
       if (!(e instanceof AdsSetupError)) throw e;
+    }
+  }
+  if (metaIds.length) {
+    try {
+      // Meta's own image address, refreshed each night while the ad account is
+      // linked; the browser loads it straight from Meta's image host.
+      const linked = new Set((await linkedMetaAccounts(ownerId, clientId)).map((a) => a.id));
+      const rows = await metaImagesByRefs(ownerId, metaIds.filter((m) => linked.has(m.adAccountId)));
+      for (const r of rows) if (r.url && isMetaImageUrl(r.url)) out[`m:${r.ad_account_id}:${r.hash}`] = { url: r.url, google: false };
+    } catch (e) {
+      if (!(e instanceof MetaSetupError)) throw e;
     }
   }
   return out;
@@ -205,9 +254,9 @@ async function readCapped(res: Response, max: number): Promise<Uint8Array | null
   return out;
 }
 
-// A Google Ads image from Google's image host only, never through a redirect.
+// An ad image from Google's or Meta's image host only, never through a redirect.
 export async function fetchGoogleImage(url: string, fetcher: Fetcher = fetch, max = MAX_SOURCE_BYTES): Promise<Uint8Array | null> {
-  if (!isGoogleImageUrl(url)) return null;
+  if (!isGoogleImageUrl(url) && !isMetaImageUrl(url)) return null;
   try {
     const res = await fetcher(url, { redirect: "error", signal: AbortSignal.timeout(FETCH_MS), headers: { accept: "image/*" } });
     if (!res.ok || !/^image\//i.test(res.headers.get("content-type") ?? "")) return null;

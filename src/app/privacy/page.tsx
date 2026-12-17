@@ -120,6 +120,12 @@ export default function PrivacyPage() {
           saw them are not read.
         </li>
         <li>
+          For Campaign Plans, each night, each linked ad account&rsquo;s image library: each image&rsquo;s ID,
+          name, size and Meta&rsquo;s address for it, and whether an active ad uses it, replaced at each read.
+          When a plan shows an image picked from it, your browser (or your client&rsquo;s, on a review link)
+          loads it straight from Meta&rsquo;s image host.
+        </li>
+        <li>
           For the Campaign Audit, each night (or when an admin clicks Audit now), the settings of each linked
           ad account&rsquo;s active campaigns, ad sets and ads: their names and IDs, objective, special ad
           category, end date, optimization goal, whether a pixel or dataset is attached, attribution
@@ -401,8 +407,9 @@ export default function PrivacyPage() {
           their names, sizes, channels, campaigns and statuses, and, only if an admin has allowed it for that
           client, small copies of the images in the client&rsquo;s linked Google Ads accounts, with their
           names and sizes, the campaign and ad group each one runs in now or whether it ran in the last 90
-          days, and whether Google made it. Never their results (impressions, clicks, spend or conversions),
-          and nothing else from Google Analytics, Search Console or Google Ads.
+          days, and whether Google made it, and of the images in its linked Meta ad accounts, with their names
+          and sizes and whether an active ad uses each one. Never their results (impressions, clicks, spend or
+          conversions), and nothing else from Google Analytics, Search Console, Google Ads or Meta.
         </li>
         <li>
           <strong>Ask AI</strong> on a dashboard card: your question and a summary the Service makes of the

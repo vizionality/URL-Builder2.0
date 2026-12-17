@@ -395,8 +395,8 @@ const SENTENCES: { [A in ActivityAction]: (d: Details, ctx: Ctx) => string } = {
   "clients.created": (_d, c) => (c.client ? `Added the client ${c.client}` : "Added a client"),
   "clients.locked": () => "Locked the dashboards, so only admins can change their layout",
   "clients.unlocked": () => "Unlocked the dashboards",
-  "clients.ads_images_on": () => "Let Claude see the Google Ads images when it picks images for campaign plans",
-  "clients.ads_images_off": () => "Stopped Claude seeing the Google Ads images when it picks images for campaign plans",
+  "clients.ads_images_on": () => "Let Claude see the ad account images (Google Ads and Meta) when it picks images for campaign plans",
+  "clients.ads_images_off": () => "Stopped Claude seeing the ad account images (Google Ads and Meta) when it picks images for campaign plans",
   "clients.profile": (d) => {
     const types = Array.isArray(d.types) ? d.types.filter((t): t is string => typeof t === "string") : [];
     return `Set the organization type to ${types.length ? types.join(", ") : "none"}${str(d.sector) ? `, sector ${str(d.sector)}` : ""}`;

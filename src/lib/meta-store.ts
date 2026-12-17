@@ -507,3 +507,96 @@ export async function pruneUnlinkedMetaAudits(): Promise<void> {
     check((await db.from("meta_ads_audit").delete().eq("owner_id", r.owner_id).eq("ad_account_id", r.ad_account_id)).error);
   }
 }
+
+// ---------- Ad images (Campaign Plans' Pick images) ----------
+
+export type MetaImageRow = {
+  ad_account_id: string;
+  hash: string;
+  name: string | null;
+  url: string | null;
+  width: number | null;
+  height: number | null;
+  running: boolean;
+  created_time: string | null;
+};
+
+// Replaces the account's images with this read.
+export async function replaceMetaImages(
+  ownerId: string,
+  adAccountId: string,
+  images: { hash: string; name: string; url: string; width: number | null; height: number | null; running: boolean; createdTime: string | null }[]
+): Promise<void> {
+  const db = createAdminClient();
+  const now = new Date().toISOString();
+  for (let i = 0; i < images.length; i += 500) {
+    const { error } = await db.from("meta_ads_images").upsert(
+      images.slice(i, i + 500).map((m) => ({
+        owner_id: ownerId,
+        ad_account_id: adAccountId,
+        hash: m.hash,
+        name: m.name,
+        url: m.url,
+        width: m.width,
+        height: m.height,
+        running: m.running,
+        created_time: m.createdTime,
+        updated_at: now,
+      })),
+      { onConflict: "owner_id,ad_account_id,hash" }
+    );
+    check(error);
+  }
+  check((await db.from("meta_ads_images").delete().eq("owner_id", ownerId).eq("ad_account_id", adAccountId).lt("updated_at", now)).error);
+}
+
+const IMAGE_COLUMNS = "ad_account_id, hash, name, url, width, height, running, created_time";
+
+// The images of these ad accounts (up to 5,000).
+export async function metaImagesFor(ownerId: string, ids: string[]): Promise<MetaImageRow[]> {
+  if (!ids.length) return [];
+  const { data, error } = await createAdminClient()
+    .from("meta_ads_images")
+    .select(IMAGE_COLUMNS)
+    .eq("owner_id", ownerId)
+    .in("ad_account_id", ids)
+    .order("ad_account_id")
+    .order("hash")
+    .limit(5000);
+  check(error);
+  return (data ?? []) as MetaImageRow[];
+}
+
+// Some images by ad account and hash (for showing picked ones).
+export async function metaImagesByRefs(ownerId: string, refs: { adAccountId: string; hash: string }[]): Promise<MetaImageRow[]> {
+  const db = createAdminClient();
+  const out: MetaImageRow[] = [];
+  const byAccount = new Map<string, string[]>();
+  for (const r of refs) byAccount.set(r.adAccountId, [...(byAccount.get(r.adAccountId) ?? []), r.hash]);
+  for (const [account, hashes] of byAccount) {
+    for (let i = 0; i < hashes.length; i += 100) {
+      const { data, error } = await db
+        .from("meta_ads_images")
+        .select(IMAGE_COLUMNS)
+        .eq("owner_id", ownerId)
+        .eq("ad_account_id", account)
+        .in("hash", hashes.slice(i, i + 100));
+      check(error);
+      out.push(...((data ?? []) as MetaImageRow[]));
+    }
+  }
+  return out;
+}
+
+export async function pruneUnlinkedMetaImages(): Promise<void> {
+  const db = createAdminClient();
+  const { data: links, error } = await db.from("meta_ad_account_links").select("owner_id, ad_account_id").limit(10000);
+  check(error);
+  const linked = new Set((links ?? []).map((l) => `${l.owner_id}:${l.ad_account_id}`));
+  const { data: keys, error: e2 } = await db.from("meta_ads_sync").select("owner_id, ad_account_id").limit(10000);
+  check(e2);
+  for (const k of keys ?? []) {
+    if (linked.has(`${k.owner_id}:${k.ad_account_id}`)) continue;
+    check((await db.from("meta_ads_images").delete().eq("owner_id", k.owner_id).eq("ad_account_id", k.ad_account_id)).error);
+  }
+}

@@ -5,15 +5,17 @@
 // What Claude sees (`pickCandidates`): the team's uploads, newest first, and
 // only when an admin allowed it for the client, the images of its linked
 // Google Ads accounts (running now or run lately first; no logos, none Google
-// disapproved). Each image is a small copy with a line about it: its name,
-// size, and for an upload its channel, campaign and status, for a Google Ads
-// image whether it runs now. Never results: no GA4 or Google Ads numbers.
+// disapproved) and Meta ad accounts (used by an active ad first). Each image is
+// a small copy with a line about it: its name, size, and for an upload its
+// channel, campaign and status, for an ad image whether it runs now. Never
+// results: no GA4, Google Ads or Meta numbers.
 // Claude picks up to 4 for each ad group (none rather than a poor fit) and
 // says why; the picks save into ad groups that have none yet (`applyPicks`).
 
 import { typeLabel, typeSpec } from "@/lib/campaign-plan-specs";
 import { MAX_PICKS, PICK_WHY_CHARS, campaignDates, cleanLine, cleanPlan, type ImagePick, type Plan, type PlanCampaign, type PlanGroup } from "@/lib/campaign-plans";
 import { CHANNEL_LABEL, aspectLabel, isGoogleImageUrl, type GoogleImage, type UploadChannel, type UploadStatus } from "@/lib/media-library";
+import { isMetaImageUrl } from "@/lib/meta-images";
 
 function isObj(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -92,7 +94,7 @@ export type UploadCandidate = {
 // about it, then the image.
 export type PlanImage = {
   ref: string;
-  source: "upload" | "google";
+  source: "upload" | "google" | "meta";
   name: string;
   label: string;
   file: { storage: string } | { url: string };
@@ -159,21 +161,63 @@ function googleOrder(a: GoogleImage, b: GoogleImage): number {
   );
 }
 
-// The images Claude sees, uploads first: up to half the list from each
-// source, the rest from whichever has more.
-export function pickCandidates(o: { uploads: UploadCandidate[]; google: GoogleImage[]; max?: number }): PlanImage[] {
+// A Meta ad image, as the server reads it for Claude.
+export type MetaCandidate = {
+  adAccountId: string;
+  hash: string;
+  name: string;
+  url: string;
+  width: number | null;
+  height: number | null;
+  running: boolean;
+  createdTime: string | null;
+};
+
+export function metaLabel(m: MetaCandidate): string {
+  const parts = [`Meta ads: ${quoted(m.name)}`];
+  const s = size(m.width, m.height);
+  if (s) parts.push(s);
+  parts.push(m.running ? "used in an active ad now" : "not in an active ad now");
+  return parts.join(", ");
+}
+
+// Takes up to `n` from each list in turn, so neither crowds the other out.
+function interleave<A, B>(a: A[], b: B[], n: number): [A[], B[]] {
+  const outA: A[] = [];
+  const outB: B[] = [];
+  let i = 0;
+  let j = 0;
+  while (outA.length + outB.length < n && (i < a.length || j < b.length)) {
+    if (i < a.length && (outA.length <= outB.length || j >= b.length)) outA.push(a[i++]);
+    else outB.push(b[j++]);
+  }
+  return [outA, outB];
+}
+
+// The images Claude sees, uploads first: up to half the list from the uploads
+// and half from the ad accounts (Google Ads and Meta in turn), the rest from
+// whichever has more.
+export function pickCandidates(o: { uploads: UploadCandidate[]; google: GoogleImage[]; meta?: MetaCandidate[]; max?: number }): PlanImage[] {
   const max = Math.max(0, o.max ?? MAX_PICK_IMAGES);
   const uploads = [...o.uploads].sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt) || a.id.localeCompare(b.id));
-  const google = o.google.filter(pickableGoogle).sort(googleOrder);
+  const googleAll = o.google.filter(pickableGoogle).sort(googleOrder);
+  const metaAll = (o.meta ?? [])
+    .filter((m) => isMetaImageUrl(m.url))
+    .sort((a, b) => Number(b.running) - Number(a.running) || (b.createdTime ?? "").localeCompare(a.createdTime ?? "") || a.hash.localeCompare(b.hash));
+  const adCount = googleAll.length + metaAll.length;
   let nu = Math.min(uploads.length, Math.ceil(max / 2));
-  const ng = Math.min(google.length, max - nu);
-  nu = Math.min(uploads.length, max - ng);
+  const na = Math.min(adCount, max - nu);
+  nu = Math.min(uploads.length, max - na);
+  const [google, meta] = interleave(googleAll, metaAll, na);
   return [
     ...uploads.slice(0, nu).map(
       (u): PlanImage => ({ ref: `u:${u.id.toLowerCase()}`, source: "upload", name: cleanLine(u.name, NAME_CHARS) || "Image", label: uploadLabel(u), file: { storage: u.path } })
     ),
-    ...google.slice(0, ng).map(
+    ...google.map(
       (g): PlanImage => ({ ref: `g:${g.customerId}:${g.assetId}`, source: "google", name: cleanLine(g.name, NAME_CHARS) || "Image", label: googleLabel(g), file: { url: g.url as string } })
+    ),
+    ...meta.map(
+      (m): PlanImage => ({ ref: `m:${m.adAccountId}:${m.hash}`, source: "meta", name: cleanLine(m.name, NAME_CHARS) || "Image", label: metaLabel(m), file: { url: m.url } })
     ),
   ];
 }
@@ -294,11 +338,16 @@ export function pickRefs(plan: Plan): string[] {
   return [...refs];
 }
 
-// A pick's ref, split: an upload's id or a Google Ads image's customer and asset.
-export function parseRef(ref: string): { kind: "upload"; id: string } | { kind: "google"; customerId: string; assetId: string } | null {
+// A pick's ref, split: an upload's id, a Google Ads image's customer and
+// asset, or a Meta ad image's ad account and hash.
+export function parseRef(
+  ref: string
+): { kind: "upload"; id: string } | { kind: "google"; customerId: string; assetId: string } | { kind: "meta"; adAccountId: string; hash: string } | null {
   const u = /^u:([0-9a-f-]{36})$/.exec(ref);
   if (u) return { kind: "upload", id: u[1] };
   const g = /^g:(\d{1,20}):(\d{1,20})$/.exec(ref);
   if (g) return { kind: "google", customerId: g[1], assetId: g[2] };
+  const m = /^m:(\d{1,30}):([0-9a-f]{16,64})$/.exec(ref);
+  if (m) return { kind: "meta", adAccountId: m[1], hash: m[2] };
   return null;
 }

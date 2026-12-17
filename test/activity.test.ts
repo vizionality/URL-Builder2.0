@@ -215,8 +215,8 @@ describe("other sentences", () => {
     expect(say("clients.created", {})).toBe("Added the client Acme Co");
     expect(say("clients.created", {}, null)).toBe("Added a client");
     expect(say("clients.locked", {})).toBe("Locked the dashboards, so only admins can change their layout");
-    expect(say("clients.ads_images_on", {})).toBe("Let Claude see the Google Ads images when it picks images for campaign plans");
-    expect(say("clients.ads_images_off", {})).toBe("Stopped Claude seeing the Google Ads images when it picks images for campaign plans");
+    expect(say("clients.ads_images_on", {})).toBe("Let Claude see the ad account images (Google Ads and Meta) when it picks images for campaign plans");
+    expect(say("clients.ads_images_off", {})).toBe("Stopped Claude seeing the ad account images (Google Ads and Meta) when it picks images for campaign plans");
     expect(say("sharing.portal_link_created", { protected: true })).toBe("Created a client portal link with a password");
     expect(say("sharing.portal_link_created", { protected: false })).toBe("Created a client portal link");
     expect(say("sharing.portal_link_revoked", { createdAt: "2026-12-03T10:00:00Z" })).toBe("Turned off a client portal link made Dec 3, 2026");

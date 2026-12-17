@@ -58,7 +58,7 @@ export type PlanAd = {
 };
 
 // An image from the client's Media Library that Claude picked for a group:
-// `ref` is "u:<upload id>" or "g:<customer id>:<asset id>"; the image's name
+// `ref` is "u:<upload id>", "g:<customer id>:<asset id>" or "m:<ad account id>:<image hash>"; the image's name
 // when it was picked, and why it fits.
 export type ImagePick = { id: string; ref: string; name: string; why: string };
 
@@ -317,7 +317,7 @@ export function keywordsFromText(text: string, existing: Keyword[] = []): Keywor
 }
 
 // An upload's id, or a Google Ads customer and asset id.
-export const PICK_REF_RE = /^(?:u:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|g:\d{1,20}:\d{1,20})$/;
+export const PICK_REF_RE = /^(?:u:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|g:\d{1,20}:\d{1,20}|m:\d{1,30}:[0-9a-f]{16,64})$/;
 
 // Not an array: Claude hasn't looked for this group yet.
 export function cleanPicks(v: unknown, seen: Set<string> = new Set()): ImagePick[] | null {

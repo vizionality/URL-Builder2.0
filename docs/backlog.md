@@ -71,7 +71,8 @@ stored, how it splits into PRs):
    to do: Ask AI on the tab's cards; then Meta on the Search Terms and Campaign Audit pages, with Google Ads / Meta
    tabs (owner's ask, Dec 16; more platforms later): both built (where and who; the Meta audit with tracking and
    UTMs, structure, delivery and approval, settings). Ask AI on the Meta Ads tab's cards built too (answers not saved). Meta
-   paid spend is done; next platform: LinkedIn, when wanted. Waiting on Meta: the owner's business portfolio
+   ad images join Campaign Plans' Pick images (Dec 17). Meta paid spend is done; next platform: LinkedIn, when
+   wanted. Waiting on Meta: the owner's business portfolio
    is restricted from advertising (review requested), so the app has no portfolio, Business Verification or App
    Review yet; until then only people with a role on the Meta app can log in.
 

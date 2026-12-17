@@ -793,6 +793,7 @@ function PickedImages({ picks }: { picks: ImagePick[] }) {
                   <span className="block font-medium text-zinc-800 wrap-anywhere">{p.name}</span>
                   {p.why && <span className="block text-zinc-600 wrap-anywhere">{p.why}</span>}
                   {!client && p.ref.startsWith("g:") && <span className="block text-zinc-400 print:hidden">From Google Ads</span>}
+                  {!client && p.ref.startsWith("m:") && <span className="block text-zinc-400 print:hidden">From Meta</span>}
                   {!client && pickGone(shown, p) && <span className="block text-amber-700 print:hidden">No longer in the Media Library</span>}
                 </figcaption>
               </figure>
