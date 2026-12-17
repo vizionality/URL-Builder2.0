@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { LegalPage } from "@/components/marketing/LegalPage";
 import { absoluteUrl } from "@/lib/site";
 
-const UPDATED = "December 16, 2026";
+const UPDATED = "December 17, 2026";
 const USER_DATA_POLICY = "https://developers.google.com/terms/api-services-user-data-policy";
 
 export const metadata: Metadata = {
@@ -410,7 +410,8 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Report summaries</strong>: a summary of the month&rsquo;s numbers from Google Analytics,
-          Search Console and Google Ads, the client&rsquo;s goals and the posts that went out.
+          Search Console, Google Ads and Meta ads (spend, link clicks, leads, purchases and the campaigns with
+          the most spend), the client&rsquo;s goals and the posts that went out.
         </li>
       </ul>
       <p>

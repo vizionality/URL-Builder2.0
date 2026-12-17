@@ -40,6 +40,8 @@ import {
   type ReportLocal,
   type ReportAds,
   type ReportAdsCampaign,
+  type ReportMeta,
+  type ReportMetaCampaign,
   type ReportGa4,
   type ReportGsc,
   type ReportPeriods,
@@ -54,6 +56,7 @@ import { localToday } from "@/lib/dates";
 import { formatDay, formatPeriod } from "@/lib/explain";
 import { addMonths, clientGoalNote, dayLabel, monthLabel, type GoalsView } from "@/lib/goals";
 import { channelLabel, deriveMetrics, formatMoney, statusLabel } from "@/lib/google-ads-report";
+import { deriveMeta, objectiveLabel } from "@/lib/meta-report";
 import { pagePath, siteLabel } from "@/lib/gsc-report";
 import { compact } from "@/lib/report";
 import { dropCached, getCached, setCached } from "@/lib/response-cache";
@@ -220,7 +223,7 @@ const notSetUp = (s: { state: string }) => SETUP_STATES.includes(s.state);
 // A source that failed (rather than one not set up) is worth asking again, so
 // a report with one isn't kept in the browser's cache.
 function anyFailed(r: MonthlyReport): boolean {
-  return [r.ga4, r.gsc, r.ads].some((s) => s.state === "error") || r.posts.content === "error";
+  return [r.ga4, r.gsc, r.ads, r.meta].some((s) => s?.state === "error") || r.posts.content === "error";
 }
 
 // "... Try again." messages get a Try again button in place of those words.
@@ -238,7 +241,7 @@ function IssueNotice({ source, issue, href, isAdmin, onRetry }: { source: Report
   const to = useClientPath();
   const portal = useContext(PortalReportContext);
   // Waiting on Google Ads' sync: its setup page shows how far it got.
-  const fixable = !portal && isAdmin && (notSetUp(issue) || (issue.state === "waiting" && source === "ads") || /reconnect/i.test(issue.message));
+  const fixable = !portal && isAdmin && (notSetUp(issue) || (issue.state === "waiting" && (source === "ads" || source === "meta")) || /reconnect/i.test(issue.message));
   const retry = issue.state === "error" && (portal || /try again/i.test(issue.message));
   return (
     <Notice>
@@ -467,6 +470,7 @@ export function ReportBody({ report, isAdmin, canBuild, onRetry }: { report: Mon
   const missing: { name: string; message: string }[] = [];
   if (report.gsc.state !== "ok" && notSetUp(report.gsc)) missing.push({ name: "Search Console", message: report.gsc.message });
   if (report.ads.state !== "ok" && notSetUp(report.ads)) missing.push({ name: "Google Ads", message: report.ads.message });
+  if (report.meta && report.meta.state !== "ok" && notSetUp(report.meta)) missing.push({ name: "Meta Ads", message: report.meta.message });
   const ga4 = <Ga4Section ga4={report.ga4} periods={report.periods} labels={labels} isAdmin={isAdmin} onRetry={onRetry} />;
   const posts = <PostsSection posts={report.posts} periods={report.periods} canBuild={canBuild} onRetry={onRetry} />;
   const noPosts = !report.posts.posts.length && !report.posts.linksBuilt.count;
@@ -477,6 +481,7 @@ export function ReportBody({ report, isAdmin, canBuild, onRetry }: { report: Mon
       {!notSetUp(report.gsc) && <GscSection gsc={report.gsc} periods={report.periods} labels={labels} isAdmin={isAdmin} onRetry={onRetry} />}
       {report.local && <LocalSection local={report.local} />}
       {!notSetUp(report.ads) && <AdsSection ads={report.ads} periods={report.periods} labels={labels} isAdmin={isAdmin} onRetry={onRetry} />}
+      {report.meta && !notSetUp(report.meta) && <MetaSection meta={report.meta} periods={report.periods} labels={labels} isAdmin={isAdmin} onRetry={onRetry} />}
       {noPosts ? <AgencyOnly>{posts}</AgencyOnly> : posts}
       {missing.length > 0 && (
         <AgencyOnly>
@@ -1005,6 +1010,156 @@ function AdsTable({ campaigns, currency, vs }: { campaigns: ReportAdsCampaign[];
                 <td className={td}>{fmtInt(m.clicks)}</td>
                 <td className={td}>{fmtDec(m.conversions)}</td>
                 <td className={td}>{money(m.costPerConversion)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// ---------- Meta Ads ----------
+
+function MetaSection({ meta, periods, labels, isAdmin, onRetry }: SectionProps & { meta: ReportMeta | SourceIssue }) {
+  const to = useClientPath();
+  const portal = useContext(PortalReportContext);
+  if (meta.state !== "ok") {
+    return (
+      <Section title="Meta Ads">
+        <IssueNotice source="meta" issue={meta} href="/integrations/meta-ads" isAdmin={isAdmin} onRetry={onRetry} />
+      </Section>
+    );
+  }
+  const currency = meta.currency || null;
+  const money = (v: number | null) => (v == null ? "-" : formatMoney(v, currency, "card"));
+  const now = deriveMeta(meta.current);
+  const before = meta.previous ? deriveMeta(meta.previous) : null;
+  const ly = meta.lastYear ? deriveMeta(meta.lastYear) : null;
+  const tiles: TileData[] = [
+    {
+      label: "Spend",
+      value: money(now.spend),
+      previous: before ? change(now.spend, before.spend, "count") : null,
+      lastYear: ly ? change(now.spend, ly.spend, "count") : null,
+      better: "none",
+    },
+    {
+      label: "Link clicks",
+      hint: "Clicks from the ads through to the website.",
+      value: fmtInt(now.linkClicks),
+      previous: before ? change(now.linkClicks, before.linkClicks, "count") : null,
+      lastYear: ly ? change(now.linkClicks, ly.linkClicks, "count") : null,
+    },
+    {
+      label: "Leads",
+      hint: "Leads Meta counted, on Facebook and Instagram forms and on the website.",
+      value: fmtDec(now.leads),
+      previous: before ? change(now.leads, before.leads, "count") : null,
+      lastYear: ly ? change(now.leads, ly.leads, "count") : null,
+    },
+    {
+      label: "Cost per lead",
+      value: money(now.costPerLead),
+      previous: before ? change(now.costPerLead, before.costPerLead, "count") : null,
+      lastYear: ly ? change(now.costPerLead, ly.costPerLead, "count") : null,
+      better: "down",
+    },
+  ];
+  if ([now, before, ly].some((m) => (m?.purchases ?? 0) > 0)) {
+    tiles.push(
+      {
+        label: "Purchases",
+        value: fmtDec(now.purchases),
+        previous: before ? change(now.purchases, before.purchases, "count") : null,
+        lastYear: ly ? change(now.purchases, ly.purchases, "count") : null,
+      },
+      {
+        label: "ROAS",
+        hint: "Purchase value divided by spend.",
+        value: now.roas == null ? "-" : `${now.roas.toFixed(2)}x`,
+        previous: before ? change(now.roas, before.roas, "count") : null,
+        lastYear: ly ? change(now.roas, ly.roas, "count") : null,
+      }
+    );
+  }
+  const accounts = `${plural(meta.accounts, "ad account")}${currency ? ` in ${currency}` : ""}`;
+  const behind = meta.through && meta.through < periods.current.end ? meta.through : null;
+  const agency = [
+    `Facebook and Instagram, ${accounts}, from the app's nightly sync.`,
+    behind ? `Synced through ${dayLabel(behind)}, compared with ${sameDaysText(periods)}.` : "",
+    meta.otherCurrencies ? `${plural(meta.otherCurrencies, "linked ad account")} in other currencies ${meta.otherCurrencies === 1 ? "isn't" : "aren't"} counted, as totals never mix currencies.` : "",
+    meta.syncing ? `${plural(meta.syncing, "ad account")} still on the first sync ${meta.syncing === 1 ? "isn't" : "aren't"} counted yet.` : "",
+  ];
+  const client = [
+    `Facebook and Instagram, ${accounts}.`,
+    behind ? `Data through ${dayLabel(behind)}, compared with ${sameDaysText(periods)}.` : "",
+    meta.otherCurrencies ? "Ad accounts in other currencies aren't included." : "",
+    meta.syncing ? "Some ad accounts aren't included yet." : "",
+  ];
+  const note = <ForAudience agency={agency.filter(Boolean).join(" ")} client={client.filter(Boolean).join(" ")} />;
+  return (
+    <Section title="Meta Ads" note={note}>
+      <Tiles tiles={tiles} labels={labels} />
+      <Card title="Campaigns" description="The campaigns with the most spend.">
+        <MetaTable campaigns={meta.campaigns} currency={currency} vs={labels.previous} />
+        {!portal && (
+          <Link href={to("/dashboard/meta")} className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-green-700 hover:underline print:hidden">
+            Open the Meta Ads tab
+          </Link>
+        )}
+      </Card>
+    </Section>
+  );
+}
+
+function MetaTable({ campaigns, currency, vs }: { campaigns: ReportMetaCampaign[]; currency: string | null; vs: string }) {
+  if (!campaigns.length) return <p className={emptyText}>No campaigns ran in these days.</p>;
+  const money = (v: number | null) => (v == null ? "-" : formatMoney(v, currency));
+  return (
+    <div className={tableWrap}>
+      <table className="w-full">
+        <thead>
+          <tr className="border-b border-zinc-200">
+            <th scope="col" className={`${th} text-left`}>
+              Campaign
+            </th>
+            <th scope="col" className={`${th} text-right`}>
+              Spend
+            </th>
+            <th scope="col" className={`${th} text-right`} title={`Spend vs ${vs}`}>
+              {`vs ${vs}`}
+            </th>
+            <th scope="col" className={`${th} text-right`}>
+              Link clicks
+            </th>
+            <th scope="col" className={`${th} text-right`}>
+              Leads
+            </th>
+            <th scope="col" className={`${th} text-right`}>
+              Cost / lead
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {campaigns.map((c) => {
+            const m = deriveMeta(c.current);
+            const b = c.previous ? deriveMeta(c.previous) : null;
+            return (
+              <tr key={c.key} className="border-b border-zinc-100 align-top">
+                <td className={nameCell}>
+                  <span className={nameText} title={c.name}>
+                    {c.name}
+                  </span>
+                  <span className="block text-xs text-zinc-400">{objectiveLabel(c.objective)}</span>
+                </td>
+                <td className={td}>{money(m.spend)}</td>
+                <td className={td}>
+                  <ChangeCell now={m.spend} before={b ? b.spend : null} better="none" />
+                </td>
+                <td className={td}>{fmtInt(m.linkClicks)}</td>
+                <td className={td}>{fmtDec(m.leads)}</td>
+                <td className={td}>{money(m.costPerLead)}</td>
               </tr>
             );
           })}

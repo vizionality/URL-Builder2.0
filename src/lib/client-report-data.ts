@@ -16,6 +16,8 @@ import { GscAccessError, searchAnalytics } from "@/lib/gsc";
 import { itemsOf, totalsOf, type GscRow } from "@/lib/gsc-report";
 import { AdsReportTooLargeError, AdsSetupError, linkedAccounts, reportRows, type AdsAccountRow } from "@/lib/google-ads-store";
 import { pickScope, scopeCoverage } from "@/lib/google-ads-report";
+import { MetaReportTooLargeError, MetaSetupError, linkedMetaAccounts, metaFirstDays, metaReportRows, metaSyncStates } from "@/lib/meta-store";
+import { metaDataEnd } from "@/lib/meta-report";
 import { goalsFor, hasGoals, valuesOf, type GoalReason, type GoalRow, type GoalsView } from "@/lib/goals";
 import { adsThrough, goalsView } from "@/lib/goals-progress";
 import { GoalsSetupError, goalRows } from "@/lib/goals-store";
@@ -41,6 +43,7 @@ import {
   gscThrough,
   gscTop,
   linksBuilt,
+  metaSummary,
   periodsThrough,
   readTotals,
   reportDrivers,
@@ -52,6 +55,7 @@ import {
   type GscMovers,
   type MonthlyReport,
   type ReportAds,
+  type ReportMeta,
   type ReportExtras,
   type ReportGa4,
   type ReportGsc,
@@ -101,11 +105,12 @@ export async function loadReport(o: LoadOptions): Promise<LoadedReport | null> {
     return Number.isFinite(t) ? todayIn(zone, new Date(t)) : "";
   };
 
-  const [ga4Part, goals, gsc, ads, posts, local] = await Promise.all([
+  const [ga4Part, goals, gsc, ads, meta, posts, local] = await Promise.all([
     "ctx" in ga4 ? readGa4(ga4, periods, today, o.ai) : { section: ga4, drivers: null },
     readGoals(o, goalRowList, ga4),
     readGsc(conn, periods, today, o.ai),
     readAds(o.ownerId, accounts, periods),
+    readMeta(o.ownerId, o.client.id, periods),
     readPosts(o, "ctx" in ga4 ? ga4.ctx : null, periods, dayOf, bulk),
     readLocal(o),
   ]);
@@ -119,6 +124,7 @@ export async function loadReport(o: LoadOptions): Promise<LoadedReport | null> {
       goals,
       gsc: gsc.section,
       ads,
+      meta,
       posts,
       local,
     },
@@ -450,6 +456,60 @@ async function readAds(ownerId: string, accounts: AdsAccountRow[] | SourceIssue,
     if (err instanceof AdsReportTooLargeError) return issue("error", "There's too much Google Ads data to add up here. The Google Ads tab shows it by account.");
     console.error("Report: Google Ads failed:", errText(err));
     return issue("error", "Google Ads data couldn't load. Try again.");
+  }
+}
+
+// ---------- Meta Ads (synced rows only) ----------
+
+// Like readAds: the ad accounts in the currency most of them use, from the
+// first day all of them have rows for through the last day all have synced.
+// Never a Meta request.
+async function readMeta(ownerId: string, clientId: string, p: ReportPeriods): Promise<ReportMeta | SourceIssue> {
+  try {
+    const linked = await linkedMetaAccounts(ownerId, clientId);
+    if (!linked.length) return issue("no_accounts", "No Meta ad accounts are linked to this client.");
+    const states = await metaSyncStates(ownerId, linked.map((a) => a.id));
+    const scope = pickScope(
+      linked.map((a) => ({ customerId: a.id, currencyCode: a.currency })),
+      {}
+    );
+    const inScope = linked.filter((a) => scope.customerIds.includes(a.id));
+    const synced = inScope
+      .map((a) => ({ ...a, syncedAt: states.find((s) => s.ad_account_id === a.id)?.synced_at ?? null }))
+      .filter((a) => a.syncedAt);
+    if (!synced.length) return issue("waiting", "The client's Meta ad accounts are still on their first sync.");
+    const firsts = await metaFirstDays(ownerId, synced.map((a) => a.id));
+    const dataStart = [...firsts.values()].sort().pop() ?? null;
+    if (dataStart && dataStart > p.current.start) {
+      return issue("unavailable", `The app's Meta data starts on ${formatDay(dataStart, true)}, after this month began.`);
+    }
+    let through: string | null = null;
+    for (const a of synced) {
+      const end = metaDataEnd(a.timeZone, a.syncedAt);
+      if (end && (!through || end < through)) through = end;
+    }
+    const days = periodsThrough(p, through);
+    if (!days) return issue("waiting", "The synced Meta data doesn't have a complete day of this month yet: each night's sync fills in the day before.");
+    const covered = (q: Period) => !dataStart || dataStart <= q.start;
+    const ids = synced.map((a) => a.id);
+    const [recent, older] = await Promise.all([
+      metaReportRows(ownerId, ids, covered(days.previous) ? days.previous.start : days.current.start, days.current.end),
+      covered(days.lastYear) ? metaReportRows(ownerId, ids, days.lastYear.start, days.lastYear.end) : Promise.resolve([]),
+    ]);
+    return {
+      state: "ok",
+      currency: scope.currency,
+      accounts: synced.length,
+      otherCurrencies: linked.length - inScope.length,
+      syncing: inScope.length - synced.length,
+      through,
+      ...metaSummary([...older, ...recent], days, dataStart),
+    };
+  } catch (err) {
+    if (err instanceof MetaSetupError) return issue("setup", "Meta Ads isn't set up in this app yet.");
+    if (err instanceof MetaReportTooLargeError) return issue("error", "There's too much Meta data to add up here. The Meta Ads tab shows it by ad account.");
+    console.error("Report: Meta failed:", errText(err));
+    return issue("error", "Meta ads data couldn't load. Try again.");
   }
 }
 

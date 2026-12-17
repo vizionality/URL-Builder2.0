@@ -57,7 +57,8 @@ function anthropicFailure(err: unknown): string {
 
 const monthOf = (v: unknown): string | null => (isReportMonth(v, todayUtc()) ? v : null);
 const expectedOf = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
-const hasNumbers = (r: MonthlyReport) => r.ga4.state === "ok" || r.gsc.state === "ok" || r.ads.state === "ok" || r.posts.posts.length > 0;
+const hasNumbers = (r: MonthlyReport) =>
+  r.ga4.state === "ok" || r.gsc.state === "ok" || r.ads.state === "ok" || r.meta?.state === "ok" || r.posts.posts.length > 0;
 
 // The month's saved summary (null: none yet), whether Claude is set up, and
 // for admins this month's AI spend. Any team member who can see the client.
