@@ -18,6 +18,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "utm-naming-convention",
     "best-utm-builder",
     "nonprofit-reporting-dashboard",
+    "google-ad-grant-health",
   ]) {
     entries.push({
       url: absoluteUrl(`/lp/${slug}`),

@@ -23,7 +23,10 @@ paths:
 - Home (`app/page.tsx`: the live `HeroBuilder`, features in `components/marketing/FeatureSections.tsx`), landing
   pages for ad campaigns (`app/lp/*`: every claim must be true of the app today; `lp/nonprofit-reporting-dashboard`
   offers the free trial (`lib/trial.ts`) and a demo (`DEMO_URL`), with the agency site's screenshots in
-  `public/images/vizioniq`), the blog (`app/blog`, posts in
+  `public/images/vizioniq`; `lp/google-ad-grant-health` offers a demo only, as Ad Grants Health isn't in the trial,
+  and its claims follow `lib/ad-grants*.ts`; both frame screenshots with `components/marketing/ProductShot.tsx`, which reveals each screen's parts in order and
+  can run a pointer over it, and list every integration with `components/marketing/Integrations.tsx`, kept in step
+  with `PLATFORM_INFO`), the blog (`app/blog`, posts in
   `lib/blog/posts`), privacy and terms, `sitemap.ts` and `robots.ts` (the app, its API and client pages disallowed).
 - Metadata: every public page builds its title, description, canonical and share tags with `pageMetadata`
   (`lib/page-metadata.ts`, unit-tested), which adds the generated share image (`app/opengraph-image.tsx`, public in

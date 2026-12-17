@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, CalendarCheck, Check, Lock } from "lucide-react";
 import { pageMetadata } from "@/lib/page-metadata";
 import { DEMO_URL } from "@/lib/trial";
 import { SiteHeader } from "@/components/marketing/SiteHeader";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
+import { Integrations } from "@/components/marketing/Integrations";
+import { ProductShot, type ShotRegion, type ShotStop } from "@/components/marketing/ProductShot";
 
 const TITLE = "Nonprofit reporting dashboard";
 const DESCRIPTION =
@@ -24,6 +25,21 @@ export const metadata: Metadata = pageMetadata({
 // the trial is offered the page says what it holds, so nobody signs up expecting donations on day one. Every claim
 // must be true of the app today; the feature rows match the agency site's checked list (its
 // lib/vizioniq-features.ts), and the screenshots are the app's own screens with an invented organization's data.
+
+// The hero screenshot's parts, in the order they appear, and where the pointer goes (fractions of the image):
+// the sidebar, the header and tabs, the filters, the summary cards, the chart. The pointer passes a locked tab,
+// then clicks Ask VizionIQ on a card.
+const HERO_PARTS: ShotRegion[] = [
+  { top: 0, bottom: 1, right: 0.16 },
+  { top: 0, bottom: 0.14, left: 0.16 },
+  { top: 0.14, bottom: 0.26, left: 0.16 },
+  { top: 0.26, bottom: 0.51, left: 0.16 },
+  { top: 0.51, bottom: 1, left: 0.16 },
+];
+const HERO_POINTER: ShotStop[] = [
+  { x: 0.303, y: 0.118 },
+  { x: 0.953, y: 0.451, click: true },
+];
 
 const TRIAL_NOTE =
   "The free trial is the GA4 dashboard for one month, and the UTM Builder, free for good. Donations, reports and the rest open after a demo. No credit card.";
@@ -163,20 +179,6 @@ function Actions({ center = false }: { center?: boolean }) {
   );
 }
 
-function Shot({ src, width, height, alt, priority = false }: { src: string; width: number; height: number; alt: string; priority?: boolean }) {
-  return (
-    <figure className="overflow-hidden rounded-xl border border-zinc-200 bg-zinc-900 shadow-xl shadow-zinc-900/10">
-      <div className="flex items-center gap-2 border-b border-zinc-800 px-4 py-2.5">
-        <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" aria-hidden />
-        <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" aria-hidden />
-        <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" aria-hidden />
-        <span className="ml-2 truncate text-xs text-zinc-400">app.vizionality.com</span>
-      </div>
-      <Image src={src} alt={alt} width={width} height={height} priority={priority} sizes="(min-width: 1024px) 50vw, 100vw" className="block h-auto w-full" />
-    </figure>
-  );
-}
-
 export default function NonprofitReportingDashboardLanding() {
   const faqSchema = {
     "@context": "https://schema.org",
@@ -205,11 +207,13 @@ export default function NonprofitReportingDashboardLanding() {
           <Actions center />
         </div>
         <div className="mx-auto mt-12 max-w-5xl">
-          <Shot
+          <ProductShot
             src="/images/vizioniq/ga4-trial.webp"
             width={2400}
             height={1536}
             priority
+            regions={HERO_PARTS}
+            cursor={HERO_POINTER}
             alt="VizionIQ's GA4 dashboard during the free trial, for a sample organization: views, users, sessions, engagement rate and key events, then users by month against last year. The sidebar shows the trial's days left, with the full version's pages greyed out."
           />
         </div>
@@ -280,11 +284,13 @@ export default function NonprofitReportingDashboardLanding() {
               </p>
             </div>
             <div className={i % 2 === 1 ? "lg:order-1" : ""}>
-              <Shot {...f.shot} />
+              <ProductShot {...f.shot} />
             </div>
           </div>
         ))}
       </section>
+
+      <Integrations />
 
       {/* How it works */}
       <section className="border-t border-zinc-200 bg-white">
