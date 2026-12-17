@@ -17,9 +17,11 @@ import { useEscape } from "@/lib/use-escape";
 import { useMe } from "@/lib/use-me";
 import { atLeast } from "@/lib/roles";
 import { dateOrder } from "@/lib/bulk-import";
+import { CHANNEL_LABELS, type RoiRow, type RoiSummary } from "@/lib/donation-roi";
 import { guessColumns, readCsv, rowsToImport, type CsvField, type CsvRead, type DonationSummary, type DonationTotals } from "@/lib/donations";
 
-type Data = { state: "setup" } | ({ state: "ok"; startDate: string; endDate: string } & DonationSummary);
+type Ads = (RoiSummary & { google: boolean; meta: boolean; notes: string[] }) | null;
+type Data = { state: "setup" } | ({ state: "ok"; startDate: string; endDate: string; ads: Ads } & DonationSummary);
 
 const linkButton = "inline-flex items-center gap-2 rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50";
 const secondary = "inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-50";
@@ -144,6 +146,7 @@ export function DonationsReport() {
             );
           })}
         </div>
+        {d.ads && <CostPerDonor ads={d.ads} money={(v) => formatMoney(v, currency)} />}
         <Card title="Raised by day" description="Days in UTC.">
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
@@ -196,6 +199,110 @@ export function DonationsReport() {
         />
       )}
     </>
+  );
+}
+
+// Ad spend against the donations ads brought: by channel, then by ad campaign.
+function CostPerDonor({ ads, money }: { ads: NonNullable<Ads>; money: (v: number) => string }) {
+  const th = "whitespace-nowrap py-2 pr-3 text-xs font-semibold text-zinc-500";
+  const td = "whitespace-nowrap py-2 pr-3 text-right text-sm tabular-nums text-zinc-700";
+  const maybe = (v: number | null) => (v === null ? "None" : money(v));
+  const ratio = (v: number | null) => (v === null ? "" : `${v.toFixed(2)}x`);
+  const fromAds = ads.channels.reduce((n, c) => n + c.donations, 0);
+  const spent = ads.channels.reduce((n, c) => n + c.spend, 0);
+  const head = (first: string) => (
+    <thead>
+      <tr className="border-b border-zinc-200">
+        <th className={`${th} text-left`}>{first}</th>
+        <th className={`${th} text-right`}>Spend</th>
+        <th className={`${th} text-right`}>Donations</th>
+        <th className={`${th} text-right`}>Donors</th>
+        <th className={`${th} text-right`}>Cost per donor</th>
+        <th className={`${th} text-right`}>Cost per first-time donor</th>
+        <th className={`${th} text-right`}>Raised</th>
+        <th className={`${th} text-right`} title="Raised for each 1 of spend">
+          Return
+        </th>
+      </tr>
+    </thead>
+  );
+  const row = (r: RoiRow, label: React.ReactNode) => (
+    <tr key={r.key} className="border-b border-zinc-100">
+      <td className="max-w-[320px] py-2 pr-3 text-sm text-zinc-700">{label}</td>
+      <td className={td}>{money(r.spend)}</td>
+      <td className={td}>{r.donations.toLocaleString("en-US")}</td>
+      <td className={td}>{r.donors.toLocaleString("en-US")}</td>
+      <td className={td}>{maybe(r.costPerDonor)}</td>
+      <td className={td}>{maybe(r.costPerFirstTime)}</td>
+      <td className={td}>{money(r.raised)}</td>
+      <td className={td}>{ratio(r.roas)}</td>
+    </tr>
+  );
+  return (
+    <Card
+      title="Cost per donor"
+      description="Google Ads and Meta spend against donations that came from their ads: a utm_source of Google, Facebook or Instagram with a paid utm_medium (cpc, paid, paid_social and the like), matched to an ad campaign by utm_campaign."
+    >
+      <div className="space-y-4">
+        {ads.notes.map((n) => (
+          <p key={n} className="text-sm text-amber-700">
+            {n}
+          </p>
+        ))}
+        {ads.channels.length > 0 && (
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              {head("Channel")}
+              <tbody>
+                {ads.channels.map((c) =>
+                  row(
+                    c,
+                    <>
+                      <span className="block">{c.label}</span>
+                      {c.channel === "ad_grants" && <span className="block text-xs text-zinc-400">Google&apos;s free ad credit, not the client&apos;s money</span>}
+                    </>
+                  )
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {spent > 0 && fromAds === 0 && (
+          <p className="text-sm text-zinc-500">
+            No donations in this range came from a tagged Google or Meta ad link. Tag the ads&apos; links (for example utm_source=google and utm_medium=cpc, or
+            utm_source=facebook and utm_medium=paid_social), with utm_campaign set to the ad campaign&apos;s name, so donations can be matched.
+          </p>
+        )}
+        {ads.unmatched > 0 && (
+          <p className="text-sm text-zinc-500">
+            {`${ads.unmatched.toLocaleString("en-US")} donation${ads.unmatched === 1 ? "" : "s"} from ads had a utm_campaign that doesn't match an ad campaign's name, so ${ads.unmatched === 1 ? "it counts" : "they count"} for the channel only.`}
+          </p>
+        )}
+        {ads.campaigns.length > 0 && (
+          <div>
+            <p className="mb-1 text-sm font-medium text-zinc-800">By ad campaign</p>
+            <div className="max-h-96 overflow-auto">
+              <table className="w-full">
+                {head("Ad campaign")}
+                <tbody>
+                  {ads.campaigns.map((c) =>
+                    row(
+                      c,
+                      <>
+                        <span className="block truncate" title={c.label}>
+                          {c.label}
+                        </span>
+                        <span className="block text-xs text-zinc-400">{CHANNEL_LABELS[c.channel]}</span>
+                      </>
+                    )
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </div>
+    </Card>
   );
 }
 

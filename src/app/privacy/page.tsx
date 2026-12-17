@@ -326,7 +326,8 @@ export default function PrivacyPage() {
       <p>
         Only to provide the features you see in the Service: the dashboards and reports, Campaign
         Performance, a campaign plan&rsquo;s results against its budget, the SEO dashboard, Signals, alerts
-        and bot detection, the Campaigns and Media Library pages, monthly goals, the client portal pages and
+        and bot detection, the Campaigns and Media Library pages, monthly goals, the Donations page&rsquo;s cost
+        per donor (Google Ads cost against a nonprofit client&rsquo;s donations), the client portal pages and
         campaign plan review links you share, the AI answers, report summaries and campaign plan image picks
         your team asks for (see <a href="#ai">AI features</a>), and the daily email. We don&rsquo;t use it for
         advertising, we don&rsquo;t sell it, and we don&rsquo;t use it to train AI or machine learning
