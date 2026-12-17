@@ -143,3 +143,95 @@ export function syncWindow(
   const full = !state.full_synced_at || now - Date.parse(state.full_synced_at) > 7 * 86_400_000;
   return { since: addDays(today, full ? -29 : -6), until: today, full };
 }
+
+// ---------- Where and who (breakdowns, account level) ----------
+
+export type BreakdownKind = "placement" | "age_gender" | "region";
+export const BREAKDOWN_KINDS: BreakdownKind[] = ["placement", "age_gender", "region"];
+
+const BREAKDOWN_PARAM: Record<BreakdownKind, string> = {
+  placement: "publisher_platform,platform_position",
+  age_gender: "age,gender",
+  region: "region",
+};
+
+export type MetaBreakdownRow = {
+  date: string;
+  kind: BreakdownKind;
+  key: string;
+  spend: number;
+  impressions: number;
+  linkClicks: number;
+  leads: number;
+  purchases: number;
+  purchaseValue: number;
+};
+
+const part = (v: unknown) => (typeof v === "string" ? v.trim().replace(/\|/g, "/").slice(0, 70) : "");
+
+// The segment's key: "facebook|feed", "25-34|female" or the region's name.
+export function breakdownKey(kind: BreakdownKind, r: Record<string, unknown>): string | null {
+  const key =
+    kind === "placement"
+      ? [part(r.publisher_platform), part(r.platform_position)].filter(Boolean).join("|")
+      : kind === "age_gender"
+        ? [part(r.age), part(r.gender)].filter(Boolean).join("|")
+        : part(r.region);
+  return key || null;
+}
+
+export function parseBreakdownRow(kind: BreakdownKind, raw: unknown): MetaBreakdownRow | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const date = typeof r.date_start === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.date_start) ? r.date_start : null;
+  const key = breakdownKey(kind, r);
+  if (!date || !key) return null;
+  const actions = actionMap(r.actions);
+  const values = actionMap(r.action_values);
+  return {
+    date,
+    kind,
+    key,
+    spend: num(r.spend),
+    impressions: Math.round(num(r.impressions)),
+    linkClicks: Math.round(num(r.inline_link_clicks)),
+    leads: firstOf(actions, LEAD_TYPES),
+    purchases: firstOf(actions, PURCHASE_TYPES),
+    purchaseValue: firstOf(values, PURCHASE_TYPES),
+  };
+}
+
+// The account's daily results split one way, in [since, until] (GET only).
+export async function fetchBreakdownDaily(
+  adAccountId: string,
+  kind: BreakdownKind,
+  since: string,
+  until: string,
+  token: string,
+  appSecret: string
+): Promise<MetaBreakdownRow[]> {
+  const rows: MetaBreakdownRow[] = [];
+  for (const range of dateChunks(since, until)) {
+    let after: string | null = null;
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const params: Record<string, string> = {
+        level: "account",
+        time_increment: "1",
+        time_range: JSON.stringify(range),
+        breakdowns: BREAKDOWN_PARAM[kind],
+        fields: "spend,impressions,inline_link_clicks,actions,action_values",
+        limit: "500",
+      };
+      if (after) params.after = after;
+      const body = await metaGet(`act_${adAccountId}/insights`, params, token, appSecret);
+      for (const raw of Array.isArray(body.data) ? body.data : []) {
+        const row = parseBreakdownRow(kind, raw);
+        if (row) rows.push(row);
+      }
+      const paging = body.paging as { cursors?: { after?: unknown }; next?: unknown } | undefined;
+      after = paging?.next && typeof paging.cursors?.after === "string" ? paging.cursors.after : null;
+      if (!after) break;
+    }
+  }
+  return rows;
+}

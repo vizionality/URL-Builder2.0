@@ -346,3 +346,124 @@ export async function metaFirstDays(ownerId: string, ids: string[]): Promise<Map
   }
   return out;
 }
+
+// ---------- Where and who (breakdowns) ----------
+
+export const BREAKDOWN_RETENTION_DAYS = 120;
+
+export type MetaBreakdownInput = {
+  date: string;
+  kind: "placement" | "age_gender" | "region";
+  key: string;
+  spend: number;
+  impressions: number;
+  linkClicks: number;
+  leads: number;
+  purchases: number;
+  purchaseValue: number;
+};
+
+// Replaces one kind's rows of the account in [since, until] with these.
+export async function replaceMetaBreakdowns(
+  ownerId: string,
+  adAccountId: string,
+  kind: MetaBreakdownInput["kind"],
+  since: string,
+  until: string,
+  rows: MetaBreakdownInput[]
+): Promise<void> {
+  const db = createAdminClient();
+  const now = new Date().toISOString();
+  for (let i = 0; i < rows.length; i += 500) {
+    const { error } = await db.from("meta_ads_breakdown_daily").upsert(
+      rows.slice(i, i + 500).map((r) => ({
+        owner_id: ownerId,
+        ad_account_id: adAccountId,
+        date: r.date,
+        kind,
+        key: r.key,
+        spend: r.spend,
+        impressions: r.impressions,
+        link_clicks: r.linkClicks,
+        leads: r.leads,
+        purchases: r.purchases,
+        purchase_value: r.purchaseValue,
+        updated_at: now,
+      })),
+      { onConflict: "owner_id,ad_account_id,date,kind,key" }
+    );
+    check(error);
+  }
+  const { error } = await db
+    .from("meta_ads_breakdown_daily")
+    .delete()
+    .eq("owner_id", ownerId)
+    .eq("ad_account_id", adAccountId)
+    .eq("kind", kind)
+    .gte("date", since)
+    .lte("date", until)
+    .lt("updated_at", now);
+  check(error);
+}
+
+export async function saveBreakdownsError(ownerId: string, adAccountId: string, code: string | null): Promise<void> {
+  const { error } = await createAdminClient()
+    .from("meta_ads_sync")
+    .update({ breakdowns_error: code })
+    .eq("owner_id", ownerId)
+    .eq("ad_account_id", adAccountId);
+  check(error);
+}
+
+// Deletes breakdown rows older than the retention window, and those of ad
+// accounts no client shows.
+export async function pruneMetaBreakdowns(today: string): Promise<void> {
+  const db = createAdminClient();
+  const cutoff = new Date(Date.parse(today) - BREAKDOWN_RETENTION_DAYS * 86_400_000).toISOString().slice(0, 10);
+  check((await db.from("meta_ads_breakdown_daily").delete().lt("date", cutoff)).error);
+  const { data: links, error } = await db.from("meta_ad_account_links").select("owner_id, ad_account_id").limit(10000);
+  check(error);
+  const linked = new Set((links ?? []).map((l) => `${l.owner_id}:${l.ad_account_id}`));
+  const { data: keys, error: e2 } = await db.from("meta_ads_sync").select("owner_id, ad_account_id").limit(10000);
+  check(e2);
+  for (const k of keys ?? []) {
+    if (linked.has(`${k.owner_id}:${k.ad_account_id}`)) continue;
+    check((await db.from("meta_ads_breakdown_daily").delete().eq("owner_id", k.owner_id).eq("ad_account_id", k.ad_account_id)).error);
+  }
+}
+
+export type MetaBreakdownStored = {
+  kind: string;
+  key: string;
+  spend: number | string | null;
+  impressions: number | string | null;
+  link_clicks: number | string | null;
+  leads: number | string | null;
+  purchases: number | string | null;
+  purchase_value: number | string | null;
+};
+
+// The breakdown rows of these ad accounts in [start, end], 1,000 at a time.
+export async function metaBreakdownRows(ownerId: string, ids: string[], start: string, end: string): Promise<MetaBreakdownStored[]> {
+  if (!ids.length || start > end) return [];
+  const db = createAdminClient();
+  const out: MetaBreakdownStored[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await db
+      .from("meta_ads_breakdown_daily")
+      .select("kind, key, spend, impressions, link_clicks, leads, purchases, purchase_value")
+      .eq("owner_id", ownerId)
+      .in("ad_account_id", ids)
+      .gte("date", start)
+      .lte("date", end)
+      .order("ad_account_id")
+      .order("date")
+      .order("kind")
+      .order("key")
+      .range(from, from + 999);
+    check(error);
+    out.push(...((data ?? []) as MetaBreakdownStored[]));
+    if (out.length > MAX_META_REPORT_ROWS) throw new MetaReportTooLargeError();
+    if (!data || data.length < 1000) return out;
+  }
+}

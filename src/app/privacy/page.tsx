@@ -113,8 +113,11 @@ export default function PrivacyPage() {
         <li>
           Each linked ad account&rsquo;s results, copied into our database every night so reports load
           quickly: per campaign and day, its name and objective, spend, impressions, reach, clicks, link
-          clicks, and the actions Meta counted (such as leads and purchases, with purchase value). Ads, their
-          text and images, and anything about the people who saw them are not read.
+          clicks, and the actions Meta counted (such as leads and purchases, with purchase value). Also, per
+          day, the same totals split by where the ads showed (such as Facebook Feed or Instagram Reels), by
+          age group and gender, and by region; Meta gives these only as totals for each group, never about a
+          person, and we keep them 120 days. Ads, their text and images, and anything about any one person who
+          saw them are not read.
         </li>
       </ul>
       <p>

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, Check, ChevronLeft, ChevronRight, Clock, Copy, Loader2, Search, X } from "lucide-react";
 import { Header } from "@/components/Header";
+import { PlatformTabs, SEARCH_TERMS_TABS } from "@/components/PlatformTabs";
 import { Card } from "@/components/Card";
 import { AccountSelect, Notice, accountName, initialAccount } from "@/components/dashboard/GoogleAdsReport";
 import { DateRangePicker, formatDay, resolveRange, type DateValue } from "@/components/dashboard/DateRangePicker";
@@ -327,6 +328,7 @@ export function SearchTermsReport() {
   return (
     <>
       <Header title="Search Terms" subtitle="Google Ads search terms, and the ones wasting spend" onExport={ok && shown.length ? exportCsv : undefined} />
+      <PlatformTabs tabs={SEARCH_TERMS_TABS} />
       <main className="flex-1 px-4 py-6 sm:px-6" inert={pending !== null}>
         {d?.state !== "setup" && d?.state !== "no_accounts" && (
           <div className="mb-6 flex flex-wrap items-center gap-2">

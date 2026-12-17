@@ -43,7 +43,7 @@ export type NavSection = "reporting" | "build" | "ads" | "account" | "setup";
 export const NAV_SECTIONS: { id: NavSection; title: string | null }[] = [
   { id: "reporting", title: "Reporting" },
   { id: "build", title: "Plan and build" },
-  { id: "ads", title: "Google Ads" },
+  { id: "ads", title: "Paid ads" },
   { id: "account", title: null },
   { id: "setup", title: null },
 ];

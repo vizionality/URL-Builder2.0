@@ -35,8 +35,10 @@ import { bucketLabel, presetRange, TIME_GRAINS, type TimeGrain } from "@/lib/rep
 import { getCached, setCached } from "@/lib/response-cache";
 import { formatWhen, localToday } from "@/lib/dates";
 
-type Account = { id: string; name: string | null; currency: string | null; timeZone: string | null; status: string; syncedAt: string | null };
-type Scope = { account: string | null; currency: string; ids: string[] };
+export type MetaAccount = { id: string; name: string | null; currency: string | null; timeZone: string | null; status: string; syncedAt: string | null };
+type Account = MetaAccount;
+export type MetaScope = { account: string | null; currency: string; ids: string[] };
+type Scope = MetaScope;
 
 type Data =
   | { state: "setup"; accounts: Account[] }
@@ -56,7 +58,8 @@ const selectClass =
   "max-w-full rounded-md border border-zinc-200 bg-white px-2 py-1.5 text-sm text-zinc-900 focus:border-green-500 focus:outline-none";
 const linkButton = "inline-flex items-center gap-2 rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700";
 
-const accountName = (a: Pick<Account, "id" | "name">) => a.name || `Ad account ${a.id}`;
+export const metaAccountName = (a: Pick<Account, "id" | "name">) => a.name || `Ad account ${a.id}`;
+const accountName = metaAccountName;
 const names = (list: Account[]) => list.map(accountName).join(", ");
 
 // Meta Ads tab: spend, link clicks, leads, purchases and ROAS from the campaign
@@ -189,7 +192,7 @@ export function MetaAdsReport() {
       <main className="flex-1 px-4 py-6 sm:px-6">
         {d?.state !== "setup" && d?.state !== "no_accounts" && (
           <div className="mb-6 flex flex-wrap items-center gap-2">
-            {d && d.accounts.length > 1 && <AccountSelect accounts={d.accounts} scope={d.scope} value={filter} onChange={setFilter} />}
+            {d && d.accounts.length > 1 && <MetaAccountSelect accounts={d.accounts} scope={d.scope} value={filter} onChange={setFilter} />}
             {ok?.updatedAt && (
               <span className="inline-flex items-center gap-1 text-xs text-zinc-500" title="Meta results are synced every night.">
                 <Clock size={12} aria-hidden /> Updated {formatWhen(ok.updatedAt)}
@@ -207,7 +210,7 @@ export function MetaAdsReport() {
   );
 }
 
-function AccountSelect({ accounts, scope, value, onChange }: { accounts: Account[]; scope: Scope; value: string; onChange: (v: string) => void }) {
+export function MetaAccountSelect({ accounts, scope, value, onChange }: { accounts: MetaAccount[]; scope: MetaScope; value: string; onChange: (v: string) => void }) {
   const groups = currencyGroups(accounts.map((a) => ({ customerId: a.id, currencyCode: a.currency })));
   const multi = groups.length > 1;
   const valid = value.startsWith("cur:") ? groups.some((g) => `cur:${g.currency}` === value) : accounts.some((a) => a.id === value);
