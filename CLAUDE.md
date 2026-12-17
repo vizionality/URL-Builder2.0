@@ -70,7 +70,7 @@ true to the code in the same change, as this file was:
 - `activity.md`: Activity log (/activity).
 - `notifications.md`: Notifications (the daily email).
 - `signals.md`: Signals, the Anomalies tab and Screener.
-- `donations.md`: Donations (/donations, nonprofit clients): Givebutter, CSV imports, donor codes.
+- `donations.md`: Donations (/donations, nonprofit clients): Givebutter, Donorbox, Bloomerang, CSV imports, donor codes.
 - `marketing.md`: Marketing site, tags and the onboarding tour.
 
 ## Accounts, clients and roles (summary; details in `clients.md` and `auth.md`)

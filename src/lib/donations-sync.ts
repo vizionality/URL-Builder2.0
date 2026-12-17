@@ -1,6 +1,7 @@
 import { addDays, todayUtc } from "@/lib/dates";
 import { donorSecret } from "@/lib/donations-key";
-import { PlatformError, readGivebutter, type GivebutterRead } from "@/lib/givebutter";
+import { PlatformError, type PlatformRead } from "@/lib/donation-api";
+import { readPlatform } from "@/lib/donation-platforms";
 import { deleteDonations, setConnectionStatus, upsertDonations, type DonationConnection } from "@/lib/donations-store";
 
 // How far back a read goes: 400 days the first time, then the last 45 (to pick
@@ -8,21 +9,21 @@ import { deleteDonations, setConnectionStatus, upsertDonations, type DonationCon
 export const FIRST_SYNC_DAYS = 400;
 export const SYNC_DAYS = 45;
 
-export type SyncResult = { status: "ok" | "reconnect" | "rate_limited" | "error"; read?: GivebutterRead; code?: string };
+export type SyncResult = { status: "ok" | "reconnect" | "rate_limited" | "error"; read?: PlatformRead; code?: string };
 
 // Reads one connection's donations (GET only) and stores them; refunded ones
 // are taken out.
 export async function syncConnection(conn: DonationConnection): Promise<SyncResult> {
-  if (!conn.apiKey) {
+  if (!conn.credentials) {
     await setConnectionStatus(conn.ownerId, conn.clientId, conn.platform, { status: "reconnect" });
     return { status: "reconnect" };
   }
   const startedAt = new Date().toISOString();
   const since = addDays(todayUtc(), -(conn.syncedAt ? SYNC_DAYS : FIRST_SYNC_DAYS));
   try {
-    const read = await readGivebutter(conn.apiKey, since, donorSecret());
-    await upsertDonations(conn.ownerId, conn.clientId, "givebutter", read.donations);
-    if (read.refunded.length) await deleteDonations(conn.ownerId, conn.clientId, "givebutter", read.refunded);
+    const read = await readPlatform(conn.platform, conn.credentials, since, donorSecret());
+    await upsertDonations(conn.ownerId, conn.clientId, conn.platform, read.donations);
+    if (read.refunded.length) await deleteDonations(conn.ownerId, conn.clientId, conn.platform, read.refunded);
     await setConnectionStatus(conn.ownerId, conn.clientId, conn.platform, { status: "ok", synced_at: startedAt });
     return { status: "ok", read };
   } catch (e) {

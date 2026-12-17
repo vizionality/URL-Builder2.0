@@ -1,7 +1,9 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { chunked } from "@/lib/db-paging";
 import { decryptPlatformKey, encryptPlatformKey } from "@/lib/donations-key";
-import type { Donation, DonationSource, StoredDonation } from "@/lib/donations";
+import { PLATFORMS, packCredentials, unpackCredentials, type Credentials, type Donation, type DonationSource, type Platform, type StoredDonation } from "@/lib/donations";
+
+export type { Platform };
 
 // The only file that reads or writes donation_connections and donations.
 
@@ -20,7 +22,6 @@ function check(error: { code?: string } | null): void {
   throw error;
 }
 
-export type Platform = "givebutter";
 export type ConnectionStatus = "pending" | "ok" | "reconnect" | "error" | "rate_limited";
 
 export type DonationConnection = {
@@ -32,7 +33,7 @@ export type DonationConnection = {
   status: ConnectionStatus;
   errorCode: string | null;
   // Null when the stored key can't be decrypted (DONATIONS_KEY changed).
-  apiKey: string | null;
+  credentials: Credentials | null;
 };
 
 type ConnRow = {
@@ -47,11 +48,12 @@ type ConnRow = {
 };
 
 function toConnection(r: ConnRow): DonationConnection {
-  let apiKey: string | null = null;
+  let credentials: Credentials | null = null;
   try {
-    apiKey = decryptPlatformKey(r.key_encrypted);
+    const plain = decryptPlatformKey(r.key_encrypted);
+    credentials = plain ? unpackCredentials(plain) : null;
   } catch {
-    apiKey = null;
+    credentials = null;
   }
   return {
     ownerId: r.owner_id,
@@ -59,9 +61,9 @@ function toConnection(r: ConnRow): DonationConnection {
     platform: r.platform,
     connectedAt: r.connected_at,
     syncedAt: r.synced_at,
-    status: apiKey ? r.status : "reconnect",
+    status: credentials ? r.status : "reconnect",
     errorCode: r.error_code,
-    apiKey,
+    credentials,
   };
 }
 
@@ -85,7 +87,14 @@ export async function allConnections(): Promise<DonationConnection[]> {
   return ((data ?? []) as ConnRow[]).map(toConnection).sort((a, b) => (a.syncedAt ?? "").localeCompare(b.syncedAt ?? ""));
 }
 
-export async function saveConnection(ownerId: string, clientId: string, platform: Platform, apiKey: string, connectedBy: string): Promise<void> {
+// The client's connections, one per platform at most.
+export async function clientConnections(ownerId: string, clientId: string): Promise<DonationConnection[]> {
+  const { data, error } = await createAdminClient().from("donation_connections").select(CONN_COLUMNS).eq("owner_id", ownerId).eq("client_id", clientId);
+  check(error);
+  return ((data ?? []) as ConnRow[]).map(toConnection);
+}
+
+export async function saveConnection(ownerId: string, clientId: string, platform: Platform, credentials: Credentials, connectedBy: string): Promise<void> {
   const { error } = await createAdminClient()
     .from("donation_connections")
     .upsert(
@@ -93,7 +102,7 @@ export async function saveConnection(ownerId: string, clientId: string, platform
         owner_id: ownerId,
         client_id: clientId,
         platform,
-        key_encrypted: encryptPlatformKey(apiKey),
+        key_encrypted: encryptPlatformKey(packCredentials(credentials)),
         connected_by: connectedBy,
         connected_at: new Date().toISOString(),
         synced_at: null,
@@ -216,7 +225,7 @@ export async function firstSeen(ownerId: string, clientId: string, keys: string[
   return out;
 }
 
-export async function donationCounts(ownerId: string, clientId: string): Promise<{ givebutter: number; csv: number }> {
+export async function donationCounts(ownerId: string, clientId: string): Promise<Record<DonationSource, number>> {
   const db = createAdminClient();
   const count = async (source: DonationSource) => {
     const { count: n, error } = await db
@@ -228,8 +237,9 @@ export async function donationCounts(ownerId: string, clientId: string): Promise
     check(error);
     return n ?? 0;
   };
-  const [givebutter, csv] = await Promise.all([count("givebutter"), count("csv")]);
-  return { givebutter, csv };
+  const sources: DonationSource[] = [...PLATFORMS, "csv"];
+  const counts = await Promise.all(sources.map(count));
+  return Object.fromEntries(sources.map((s, i) => [s, counts[i]])) as Record<DonationSource, number>;
 }
 
 // ---------- Key request links (donation_key_requests) ----------
@@ -323,19 +333,19 @@ export async function createKeyRequest(
   return toKeyRequest(data as KeyRequestRow);
 }
 
-// The client's newest link for the platform, whatever its state.
-export async function latestKeyRequest(ownerId: string, clientId: string, platform: Platform): Promise<KeyRequest | null> {
+// The client's newest link for each platform, whatever its state.
+export async function latestKeyRequests(ownerId: string, clientId: string): Promise<Partial<Record<Platform, KeyRequest>>> {
   const { data, error } = await createAdminClient()
     .from("donation_key_requests")
     .select(LINK_COLUMNS)
     .eq("owner_id", ownerId)
     .eq("client_id", clientId)
-    .eq("platform", platform)
     .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .limit(200);
   checkLinks(error);
-  return data ? toKeyRequest(data as KeyRequestRow) : null;
+  const out: Partial<Record<Platform, KeyRequest>> = {};
+  for (const r of (data ?? []) as KeyRequestRow[]) if (!out[r.platform]) out[r.platform] = toKeyRequest(r);
+  return out;
 }
 
 export async function keyRequestByHash(tokenHash: string): Promise<KeyRequest | null> {

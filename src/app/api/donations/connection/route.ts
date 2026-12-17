@@ -5,9 +5,22 @@ import { isJsonRequest } from "@/lib/request-guard";
 import { rateLimit } from "@/lib/rate-limit";
 import { recordActivity } from "@/lib/activity-store";
 import { hasDonationsKey } from "@/lib/donations-key";
-import { DonationsSetupError, KeyRequestsSetupError, deleteConnection, donationCounts, getConnection, latestKeyRequest, saveConnection, type KeyRequest } from "@/lib/donations-store";
 import { keyLinkState } from "@/lib/donations-server";
-import { API_KEY_RE } from "@/lib/donations";
+import { PLATFORMS, PLATFORM_INFO, cleanCredentials, credentialsProblem, isPlatform, type Platform } from "@/lib/donations";
+import { addDays, todayUtc } from "@/lib/dates";
+import { PlatformError } from "@/lib/donation-api";
+import { testCredentials } from "@/lib/donation-platforms";
+import {
+  DonationsSetupError,
+  KeyRequestsSetupError,
+  clientConnections,
+  deleteConnection,
+  donationCounts,
+  getConnection,
+  latestKeyRequests,
+  saveConnection,
+  type KeyRequest,
+} from "@/lib/donations-store";
 import { syncConnection } from "@/lib/donations-sync";
 
 export const maxDuration = 60;
@@ -27,42 +40,59 @@ function setup(e: unknown) {
   throw e;
 }
 
-// The newest key request link's state (null before the links migration runs).
-async function keyLink(ownerId: string, clientId: string) {
-  let link: KeyRequest | null;
+// The newest key request link per platform (null before the links migration runs).
+async function keyLinks(ownerId: string, clientId: string): Promise<Partial<Record<Platform, KeyRequest>> | null> {
   try {
-    link = await latestKeyRequest(ownerId, clientId, "givebutter");
+    return await latestKeyRequests(ownerId, clientId);
   } catch (e) {
-    if (e instanceof KeyRequestsSetupError) return { setup: true as const };
+    if (e instanceof KeyRequestsSetupError) return null;
     throw e;
   }
-  return link ? { state: keyLinkState(link), createdAt: link.createdAt, expiresAt: link.expiresAt, usedAt: link.usedAt } : null;
 }
 
-// The client's Givebutter connection, its key request link and how many
-// donations the app has.
+// Each platform's connection for the client (status, never the key), its
+// newest key request link and how many donations the app has from each source.
 export async function GET(req: NextRequest) {
   const ctx = await context(req, "viewer");
   if ("error" in ctx) return ctx.error;
   try {
-    const [conn, counts, link] = await Promise.all([
-      getConnection(ctx.me.id, ctx.client.id, "givebutter"),
+    const [conns, counts, links] = await Promise.all([
+      clientConnections(ctx.me.id, ctx.client.id),
       donationCounts(ctx.me.id, ctx.client.id),
-      keyLink(ctx.me.id, ctx.client.id),
+      keyLinks(ctx.me.id, ctx.client.id),
     ]);
-    return NextResponse.json({
-      configured: hasDonationsKey(),
-      givebutter: conn ? { status: conn.status, syncedAt: conn.syncedAt, connectedAt: conn.connectedAt, errorCode: conn.errorCode } : null,
-      counts,
-      keyLink: link,
-    });
+    const platforms = Object.fromEntries(
+      PLATFORMS.map((p) => {
+        const c = conns.find((x) => x.platform === p);
+        const l = links?.[p];
+        return [
+          p,
+          {
+            connection: c ? { status: c.status, syncedAt: c.syncedAt, connectedAt: c.connectedAt, errorCode: c.errorCode } : null,
+            keyLink: l ? { state: keyLinkState(l), createdAt: l.createdAt, expiresAt: l.expiresAt, usedAt: l.usedAt } : null,
+          },
+        ];
+      })
+    );
+    return NextResponse.json({ configured: hasDonationsKey(), linksReady: links !== null, platforms, counts });
   } catch (e) {
     return setup(e);
   }
 }
 
-// Connects Givebutter (admins, JSON only): { apiKey }, or { action: "sync" }
-// to read now. The key is tested with a read before it's kept.
+function failure(platform: Platform, e: PlatformError) {
+  const name = PLATFORM_INFO[platform].name;
+  if (e.kind === "auth") {
+    const what = PLATFORM_INFO[platform].needsLogin ? "this login email and API key" : "this API key";
+    return NextResponse.json({ error: `${name} didn't accept ${what}. Check and paste again.`, code: "reconnect" }, { status: 400 });
+  }
+  if (e.kind === "rate") return NextResponse.json({ error: `${name} asked us to slow down. Try again in a few minutes.` }, { status: 429 });
+  return NextResponse.json({ error: `${name} returned an error (${e.status}). Try again later.` }, { status: 502 });
+}
+
+// Connects a platform (admins, JSON only): { platform, apiKey, login? } (the
+// credentials are tested with one read before they're kept), or
+// { platform, action: "sync" } to read now.
 export async function POST(req: NextRequest) {
   if (!isJsonRequest(req)) return NextResponse.json({ error: "Expected JSON." }, { status: 415 });
   const ctx = await context(req, "admin");
@@ -72,21 +102,30 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Too many tries. Wait a minute and try again." }, { status: 429 });
   }
   if (!hasDonationsKey()) return NextResponse.json({ error: "DONATIONS_KEY isn't set on the server yet.", code: "not_configured" }, { status: 503 });
-  const body = (await req.json().catch(() => null)) as { apiKey?: unknown; action?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { platform?: unknown; apiKey?: unknown; login?: unknown; action?: unknown } | null;
+  const platform: Platform = isPlatform(body?.platform) ? body.platform : "givebutter";
+  const name = PLATFORM_INFO[platform].name;
   try {
     if (body?.action !== "sync") {
-      const apiKey = typeof body?.apiKey === "string" ? body.apiKey.trim() : "";
-      if (!API_KEY_RE.test(apiKey)) return NextResponse.json({ error: "Paste the API key from Givebutter (Settings, Integrations, API)." }, { status: 400 });
-      const before = await getConnection(me.id, client.id, "givebutter");
-      await saveConnection(me.id, client.id, "givebutter", apiKey, me.sessionUserId);
-      recordActivity(me, "sources.donations_connected", { platform: "Givebutter", again: Boolean(before) }, client);
+      const problem = credentialsProblem(platform, body ?? {});
+      if (problem) return NextResponse.json({ error: problem }, { status: 400 });
+      const creds = cleanCredentials(platform, body ?? {});
+      try {
+        await testCredentials(platform, creds, addDays(todayUtc(), -1));
+      } catch (e) {
+        if (e instanceof PlatformError) return failure(platform, e);
+        throw e;
+      }
+      const before = await getConnection(me.id, client.id, platform);
+      await saveConnection(me.id, client.id, platform, creds, me.sessionUserId);
+      recordActivity(me, "sources.donations_connected", { platform: name, again: Boolean(before) }, client);
     }
-    const conn = await getConnection(me.id, client.id, "givebutter");
-    if (!conn) return NextResponse.json({ error: "Connect Givebutter first." }, { status: 409 });
+    const conn = await getConnection(me.id, client.id, platform);
+    if (!conn) return NextResponse.json({ error: `Connect ${name} first.` }, { status: 409 });
     const r = await syncConnection(conn);
-    if (r.status === "reconnect") return NextResponse.json({ error: "Givebutter didn't accept this API key. Check it and paste it again.", code: "reconnect" }, { status: 400 });
-    if (r.status === "rate_limited") return NextResponse.json({ error: "Givebutter asked us to slow down. Try again in a few minutes." }, { status: 429 });
-    if (r.status === "error") return NextResponse.json({ error: `Givebutter returned an error (${r.code}). Try again later.` }, { status: 502 });
+    if (r.status === "reconnect") return failure(platform, new PlatformError("auth", 401));
+    if (r.status === "rate_limited") return failure(platform, new PlatformError("rate", 429));
+    if (r.status === "error") return failure(platform, new PlatformError("other", Number(r.code) || 0));
     return NextResponse.json({
       ok: true,
       read: { seen: r.read!.seen, donations: r.read!.donations.length, withUtm: r.read!.withUtm, truncated: r.read!.truncated },
@@ -96,13 +135,16 @@ export async function POST(req: NextRequest) {
   }
 }
 
-// Disconnects Givebutter (admins): deletes the stored key; donations stay.
+// Disconnects a platform (admins, ?platform=): deletes the stored key; its
+// donations stay.
 export async function DELETE(req: NextRequest) {
   const ctx = await context(req, "admin");
   if ("error" in ctx) return ctx.error;
+  const p = req.nextUrl.searchParams.get("platform");
+  const platform: Platform = isPlatform(p) ? p : "givebutter";
   try {
-    await deleteConnection(ctx.me.id, ctx.client.id, "givebutter");
-    recordActivity(ctx.me, "sources.donations_disconnected", { platform: "Givebutter" }, ctx.client);
+    await deleteConnection(ctx.me.id, ctx.client.id, platform);
+    recordActivity(ctx.me, "sources.donations_disconnected", { platform: PLATFORM_INFO[platform].name }, ctx.client);
     return NextResponse.json({ ok: true });
   } catch (e) {
     return setup(e);

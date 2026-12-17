@@ -144,14 +144,16 @@ export default function PrivacyPage() {
 
       <h3>Donations to your nonprofit clients</h3>
       <p>
-        If your team connects a client&rsquo;s Givebutter account (with an API key the client creates) or
-        imports a CSV of donations, we keep, for each donation: its amount, currency and date, whether it
+        If your team connects a client&rsquo;s Givebutter, Donorbox or Bloomerang account (with an API key
+        the client creates) or imports a CSV of donations, we keep, for each donation: its amount, currency and date, whether it
         recurs, the platform&rsquo;s ID for it and its campaign or appeal name, and the UTM fields the
         donation page link carried. We never keep donors&rsquo; names, emails, addresses or payment details.
         To count unique, first-time and returning donors, each donor&rsquo;s email is turned into a one-way
         code on our server (a keyed hash that can&rsquo;t be turned back into the email) and the email is
-        discarded. The API key is stored encrypted on our servers and used only to read donations; we never
-        change anything in the client&rsquo;s Givebutter account. An admin can disconnect it at any time,
+        discarded. Bloomerang&rsquo;s gifts carry its own donor ID instead of an email, so for Bloomerang that ID
+        is turned into the same kind of one-way code. The API key (and, for Donorbox, which signs in with it,
+        the email the client uses to sign in to Donorbox) is stored encrypted on our servers and used only to
+        read donations; we never change anything in the client&rsquo;s account on the platform. An admin can disconnect it at any time,
         which deletes the key. Instead of sending the key to your team, the client can paste it on a private
         key request link an admin makes: it works once, for 7 days, needs no account, and we keep only a
         one-way hash of the link, when it was made, used or cancelled, and who made it.
@@ -560,8 +562,8 @@ export default function PrivacyPage() {
           account&rsquo;s copied results are deleted at the next nightly sync once no client shows it.
         </li>
         <li>
-          Donations: until your team removes the imported ones or the client is deleted. A refunded Givebutter
-          donation is removed at the next nightly read.
+          Donations: until your team removes the imported ones or the client is deleted. A refunded donation
+          from a connected platform is removed at the next nightly read.
         </li>
         <li>Server logs: a short period set by our hosting provider.</li>
       </ul>

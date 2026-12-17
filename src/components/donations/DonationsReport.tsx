@@ -99,12 +99,12 @@ export function DonationsReport() {
     body = (
       <Card title="No donations here yet">
         <p className="mb-3 text-sm text-zinc-600">
-          Connect the client&apos;s Givebutter account, or import a CSV of donations from Givebutter, Donorbox, Bloomerang or any other platform.
+          Connect the client&apos;s Givebutter, Donorbox or Bloomerang account, or import a CSV of donations from any platform.
           No names, emails or addresses are kept.
         </p>
         <div className="flex flex-wrap gap-2">
           <Link href={to("/integrations/donations")} className={linkButton}>
-            Connect Givebutter
+            Connect a platform
           </Link>
           {canImport && (
             <button type="button" onClick={() => setImporting(true)} className={secondary}>

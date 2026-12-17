@@ -5,10 +5,11 @@ import { recordActivity } from "@/lib/activity-store";
 import { getClientForLink } from "@/lib/clients";
 import { clientIp } from "@/lib/plan-review-access";
 import { addDays, todayUtc } from "@/lib/dates";
-import { API_KEY_RE } from "@/lib/donations";
+import { PLATFORM_INFO, cleanCredentials, credentialsProblem } from "@/lib/donations";
 import { KEY_LINK_TOKEN_RE, keyLinkHash, keyLinkState } from "@/lib/donations-server";
 import { hasDonationsKey } from "@/lib/donations-key";
-import { PlatformError, readGivebutter } from "@/lib/givebutter";
+import { PlatformError } from "@/lib/donation-api";
+import { testCredentials } from "@/lib/donation-platforms";
 import { syncConnection } from "@/lib/donations-sync";
 import {
   DonationsSetupError,
@@ -24,13 +25,13 @@ export const maxDuration = 60;
 
 const inactive = () => NextResponse.json({ error: "This link isn't active. Ask the team for a new one." }, { status: 404 });
 
-// The client pastes their Givebutter API key on a key request link (public,
-// JSON only: the link's token `t` and `apiKey`). The key is checked with one
-// read first; only a key Givebutter accepts uses up the link. Then it's saved
+// The client pastes their platform's API key on a key request link (public,
+// JSON only: the link's token `t`, `apiKey` and, for Donorbox, `login`). The
+// key is checked with one read first; only a key the platform accepts uses up the link. Then it's saved
 // encrypted, the first read runs, and the key is never shown again.
 export async function POST(req: Request) {
   if (!isJsonRequest(req)) return NextResponse.json({ error: "Invalid request." }, { status: 415 });
-  const body = (await req.json().catch(() => null)) as { t?: unknown; apiKey?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { t?: unknown; apiKey?: unknown; login?: unknown } | null;
   const token = typeof body?.t === "string" ? body.t : "";
   if (!KEY_LINK_TOKEN_RE.test(token)) return inactive();
   if (!rateLimit(`connect-key:${clientIp(req).slice(0, 64)}:${token}`, 5, 60_000).allowed || !rateLimit(`connect-key:${token}`, 10, 60_000).allowed) {
@@ -40,20 +41,25 @@ export async function POST(req: Request) {
   try {
     const link = await keyRequestByHash(keyLinkHash(token));
     if (!link || keyLinkState(link) !== "active") return inactive();
-    const apiKey = typeof body?.apiKey === "string" ? body.apiKey.trim() : "";
-    if (!API_KEY_RE.test(apiKey)) return NextResponse.json({ error: "That doesn't look like a Givebutter API key. Copy the whole key and paste it again." }, { status: 400 });
+    const info = PLATFORM_INFO[link.platform];
+    const problem = credentialsProblem(link.platform, body ?? {});
+    if (problem) return NextResponse.json({ error: problem }, { status: 400 });
+    const creds = cleanCredentials(link.platform, body ?? {});
     try {
-      await readGivebutter(apiKey, addDays(todayUtc(), -1), null, 1);
+      await testCredentials(link.platform, creds, addDays(todayUtc(), -1));
     } catch (e) {
       if (!(e instanceof PlatformError)) throw e;
-      if (e.kind === "auth") return NextResponse.json({ error: "Givebutter didn't accept this key. Check that you copied all of it, or create a new one." }, { status: 400 });
-      if (e.kind === "rate") return NextResponse.json({ error: "Givebutter asked us to slow down. Try again in a few minutes." }, { status: 429 });
-      return NextResponse.json({ error: `Givebutter returned an error (${e.status}). Try again in a few minutes.` }, { status: 502 });
+      if (e.kind === "auth") {
+        const what = info.needsLogin ? "this email and key" : "this key";
+        return NextResponse.json({ error: `${info.name} didn't accept ${what}. Check that you copied all of the key, or create a new one.` }, { status: 400 });
+      }
+      if (e.kind === "rate") return NextResponse.json({ error: `${info.name} asked us to slow down. Try again in a few minutes.` }, { status: 429 });
+      return NextResponse.json({ error: `${info.name} returned an error (${e.status}). Try again in a few minutes.` }, { status: 502 });
     }
     if (!(await claimKeyRequest(link.id))) return inactive();
     const before = await getConnection(link.ownerId, link.clientId, link.platform);
     try {
-      await saveConnection(link.ownerId, link.clientId, link.platform, apiKey, link.createdBy);
+      await saveConnection(link.ownerId, link.clientId, link.platform, creds, link.createdBy);
     } catch (e) {
       await releaseKeyRequest(link.id).catch(() => {});
       throw e;
@@ -62,7 +68,7 @@ export async function POST(req: Request) {
     recordActivity(
       { id: link.ownerId, sessionUserId: null, email: null },
       "sources.donations_connected",
-      { platform: "Givebutter", again: Boolean(before), viaLink: true },
+      { platform: info.name, again: Boolean(before), viaLink: true },
       client ? { slug: client.slug, name: client.name } : null
     );
     // The first read; when it fails, the nightly sync tries again.
