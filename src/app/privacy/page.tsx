@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { LegalPage } from "@/components/marketing/LegalPage";
 import { absoluteUrl } from "@/lib/site";
 
-const UPDATED = "December 17, 2026";
+const UPDATED = "December 18, 2026";
 const USER_DATA_POLICY = "https://developers.google.com/terms/api-services-user-data-policy";
 
 export const metadata: Metadata = {
@@ -140,6 +140,19 @@ export default function PrivacyPage() {
         Integrations page at any time, which deletes the stored token straight away. You can also remove our
         app in your Facebook settings (Settings and privacy, Business integrations) or in Meta Business
         Settings.
+      </p>
+
+      <h3>Donations to your nonprofit clients</h3>
+      <p>
+        If your team connects a client&rsquo;s Givebutter account (with an API key the client creates) or
+        imports a CSV of donations, we keep, for each donation: its amount, currency and date, whether it
+        recurs, the platform&rsquo;s ID for it and its campaign or appeal name, and the UTM fields the
+        donation page link carried. We never keep donors&rsquo; names, emails, addresses or payment details.
+        To count unique, first-time and returning donors, each donor&rsquo;s email is turned into a one-way
+        code on our server (a keyed hash that can&rsquo;t be turned back into the email) and the email is
+        discarded. The API key is stored encrypted on our servers and used only to read donations; we never
+        change anything in the client&rsquo;s Givebutter account. An admin can disconnect it at any time,
+        which deletes the key.
       </p>
 
       <h3>Visitors to your clients&rsquo; websites</h3>
@@ -543,6 +556,10 @@ export default function PrivacyPage() {
           Meta: the token until an admin disconnects Meta or reconnects (which replaces it), and which ad
           accounts each client shows until your team changes them or the client is deleted. An ad
           account&rsquo;s copied results are deleted at the next nightly sync once no client shows it.
+        </li>
+        <li>
+          Donations: until your team removes the imported ones or the client is deleted. A refunded Givebutter
+          donation is removed at the next nightly read.
         </li>
         <li>Server logs: a short period set by our hosting provider.</li>
       </ul>

@@ -32,7 +32,8 @@ Standing rules from the owner, for every session:
   the model. The privacy policy says "VizionIQ's AI, which runs on an AI model made by Anthropic". Code and specs may
   still say Claude.
   Nav items with lucide-react icons (`lib/nav.ts`) in sections (`NAV_SECTIONS`, `navSections`; unit-tested), in
-  order: under small headings, Reporting (Dashboard, Audiences, Reports, Signals, Screener), Plan
+  order: under small headings, Reporting (Dashboard, Audiences, Reports, Donations only for nonprofits, Signals,
+  Screener), Plan
   and build (UTM Builder, Campaign Plans, Content, Media Library, Impact Test, Competitor Ads) and Paid ads (Search Terms, Ad Grants
   Health only for a client whose Onboarding types include Nonprofit, `onlyFor`, Campaign Audit; Search Terms and
   Campaign Audit have Google Ads / Meta tabs, `components/PlatformTabs.tsx`); then, each under the same grey line as the profile, Onboarding, Activity, Team, Clients; then
@@ -69,6 +70,7 @@ true to the code in the same change, as this file was:
 - `activity.md`: Activity log (/activity).
 - `notifications.md`: Notifications (the daily email).
 - `signals.md`: Signals, the Anomalies tab and Screener.
+- `donations.md`: Donations (/donations, nonprofit clients): Givebutter, CSV imports, donor codes.
 - `marketing.md`: Marketing site, tags and the onboarding tour.
 
 ## Accounts, clients and roles (summary; details in `clients.md` and `auth.md`)
@@ -118,10 +120,11 @@ true to the code in the same change, as this file was:
   optional). BIGQUERY_SA_KEY (BIGQUERY_PROJECT_ID optional): attribution storage. ANTHROPIC_API_KEY: Campaign Creator
   AI, Ask AI, Content, report summaries and Campaign Plans. AI_MONTHLY_BUDGET_USD: optional, their shared spending
   cap per account per month (default 20). CRON_SECRET: Vercel sends it to cron routes (Google Ads nightly sync, the Meta Ads nightly sync,
-  the competitor watch, the daily email). GOOGLE_ADS_DAILY_OPS: optional, the Cloud project's Google Ads operations a day (default 2880, Explorer).
+  the donations sync, the competitor watch, the daily email). GOOGLE_ADS_DAILY_OPS: optional, the Cloud project's Google Ads operations a day (default 2880, Explorer).
   SEARCHAPI_API_KEY: Competitor Ads (competitors' public ads through SearchApi; without it no ads are read).
   META_APP_ID, META_APP_SECRET, META_CONFIG_ID (the Login for Business configuration), META_REDIRECT_URI and
-  META_TOKEN_KEY (encrypts the stored Meta token): Meta Ads, read-only.
+  META_TOKEN_KEY (encrypts the stored Meta token): Meta Ads, read-only. DONATIONS_KEY (32 bytes in base64): encrypts
+  donation platforms' API keys and keys the donor codes.
   RESEND_API_KEY and EMAIL_FROM (e.g. `VizionIQ <digest@yourdomain.com>`, on a domain verified in Resend): the daily
   email; without both, nothing is sent.
 
