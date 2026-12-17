@@ -57,6 +57,7 @@ import { formatDay, formatPeriod } from "@/lib/explain";
 import { addMonths, clientGoalNote, dayLabel, monthLabel, type GoalsView } from "@/lib/goals";
 import { channelLabel, deriveMetrics, formatMoney, statusLabel } from "@/lib/google-ads-report";
 import { deriveMeta, objectiveLabel } from "@/lib/meta-report";
+import type { ReportDonations } from "@/lib/donation-report";
 import { pagePath, siteLabel } from "@/lib/gsc-report";
 import { compact } from "@/lib/report";
 import { dropCached, getCached, setCached } from "@/lib/response-cache";
@@ -223,7 +224,7 @@ const notSetUp = (s: { state: string }) => SETUP_STATES.includes(s.state);
 // A source that failed (rather than one not set up) is worth asking again, so
 // a report with one isn't kept in the browser's cache.
 function anyFailed(r: MonthlyReport): boolean {
-  return [r.ga4, r.gsc, r.ads, r.meta].some((s) => s?.state === "error") || r.posts.content === "error";
+  return [r.ga4, r.gsc, r.ads, r.meta, r.donations].some((s) => s?.state === "error") || r.posts.content === "error";
 }
 
 // "... Try again." messages get a Try again button in place of those words.
@@ -471,6 +472,7 @@ export function ReportBody({ report, isAdmin, canBuild, onRetry }: { report: Mon
   if (report.gsc.state !== "ok" && notSetUp(report.gsc)) missing.push({ name: "Search Console", message: report.gsc.message });
   if (report.ads.state !== "ok" && notSetUp(report.ads)) missing.push({ name: "Google Ads", message: report.ads.message });
   if (report.meta && report.meta.state !== "ok" && notSetUp(report.meta)) missing.push({ name: "Meta Ads", message: report.meta.message });
+  if (report.donations && report.donations.state !== "ok" && notSetUp(report.donations)) missing.push({ name: "Donations", message: report.donations.message });
   const ga4 = <Ga4Section ga4={report.ga4} periods={report.periods} labels={labels} isAdmin={isAdmin} onRetry={onRetry} />;
   const posts = <PostsSection posts={report.posts} periods={report.periods} canBuild={canBuild} onRetry={onRetry} />;
   const noPosts = !report.posts.posts.length && !report.posts.linksBuilt.count;
@@ -482,6 +484,9 @@ export function ReportBody({ report, isAdmin, canBuild, onRetry }: { report: Mon
       {report.local && <LocalSection local={report.local} />}
       {!notSetUp(report.ads) && <AdsSection ads={report.ads} periods={report.periods} labels={labels} isAdmin={isAdmin} onRetry={onRetry} />}
       {report.meta && !notSetUp(report.meta) && <MetaSection meta={report.meta} periods={report.periods} labels={labels} isAdmin={isAdmin} onRetry={onRetry} />}
+      {report.donations && !notSetUp(report.donations) && (
+        <DonationsSection donations={report.donations} periods={report.periods} labels={labels} isAdmin={isAdmin} onRetry={onRetry} />
+      )}
       {noPosts ? <AgencyOnly>{posts}</AgencyOnly> : posts}
       {missing.length > 0 && (
         <AgencyOnly>
@@ -1166,6 +1171,157 @@ function MetaTable({ campaigns, currency, vs }: { campaigns: ReportMetaCampaign[
         </tbody>
       </table>
     </div>
+  );
+}
+
+// ---------- Donations (nonprofit clients) ----------
+
+function DonationsSection({ donations, labels, isAdmin, onRetry }: SectionProps & { donations: ReportDonations | SourceIssue }) {
+  const to = useClientPath();
+  const portal = useContext(PortalReportContext);
+  if (donations.state !== "ok") {
+    return (
+      <Section title="Donations">
+        <IssueNotice source="donations" issue={donations} href="/integrations/donations" isAdmin={isAdmin} onRetry={onRetry} />
+      </Section>
+    );
+  }
+  const d = donations;
+  const money = (v: number | null) => (v == null ? "-" : formatMoney(v, d.currency, "card"));
+  const tile = (label: string, f: (t: ReportDonations["current"]) => number, show: (v: number) => string, hint?: string): TileData => ({
+    label,
+    hint,
+    value: show(f(d.current)),
+    previous: d.previous ? change(f(d.current), f(d.previous), "count") : null,
+    lastYear: d.lastYear ? change(f(d.current), f(d.lastYear), "count") : null,
+  });
+  const tiles: TileData[] = [
+    tile("Raised", (t) => t.raised, (v) => money(v)),
+    tile("Donations", (t) => t.donations, fmtInt),
+    tile("Donors", (t) => t.donors, fmtInt),
+    tile("First-time donors", (t) => t.firstTime, fmtInt, "Donors whose first donation to the organization was this month."),
+    tile("Recurring donations", (t) => t.recurring, fmtInt),
+  ];
+  const other = d.otherCurrencies ? ` ${plural(d.otherCurrencies, "donation")} in other currencies ${d.otherCurrencies === 1 ? "isn't" : "aren't"} counted.` : "";
+  const note = (
+    <ForAudience
+      agency={`From the client's connected donation platforms and imported files, days in UTC.${other}`}
+      client={`Donations received, from your donation platforms.${other}`}
+    />
+  );
+  const channels = d.ads?.channels ?? [];
+  return (
+    <Section title="Donations" note={note}>
+      <Tiles tiles={tiles} labels={labels} />
+      <Card title="Campaigns" description="The campaigns that raised the most: the campaign on the donation page's tagged link, else the platform's own.">
+        {d.campaigns.length ? (
+          <div className={tableWrap}>
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-zinc-200">
+                  <th scope="col" className={`${th} text-left`}>
+                    Campaign
+                  </th>
+                  <th scope="col" className={`${th} text-right`}>
+                    Raised
+                  </th>
+                  <th scope="col" className={`${th} text-right`} title={`Raised vs ${labels.previous}`}>
+                    {`vs ${labels.previous}`}
+                  </th>
+                  <th scope="col" className={`${th} text-right`}>
+                    Donors
+                  </th>
+                  <th scope="col" className={`${th} text-right`}>
+                    First-time
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {d.campaigns.map((c) => (
+                  <tr key={c.key} className="border-b border-zinc-100 align-top">
+                    <td className={nameCell}>
+                      <span className={`${nameText} ${c.tagged ? "" : "italic text-zinc-500"}`} title={c.label}>
+                        {c.label}
+                      </span>
+                    </td>
+                    <td className={td}>{formatMoney(c.raised, d.currency)}</td>
+                    <td className={td}>
+                      <ChangeCell now={c.raised} before={c.previousRaised} />
+                    </td>
+                    <td className={td}>{fmtInt(c.donors)}</td>
+                    <td className={td}>{fmtInt(c.firstTime)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className={emptyText}>No donations in these days.</p>
+        )}
+      </Card>
+      {channels.length > 0 && (
+        <Card
+          title="Cost per donor"
+          description="Ad spend against the donations that came through each channel's tagged ad links. Google Ad Grants is Google's free ad credit for nonprofits, not money spent."
+        >
+          <div className={tableWrap}>
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-zinc-200">
+                  <th scope="col" className={`${th} text-left`}>
+                    Channel
+                  </th>
+                  <th scope="col" className={`${th} text-right`}>
+                    Spend
+                  </th>
+                  <th scope="col" className={`${th} text-right`}>
+                    Donors
+                  </th>
+                  <th scope="col" className={`${th} text-right`}>
+                    Cost per donor
+                  </th>
+                  <th scope="col" className={`${th} text-right`} title={`Cost per donor vs ${labels.previous}`}>
+                    {`vs ${labels.previous}`}
+                  </th>
+                  <th scope="col" className={`${th} text-right`}>
+                    Raised
+                  </th>
+                  <th scope="col" className={`${th} text-right`} title="Raised for each 1 of spend">
+                    Return
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {channels.map((c) => {
+                  const before = d.ads!.previous.find((x) => x.channel === c.channel)?.costPerDonor ?? null;
+                  return (
+                    <tr key={c.key} className="border-b border-zinc-100 align-top">
+                      <td className={nameCell}>{c.label}</td>
+                      <td className={td}>{formatMoney(c.spend, d.currency)}</td>
+                      <td className={td}>{fmtInt(c.donors)}</td>
+                      <td className={td}>{c.costPerDonor == null ? "-" : formatMoney(c.costPerDonor, d.currency)}</td>
+                      <td className={td}>{c.costPerDonor == null ? "-" : <ChangeCell now={c.costPerDonor} before={before} better="down" />}</td>
+                      <td className={td}>{formatMoney(c.raised, d.currency)}</td>
+                      <td className={td}>{c.roas == null ? "-" : `${c.roas.toFixed(2)}x`}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {d.ads!.notes.length > 0 && (
+            <AgencyOnly>
+              <p className="mt-2 text-xs text-zinc-500">{d.ads!.notes.join(" ")}</p>
+            </AgencyOnly>
+          )}
+        </Card>
+      )}
+      {!portal && (
+        <Link href={to("/donations")} className="inline-flex items-center gap-1 text-sm font-medium text-green-700 hover:underline print:hidden">
+          Open Donations
+        </Link>
+      )}
+    </Section>
   );
 }
 

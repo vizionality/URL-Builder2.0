@@ -5,6 +5,9 @@ import { api } from "@/lib/client-scope";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { currentClient, useClientList } from "@/lib/use-client-list";
+import { splitClientPath } from "@/lib/client-slug";
 import { Header } from "@/components/Header";
 import { AttributionIcon, DonationsIcon, GoogleAdsIcon, GoogleAnalyticsIcon, MetaIcon, SearchConsoleIcon } from "@/components/integrations/IntegrationIcons";
 
@@ -15,6 +18,8 @@ type MetaStatus = { connected: boolean; needsReconnect: boolean; linked: unknown
 // Integrations: one tile per platform; each opens its setup page.
 export default function IntegrationsPage() {
   const to = useClientPath();
+  // Donations is for nonprofit clients only, like its sidebar item.
+  const nonprofit = currentClient(useClientList(), splitClientPath(usePathname()).slug)?.nonprofit === true;
   const [conn, setConn] = useState<Connection | null>(null);
   const [ads, setAds] = useState<AdsStatus | null>(null);
   const [meta, setMeta] = useState<MetaStatus | null | false>(null);
@@ -78,13 +83,17 @@ export default function IntegrationsPage() {
               ? "Pick ad accounts"
               : "Connected",
     },
-    {
-      href: to("/integrations/donations"),
-      name: "Donations",
-      description: "Givebutter, Donorbox and Bloomerang donations synced nightly, or CSV imports from any platform. Read-only.",
-      Icon: DonationsIcon,
-      status: null,
-    },
+    ...(nonprofit
+      ? [
+          {
+            href: to("/integrations/donations"),
+            name: "Donations",
+            description: "Givebutter, Donorbox and Bloomerang donations synced nightly, or CSV imports from any platform. Read-only.",
+            Icon: DonationsIcon,
+            status: null,
+          },
+        ]
+      : []),
     {
       href: to("/integrations/attribution"),
       name: "Attribution tracking",

@@ -10,8 +10,8 @@ paths:
 <!-- Spec for Reports and the client portal's monthly reports, moved word for word from CLAUDE.md; loads when this code is read or edited. -->
 
 ### Reports (/c/<slug>/reports)
-- A client's month of results, to send them: GA4, the month's goals, Search Console, Google Ads, Meta Ads and the
-  posts that went out, each against the month before and the same month a year earlier (while the month is under way, its days so far
+- A client's month of results, to send them: GA4, the month's goals, Search Console, Google Ads, Meta Ads, donations
+  (nonprofits) and the posts that went out, each against the month before and the same month a year earlier (while the month is under way, its days so far
   against the same days of both). Sidebar, Reporting (every role); `/reports` redirects to the client;
   `?month=YYYY-MM` opens a month (this month back 36 months; default last month). `components/reports/ClientReport.tsx`
   and `ReportSummary.tsx`; pure helpers in `lib/client-report.ts` (unit-tested), the reads in `lib/client-report-data.ts`.
@@ -37,6 +37,15 @@ paths:
   campaigns with the most spend (objective, spend and its change, link clicks, leads, cost per lead). Claude's text
   (`reportDataText`), the CSV (Meta Ads and Meta Ads campaigns rows) and the portal (`clientIssue` source `meta`)
   include it; a client without linked ad accounts lists it under "Not in this report".
+- Donations (nonprofit clients only, after Meta Ads; `readDonations` in `lib/client-report-data.ts`,
+  `donationsReport` in `lib/donation-report.ts`, `donations` on the report, missing for other clients and on reports
+  cached before it): the app's stored donations (no platform request; days in UTC), in the currency most use. Tiles:
+  raised, donations, donors, first-time donors, recurring, each against the month before and a year earlier (no
+  data when there were no donations then); the 10 campaigns that raised the most with their change; and, when the
+  client has Google Ads or Meta linked, cost per donor by channel (`summarizeRoi`, as on the Donations page) with
+  its change against the month before. Claude's text, the CSV (Donations, Donation campaigns and Cost per donor
+  rows) and the portal (`clientIssue` source `donations`) include it; a client without any donations lists it
+  under "Not in this report".
 - Google Maps (Home services clients only, after Google search): the latest "Your place on Google Maps" read from the
   SEO tab, whenever it was, with its date and area (`readLocal` in `lib/client-report-data.ts`, `local` on the report,
   never a SearchApi request): found on how many searches, best spot, rating and reviews, and each search's spot with
