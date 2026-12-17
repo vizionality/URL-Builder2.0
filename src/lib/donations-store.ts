@@ -1,7 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { chunked } from "@/lib/db-paging";
 import { decryptPlatformKey, encryptPlatformKey } from "@/lib/donations-key";
-import { PLATFORMS, packCredentials, unpackCredentials, type Credentials, type Donation, type DonationSource, type Platform, type StoredDonation } from "@/lib/donations";
+import { DONATION_PLATFORMS, packCredentials, unpackCredentials, type Credentials, type Donation, type DonationSource, type Platform, type StoredDonation } from "@/lib/donations";
 
 export type { Platform };
 
@@ -237,7 +237,7 @@ export async function donationCounts(ownerId: string, clientId: string): Promise
     check(error);
     return n ?? 0;
   };
-  const sources: DonationSource[] = [...PLATFORMS, "csv"];
+  const sources: DonationSource[] = [...DONATION_PLATFORMS, "csv"];
   const counts = await Promise.all(sources.map(count));
   return Object.fromEntries(sources.map((s, i) => [s, counts[i]])) as Record<DonationSource, number>;
 }

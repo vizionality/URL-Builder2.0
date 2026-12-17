@@ -1,0 +1,47 @@
+---
+paths:
+  - "src/lib/form-submissions*.ts"
+  - "src/lib/engaging-networks.ts"
+  - "src/components/forms/**"
+  - "src/app/**/form-submissions/**"
+  - "src/app/api/form-submissions/**"
+---
+<!-- Spec for Form submissions (nonprofit clients); loads when this code is read or edited. -->
+
+### Form submissions (/c/<slug>/form-submissions)
+- A nonprofit client's petitions, messages and calls to officials, surveys, data capture forms, email sign-ups and
+  e-cards from its CRM, matched to campaigns by the UTM fields the page link carried. Sidebar, Reporting, after
+  Donations, only for nonprofit clients (`onlyFor`); `/form-submissions` redirects to the client; opened for another
+  client, the page says it's for nonprofits. `components/forms/FormSubmissionsReport.tsx`; pure logic in
+  `lib/form-submissions.ts` (`summarizeSubmissions`, `asRoiRows`), unit-tested.
+- Any CRM: each reader maps its own form codes to a shared `FormKind` (petition, message, call, survey, signup, form,
+  ecard, other) and hands over `Submission`s; `source` names the CRM (`FORM_SOURCES`). Engaging Networks is the
+  first; another CRM adds a reader and widens the source check.
+- Data (migration `20270105_form_submissions.sql`, RLS-no-policies, only `lib/form-submissions-store.ts` queries
+  it): `form_submissions`, per client, source and the CRM's ID: when (UTC), the form kind and the CRM's code, the
+  page's ID and name, `supporter_key` (the donor code: HMAC of the lowercased email with DONATIONS_KEY, else of the
+  CRM's supporter ID), whether the supporter was new (their record created the day they submitted), the appeal code
+  and utm_source, medium, campaign, content, term. Never names, emails or addresses. The same migration lets
+  `donation_connections` and `donation_key_requests` hold Engaging Networks.
+- Engaging Networks (`lib/engaging-networks.ts`, read-only, from its developer docs): the connection lives with the
+  donation platforms (`PLATFORM_INFO.engagingnetworks`, kind `forms`; the Donations setup page, titled "Donations and
+  forms", and its key request links). The client's private token (a Super Admin makes it under Account settings,
+  Tokens) is stored encrypted like an API key, with the region that accepted it (`findEnRegion`: us, us2 or ca, a
+  one-day read each) in place of a login. GET `https://<region>.engagingnetworks.app/ea-dataservice/export.service`
+  with `token`, `startDate` and `endDate` (MMDDYYYY, days in US/Eastern), `type=standardcsv` and `configTypes` for
+  the form codes only (`EN_FORM_TYPES`: PET, ETT, TWT, CTT, SVY, EMS, DCF, ECF; not email broadcasts, question
+  answers, unsubscribes or donations). Errors come back as a 200 with an `ERROR` line (a token error is a
+  reconnect); a network error's text is never passed on, as the address holds the token; files over 40 MB are
+  refused. Columns by header name (any delimiter): Supporter ID, Supporter Email, Date Created, Campaign Number,
+  Campaign Type, Campaign ID (the page name), Campaign Date and Time (Eastern, `easternToIso`), Campaign Data 35
+  (appeal code), External Reference 1 to 5 (utm_source to utm_term; when the export has none, Test and connect
+  says to turn them on under API Options). A row's ID is its supporter, page, code and time. Names, emails and
+  addresses in the file are dropped as it's read. The service reaches back 31 days: the first read takes them all
+  in one request, then each night the last 7 (`lib/donations-sync.ts`, the donations cron).
+- The page (`GET /api/form-submissions`, any team member, not share links, up to 5 years; days in UTC): tiles
+  (submissions, supporters, new supporters) against the period before, cost per sign-up (when Google Ads or Meta
+  is linked: `summarizeRoi` on `asRoiRows`, so the same matching as cost per donor; spend in the currency most of
+  the client's linked ad accounts use, `adSpend` with no currency), submissions by day, by kind, by page and by
+  campaign (the utm_campaign, else the page name). Export (CSV of the campaigns).
+- Not yet (backlog): monthly goals for new sign-ups, a section on the monthly Report, older history from an
+  Engaging Networks query-builder export, Engaging Networks donations, and more CRMs.

@@ -161,6 +161,21 @@ export default function PrivacyPage() {
         through a portal link, and in the report summary&rsquo;s text sent to the AI.
       </p>
 
+      <h3>Form submissions to your nonprofit clients</h3>
+      <p>
+        If your team connects a client&rsquo;s Engaging Networks account (with the private token the client
+        creates, stored encrypted like an API key, with which of Engaging Networks&rsquo; regions holds the
+        account), we read, each night, its petitions, messages and calls to officials, surveys, data capture
+        forms, email sign-ups and e-cards from the last days, and keep, for each submission: when it was made,
+        the kind of form, the page&rsquo;s ID and name, the appeal code, the UTM fields the page link carried
+        and whether the supporter was new that day. The file Engaging Networks sends also holds supporters&rsquo;
+        names, emails and addresses: we drop them as it&rsquo;s read and never keep them. Each supporter&rsquo;s
+        email (or, without one, Engaging Networks&rsquo; supporter ID) becomes the same kind of one-way code as
+        donors&rsquo;, to count unique and new supporters. We only read: the token could also import data into
+        the account, and we never use it for that. An admin can disconnect it at any time, which deletes the
+        token, and the client can paste it on a key request link as above.
+      </p>
+
       <h3>Visitors to your clients&rsquo; websites</h3>
       <p>
         If you add our attribution snippet to a website, it records visits and conversions for that
@@ -565,6 +580,9 @@ export default function PrivacyPage() {
           Meta: the token until an admin disconnects Meta or reconnects (which replaces it), and which ad
           accounts each client shows until your team changes them or the client is deleted. An ad
           account&rsquo;s copied results are deleted at the next nightly sync once no client shows it.
+        </li>
+        <li>
+          Form submissions: until the client is deleted.
         </li>
         <li>
           Donations: until your team removes the imported ones or the client is deleted. A refunded donation

@@ -44,9 +44,9 @@ export async function POST(req: Request) {
     const info = PLATFORM_INFO[link.platform];
     const problem = credentialsProblem(link.platform, body ?? {});
     if (problem) return NextResponse.json({ error: problem }, { status: 400 });
-    const creds = cleanCredentials(link.platform, body ?? {});
+    let creds = cleanCredentials(link.platform, body ?? {});
     try {
-      await testCredentials(link.platform, creds, addDays(todayUtc(), -1));
+      creds = await testCredentials(link.platform, creds, addDays(todayUtc(), -1));
     } catch (e) {
       if (!(e instanceof PlatformError)) throw e;
       if (e.kind === "auth") {
@@ -74,7 +74,7 @@ export async function POST(req: Request) {
     // The first read; when it fails, the nightly sync tries again.
     const conn = await getConnection(link.ownerId, link.clientId, link.platform);
     const r = conn ? await syncConnection(conn).catch(() => null) : null;
-    return NextResponse.json({ ok: true, donations: r?.status === "ok" ? r.read!.donations.length : null });
+    return NextResponse.json({ ok: true, count: r?.status === "ok" ? r.read!.count : null, kind: info.kind });
   } catch (e) {
     if (e instanceof DonationsSetupError || e instanceof KeyRequestsSetupError) return inactive();
     console.error("Key request link: couldn't save:", e instanceof Error ? e.message.slice(0, 200) : "unknown");

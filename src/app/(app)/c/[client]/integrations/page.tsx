@@ -88,7 +88,7 @@ export default function IntegrationsPage() {
           {
             href: to("/integrations/donations"),
             name: "Donations",
-            description: "Givebutter, Donorbox and Bloomerang donations synced nightly, or CSV imports from any platform. Read-only.",
+            description: "Givebutter, Donorbox and Bloomerang donations and Engaging Networks form submissions, synced nightly, or CSV imports. Read-only.",
             Icon: DonationsIcon,
             status: null,
           },

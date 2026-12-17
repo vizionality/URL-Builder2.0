@@ -20,6 +20,7 @@ import {
   ClipboardCheck,
   Binoculars,
   HandHeart,
+  ClipboardSignature,
 } from "lucide-react";
 
 export type NavItem = {
@@ -63,6 +64,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/audiences", scoped: true, label: "Audiences", icon: UserSearch, section: "reporting" },
   { href: "/reports", scoped: true, label: "Reports", icon: FileText, section: "reporting" },
   { href: "/donations", scoped: true, label: "Donations", icon: HandHeart, section: "reporting", onlyFor: "nonprofit" },
+  { href: "/form-submissions", scoped: true, label: "Form submissions", icon: ClipboardSignature, section: "reporting", onlyFor: "nonprofit" },
   { href: "/measurement/signals", scoped: true, label: "Signals", icon: LineChart, section: "reporting" },
   { href: "/screener", scoped: true, label: "Screener", icon: Radar, section: "reporting" },
   {

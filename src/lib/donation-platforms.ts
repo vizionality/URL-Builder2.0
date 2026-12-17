@@ -1,17 +1,21 @@
 // One read from whichever platform a connection is for.
-import type { Credentials, Platform } from "@/lib/donations";
+import type { Credentials, DonationPlatform, Platform } from "@/lib/donations";
+import { findEnRegion } from "@/lib/engaging-networks";
 import type { PlatformRead } from "@/lib/donation-api";
 import { readGivebutter } from "@/lib/givebutter";
 import { readDonorbox } from "@/lib/donorbox";
 import { readBloomerang } from "@/lib/bloomerang";
 
-export function readPlatform(platform: Platform, c: Credentials, since: string, donorSecret: Buffer | null, maxPages?: number): Promise<PlatformRead> {
+export function readPlatform(platform: DonationPlatform, c: Credentials, since: string, donorSecret: Buffer | null, maxPages?: number): Promise<PlatformRead> {
   if (platform === "donorbox") return readDonorbox(c, since, donorSecret, maxPages);
   if (platform === "bloomerang") return readBloomerang(c.apiKey, since, donorSecret, maxPages);
   return readGivebutter(c.apiKey, since, donorSecret, maxPages);
 }
 
-// Checks pasted credentials with one page, before they're kept.
-export async function testCredentials(platform: Platform, c: Credentials, since: string): Promise<void> {
+// Checks pasted credentials with one page, before they're kept, and gives
+// back what to keep (for Engaging Networks, with the region that took it).
+export async function testCredentials(platform: Platform, c: Credentials, since: string): Promise<Credentials> {
+  if (platform === "engagingnetworks") return { apiKey: c.apiKey, login: await findEnRegion(c.apiKey) };
   await readPlatform(platform, c, since, null, 1);
+  return c;
 }
