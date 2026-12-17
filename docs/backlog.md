@@ -69,8 +69,8 @@ stored, how it splits into PRs):
    client's ad accounts on /integrations/meta-ads. Part 2 built: the nightly sync of daily campaign
    results (spend, reach, clicks, leads, purchases, every action type). Part 3 built: the Meta Ads dashboard tab and Meta on the monthly Report. Still
    to do: Ask AI on the tab's cards; then Meta on the Search Terms and Campaign Audit pages, with Google Ads / Meta
-   tabs (owner's ask, Dec 16; more platforms later): the Search Terms tab (where and who) is built; the Meta audit
-   (tracking and UTMs, structure, delivery and approval, settings) is next. Waiting on Meta: the owner's business portfolio
+   tabs (owner's ask, Dec 16; more platforms later): both built (where and who; the Meta audit with tracking and
+   UTMs, structure, delivery and approval, settings). Still to do for Meta: Ask AI on the Meta Ads tab's cards. Waiting on Meta: the owner's business portfolio
    is restricted from advertising (review requested), so the app has no portfolio, Business Verification or App
    Review yet; until then only people with a role on the Meta app can log in.
 

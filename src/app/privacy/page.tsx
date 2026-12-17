@@ -119,6 +119,14 @@ export default function PrivacyPage() {
           person, and we keep them 120 days. Ads, their text and images, and anything about any one person who
           saw them are not read.
         </li>
+        <li>
+          For the Campaign Audit, each night (or when an admin clicks Audit now), the settings of each linked
+          ad account&rsquo;s active campaigns, ad sets and ads: their names and IDs, objective, special ad
+          category, end date, optimization goal, whether a pixel or dataset is attached, attribution
+          setting, learning status, whether placements are automatic, whether each ad&rsquo;s link carries UTM
+          parameters, each ad&rsquo;s review status, and each ad set&rsquo;s spend and frequency over the last 7
+          days. We keep the latest read until the next one replaces it.
+        </li>
       </ul>
       <p>
         We use this only to show your team the client&rsquo;s ad results in the Service. We never sell it,
