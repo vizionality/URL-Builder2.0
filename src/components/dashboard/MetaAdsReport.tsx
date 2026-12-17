@@ -10,6 +10,9 @@ import { DashboardTabs } from "@/components/dashboard/DashboardTabs";
 import { DateRangePicker, formatDay, resolveRange, type DateValue } from "@/components/dashboard/DateRangePicker";
 import { Notice } from "@/components/dashboard/GoogleAdsReport";
 import { MetaIcon } from "@/components/integrations/IntegrationIcons";
+import { AskButton, MetaAskAi, type MetaAsk } from "@/components/dashboard/MetaAskAi";
+import { useMe } from "@/lib/use-me";
+import { atLeast } from "@/lib/roles";
 import { api, useClientPath } from "@/lib/client-scope";
 import { downloadCsv } from "@/lib/csv";
 import { currencyGroups } from "@/lib/google-ads-report";
@@ -261,6 +264,9 @@ function Report({
 }) {
   const cur = deriveMeta(data.totals);
   const deltas = metaDeltas(data.totals, data.previous);
+  const me = useMe();
+  const [asking, setAsking] = useState<MetaAsk | null>(null);
+  const askAbout = (m: MetaMetricId) => setAsking({ metric: m, start: data.startDate, end: data.endDate, account: data.scope.account, currency: data.scope.currency });
   const accountNames = data.scope.ids.length > 1 ? new Map(data.accounts.map((a) => [a.id, accountName(a)])) : null;
   const partial = data.dataStart !== null && data.dataStart > data.startDate;
   return (
@@ -285,14 +291,17 @@ function Report({
             delta={deltas[id]}
             tone={metaDeltaTone(id, deltas[id])}
             compared={data.previous !== null}
+            onAsk={() => askAbout(id)}
           />
         ))}
       </div>
+      {asking && <MetaAskAi ask={asking} isAdmin={me ? atLeast(me.role, "admin") : false} onClose={() => setAsking(null)} />}
       <Card
         title="Performance over time"
         description="Days follow each ad account's time zone. Recent days can still gain leads and purchases as Meta credits them to the day of the ad."
       >
-        <div className="mb-3 flex flex-wrap justify-end gap-2">
+        <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
+          <AskButton label={metaMetricInfo(metric).label} onClick={() => askAbout(metric)} />
           <select
             value={metric}
             onChange={(e) => onMetric(META_METRICS.some((m) => m.id === e.target.value) ? (e.target.value as MetaMetricId) : metric)}
@@ -325,16 +334,33 @@ function Report({
   );
 }
 
-function Score({ label, value, delta, tone, compared }: { label: string; value: string; delta: number | null; tone: "good" | "bad" | "neutral"; compared: boolean }) {
+function Score({
+  label,
+  value,
+  delta,
+  tone,
+  compared,
+  onAsk,
+}: {
+  label: string;
+  value: string;
+  delta: number | null;
+  tone: "good" | "bad" | "neutral";
+  compared: boolean;
+  onAsk: () => void;
+}) {
   const color = !compared || delta === null || delta === 0 ? "text-zinc-400" : tone === "good" ? "text-green-600" : tone === "bad" ? "text-red-600" : "text-zinc-500";
   const arrow = delta === null || delta === 0 ? "" : delta > 0 ? "▲ " : "▼ ";
   return (
-    <div className="rounded-xl border border-zinc-200 bg-white p-4 shadow-sm">
+    <div className="relative rounded-xl border border-zinc-200 bg-white p-4 shadow-sm">
+      <div className="absolute bottom-2 right-2">
+        <AskButton label={label} onClick={onAsk} />
+      </div>
       <p className="text-xs text-zinc-500">{label}</p>
       <p className="mt-1 truncate text-2xl font-semibold tabular-nums text-zinc-900" title={value}>
         {value}
       </p>
-      <p className={`mt-1 text-xs ${color}`}>
+      <p className={`mt-1 pr-6 text-xs ${color}`}>
         {!compared ? "No comparison" : delta === null ? "No prior data" : `${arrow}${Math.abs(delta).toFixed(1)}% vs previous period`}
       </p>
     </div>

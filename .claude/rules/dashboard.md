@@ -144,7 +144,18 @@ paths:
   table (objective as Meta's goal: Leads, Sales, Traffic, ...) and Export (campaigns CSV). CTR and CPC use link
   clicks, as Ads Manager's link CTR and cost per link click do. Data starts at an account's first synced day; days
   before it are left out and a previous period that reaches before it isn't compared. Sums, ratios, buckets,
-  sorting and formats live in `lib/meta-report.ts` (unit-tested). Not yet: Ask AI on its cards, the monthly report.
+  sorting and formats live in `lib/meta-report.ts` (unit-tested). Ask AI: a sparkle button on each scorecard and
+  beside the trend's metric picker opens a panel (`components/dashboard/MetaAskAi.tsx`: right side, a sheet on
+  phones, Esc or a click outside closes it) for that metric and the tab's dates, account and currency, with three
+  suggested questions (`metaSuggestions`) and a box to type one. `POST /api/ai/meta` (JSON only, any team member,
+  not share links, 10 a minute, the shared AI budget, ai_usage feature `meta_explain`; never a Meta request) gathers
+  the synced numbers (`metaExplainText`, `lib/meta-explain.ts`, pure, unit-tested: totals against the same number of
+  days before, up to 31 days, the 8 campaigns that moved most, counts by their own change and ratios by spend, and
+  the 6 placements, ages and regions that moved most when the breakdowns reach back that far) and sends them in
+  `<meta_data>` with `META_SYSTEM_PROMPT` to Claude (effort low, server-side fallbacks), streaming JSON lines:
+  `text` pieces, then `done` (the answer, the numbers for the "Numbers from Meta" fold, and for admins its cost and
+  the month's spend) or `error`. A typed question carries the chat's last answer. Answers aren't saved: closing the
+  panel ends the chat.
 - SEO Dashboard (/dashboard/seo): Google Search Console via the same Google OAuth connection (scope
   webmasters.readonly; older connections reconnect once). Each client's site is picked on Integrations and saved in
   `clients.gsc_site_url`. `GET /api/gsc/sites`, `POST /api/gsc/site`,

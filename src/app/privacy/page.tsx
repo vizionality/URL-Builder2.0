@@ -411,6 +411,12 @@ export default function PrivacyPage() {
           around those dates.
         </li>
         <li>
+          <strong>Ask AI on the Meta Ads tab</strong>: your question, the client&rsquo;s name and a summary
+          of its synced Meta ad results for the dates in question and the period before: totals, the days,
+          the campaigns that moved most (their names and goals) and the placements, age groups and regions
+          that moved most. These answers aren&rsquo;t saved.
+        </li>
+        <li>
           <strong>Ask AI for a chart</strong> in an empty space on a dashboard: only the chart you describe
           and the list of charts and metrics the dashboard offers. No numbers: the chart Claude picks is drawn
           from Google Analytics by the Service.
