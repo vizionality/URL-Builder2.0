@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adPlatformOf, campaignKey, summarizeRoi, type SpendRow } from "@/lib/donation-roi";
+import { adPlatformOf, campaignKey, nameKey, summarizeRoi, type SpendRow } from "@/lib/donation-roi";
 import type { StoredDonation } from "@/lib/donations";
 
 const gift = (o: Partial<StoredDonation>): StoredDonation => ({
@@ -82,5 +82,41 @@ describe("cost per donor", () => {
     const r = summarizeRoi(donations, [], range);
     expect(r.channels).toEqual([expect.objectContaining({ channel: "meta", spend: 0, donors: 2, costPerDonor: null, roas: null })]);
     expect(r.campaigns).toEqual([]);
+  });
+});
+
+describe("Bloomerang gifts matched by name", () => {
+  const spend: SpendRow[] = [
+    { platform: "google", grant: true, campaign: "Year End 2026 (Search)", spend: 500 },
+    { platform: "meta", grant: false, campaign: "Spring Gala Ads", spend: 200 },
+  ];
+
+  it("leaves out words that only say what kind of campaign it is", () => {
+    expect(nameKey("Year End Appeal 2026")).toBe(nameKey("Year End 2026 (Search)"));
+    expect(nameKey("Spring Gala")).toBe(nameKey("Spring Gala Ads"));
+    expect(nameKey("Annual Fund")).toBe("annual");
+  });
+
+  it("counts a Bloomerang gift for the ad campaign of the same name, and says how many", () => {
+    const donations = [
+      gift({ source: "bloomerang", campaign: "Year End Appeal 2026", donor_key: "a", amount: 300 }),
+      gift({ source: "bloomerang", campaign: "Spring Gala", donor_key: "b", amount: 100 }),
+      gift({ source: "bloomerang", campaign: "Golf Outing" }),
+      gift({ source: "givebutter", campaign: "Spring Gala" }),
+      gift({ source: "csv", campaign: "Year End Appeal 2026" }),
+    ];
+    const r = summarizeRoi(donations, spend, range);
+    expect(r.byName).toBe(2);
+    expect(r.unmatched).toBe(0);
+    expect(r.channels.map((c) => [c.channel, c.donations, c.raised])).toEqual([
+      ["ad_grants", 1, 300],
+      ["meta", 1, 100],
+    ]);
+    expect(r.campaigns.find((c) => c.label === "Year End 2026 (Search)")).toMatchObject({ donations: 1, costPerDonor: 500 });
+  });
+
+  it("matches nothing when two ad campaigns share the name", () => {
+    const twins: SpendRow[] = [...spend, { platform: "google", grant: false, campaign: "Spring Gala Search", spend: 50 }];
+    expect(summarizeRoi([gift({ source: "bloomerang", campaign: "Spring Gala" })], twins, range).byName).toBe(0);
   });
 });

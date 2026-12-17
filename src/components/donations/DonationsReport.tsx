@@ -294,6 +294,11 @@ function CostPerDonor({ ads, money }: { ads: NonNullable<Ads>; money: (v: number
             {`${ads.unmatched.toLocaleString("en-US")} donation${ads.unmatched === 1 ? "" : "s"} from ads had a utm_campaign that doesn't match an ad campaign's name, so ${ads.unmatched === 1 ? "it counts" : "they count"} for the channel only.`}
           </p>
         )}
+        {ads.byName > 0 && (
+          <p className="text-sm text-zinc-500">
+            {`Includes ${ads.byName.toLocaleString("en-US")} Bloomerang gift${ads.byName === 1 ? "" : "s"} counted for an ad campaign because ${ads.byName === 1 ? "its" : "their"} appeal, campaign or fund has the same name (Bloomerang keeps no UTM fields). Likely from the ads, not certain: the same appeal can also bring in gifts by mail or email.`}
+          </p>
+        )}
         {ads.campaigns.length > 0 && (
           <div>
             <p className="mb-1 text-sm font-medium text-zinc-800">By ad campaign</p>
