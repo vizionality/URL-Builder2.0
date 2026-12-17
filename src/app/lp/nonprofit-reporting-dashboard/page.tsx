@@ -10,7 +10,7 @@ import { ProductShot, type ShotStop } from "@/components/marketing/ProductShot";
 
 const TITLE = "Nonprofit reporting dashboard";
 const DESCRIPTION =
-  "Try VizionIQ free for 30 days: GA4, donations, sign-ups, ad spend and the monthly report. The GA4 dashboard stays free after.";
+  "Try VizionIQ free for 30 days: GA4, donations, sign-ups, ad spend and the monthly report. Plans start at $50 a month after.";
 
 export const metadata: Metadata = pageMetadata({
   title: `${TITLE} | VizionIQ`,
@@ -22,7 +22,7 @@ export const metadata: Metadata = pageMetadata({
 // the trial sign-up happen on one site and its tags (lib/tags.ts: /lp is a tagged page) see both; it was first
 // built on vizionality.com, which now forwards here. Two calls to action everywhere: Schedule a demo (the agency
 // site's request form, DEMO_URL) and Start a free trial (sign-up; a new account is a 30-day trial of everything,
-// then keeps the GA4 dashboard and the UTM Builder free, lib/trial.ts). Wherever the trial is offered the page says
+// then locked until it has a plan, lib/tiers.ts). Wherever the trial is offered the page says
 // what happens when it ends, so nobody is surprised by what locks. Every claim
 // must be true of the app today; the feature rows match the agency site's checked list (its
 // lib/vizioniq-features.ts), and the screenshots are the app's own screens with an invented organization's data.
@@ -35,7 +35,7 @@ const HERO_POINTER: ShotStop[] = [
 ];
 
 const TRIAL_NOTE =
-  "All the reporting free for 30 days, no credit card. After that, the GA4 dashboard and the UTM Builder stay free. Schedule a demo to keep the rest.";
+  "All the reporting free for 30 days, no credit card. After that, plans start at $50 a month. Schedule a demo any time.";
 
 const IN_TRIAL = [
   {
@@ -114,7 +114,7 @@ const STEPS = [
   },
   {
     title: "Keep what you use",
-    text: "After 30 days the GA4 dashboard and the UTM Builder stay free. Donations, forms, ads, goals and the monthly report stay open with a plan.",
+    text: "After 30 days, pick a plan to keep going: Essentials from $50 a month covers the GA4 dashboard, donations, forms, Ad Grants Health and the monthly report.",
   },
 ];
 
@@ -132,7 +132,7 @@ const FAQS = [
   { q: "Do I need a credit card?", a: "No. Create an account and connect GA4. There's nothing to pay and nothing to cancel." },
   {
     q: "What happens when the 30 days end?",
-    a: "The GA4 dashboard and the UTM Builder stay free. Everything else stays in the app, greyed out, until you schedule a demo and choose a plan. Nothing you connected is deleted.",
+    a: "The app locks until you choose a plan, from Essentials at $50 a month. Nothing you connected is deleted: pick a plan and everything is where you left it.",
   },
   {
     q: "Do you need access to our GA4?",
@@ -216,12 +216,12 @@ export default function NonprofitReportingDashboardLanding() {
         <div className="mx-auto grid max-w-6xl gap-12 px-4 py-16 sm:px-6 sm:py-20 lg:grid-cols-[0.9fr_1.1fr]">
           <div>
             <span className="inline-flex items-center rounded-full bg-green-50 px-3 py-1 text-xs font-medium text-green-700">
-              Free for good
+              Free for 30 days
             </span>
-            <h2 className="mt-4 text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl">The GA4 dashboard stays free</h2>
+            <h2 className="mt-4 text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl">Your dashboard in minutes</h2>
             <p className="mt-3 text-zinc-600">
-              Sign in with Google, pick your GA4 property and your dashboard is ready. It&apos;s yours to keep after the
-              trial, along with the UTM Builder. No credit card.
+              Sign in with Google, pick your GA4 property and your dashboard is ready. Try everything for 30 days with no
+              credit card, then keep it from $50 a month.
             </p>
             <Link
               href="/sign-up"

@@ -71,7 +71,7 @@ export default function UtmSpreadsheetLanding() {
 
       <CampaignCTA
         title="Bring your spreadsheet workflow up to speed"
-        subtitle="Build your first batch of clean, consistent UTM links in minutes. Free to start, no credit card."
+        subtitle="Build your first batch of clean, consistent UTM links in minutes. 30-day free trial, no credit card."
       />
 
       <SiteFooter />

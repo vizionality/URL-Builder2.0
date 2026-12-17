@@ -13,7 +13,7 @@ import {
 
 const TITLE = "A UTM naming convention your team will actually follow";
 const DESCRIPTION =
-  "Steal a simple, durable UTM naming standard: lowercase sources, a fixed list of mediums, and dated campaign names. Then enforce it automatically. Free to start.";
+  "Steal a simple, durable UTM naming standard: lowercase sources, a fixed list of mediums, and dated campaign names. Then enforce it automatically. Free for 30 days.";
 
 export const metadata: Metadata = pageMetadata({
   title: TITLE,
@@ -180,7 +180,7 @@ export default function UtmNamingConventionLanding() {
 
       <CampaignCTA
         title="Make the standard stick"
-        subtitle="Set your sources, mediums, and naming format once, and let everyone build from it. Free to start, no credit card."
+        subtitle="Set your sources, mediums, and naming format once, and let everyone build from it. 30-day free trial, no credit card."
       />
 
       <SiteFooter />

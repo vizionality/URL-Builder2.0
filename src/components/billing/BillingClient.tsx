@@ -7,8 +7,8 @@ import { Header } from "@/components/Header";
 import { Card } from "@/components/Card";
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { statusLabel, isLiveStatus, type Access } from "@/lib/billing";
-import type { Plan } from "@/lib/plans";
-import { DEMO_URL } from "@/lib/trial";
+import { planName, priceLabel, type Interval, type PaidPlan, type Plan } from "@/lib/plans";
+import { PlanCards } from "@/components/billing/PlanCards";
 
 type Billing = {
   configured: boolean;
@@ -24,15 +24,11 @@ type Billing = {
     comped: boolean;
     hasCustomer: boolean;
   } | null;
-  openPlan?: Plan | null; // the plan opened for this account after a demo
-  plansReady?: Partial<Record<Plan, boolean>>;
+  openPlan?: PaidPlan | null; // the plan opened for this account after a demo
+  plansReady?: Partial<Record<PaidPlan, Record<Interval, boolean>>>;
+  interval?: Interval | null; // how the current subscription is billed
   error?: string;
 };
-
-const PLANS: { id: Plan; name: string; blurb: string }[] = [
-  { id: "business", name: "Business", blurb: "One organization: 1 client and 1 Google login." },
-  { id: "agency", name: "Agency", blurb: "For agencies: unlimited clients and Google logins, and a team." },
-];
 
 const day = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" }) : null;
@@ -79,7 +75,10 @@ export function BillingClient() {
   const account = data?.account ?? null;
   const live = isLiveStatus(account?.status);
   const locked = data?.access?.level === "locked";
-  const open = PLANS.find((p) => p.id === data?.openPlan);
+  const open = data?.openPlan ?? null;
+  // The plans: for a trial, an account that's paused, and Essentials (to see Pro). Free accounts and the bigger plans
+  // don't need them.
+  const showPlans = Boolean(data && !account?.comped && (locked || data.plan === "trial" || data.plan === "essentials"));
 
   return (
     <>
@@ -103,8 +102,8 @@ export function BillingClient() {
         {!data && !loadError && <p className="text-sm text-zinc-500">Loading…</p>}
 
         {data && !data.configured && (
-          <Card title="Billing isn't set up" description={data.error ?? "Payments aren't turned on for this app yet, so every account has full access."}>
-            <span />
+          <Card title="Your plan" description={data.error ?? "We set your plan up after a demo and send you an invoice. Questions about it? Book a demo or reply to your invoice."}>
+            <p className="text-sm font-medium text-zinc-900">{data.plan ? planName(data.plan) : "Loading…"}</p>
           </Card>
         )}
 
@@ -133,7 +132,10 @@ export function BillingClient() {
             <dl className="grid gap-4 text-sm sm:grid-cols-3">
               <div>
                 <dt className="text-zinc-500">Plan</dt>
-                <dd className="mt-1 font-medium text-zinc-900">{data.plan === "agency" ? "Agency" : data.plan === "trial" ? "Free" : "Business"}</dd>
+                <dd className="mt-1 font-medium text-zinc-900">
+                  {data.plan ? planName(data.plan) : ""}
+                  {data.interval && (data.plan === "essentials" || data.plan === "pro") ? `, ${priceLabel(data.plan, data.interval)}` : ""}
+                </dd>
               </div>
               <div>
                 <dt className="text-zinc-500">Status</dt>
@@ -172,30 +174,26 @@ export function BillingClient() {
           </Card>
         )}
 
-        {data?.configured && data.canPay && !live && !account?.comped && open && (
-          <Card title={open.name} description={open.blurb}>
-            <button
-              type="button"
-              onClick={() => go("/api/billing/checkout", { plan: open.id }, open.id)}
-              disabled={busy !== null || !data.plansReady?.[open.id]}
-              className={`${button} bg-green-600 text-white hover:bg-green-700`}
-            >
-              {busy === open.id ? "Opening checkout…" : `Subscribe to ${open.name}`}
-            </button>
-            {!data.plansReady?.[open.id] && <p className="mt-2 text-xs text-zinc-500">This plan isn&apos;t available yet.</p>}
-            <p className="mt-2 text-xs text-zinc-500">Billed monthly. You&apos;ll see the price and pay on Stripe&apos;s secure page.</p>
-          </Card>
-        )}
-
-        {data?.configured && data.canPay && !live && !account?.comped && !open && (
-          <Card
-            title="Subscribe to VizionIQ"
-            description="Book a demo and we'll go through the plans and pricing with you. Then you can subscribe here."
-          >
-            <a href={DEMO_URL} target="_blank" rel="noreferrer" className={`${button} bg-green-600 text-white hover:bg-green-700`}>
-              Book a demo
-            </a>
-          </Card>
+        {showPlans && (
+          <PlanCards
+            highlight={open}
+            current={data?.plan ?? null}
+            action={(plan, interval) =>
+              data?.configured && data.canPay && plan === open ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => go("/api/billing/checkout", { plan, interval }, plan)}
+                    disabled={busy !== null || !data.plansReady?.[plan]?.[interval]}
+                    className={`${button} w-full justify-center bg-green-600 text-white hover:bg-green-700`}
+                  >
+                    {busy === plan ? "Opening checkout…" : `Subscribe: ${priceLabel(plan, interval)}`}
+                  </button>
+                  {!data.plansReady?.[plan]?.[interval] && <p className="mt-2 text-xs text-zinc-500">This price isn&apos;t available yet.</p>}
+                </>
+              ) : null
+            }
+          />
         )}
 
         {actionError && <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{actionError}</p>}

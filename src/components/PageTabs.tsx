@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { useClientPath } from "@/lib/client-scope";
 import { splitClientPath } from "@/lib/client-slug";
 import { Lock } from "lucide-react";
-import { lockedHref } from "@/lib/trial";
+import { lockedHref } from "@/lib/tiers";
 
 // One tab of a page's tab row; the current one is underlined in green.
 export function tabClass(active: boolean): string {
@@ -33,7 +33,7 @@ export function PageTabs({
   tour?: string;
   extra?: React.ReactNode;
   children?: React.ReactNode;
-  // After a trial, the tabs the free plan doesn't include: greyed out with a lock, leading to the page that offers a demo.
+  // The tabs the plan doesn't include (lib/tiers.ts): greyed out with a lock, leading to the page that shows the plans.
   isLocked?: (href: string) => boolean;
 }) {
   const pathname = splitClientPath(usePathname()).rest;
@@ -62,7 +62,7 @@ export function PageTabs({
             <Link
               key={t.href}
               href={lockedHref(t.label)}
-              title="Not in the free plan"
+              title="Not in your plan"
               className="-mb-px inline-flex items-center gap-1 whitespace-nowrap border-b-2 border-transparent px-3 pb-2.5 pt-1 text-sm font-medium text-zinc-300 hover:text-zinc-400"
             >
               {t.label}

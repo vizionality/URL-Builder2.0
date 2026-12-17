@@ -144,7 +144,7 @@ export function HeroBuilder() {
           href="/sign-up"
           className="flex items-center justify-center gap-1.5 text-sm font-medium text-green-700 hover:underline"
         >
-          Create a free account to save &amp; build in bulk
+          Start a free trial to save &amp; build in bulk
           <ArrowRight size={15} />
         </Link>
       </div>

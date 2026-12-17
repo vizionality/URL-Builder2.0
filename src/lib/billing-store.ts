@@ -83,8 +83,8 @@ export async function getBilling(ownerId: string): Promise<BillingAccount | null
 }
 
 // What billing lets an account do. One that has never subscribed and is on the
-// free trial, or the free plan after it, isn't billing's to lock: lib/trial.ts
-// decides what it opens. Once it has subscribed, only billing decides.
+// free trial, or past it, isn't billing's to lock: lib/tiers.ts decides what
+// it opens. Once it has subscribed, only billing decides.
 async function accessFor(ownerId: string, state: BillingState | null, now: number): Promise<Access> {
   const access = billingAccess(state, now);
   if (access.level !== "locked" || state?.status) return access;

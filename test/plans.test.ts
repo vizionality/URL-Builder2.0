@@ -38,3 +38,36 @@ describe("trial AI budget", () => {
     expect(trialBudget("lots")).toBe(5);
   });
 });
+
+describe("tiers", () => {
+  it("reads every plan, and an unknown one as business", async () => {
+    const { parsePlan } = await import("@/lib/plans");
+    for (const p of ["trial", "essentials", "pro", "managed", "business", "agency"]) expect(parsePlan(p)).toBe(p);
+    expect(parsePlan("enterprise")).toBe("business");
+  });
+
+  it("limits clients by tier", async () => {
+    const { canAddClient, canAddGoogleAccount } = await import("@/lib/plans");
+    expect(canAddClient("essentials", 0)).toBe(true);
+    expect(canAddClient("essentials", 1)).toBe(false);
+    expect(canAddClient("pro", 2)).toBe(true);
+    expect(canAddClient("pro", 3)).toBe(false);
+    expect(canAddClient("managed", 500)).toBe(true);
+    expect(canAddGoogleAccount("pro", ["a@x.com", "b@x.com"], "c@x.com")).toBe(true);
+    expect(canAddGoogleAccount("pro", ["a@x.com", "b@x.com", "c@x.com"], "d@x.com")).toBe(false);
+  });
+
+  it("gives a team to Pro, Managed and Agency only", async () => {
+    const { canHaveTeam } = await import("@/lib/plans");
+    expect(["trial", "essentials", "pro", "managed", "business", "agency"].filter((p) => canHaveTeam(p as never))).toEqual(["pro", "managed", "agency"]);
+  });
+
+  it("prices a year at ten months", async () => {
+    const { PLAN_PRICES, priceLabel } = await import("@/lib/plans");
+    expect(PLAN_PRICES.essentials).toEqual({ month: 50, year: 500 });
+    expect(PLAN_PRICES.pro).toEqual({ month: 150, year: 1500 });
+    for (const p of ["essentials", "pro"] as const) expect(PLAN_PRICES[p].year).toBe(PLAN_PRICES[p].month * 10);
+    expect(priceLabel("pro", "year")).toBe("$1,500 a year");
+    expect(priceLabel("essentials", "month")).toBe("$50 a month");
+  });
+});

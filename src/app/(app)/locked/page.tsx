@@ -1,70 +1,70 @@
 import Link from "next/link";
-import { CalendarCheck, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
 import { Header } from "@/components/Header";
+import { PlanCards } from "@/components/billing/PlanCards";
 import { getAppUser } from "@/lib/team";
 import { getPlanInfo } from "@/lib/google-accounts";
-import { DEMO_URL, trialExcludedLabel } from "@/lib/trial";
+import { planName } from "@/lib/plans";
+import { tierOf } from "@/lib/tiers";
 
-// Where an account lands on a page its free plan doesn't include once its 30-day trial has ended (lib/trial.ts): the
-// greyed-out sidebar items and tabs link here, and the proxy sends any other way in here too. During the trial the
-// sidebar's note links here as well, to say what happens when it ends. `f` names the feature, for the heading only.
+// Where a locked page or feature leads (lib/tiers.ts): the greyed-out sidebar items and tabs link here, and the proxy
+// sends any other way in here too. It says why it's locked and shows the plans, each with Book a demo: a rep opens a
+// plan after the demo, so there's no way to pay from here. `f` names the feature, for the heading only.
 export default async function LockedPage({ searchParams }: { searchParams: Promise<{ f?: string }> }) {
   const { f } = await searchParams;
   const feature = typeof f === "string" ? f.replace(/[^\p{L}\p{N} &'-]/gu, "").slice(0, 40).trim() : "";
   const me = await getAppUser();
   const info = me ? await getPlanInfo(me.id).catch(() => null) : null;
+  const tier = info ? tierOf(info.plan, info.trial) : "full";
   const trial = info?.trial ?? null;
-  const ended = trial?.expired === true;
-  const during = trial !== null && !ended;
-  // A page the trial never opens (Competitor Ads), reached during the trial.
-  const excluded = during && feature !== "" && feature === trialExcludedLabel(`/${feature.toLowerCase().replace(/ /g, "-")}`);
+  const name = feature && feature !== "VizionIQ plans" ? feature : "";
+
+  const heading =
+    tier === "ended"
+      ? "Your free trial has ended"
+      : tier === "trial"
+        ? name
+          ? `${name} opens with a plan`
+          : `Your free trial has ${trial?.daysLeft ?? 0} ${trial?.daysLeft === 1 ? "day" : "days"} left`
+        : tier === "essentials"
+          ? `${name || "This"} is part of Pro`
+          : name
+            ? `${name} needs a bigger plan`
+            : "VizionIQ plans";
+  const body =
+    tier === "ended"
+      ? "Pick a plan to open VizionIQ again. Everything you set up is still here: your clients, dashboards, plans and settings."
+      : tier === "trial"
+        ? name
+          ? "It uses a paid search service, so it isn't part of the free trial. The rest of VizionIQ is yours to try until your trial ends."
+          : "When it ends, pick a plan to keep going. Everything you set up stays."
+        : tier === "essentials"
+          ? "Your Essentials plan covers the nonprofit core. Pro opens everything in VizionIQ for up to 3 clients and your team."
+          : `You're on the ${info ? planName(info.plan) : "current"} plan. Book a demo and we'll find the right one.`;
+  const highlight = tier === "essentials" || (tier === "trial" && name) ? "pro" : null;
 
   return (
     <>
-      <Header
-        title={feature || "Full VizionIQ"}
-        subtitle={ended ? "Your free trial has ended" : during ? "Your free trial" : "Not in your plan"}
-      />
+      <Header title={name || "VizionIQ plans"} subtitle={info ? `Your plan: ${planName(info.plan)}` : "Plans"} />
       <main className="flex-1 bg-zinc-50 px-4 py-10 sm:px-6">
-        <div className="mx-auto max-w-xl rounded-xl border border-zinc-200 bg-white p-6 text-center shadow-sm sm:p-8">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-green-50 text-green-700">
-            <Lock size={22} aria-hidden />
+        <div className="mx-auto max-w-5xl">
+          <div className="mx-auto max-w-xl text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-green-50 text-green-700">
+              <Lock size={22} aria-hidden />
+            </div>
+            <h2 className="mt-4 text-lg font-semibold text-zinc-900">{heading}</h2>
+            <p className="mt-2 text-sm leading-relaxed text-zinc-600">{body}</p>
           </div>
-          <h2 className="mt-4 text-lg font-semibold text-zinc-900">
-            {ended
-              ? `${feature && feature !== "Full VizionIQ" ? feature : "This"} isn't in the free plan`
-              : excluded
-                ? `${feature} isn't part of the free trial`
-                : during
-                ? `Your free trial has ${trial.daysLeft} days left`
-                : `${feature || "This"} is part of the full VizionIQ`}
-          </h2>
-          <p className="mt-2 text-sm leading-relaxed text-zinc-600">
-            {ended
-              ? "Your 30-day free trial has ended. The GA4 dashboard and the UTM Builder stay free. Book a demo and we'll open the rest again: donations, form submissions, ads, goals and the monthly report."
-              : excluded
-                ? "It uses a paid search service, so it opens with a plan. Book a demo and we'll open it for you. The rest of VizionIQ is yours to try until your trial ends."
-                : during
-                ? "Your free trial includes VizionIQ's reporting and tools, apart from Competitor Ads. When it ends, the GA4 dashboard and the UTM Builder stay free. Book a demo to keep the rest: donations, form submissions, ads, goals and the monthly report."
-                : "Book a demo and we'll open it for you."}
-          </p>
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-            <a
-              href={DEMO_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700"
-            >
-              <CalendarCheck size={16} aria-hidden />
-              Book a demo
-            </a>
-            <Link
-              href="/dashboard"
-              className="rounded-lg border border-zinc-200 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-100"
-            >
-              Back to the dashboard
-            </Link>
+          <div className="mt-8">
+            <PlanCards highlight={highlight} current={info?.plan ?? null} />
           </div>
+          {tier !== "ended" && (
+            <p className="mt-6 text-center text-sm text-zinc-500">
+              <Link href="/dashboard" className="font-medium text-green-700 hover:underline">
+                Back to the dashboard
+              </Link>
+            </p>
+          )}
         </div>
       </main>
     </>

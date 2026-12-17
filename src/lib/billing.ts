@@ -1,7 +1,7 @@
 // Billing: what an account's Stripe subscription lets it do. Pure and
 // unit-tested; Stripe calls are in lib/stripe.ts and the table in
 // lib/billing-store.ts.
-import type { Plan } from "@/lib/plans";
+import { parsePaidPlan, type Interval, type PaidPlan, type Plan } from "@/lib/plans";
 
 // A card that fails keeps the account open this long while Stripe retries.
 export const GRACE_DAYS = 7;
@@ -49,24 +49,41 @@ export function nextPastDueSince(prevStatus: string | null, prevSince: string | 
   return new Date(now).toISOString();
 }
 
-// The price ids of each plan, from the env (STRIPE_PRICE_BUSINESS, STRIPE_PRICE_AGENCY).
-export type PlanPrices = Partial<Record<Plan, string>>;
+// The Stripe price ids of each paid plan, monthly and yearly, from the env (STRIPE_PRICE_ESSENTIALS_MONTHLY,
+// STRIPE_PRICE_ESSENTIALS_YEARLY, STRIPE_PRICE_PRO_MONTHLY, STRIPE_PRICE_PRO_YEARLY).
+export type PriceKey = `${PaidPlan}_${Interval}`;
+export type PlanPrices = Partial<Record<PriceKey, string>>;
 
-export function planForPrice(priceId: string | null | undefined, prices: PlanPrices): Plan | null {
-  if (!priceId) return null;
-  if (prices.agency && priceId === prices.agency) return "agency";
-  if (prices.business && priceId === prices.business) return "business";
-  return null;
+const PRICE_KEYS: { key: PriceKey; plan: PaidPlan; interval: Interval }[] = [
+  { key: "essentials_month", plan: "essentials", interval: "month" },
+  { key: "essentials_year", plan: "essentials", interval: "year" },
+  { key: "pro_month", plan: "pro", interval: "month" },
+  { key: "pro_year", plan: "pro", interval: "year" },
+];
+
+export function priceFor(plan: PaidPlan, interval: Interval, prices: PlanPrices): string | null {
+  return prices[`${plan}_${interval}`] ?? null;
 }
 
-export function parsePlanChoice(v: unknown): Plan | null {
-  return v === "business" || v === "agency" ? v : null;
+// The plan and billing interval a Stripe price is for, or null for a price that isn't VizionIQ's.
+export function priceInfo(priceId: string | null | undefined, prices: PlanPrices): { plan: PaidPlan; interval: Interval } | null {
+  if (!priceId) return null;
+  const hit = PRICE_KEYS.find((k) => prices[k.key] && prices[k.key] === priceId);
+  return hit ? { plan: hit.plan, interval: hit.interval } : null;
+}
+
+export function planForPrice(priceId: string | null | undefined, prices: PlanPrices): PaidPlan | null {
+  return priceInfo(priceId, prices)?.plan ?? null;
+}
+
+export function parsePlanChoice(v: unknown): PaidPlan | null {
+  return parsePaidPlan(v);
 }
 
 // The plan an account may subscribe to itself: the one agreed in a demo
 // (offered_plan, set by hand), or the one it paid for before, so a lapsed
 // customer can start again. Null until then: a rep covers pricing first.
-export function openPlan(offered: string | null, lastPriceId: string | null, prices: PlanPrices): Plan | null {
+export function openPlan(offered: string | null, lastPriceId: string | null, prices: PlanPrices): PaidPlan | null {
   return parsePlanChoice(offered) ?? planForPrice(lastPriceId, prices);
 }
 

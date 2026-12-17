@@ -88,13 +88,18 @@ export default function TermsPage() {
       <h2>Subscriptions and payments</h2>
       <p>
         New accounts start with a 30-day free trial, with no card needed. When
-        it ends, the Google Analytics dashboard and the UTM Builder stay free,
-        and the rest opens again with a subscription.
+        it ends, the account is locked until it has a plan; its data is kept.
+        VizionIQ has three plans: Essentials and Pro, each billed monthly or
+        yearly (a yearly plan costs ten months), and Managed, priced for each
+        customer. What each plan includes is shown in the app and on our
+        pricing page. We open a plan after a demo, and you pay either through
+        the app or by invoice.
       </p>
       <p>
-        VizionIQ is a paid service, billed monthly in advance by our payment
-        provider, Stripe, until the account owner cancels. A cancellation takes
-        effect at the end of the paid month. If a payment fails and isn&rsquo;t
+        VizionIQ is a paid service, billed in advance for each month or year,
+        by our payment provider, Stripe, or by invoice, until the account owner
+        cancels. A cancellation takes effect at the end of the paid month or
+        year, and a yearly plan isn&rsquo;t refunded for the months left. If a payment fails and isn&rsquo;t
         fixed within 7 days, or the subscription ends, the account is paused:
         nothing can be changed, nightly data syncs and the daily email stop and
         client portal links show the report as paused. We keep the account&rsquo;s

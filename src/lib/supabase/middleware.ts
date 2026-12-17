@@ -5,8 +5,7 @@ import { lockedGate, BILLING_PATH, LOCKED_MESSAGE } from "@/lib/billing";
 import { accessForSessionUser } from "@/lib/billing-store";
 import { homeRedirect } from "@/lib/home-redirect";
 import { needsWelcome, WELCOME_DONE_COOKIE, WELCOME_NEXT_COOKIE, WELCOME_NEXT_SECONDS } from "@/lib/welcome";
-import { trialGate } from "@/lib/trial-gate";
-import { trialExcludedLabel } from "@/lib/trial";
+import { tierGate } from "@/lib/tier-gate";
 
 // Paths that an unauthenticated visitor is allowed to reach. "/" is the
 // public marketing landing page (the ad destination); "/blog" is the public,
@@ -188,7 +187,7 @@ export async function updateSession(request: NextRequest) {
   // An account whose subscription has ended (lib/billing.ts): its pages go to
   // Billing and its API writes are refused, until the owner pays. Nothing is
   // gated while billing is off (no STRIPE_SECRET_KEY, or before the migration).
-  // Accounts on the free trial, or the free plan after it, are the next check's.
+  // What each plan opens (the trial, Essentials) is the next check's.
   if (user && !isPublicPath(pathname)) {
     const gate = lockedGate(request.method, pathname);
     if (gate && (await isLocked(user.id))) {
@@ -204,18 +203,21 @@ export async function updateSession(request: NextRequest) {
     }
   }
 
-  // A trial account opens only what its trial includes (lib/trial.ts): an API route answers 403, a page goes to
-  // /locked, which offers a demo. Public paths and portal reads are never a trial's to lock.
+  // An account opens only what its plan includes (lib/tiers.ts): an API route answers 403, a page goes to /locked,
+  // which shows the plans and offers a demo. Public paths and portal reads are never a plan's to lock.
   if (user && !isPublicPath(pathname) && !portalApiCall) {
-    const gate = await trialGate(user.id, user.created_at, pathname);
+    const gate = await tierGate(user.id, user.created_at, pathname);
     if (!gate.allowed) {
       if (pathname.startsWith("/api/")) {
         return NextResponse.json(
           {
-            error: gate.expired
-              ? "Your free trial has ended. Book a demo to open the full VizionIQ."
-              : "This isn't part of the free trial. Book a demo to open it.",
-            code: "trial_locked",
+            error:
+              gate.reason === "ended"
+                ? "Your free trial has ended. Pick a plan or book a demo to open VizionIQ again."
+                : gate.reason === "pro"
+                  ? `${gate.label ?? "This"} is part of the Pro plan.`
+                  : "This isn't part of the free trial. It opens with a plan.",
+            code: gate.reason === "pro" ? "plan_locked" : "trial_locked",
           },
           { status: 403 }
         );
@@ -223,8 +225,7 @@ export async function updateSession(request: NextRequest) {
       const url = request.nextUrl.clone();
       url.pathname = "/locked";
       url.search = "";
-      const excluded = trialExcludedLabel(pathname);
-      if (excluded) url.searchParams.set("f", excluded);
+      if (gate.label) url.searchParams.set("f", gate.label);
       return redirectKeepingSession(url);
     }
   }

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getAppUser } from "@/lib/team";
 import { getPlan } from "@/lib/google-accounts";
 import { accessOf, BillingSetupError, getBilling, syncSubscription } from "@/lib/billing-store";
-import { openPlan } from "@/lib/billing";
+import { openPlan, priceInfo } from "@/lib/billing";
 import { billingConfigured, planPrices, stripe } from "@/lib/stripe";
 import { rateLimit } from "@/lib/rate-limit";
 
@@ -15,7 +15,11 @@ export async function GET(request: Request) {
   const me = await getAppUser();
   if (!me) return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
   const canPay = me.role === "owner";
-  if (!billingConfigured()) return NextResponse.json({ configured: false, canPay, role: me.role });
+  // Without Stripe, plans are set by hand after a demo and paid by invoice: the page shows the plan and the plans.
+  if (!billingConfigured()) {
+    const plan = await getPlan(me.id).catch(() => "business" as const);
+    return NextResponse.json({ configured: false, canPay, role: me.role, plan });
+  }
   try {
     const sessionId = new URL(request.url).searchParams.get("session_id");
     if (sessionId && canPay && /^cs_[A-Za-z0-9_]{1,200}$/.test(sessionId) && rateLimit(`billing-sync:${me.id}`, 10, 60_000).allowed) {
@@ -41,7 +45,11 @@ export async function GET(request: Request) {
         hasCustomer: Boolean(account.customerId),
       },
       openPlan: openPlan(account?.offeredPlan ?? null, account?.priceId ?? null, prices),
-      plansReady: { business: Boolean(prices.business), agency: Boolean(prices.agency) },
+      plansReady: {
+        essentials: { month: Boolean(prices.essentials_month), year: Boolean(prices.essentials_year) },
+        pro: { month: Boolean(prices.pro_month), year: Boolean(prices.pro_year) },
+      },
+      interval: priceInfo(account?.priceId ?? null, prices)?.interval ?? null,
     });
   } catch (e) {
     if (e instanceof BillingSetupError) return NextResponse.json({ configured: false, canPay, role: me.role, error: e.message });

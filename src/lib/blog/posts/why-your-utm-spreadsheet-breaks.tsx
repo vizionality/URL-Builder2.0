@@ -112,7 +112,7 @@ function Content() {
         happens without you, every link is saved into a project you can actually
         search, and you can copy every URL at once or export the whole project to
         CSV. It is the spreadsheet you wanted before it turned on you, minus the
-        frozen file and the broken formulas. Free to start, no credit card, no
+        frozen file and the broken formulas. 30-day free trial, no credit card, no
         strings.
       </p>
       <BlogImage

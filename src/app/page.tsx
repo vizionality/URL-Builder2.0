@@ -65,11 +65,11 @@ export default function LandingPage() {
                 href="/sign-up"
                 className="inline-flex items-center gap-2 rounded-md bg-green-600 px-6 py-3 text-sm font-medium text-white hover:bg-green-700"
               >
-                Start building free
+                Start your free trial
                 <ArrowRight size={16} />
               </Link>
               <p className="mt-3 text-sm text-zinc-500">
-                Free to start · No credit card required
+                30-day free trial · No credit card required
               </p>
             </div>
           </div>
@@ -89,7 +89,7 @@ export default function LandingPage() {
               "Correct URL encoding, every time",
               "Consistent naming across your team",
               "Real GA4 data when you connect it",
-              "Free to start, no credit card",
+              "30-day free trial, no credit card",
             ].map((item) => (
               <li key={item} className="flex items-center gap-2">
                 <Check size={16} className="shrink-0 text-green-600" />
@@ -162,7 +162,7 @@ export default function LandingPage() {
               Ready to standardize your tracking?
             </h3>
             <p className="mt-2 text-sm text-zinc-600">
-              Create your free account and build your first UTM URL in minutes.
+              Start your 30-day free trial and build your first UTM URL in minutes.
             </p>
             <Link
               href="/sign-up"

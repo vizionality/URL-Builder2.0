@@ -49,7 +49,7 @@ export function AuthBrandPanel() {
             {[
               "Correct encoding, every time",
               "Shared naming for teams",
-              "Free · no credit card",
+              "30 days free · no credit card",
             ].map((item) => (
               <span
                 key={item}

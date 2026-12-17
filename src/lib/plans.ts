@@ -1,17 +1,42 @@
-// Plans: Trial (one client, one Google login, the GA4 dashboard and the UTM Builder for a month: lib/trial.ts),
-// Business (one client, one Google login) and Agency (unlimited).
-// Pure limits here; the user's plan is read server-side (getPlanInfo in lib/google-accounts.ts).
+// Plans, their limits and their prices. Pure and browser-safe; the account's plan is read on the server (getPlanInfo
+// in lib/google-accounts.ts). What each plan opens is in lib/tiers.ts.
+//
+// - trial: 30 days of Pro, minus the paid searches (lib/trial.ts). After it nothing is free: the account locks until it
+//   has a plan.
+// - essentials ($50 a month): the nonprofit core. One client.
+// - pro ($150 a month): everything. Three clients and a team.
+// - managed (custom, set by hand after a demo): everything, unlimited, run with the agency's strategists.
+// - business and agency: the plans from before the tiers, set by hand. Both keep everything they had (business: one
+//   client and no team; agency: unlimited).
 
-export type Plan = "trial" | "business" | "agency";
+export type Plan = "trial" | "essentials" | "pro" | "managed" | "business" | "agency";
+
+// The plans a customer can pay for in Stripe (managed is invoiced).
+export type PaidPlan = "essentials" | "pro";
+export type Interval = "month" | "year";
 
 export const PLAN_LIMITS: Record<Plan, { clients: number; googleAccounts: number }> = {
   trial: { clients: 1, googleAccounts: 1 },
+  essentials: { clients: 1, googleAccounts: 1 },
+  pro: { clients: 3, googleAccounts: 3 },
+  managed: { clients: Infinity, googleAccounts: Infinity },
   business: { clients: 1, googleAccounts: 1 },
   agency: { clients: Infinity, googleAccounts: Infinity },
 };
 
+const PLANS: Plan[] = ["trial", "essentials", "pro", "managed", "business", "agency"];
+
+// An unknown value is business, as it always was here: the plan before plans had names.
 export function parsePlan(v: unknown): Plan {
-  return v === "agency" ? "agency" : v === "trial" ? "trial" : "business";
+  return PLANS.includes(v as Plan) ? (v as Plan) : "business";
+}
+
+export function parsePaidPlan(v: unknown): PaidPlan | null {
+  return v === "essentials" || v === "pro" ? v : null;
+}
+
+export function parseInterval(v: unknown): Interval {
+  return v === "year" ? "year" : "month";
 }
 
 export function canAddClient(plan: Plan, clientCount: number): boolean {
@@ -23,3 +48,79 @@ export function canAddGoogleAccount(plan: Plan, emails: string[], email: string 
   if (email && emails.includes(email)) return true;
   return emails.length < PLAN_LIMITS[plan].googleAccounts;
 }
+
+// Whether the account may invite a team (the Team page).
+export function canHaveTeam(plan: Plan): boolean {
+  return plan === "pro" || plan === "managed" || plan === "agency";
+}
+
+// The plan's name as customers see it.
+export function planName(plan: Plan): string {
+  switch (plan) {
+    case "trial":
+      return "Free trial";
+    case "essentials":
+      return "Essentials";
+    case "pro":
+      return "Pro";
+    case "managed":
+      return "Managed";
+    case "business":
+      return "Business";
+    case "agency":
+      return "Agency";
+  }
+}
+
+// Prices in US dollars, as shown in the app. Stripe charges its own prices (STRIPE_PRICE_*), which must match. A year
+// is ten months: two months free.
+export const PLAN_PRICES: Record<PaidPlan, Record<Interval, number>> = {
+  essentials: { month: 50, year: 500 },
+  pro: { month: 150, year: 1500 },
+};
+
+export function priceLabel(plan: PaidPlan, interval: Interval): string {
+  return interval === "year" ? `$${PLAN_PRICES[plan].year.toLocaleString("en-US")} a year` : `$${PLAN_PRICES[plan].month} a month`;
+}
+
+// What each tier offers, for the plan cards (the locked page and Billing).
+export const TIERS: { id: PaidPlan | "managed"; name: string; blurb: string; features: string[] }[] = [
+  {
+    id: "essentials",
+    name: "Essentials",
+    blurb: "The nonprofit core, for one organization.",
+    features: [
+      "Google Analytics dashboard and Google Ads tab",
+      "Ad Grants Health and Search Terms",
+      "Campaign Plans",
+      "Donations and form submissions",
+      "Monthly reports and the daily email",
+      "UTM Builder and Ask VizionIQ",
+      "1 client",
+    ],
+  },
+  {
+    id: "pro",
+    name: "Pro",
+    blurb: "Everything in VizionIQ, for a small team.",
+    features: [
+      "Everything in Essentials",
+      "Audiences, Signals and Screener",
+      "Campaign Audit and Meta Ads",
+      "Content, Media Library and Impact Test",
+      "Competitor Ads and SEO checks",
+      "Attribution, and your team",
+      "Up to 3 clients",
+    ],
+  },
+  {
+    id: "managed",
+    name: "Managed",
+    blurb: "Everything, run with you by our team.",
+    features: [
+      "Everything in Pro, unlimited clients",
+      "A senior strategist on your account",
+      "Our team runs your ads, reporting and plans",
+    ],
+  },
+];

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { forbidUnless, getAppUser } from "@/lib/team";
 import { getPlan } from "@/lib/google-accounts";
+import { canHaveTeam } from "@/lib/plans";
 import { listClients } from "@/lib/clients";
 import { coversClients, parseMemberRole, type MemberRole } from "@/lib/roles";
 import { sameClients, type ActivityDetails } from "@/lib/activity";
@@ -51,7 +52,7 @@ export async function GET() {
     return NextResponse.json({ error: "Couldn't load the team. Has the team migration been run?" }, { status: 500 });
   }
   return NextResponse.json({
-    plan: await getPlan(a.me.id),
+    canHaveTeam: canHaveTeam(await getPlan(a.me.id)),
     members: (data ?? []).map((m) => ({
       id: m.id,
       email: m.email,
@@ -68,8 +69,8 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const a = await admin();
   if ("error" in a) return a.error;
-  if ((await getPlan(a.me.id)) !== "agency") {
-    return NextResponse.json({ error: "Team members are part of the Agency plan.", code: "plan_limit" }, { status: 403 });
+  if (!canHaveTeam(await getPlan(a.me.id))) {
+    return NextResponse.json({ error: "Team members are part of the Pro plan.", code: "plan_limit" }, { status: 403 });
   }
   const body = await req.json().catch(() => ({}));
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";

@@ -9,6 +9,8 @@ import {
   openPlan,
   parsePlanChoice,
   planForPrice,
+  priceFor,
+  priceInfo,
   shouldApply,
   statusLabel,
   subscriptionIdOfEvent,
@@ -63,19 +65,26 @@ describe("nextPastDueSince", () => {
 });
 
 describe("plans and prices", () => {
-  const prices = { business: "price_b", agency: "price_a" };
-  it("maps a price to its plan", () => {
-    expect(planForPrice("price_b", prices)).toBe("business");
-    expect(planForPrice("price_a", prices)).toBe("agency");
+  const prices = { essentials_month: "price_em", essentials_year: "price_ey", pro_month: "price_pm", pro_year: "price_py" };
+  it("maps each price to its plan and billing interval", () => {
+    expect(planForPrice("price_em", prices)).toBe("essentials");
+    expect(planForPrice("price_ey", prices)).toBe("essentials");
+    expect(planForPrice("price_pm", prices)).toBe("pro");
+    expect(priceInfo("price_py", prices)).toEqual({ plan: "pro", interval: "year" });
+    expect(priceInfo("price_em", prices)).toEqual({ plan: "essentials", interval: "month" });
     expect(planForPrice("price_x", prices)).toBeNull();
     expect(planForPrice(null, prices)).toBeNull();
-    expect(planForPrice("price_a", {})).toBeNull();
+    expect(planForPrice("price_pm", {})).toBeNull();
   });
-  it("accepts only the two plans", () => {
-    expect(parsePlanChoice("agency")).toBe("agency");
-    expect(parsePlanChoice("business")).toBe("business");
-    expect(parsePlanChoice("enterprise")).toBeNull();
-    expect(parsePlanChoice(undefined)).toBeNull();
+  it("finds the price for a plan and interval", () => {
+    expect(priceFor("pro", "year", prices)).toBe("price_py");
+    expect(priceFor("essentials", "month", prices)).toBe("price_em");
+    expect(priceFor("pro", "month", {})).toBeNull();
+  });
+  it("accepts only the two plans paid in the app", () => {
+    expect(parsePlanChoice("pro")).toBe("pro");
+    expect(parsePlanChoice("essentials")).toBe("essentials");
+    for (const v of ["managed", "agency", "business", "trial", undefined]) expect(parsePlanChoice(v)).toBeNull();
   });
 });
 
@@ -116,12 +125,12 @@ describe("billingRow", () => {
         id: "sub_1",
         customerId: "cus_1",
         status: "past_due",
-        priceId: "price_a",
+        priceId: "price_py",
         periodEnds: [1_800_000_000, 1_800_000_500],
         cancelAtPeriodEnd: true,
         trialEnd: null,
       },
-      { agency: "price_a" },
+      { pro_year: "price_py" },
       { status: "active", pastDueSince: null },
       NOW
     );
@@ -129,8 +138,8 @@ describe("billingRow", () => {
       stripe_customer_id: "cus_1",
       stripe_subscription_id: "sub_1",
       status: "past_due",
-      price_id: "price_a",
-      plan: "agency",
+      price_id: "price_py",
+      plan: "pro",
       current_period_end: new Date(1_800_000_500 * 1000).toISOString(),
       cancel_at_period_end: true,
       trial_end: null,
@@ -200,17 +209,18 @@ describe("statusLabel", () => {
 });
 
 describe("openPlan", () => {
-  const prices = { business: "price_b", agency: "price_a" };
+  const prices = { essentials_month: "price_em", essentials_year: "price_ey", pro_month: "price_pm", pro_year: "price_py" };
   it("opens nothing until a plan is agreed in a demo", () => {
     expect(openPlan(null, null, prices)).toBeNull();
     expect(openPlan("trial", null, prices)).toBeNull();
+    expect(openPlan("business", null, prices)).toBeNull();
   });
   it("opens the agreed plan, ahead of one paid for before", () => {
-    expect(openPlan("business", null, prices)).toBe("business");
-    expect(openPlan("agency", "price_b", prices)).toBe("agency");
+    expect(openPlan("essentials", null, prices)).toBe("essentials");
+    expect(openPlan("pro", "price_em", prices)).toBe("pro");
   });
-  it("lets a lapsed customer start the same plan again", () => {
-    expect(openPlan(null, "price_b", prices)).toBe("business");
+  it("lets a lapsed customer start the same plan again, either interval", () => {
+    expect(openPlan(null, "price_ey", prices)).toBe("essentials");
     expect(openPlan(null, "price_old", prices)).toBeNull();
   });
 });

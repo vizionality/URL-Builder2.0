@@ -2,7 +2,8 @@
 // unit-tested; components/OnboardingTour.tsx shows it.
 import { NAV_ITEMS, type NavItem, type NavSection } from "@/lib/nav";
 import { atLeast, type Role } from "@/lib/roles";
-import { trialNavOpen, type TrialState } from "@/lib/trial";
+import type { TrialState } from "@/lib/trial";
+import { navOpen, type Tier } from "@/lib/tiers";
 
 export type Placement = "top" | "bottom" | "right" | "left";
 
@@ -52,12 +53,14 @@ export function visibleNavItems(role: Role | null, nonprofit: boolean): NavItem[
   );
 }
 
-export function introSteps({ role, trial, nonprofit }: { role: Role; trial: TrialState | null; nonprofit: boolean }): TourStep[] {
+// `tier`: what the plan opens (lib/tiers.ts); without it, worked out from the trial (a paid plan opens everything).
+export function introSteps({ role, trial, nonprofit, tier: given }: { role: Role; trial: TrialState | null; nonprofit: boolean; tier?: Tier }): TourStep[] {
+  const tier: Tier = given ?? (trial ? (trial.expired ? "ended" : "trial") : "full");
   const nav = visibleNavItems(role, nonprofit);
   const pages = (section: NavSection): TourItem[] =>
     nav
       .filter((i) => i.section === section)
-      .map((i) => ({ label: i.label, text: PAGE_INTROS[i.href] ?? "", locked: trial !== null && !trialNavOpen(i.href, trial.expired) }));
+      .map((i) => ({ label: i.label, text: PAGE_INTROS[i.href] ?? "", locked: !navOpen(i.href, tier) }));
 
   const steps: TourStep[] = [
     {
@@ -97,10 +100,10 @@ export function introSteps({ role, trial, nonprofit }: { role: Role; trial: Tria
   if (trial) {
     steps.push({
       selector: inNav("trial"),
-      title: trial.expired ? "Your free plan" : "Your free trial",
+      title: trial.expired ? "Your free trial has ended" : "Your free trial",
       body: trial.expired
-        ? "The Google Analytics dashboard and the UTM Builder are free to keep using. Pages with a lock open with a plan: book a demo and we'll go through it with you."
-        : `You have ${trial.daysLeft} ${trial.daysLeft === 1 ? "day" : "days"} to try everything without a lock. After that, the Google Analytics dashboard and the UTM Builder stay free. Book a demo any time to keep the rest.`,
+        ? "Pick a plan to open VizionIQ again: everything you set up is still here. Or book a demo and we'll go through it with you."
+        : `You have ${trial.daysLeft} ${trial.daysLeft === 1 ? "day" : "days"} to try everything without a lock. After that, pick a plan to keep going: Essentials, Pro, or Managed with our team.`,
       placement: "right",
     });
   }
@@ -112,14 +115,14 @@ export function introSteps({ role, trial, nonprofit }: { role: Role; trial: Tria
       body: "Your team's admins connect the accounts, so there's nothing for you to set up. If a page is empty, ask them to connect it. You can replay this intro from your Account page.",
       placement: "right",
     });
-  } else if (trial?.expired) {
-    // Onboarding is locked on the free plan; connecting Google Analytics isn't.
+  } else if (tier === "ended") {
+    // Everything is locked until the account has a plan.
     steps.push({
-      selector: inNav("nav/integrations"),
-      title: "Start here: connect Google Analytics",
-      body: "The Dashboard fills in once Google Analytics is connected. You can replay this intro from your Account page.",
+      selector: inNav("trial"),
+      title: "Start here: pick a plan",
+      body: "See what each plan includes and open VizionIQ again. You can replay this intro from your Account page.",
       placement: "right",
-      action: { label: "Connect it", href: "/integrations/google-analytics" },
+      action: { label: "See the plans", href: "/locked" },
     });
   } else {
     steps.push({

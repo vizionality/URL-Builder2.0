@@ -11,7 +11,7 @@ import { ArrowRight, ClipboardCheck, FileText, HandHeart, HeartPulse, LayoutDash
 // cards, keyboard focus in them, or the Pause button) holds the rotation where it is. On small screens, where the panel
 // is hidden, it doesn't run; with reduced motion it doesn't either, and a button shows the other set instead.
 //
-// "Free to start" opens the sign-up page from sign-in. On sign-up and the welcome step, where people have already
+// "Free for 30 days" opens the sign-up page from sign-in. On sign-up and the welcome step, where people have already
 // started, it's a plain label.
 const SETS = [
   [
@@ -84,14 +84,14 @@ export function OfferingCards() {
                     {linksToSignUp ? (
                       <Link
                         href="/sign-up"
-                        aria-label={`Free to start: ${card.title}`}
+                        aria-label={`Free for 30 days: ${card.title}`}
                         className="ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-md bg-white px-3 py-1.5 text-xs font-semibold text-green-700 hover:bg-green-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                       >
-                        Free to start
+                        Free for 30 days
                         <ArrowRight size={13} aria-hidden />
                       </Link>
                     ) : (
-                      <span className="ml-auto shrink-0 text-xs font-semibold text-green-50">Free to start</span>
+                      <span className="ml-auto shrink-0 text-xs font-semibold text-green-50">Free for 30 days</span>
                     )}
                   </div>
                   <p className="mt-3 text-sm leading-relaxed text-green-50/85">

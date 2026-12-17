@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { getAppUser } from "@/lib/team";
 import { isJsonRequest } from "@/lib/request-guard";
 import { rateLimit } from "@/lib/rate-limit";
-import { isLiveStatus, openPlan, parsePlanChoice, trialDaysFor, BILLING_PATH } from "@/lib/billing";
+import { isLiveStatus, openPlan, parsePlanChoice, priceFor, trialDaysFor, BILLING_PATH } from "@/lib/billing";
+import { parseInterval, planName } from "@/lib/plans";
 import { BillingSetupError, ensureCustomer, getBilling } from "@/lib/billing-store";
 import { billingConfigured, planPrices, stripe } from "@/lib/stripe";
 import { absoluteUrl } from "@/lib/site";
@@ -19,11 +20,12 @@ export async function POST(request: Request) {
   if (!rateLimit(`billing-checkout:${me.id}`, 10, 60_000).allowed) {
     return NextResponse.json({ error: "Too many tries. Wait a minute." }, { status: 429 });
   }
-  const body = (await request.json().catch(() => null)) as { plan?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { plan?: unknown; interval?: unknown } | null;
   const plan = parsePlanChoice(body?.plan);
-  if (!plan) return NextResponse.json({ error: "Pick Business or Agency." }, { status: 400 });
-  const price = planPrices()[plan];
-  if (!price) return NextResponse.json({ error: `The ${plan} plan's price isn't set up yet.` }, { status: 503 });
+  if (!plan) return NextResponse.json({ error: "Pick Essentials or Pro." }, { status: 400 });
+  const interval = parseInterval(body?.interval);
+  const price = priceFor(plan, interval, planPrices());
+  if (!price) return NextResponse.json({ error: `${planName(plan)}'s ${interval === "year" ? "yearly" : "monthly"} price isn't set up yet.` }, { status: 503 });
   try {
     const account = await getBilling(me.id);
     if (isLiveStatus(account?.status)) {
