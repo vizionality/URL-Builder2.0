@@ -110,7 +110,7 @@ paths:
   `GET /api/ga4/widgets?ids=` (one report each, batched, only for widgets on the layout).
 - No property connected -> a connect-GA4 prompt, not sample data.
 - Pages: tabs under the header (`components/dashboard/DashboardTabs.tsx`): Google Analytics (/dashboard), AI
-  Overview, Bot Detection, Attribution, Google Ads, SEO Dashboard, Social Media, and a More menu for custom pages
+  Overview, Bot Detection, Attribution, Google Ads, Meta Ads, SEO Dashboard, Social Media, and a More menu for custom pages
   (/dashboard/p/[id]; names in the browser data key `dashboardPages`, synced per client like the other builder data;
   up to 20 per client; ids, keys and list changes in `lib/dashboard-pages.ts`, unit-tested). Analysts create, rename
   and delete them there (delete asks first). Each custom page is a Google Analytics page with cards of its own
@@ -135,6 +135,16 @@ paths:
   events; View post, Open in Content or in Social posts). Export (CSV) writes the posts. Without GA4 the posts still
   list. GA4 returns up to 100,000 rows a report: when the day by day report or the posts' results have more (its row
   count, `batchRunReportsWithMeta`), a notice says what leaves days out and to pick a shorter range (`cutNotice`).
+- Meta Ads (/dashboard/meta, after Google Ads; `components/dashboard/MetaAdsReport.tsx`): `GET /api/meta/report`
+  (any team member, not share links) reads the synced `meta_ads_campaign_daily` rows only (never Meta; 1,000 at a
+  time, up to 100,000), for one ad account or every linked account in one currency (`pickScope`, default: the
+  currency most accounts use). Scorecards with %Δ vs the previous period: spend, impressions, link clicks, link CTR,
+  cost per link click, then CPM, leads and cost per lead, or, when the range or the one before has purchases, leads,
+  purchases and ROAS (`metaScorecards`); a Day/Week/Month/Quarter trend with a metric picker; a sortable campaigns
+  table (objective as Meta's goal: Leads, Sales, Traffic, ...) and Export (campaigns CSV). CTR and CPC use link
+  clicks, as Ads Manager's link CTR and cost per link click do. Data starts at an account's first synced day; days
+  before it are left out and a previous period that reaches before it isn't compared. Sums, ratios, buckets,
+  sorting and formats live in `lib/meta-report.ts` (unit-tested). Not yet: Ask AI on its cards, the monthly report.
 - SEO Dashboard (/dashboard/seo): Google Search Console via the same Google OAuth connection (scope
   webmasters.readonly; older connections reconnect once). Each client's site is picked on Integrations and saved in
   `clients.gsc_site_url`. `GET /api/gsc/sites`, `POST /api/gsc/site`,
