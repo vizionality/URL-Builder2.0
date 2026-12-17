@@ -46,7 +46,7 @@ export function UnsubscribeConfirm({ token }: { token: string }) {
       <MailX className="h-6 w-6 text-green-600" />
       <h1 className="mt-3 text-lg font-semibold text-zinc-900">Stop the daily email?</h1>
       <p className="mt-1 text-sm text-zinc-500">
-        You&apos;ll stop getting UTMBuilder&apos;s daily email about drafts, alerts and connections to fix. Everything still shows in the app.
+        You&apos;ll stop getting VizionIQ&apos;s daily email about drafts, alerts and connections to fix. Everything still shows in the app.
       </p>
       {error && (
         <p role="alert" className="mt-3 text-sm text-red-600">

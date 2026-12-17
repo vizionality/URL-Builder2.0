@@ -215,8 +215,8 @@ describe("other sentences", () => {
     expect(say("clients.created", {})).toBe("Added the client Acme Co");
     expect(say("clients.created", {}, null)).toBe("Added a client");
     expect(say("clients.locked", {})).toBe("Locked the dashboards, so only admins can change their layout");
-    expect(say("clients.ads_images_on", {})).toBe("Let Claude see the ad account images (Google Ads and Meta) when it picks images for campaign plans");
-    expect(say("clients.ads_images_off", {})).toBe("Stopped Claude seeing the ad account images (Google Ads and Meta) when it picks images for campaign plans");
+    expect(say("clients.ads_images_on", {})).toBe("Let VizionIQ see the ad account images (Google Ads and Meta) when it picks images for campaign plans");
+    expect(say("clients.ads_images_off", {})).toBe("Stopped VizionIQ seeing the ad account images (Google Ads and Meta) when it picks images for campaign plans");
     expect(say("sharing.portal_link_created", { protected: true })).toBe("Created a client portal link with a password");
     expect(say("sharing.portal_link_created", { protected: false })).toBe("Created a client portal link");
     expect(say("sharing.portal_link_revoked", { createdAt: "2026-12-03T10:00:00Z" })).toBe("Turned off a client portal link made Dec 3, 2026");
@@ -249,7 +249,7 @@ describe("other sentences", () => {
     expect(say("reports.goals_saved", { month: "2026-12", goals: { leads: null, sessions: null, adsSpend: null, adsCpl: null }, currency: null })).toBe(
       "Cleared the monthly goals from December 2026"
     );
-    expect(say("reports.summary_written", { month: "2026-11" })).toBe("Had Claude write the November 2026 report summary");
+    expect(say("reports.summary_written", { month: "2026-11" })).toBe("Had VizionIQ write the November 2026 report summary");
     expect(say("reports.summary_edited", { month: "2026-11", first: true })).toBe("Wrote the November 2026 report summary");
     expect(say("reports.summary_edited", { month: "2026-11", first: false })).toBe("Edited the November 2026 report summary");
   });
@@ -287,18 +287,18 @@ describe("campaign plan sentences", () => {
 
   it("says when Claude drafted or imported a plan", () => {
     expect(say("plans.created", { title: "Spring 2027", copiedFrom: null, datesMoved: false, source: "claude", example: "Tax Free Week 2026" })).toBe(
-      'Had Claude draft the campaign plan "Spring 2027" in the format of "Tax Free Week 2026"'
+      'Had VizionIQ draft the campaign plan "Spring 2027" in the format of "Tax Free Week 2026"'
     );
     expect(say("plans.created", { title: "Spring 2027", copiedFrom: null, datesMoved: false, source: "claude", example: null })).toBe(
-      'Had Claude draft the campaign plan "Spring 2027"'
+      'Had VizionIQ draft the campaign plan "Spring 2027"'
     );
     expect(say("plans.created", { title: "Playsets", copiedFrom: null, datesMoved: false, source: "import", file: "Playsets.docx" })).toBe(
-      'Imported the campaign plan "Playsets" from "Playsets.docx" with Claude'
+      'Imported the campaign plan "Playsets" from "Playsets.docx" with VizionIQ'
     );
     expect(say("plans.created", { title: "Playsets", copiedFrom: null, datesMoved: false, source: "import", file: null })).toBe(
-      'Imported the campaign plan "Playsets" with Claude'
+      'Imported the campaign plan "Playsets" with VizionIQ'
     );
-    expect(say("content.facts_saved", {})).toBe("Saved the facts about the business that Claude may use");
+    expect(say("content.facts_saved", {})).toBe("Saved the facts about the business that VizionIQ may use");
   });
 
   it("says what went to the client and what they answered", () => {

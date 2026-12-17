@@ -140,7 +140,7 @@ function ProfileCard({ profile, setup, onSaved }: { profile: OrgProfile; setup: 
     <div id="profile" className="scroll-mt-6">
       <Card
         title="About the organization"
-        description="Pick every type that fits and mark the main one. A nonprofit gets the Google Ad Grants steps, and Claude suggests campaigns to suit in Campaign Plans."
+        description="Pick every type that fits and mark the main one. A nonprofit gets the Google Ad Grants steps, and VizionIQ suggests campaigns to suit in Campaign Plans."
       >
         {!setup && <p className="mb-3 text-sm text-zinc-600">An admin needs to run supabase/migrations/{PROFILE_MIGRATION} in Supabase to save this.</p>}
         <OrgProfileFields value={value} onChange={setValue} disabled={!canEdit || !setup} />

@@ -17,14 +17,14 @@ const MAX_TOKENS = 2000;
 const RATE_LIMIT = 10;
 
 function anthropicFailure(err: unknown): string {
-  if (err instanceof Anthropic.RateLimitError) return "Claude is busy right now. Try again in a minute.";
+  if (err instanceof Anthropic.RateLimitError) return "VizionIQ is busy right now. Try again in a minute.";
   if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) {
     console.error("Suggestions: Anthropic rejected the API key:", err.status);
     return "The server's AI key isn't working. An admin needs to check ANTHROPIC_API_KEY.";
   }
   if (err instanceof Anthropic.APIError) console.error("Suggestions: Anthropic error:", err.status, err.message.slice(0, 200));
   else console.error("Suggestions: request failed:", err instanceof Error ? err.message.slice(0, 200) : "unknown");
-  return "Claude couldn't suggest names right now. Try again shortly.";
+  return "VizionIQ couldn't suggest names right now. Try again shortly.";
 }
 
 // Campaign Creator: Claude suggests 3 to 5 snake_case initiative names for a
@@ -111,7 +111,7 @@ export async function POST(req: Request) {
     else console.error("Suggestions: couldn't record the cost:", err instanceof Error ? err.message.slice(0, 200) : "unknown");
   }
   if (refused) {
-    return NextResponse.json({ error: "Claude declined to suggest names for this one. Try describing the campaign another way." }, { status: 422 });
+    return NextResponse.json({ error: "VizionIQ declined to suggest names for this one. Try describing the campaign another way." }, { status: 422 });
   }
   return NextResponse.json({ suggestions });
 }

@@ -9,8 +9,8 @@
 // notes or editing), and both put the review's comments beside and under each
 // part and line (`notes`), never in print. The images Claude picked from the
 // Media Library show in their ad groups (their views from `PickViewsProvider`).
-import { createContext, useContext } from "react";
-import { ArrowDown, ArrowUp, CopyPlus, Pencil, Plus, Trash2 } from "lucide-react";
+import { createContext, useContext, useRef } from "react";
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, CopyPlus, Pencil, Plus, Trash2 } from "lucide-react";
 import {
   CharCounter,
   CopyButton,
@@ -366,7 +366,7 @@ export function PlanDocument({
           )}
           {plan.brief && (
             <details className="mt-3 rounded-lg border border-zinc-200 px-3 py-2">
-              <summary className="cursor-pointer text-sm font-medium text-zinc-700">Brief for Claude</summary>
+              <summary className="cursor-pointer text-sm font-medium text-zinc-700">Brief for VizionIQ</summary>
               <p className="mt-2 whitespace-pre-wrap text-sm text-zinc-700 wrap-anywhere">{plan.brief}</p>
             </details>
           )}
@@ -767,23 +767,44 @@ function GroupSection({
   );
 }
 
-// The images Claude picked for the group from the Media Library, with why
-// each fits; each takes comments.
+// The images picked for the group from the Media Library, with why each
+// fits; each takes comments. On screen a carousel that scrolls sideways (the
+// arrows move it a screenful at a time), in print a grid of 4 a row.
 function PickedImages({ picks }: { picks: ImagePick[] }) {
   const client = useContext(ClientContext);
   const shown = usePickViews();
+  const row = useRef<HTMLUListElement>(null);
   if (!picks.length) return null;
+  const scroll = (dir: 1 | -1) => row.current?.scrollBy({ left: dir * row.current.clientWidth * 0.9, behavior: "smooth" });
+  const arrow =
+    "flex h-8 w-8 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-600 shadow-sm hover:bg-zinc-50 hover:text-zinc-900";
   return (
     <div>
-      <p className={subhead}>{`From the Media Library (${picks.length})`}</p>
-      <ul className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4 print:grid-cols-4">
+      <div className="flex items-center justify-between gap-2">
+        <p className={subhead}>{`From the Media Library (${picks.length})`}</p>
+        {picks.length > 2 && (
+          <div className="flex gap-1.5 print:hidden">
+            <button type="button" onClick={() => scroll(-1)} className={arrow} aria-label="Previous images">
+              <ChevronLeft size={16} aria-hidden />
+            </button>
+            <button type="button" onClick={() => scroll(1)} className={arrow} aria-label="Next images">
+              <ChevronRight size={16} aria-hidden />
+            </button>
+          </div>
+        )}
+      </div>
+      <ul
+        ref={row}
+        aria-label="Picked images"
+        className="mt-2 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 print:grid print:grid-cols-4 print:overflow-visible print:pb-0"
+      >
         {picks.map((p, i) => (
           <NotedLine
             key={p.id}
             id={p.id}
             label={`picked image ${i + 1}, ${p.name}`}
-            className="break-inside-avoid"
-            wide="col-span-2 sm:col-span-4 print:col-span-1"
+            className="w-44 shrink-0 snap-start break-inside-avoid sm:w-52 print:w-auto"
+            wide="w-80! sm:w-96! print:w-auto!"
             head={
               <figure className="min-w-0 flex-1">
                 <div className="max-w-56">

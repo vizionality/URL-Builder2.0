@@ -18,14 +18,14 @@ const MAX_TOKENS = 2000;
 const RATE_LIMIT = 10;
 
 function anthropicFailure(err: unknown): string {
-  if (err instanceof Anthropic.RateLimitError) return "Claude is busy right now. Try again in a minute.";
+  if (err instanceof Anthropic.RateLimitError) return "VizionIQ is busy right now. Try again in a minute.";
   if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) {
     console.error("AI chart: Anthropic rejected the API key:", err.status);
     return "The server's AI key isn't working. An admin needs to check ANTHROPIC_API_KEY.";
   }
   if (err instanceof Anthropic.APIError) console.error("AI chart: Anthropic error:", err.status, err.message.slice(0, 200));
   else console.error("AI chart: request failed:", err instanceof Error ? err.message.slice(0, 200) : "unknown");
-  return "Claude couldn't pick a chart right now. Try again shortly.";
+  return "VizionIQ couldn't pick a chart right now. Try again shortly.";
 }
 
 // Ask AI for a chart (a dashboard's empty space): Claude picks a chart from the
@@ -103,7 +103,7 @@ export async function POST(req: Request) {
     if (err instanceof AiUsageSetupError) console.warn(err.message);
     else console.error("AI chart: couldn't record the cost:", err instanceof Error ? err.message.slice(0, 200) : "unknown");
   }
-  if (!answer) return NextResponse.json({ error: "Claude declined this one. Try describing the chart another way." }, { status: 422 });
+  if (!answer) return NextResponse.json({ error: "VizionIQ declined this one. Try describing the chart another way." }, { status: 422 });
   if (!answer.ok) return NextResponse.json({ error: answer.message, code: "cannot" }, { status: 422 });
   return NextResponse.json({ pick: answer.pick });
 }

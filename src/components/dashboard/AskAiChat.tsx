@@ -70,7 +70,7 @@ type Context = { metric: ExplainMetricId; period: Period; source: "dashboard" | 
 
 const inputClass =
   "rounded-md border border-zinc-200 bg-white px-2 py-1.5 text-sm text-zinc-900 focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500";
-const FAILED = "Claude couldn't answer right now. Try again shortly.";
+const FAILED = "VizionIQ couldn't answer right now. Try again shortly.";
 
 // What was typed in each card's chat (per page, so per client), kept while the
 // app is open: a click outside closes the chat, and that shouldn't lose it.

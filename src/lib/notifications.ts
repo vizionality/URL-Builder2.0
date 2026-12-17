@@ -603,10 +603,10 @@ function notes(digest: Digest): string[] {
   return [digest.unchecked.length ? uncheckedLine(digest.unchecked) : "", digest.leftOut.length ? leftOutLine(digest.leftOut) : ""].filter(Boolean);
 }
 
-const FOOTER = "You get this email because the daily email is on for you in UTMBuilder. It only comes on days something needs you.";
+const FOOTER = "You get this email because the daily email is on for you in VizionIQ. It only comes on days something needs you.";
 
 export function digestText(digest: Digest, links: DigestLinks): string {
-  const out: string[] = [`UTMBuilder daily email for ${longDate(links.today)}`, "", `${digestSummary(digest)}.`];
+  const out: string[] = [`VizionIQ daily email for ${longDate(links.today)}`, "", `${digestSummary(digest)}.`];
   for (const c of digest.clients) {
     const name = clip(c.client.name, 80);
     out.push("", "", name, "=".repeat(Math.min(name.length, 60)));
@@ -703,7 +703,7 @@ export function digestHtml(digest: Digest, links: DigestLinks, subject = digestS
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f4f4f5;"><tr><td align="center" style="padding:24px 12px;">`,
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background:#ffffff;border:1px solid ${LINE};border-radius:12px;font-family:${FONT};color:${INK};">`,
     `<tr><td style="padding:20px 24px;">`,
-    `<span style="display:inline-block;padding:5px 10px;border-radius:8px;background:${BRAND};color:#ffffff;font-size:14px;font-weight:700;">UTMBuilder</span>`,
+    `<span style="display:inline-block;padding:5px 10px;border-radius:8px;background:${BRAND};color:#ffffff;font-size:14px;font-weight:700;">VizionIQ</span>`,
     `<div style="margin-top:14px;font-size:13px;line-height:18px;color:${MUTED};">Daily email for ${escapeHtml(longDate(links.today))}</div>`,
     `<div style="margin-top:4px;font-size:19px;line-height:26px;font-weight:600;color:${INK};">${escapeHtml(digestSummary(digest))}</div>`,
     `</td></tr>`,

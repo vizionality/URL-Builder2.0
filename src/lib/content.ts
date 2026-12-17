@@ -1093,7 +1093,7 @@ export function draftsCsv(drafts: SavedDraft[], results?: Record<string, PostRes
       Link: d.linkUrl ?? "",
       utm_campaign: d.campaign ?? "",
       utm_content: d.utmContent,
-      "Pillars (Claude's read)": d.pillars.join(" | "),
+      "Pillars (VizionIQ's read)": d.pillars.join(" | "),
       "Created by": d.createdBy ?? "",
       Created: d.createdAt,
       "Updated by": d.updatedBy ?? "",

@@ -64,7 +64,7 @@ export default function PrivacyPage() {
       <p>
         Clients (names and websites), UTM links and Bulk Builder projects, UTM options, campaign names,
         campaign plans (their campaigns, budgets, keywords and ad text, the images picked for them from the
-        Media Library, team notes, the brief Claude writes from, who changed their status and when, and their launch steps: who ticked each one and when, notes
+        Media Library, team notes, the brief the AI writes from, who changed their status and when, and their launch steps: who ticked each one and when, notes
         and the steps your team adds), dashboard layouts and pages, monthly goals, bot filter
         rules, saved tests and scans, content drafts with their approval notes, brand voice settings and facts
         about each client&rsquo;s business, and images you upload to the Media Library. We store these in our database so your team sees the same thing, and your browser keeps a
@@ -194,7 +194,7 @@ export default function PrivacyPage() {
         only those names, IDs and websites. When an admin turns on the weekly watch for a client, the
         Service reads that client&rsquo;s competitors this way once a week on its own, and keeps the ads that
         are new since the read before (for the alerts and the daily email) until the next read. To suggest competitors, the Service lists a client&rsquo;s top
-        Google Ads search terms of the last 30 days (or, without any, asks Claude for likely searches from the
+        Google Ads search terms of the last 30 days (or, without any, asks the AI for likely searches from the
         client&rsquo;s name, website, sector and its homepage&rsquo;s title and description) for your team to
         edit; only when someone clicks Find who advertises are those searches, up to 5, and the area they
         type or pick from the places the client&rsquo;s Google Ads campaigns target sent to SearchApi, which runs them on Google and returns the ads shown. Nothing else about you,
@@ -332,9 +332,9 @@ export default function PrivacyPage() {
         <li>Google Ads data is copied into our database every night so reports load quickly.</li>
         <li>
           Images from your Google Ads accounts are resized and cached by our hosting provider for up to 31
-          days. When Claude picks a campaign plan&rsquo;s images from them, our server makes small copies to
+          days. When the AI picks a campaign plan&rsquo;s images from them, our server makes small copies to
           send, keeps those only in memory for a short while, and saves with the plan just which images were
-          picked, their names and Claude&rsquo;s reasons, until the plan is deleted.
+          picked, their names and the AI&rsquo;s reasons, until the plan is deleted.
         </li>
         <li>
           Our database is encrypted at rest, the tables that hold Google data can be read only by our
@@ -354,7 +354,7 @@ export default function PrivacyPage() {
         <li>
           To provide the features above: to the service providers that run the Service for us (see{" "}
           <a href="#sharing">How we share information</a>), to Anthropic when someone on your team asks an
-          AI question, asks for a report summary or asks Claude to pick a campaign plan&rsquo;s images from
+          AI question, asks for a report summary or asks the AI to pick a campaign plan&rsquo;s images from
           a client&rsquo;s Google Ads images (only once an admin has allowed that for the client), to Resend
           to send the daily email, and to the people you share a client portal link or a campaign plan review
           link with.
@@ -386,7 +386,7 @@ export default function PrivacyPage() {
 
       <h2 id="ai">AI features</h2>
       <p>
-        Some features use Claude, an AI model made by Anthropic. We send Anthropic only what a feature
+        Some features use VizionIQ&rsquo;s AI, which runs on an AI model made by Anthropic. We send Anthropic only what a feature
         needs, and only when someone on your team uses it:
       </p>
       <ul>
@@ -401,8 +401,8 @@ export default function PrivacyPage() {
           <strong>Campaign plans</strong>: the plan, the brief your team writes for it, the client&rsquo;s
           name, website, organization type and sector, the names of its GA4 audiences and Google Ads
           audience lists (names only, never their numbers), brand voice settings and facts about its business, and the past plan you pick for
-          Claude to follow. To import a Word document, your browser reads the file and sends only its text:
-          we save the plan made from it, not the document. When someone asks Claude to pick the plan&rsquo;s
+          the AI to follow. To import a Word document, your browser reads the file and sends only its text:
+          we save the plan made from it, not the document. When someone asks the AI to pick the plan&rsquo;s
           images, it also gets small copies of the images uploaded to the client&rsquo;s Media Library, with
           their names, sizes, channels, campaigns and statuses, and, only if an admin has allowed it for that
           client, small copies of the images in the client&rsquo;s linked Google Ads accounts, with their
@@ -425,7 +425,7 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Ask AI for a chart</strong> in an empty space on a dashboard: only the chart you describe
-          and the list of charts and metrics the dashboard offers. No numbers: the chart Claude picks is drawn
+          and the list of charts and metrics the dashboard offers. No numbers: the chart the AI picks is drawn
           from Google Analytics by the Service.
         </li>
         <li>

@@ -36,14 +36,14 @@ const RATE_LIMIT = 10;
 const NDJSON = { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store" };
 
 function anthropicFailure(err: unknown): string {
-  if (err instanceof Anthropic.RateLimitError) return "Claude is busy right now. Try again in a minute.";
+  if (err instanceof Anthropic.RateLimitError) return "VizionIQ is busy right now. Try again in a minute.";
   if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) {
     console.error("Content: Anthropic rejected the API key:", err.status);
     return "The server's AI key isn't working. An admin needs to check ANTHROPIC_API_KEY.";
   }
   if (err instanceof Anthropic.APIError) console.error("Content: Anthropic error:", err.status, err.message.slice(0, 200));
   else console.error("Content: drafts failed:", err instanceof Error ? err.message.slice(0, 200) : "unknown");
-  return "Claude couldn't write drafts right now. Try again shortly.";
+  return "VizionIQ couldn't write drafts right now. Try again shortly.";
 }
 
 // Claude writes 1 to 3 drafts of a LinkedIn or Facebook post in the client's
@@ -188,7 +188,7 @@ export async function POST(req: Request) {
         return deliver(finished, await save({ drafts: finished, status: "ok", model: partial?.model || MODEL, usage }));
       }
       if (usage) await save({ drafts: [], status: "cut", model: partial?.model || MODEL, usage });
-      send({ type: "error", error: outOfTime ? "Claude took too long to finish a draft. Try again, or ask for fewer drafts." : anthropicFailure(err) });
+      send({ type: "error", error: outOfTime ? "VizionIQ took too long to finish a draft. Try again, or ask for fewer drafts." : anthropicFailure(err) });
       return;
     } finally {
       clearTimeout(timer);
@@ -202,8 +202,8 @@ export async function POST(req: Request) {
     const drafts = draftsIn(text);
     const status: GenerationRow["status"] = message.stop_reason === "refusal" ? "refused" : drafts.length ? "ok" : "cut";
     const saved = await save({ drafts: status === "ok" ? drafts : [], status, model: message.model || MODEL, usage: message.usage });
-    if (status === "refused") return send({ type: "error", error: "Claude declined to write this one. Try another topic or wording." });
-    if (status === "cut") return send({ type: "error", error: "Claude ran out of room before finishing a draft. Try again." });
+    if (status === "refused") return send({ type: "error", error: "VizionIQ declined to write this one. Try another topic or wording." });
+    if (status === "cut") return send({ type: "error", error: "VizionIQ ran out of room before finishing a draft. Try again." });
     await deliver(drafts, saved);
   })()
     .catch((err) => send({ type: "error", error: anthropicFailure(err) }))

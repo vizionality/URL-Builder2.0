@@ -68,7 +68,7 @@ export function CustomerQuestions({ topic, onAdd }: { topic: string; onAdd: (que
                 }}
                 className="rounded-md bg-green-600 px-3 py-1 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
               >
-                Add {ticked.length} for Claude
+                Add {ticked.length} for VizionIQ
               </button>
               <button type="button" onClick={() => setFound(null)} className="text-zinc-500 hover:underline">Cancel</button>
             </div>

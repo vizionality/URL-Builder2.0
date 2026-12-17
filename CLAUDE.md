@@ -26,7 +26,11 @@ Standing rules from the owner, for every session:
   done or parked.
 
 ## Shared layout (match the mockups)
-- Left sidebar: green logo block "UTMBuilder", subtitle "Campaign Tracker".
+- Left sidebar: green logo block "VizionIQ" (the letter V), subtitle "Campaign Tracker". The app, its welcome page and
+  the daily email are VizionIQ; the public marketing site and blog still say UTMBuilder (`SITE_NAME`).
+- The app's AI is called VizionIQ in everything people see (buttons, messages, the Activity log, exports); never name
+  the model. The privacy policy says "VizionIQ's AI, which runs on an AI model made by Anthropic". Code and specs may
+  still say Claude.
   Nav items with lucide-react icons (`lib/nav.ts`) in sections (`NAV_SECTIONS`, `navSections`; unit-tested), in
   order: under small headings, Reporting (Dashboard, Audiences, Reports, Signals, Screener), Plan
   and build (UTM Builder, Campaign Plans, Content, Media Library, Impact Test, Competitor Ads) and Paid ads (Search Terms, Ad Grants

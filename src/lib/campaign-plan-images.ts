@@ -33,6 +33,16 @@ const FIELD_CHARS = 300;
 
 // ---------- Which ad groups ----------
 
+// The most images a group of this campaign type takes, as the platforms allow
+// (checked December 2026): Google Performance Max asset groups and Demand Gen
+// image ads 20, responsive display ads 15; Microsoft Ads Performance Max and
+// Audience ads 16; Meta and LinkedIn carousels and flexible ads 10; Other 10.
+export function maxImagesFor(c: Pick<PlanCampaign, "platform" | "type">): number {
+  if (c.platform === "google") return c.type === "display" ? 15 : 20;
+  if (c.platform === "microsoft") return 16;
+  return 10;
+}
+
 // A campaign type whose ads carry images.
 export function takesImages(c: Pick<PlanCampaign, "platform" | "type">): boolean {
   return typeSpec(c.platform, c.type).groupFields.includes("images");
@@ -231,6 +241,7 @@ function groupLines(plan: Plan, c: PlanCampaign, g: PlanGroup, n: number): strin
   const spec = typeSpec(c.platform, c.type);
   const label = spec.groupLabel.toLowerCase();
   const lines = [`Ad group ${n}: the ${label} ${quoted(g.name || `${spec.groupLabel} ${c.groups.indexOf(g) + 1}`)} in the campaign ${quoted(c.name || "(no name)")} (${typeLabel(c.platform, c.type)})`];
+  lines.push(`  Images to pick: ${maxImagesFor(c)} (the most this campaign type takes)`);
   const d = campaignDates(c, plan);
   lines.push(`  Runs: ${d.start || d.end ? `${d.start ?? "open"} to ${d.end ?? "open"}` : "dates not set"}`);
   const add = (label: string, value: string) => {
@@ -257,7 +268,7 @@ export function pickTask(o: { plan: Plan; groups: { campaign: PlanCampaign; grou
     "- What it promotes: its focus, offer and audience, and the images the plan asks for.",
     "- Where it runs: the platform, and an image shape it shows well.",
     "",
-    `Pick up to ${MAX_PICKS} images for each ad group, the best first, and none rather than one that doesn't fit. The same image may suit several ad groups. For each, say why it fits in a short phrase (${WHY_ASK} characters or fewer, plain text).`,
+    `For each ad group, pick the number of images it lists (the most its campaign type takes), the best first: fill it when there are that many that fit, fewer only when fewer fit, and never one that doesn't fit. The same image may suit several ad groups. For each, say why it fits in a short phrase (${WHY_ASK} characters or fewer, plain text).`,
     "",
     "The ad groups:",
     groups.join("\n\n"),
@@ -276,9 +287,10 @@ function whole(v: unknown): number | null {
 }
 
 // Claude's picks by ad group id: only images it was shown and ad groups it
-// was asked about, each image once, up to MAX_PICKS a group. An ad group it
+// was asked about, each image once, up to the group's most (`maxes`, in
+// groupIds order, else MAX_PICKS). An ad group it
 // left out isn't in the map, so it's asked again next time.
-export function picksFromClaude(raw: unknown, images: PlanImage[], groupIds: string[]): Map<string, ImagePick[]> {
+export function picksFromClaude(raw: unknown, images: PlanImage[], groupIds: string[], maxes: number[] = []): Map<string, ImagePick[]> {
   const out = new Map<string, ImagePick[]>();
   const list = isObj(raw) && Array.isArray(raw.groups) ? raw.groups : [];
   for (const entry of list) {
@@ -290,7 +302,7 @@ export function picksFromClaude(raw: unknown, images: PlanImage[], groupIds: str
     const picks: ImagePick[] = [];
     const refs = new Set<string>();
     for (const p of Array.isArray(entry.picks) ? entry.picks : []) {
-      if (picks.length >= MAX_PICKS) break;
+      if (picks.length >= Math.min(MAX_PICKS, maxes[n - 1] ?? MAX_PICKS)) break;
       if (!isObj(p)) continue;
       const k = whole(p.image);
       if (k === null || k < 1 || k > images.length) continue;

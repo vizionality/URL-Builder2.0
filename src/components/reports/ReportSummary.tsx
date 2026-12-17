@@ -88,7 +88,7 @@ export function PrintedSummary({ text }: { text: string }) {
 function byline(s: SavedSummary): string {
   const parts: string[] = [];
   if (s.generatedAt) {
-    parts.push(`Written by Claude on ${formatWhen(s.generatedAt)}${s.dataThrough ? ` from data through ${dayLabel(s.dataThrough)}` : ""}`);
+    parts.push(`Written by VizionIQ on ${formatWhen(s.generatedAt)}${s.dataThrough ? ` from data through ${dayLabel(s.dataThrough)}` : ""}`);
     if (s.editedAt) parts.push(`edited${s.editedBy ? ` by ${s.editedBy}` : ""} on ${formatWhen(s.editedAt)}`);
   } else {
     parts.push(`Written${s.editedBy ? ` by ${s.editedBy}` : ""} on ${formatWhen(s.editedAt ?? s.updatedAt)}`);
@@ -134,7 +134,7 @@ export function ReportSummary({ month, reportEnd }: { month: string; reportEnd: 
   const canWrite = canEdit && !!loaded?.configured && !overBudget;
 
   async function write() {
-    if (saved?.editedAt && !window.confirm("Claude's new summary replaces the edited one. Write a new one?")) return;
+    if (saved?.editedAt && !window.confirm("VizionIQ's new summary replaces the edited one. Write a new one?")) return;
     const ac = new AbortController();
     writing.current = ac;
     setBusy("write");
@@ -151,7 +151,7 @@ export function ReportSummary({ month, reportEnd }: { month: string; reportEnd: 
       if (!r.ok || !r.body) {
         const d = await r.json().catch(() => ({}));
         if (r.status === 409 && "summary" in d) setSaved((d.summary ?? null) as SavedSummary | null);
-        setError(typeof d.error === "string" ? d.error : "Claude couldn't write the summary. Try again.");
+        setError(typeof d.error === "string" ? d.error : "VizionIQ couldn't write the summary. Try again.");
         return;
       }
       await readJsonLines(r.body, (o) => {
@@ -163,7 +163,7 @@ export function ReportSummary({ month, reportEnd }: { month: string; reportEnd: 
           setLoaded((l) => (l ? { ...l, summary: o.summary as SavedSummary, usage: (o.usage as Usage | null) ?? l.usage } : l));
         } else if (o.type === "error") {
           ended = true;
-          setError(typeof o.error === "string" ? o.error : "Claude couldn't write the summary. Try again.");
+          setError(typeof o.error === "string" ? o.error : "VizionIQ couldn't write the summary. Try again.");
           if (o.code === "conflict") fetchSummary(month).then(setLoaded, () => {});
         }
       });
@@ -293,7 +293,7 @@ export function ReportSummary({ month, reportEnd }: { month: string; reportEnd: 
     ) : (
       <div className="flex items-center gap-2 py-4 text-zinc-500">
         <Loader2 size={16} className="animate-spin" />
-        <span className="text-sm">Claude is reading the month&apos;s numbers…</span>
+        <span className="text-sm">VizionIQ is reading the month&apos;s numbers…</span>
       </div>
     );
   } else if (saved) {
@@ -313,7 +313,7 @@ export function ReportSummary({ month, reportEnd }: { month: string; reportEnd: 
     body = (
       <p className="text-sm text-zinc-500">
         {canEdit
-          ? `No summary for ${name} yet. Claude can write one from this report's numbers in under a minute, and you can edit it before you send it. Or write your own.`
+          ? `No summary for ${name} yet. VizionIQ can write one from this report's numbers in under a minute, and you can edit it before you send it. Or write your own.`
           : `No summary for ${name} yet.`}
       </p>
     );
@@ -358,7 +358,7 @@ export function ReportSummary({ month, reportEnd }: { month: string; reportEnd: 
               {loaded.configured && (
                 <button type="button" onClick={write} disabled={!canWrite} className={saved ? secondaryButton : primaryButton}>
                   <Sparkles size={14} aria-hidden />
-                  {saved ? "Write a new one with Claude" : "Write with Claude"}
+                  {saved ? "Write a new one with VizionIQ" : "Write with VizionIQ"}
                 </button>
               )}
               {!saved && (
@@ -382,7 +382,7 @@ export function ReportSummary({ month, reportEnd }: { month: string; reportEnd: 
           )}
           {loaded && !loaded.configured && canEdit && (
             <p className="mt-4 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
-              Claude summaries aren&apos;t set up on the server yet. An admin needs to add ANTHROPIC_API_KEY. You can still write your own.
+              VizionIQ summaries aren&apos;t set up on the server yet. An admin needs to add ANTHROPIC_API_KEY. You can still write your own.
             </p>
           )}
           {loaded?.usage && (

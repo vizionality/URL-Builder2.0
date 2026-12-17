@@ -115,7 +115,7 @@ export function pickFrom(o: Record<string, unknown>, note: string | null): Chart
 // Claude's whole reply as what the dashboard shows.
 export function chartAnswer(text: string): ChartAnswer {
   const o = firstJsonObject(text);
-  if (!o) return { ok: false, message: "Claude's answer couldn't be read. Try asking another way." };
+  if (!o) return { ok: false, message: "VizionIQ's answer couldn't be read. Try asking another way." };
   const cannot = str(o.cannot).slice(0, 300);
   const pick = pickFrom(o, cannot || null);
   if (pick) return { ok: true, pick };

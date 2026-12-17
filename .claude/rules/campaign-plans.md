@@ -102,12 +102,15 @@ paths:
     a JPEG (sharp, in `lib/plan-image-files.ts`: an upload's thumbnail, else its file; a Google one only from Google's
     image host, a Meta one only from Meta's, no redirects, 5 seconds, 12 MB; the copies stay in memory, up to 300)
     after a line about it (`uploadLabel`, `googleLabel`, `metaLabel`: name, size, channel, campaign and status, or where it runs now, else whether it ran
-    in the last 90 days; never results). Claude picks up to 4 a group that fit when it runs (season, weather,
-    holidays) and what it promotes, or none, each with a reason (`pickTask`, `picksFromClaude`, `applyPicks` in
+    in the last 90 days; never results). Claude picks as many a group as its campaign type takes (`maxImagesFor`: Google
+    Performance Max and Demand Gen 20, Display 15, Microsoft Ads 16, Meta, LinkedIn and Other 10; `MAX_PICKS` 20 is
+    the most a group keeps), filling it when that many fit, fewer when fewer do, that fit when it runs (season,
+    weather, holidays) and what it promotes, each with a reason (12,288 output tokens a call) (`pickTask`, `picksFromClaude`, `applyPicks` in
     `lib/campaign-plan-images.ts`, unit-tested). The panel's Pick images runs after Write the copy, 12 groups at a
     time; 409 `no_images` when there's nothing to pick from.
-- Picked images (`components/campaign-plans/PickImages.tsx`): each group shows them under "From the Media Library"
-  (4 a row in print) with the reason, and notes for the team only (From Google Ads, From Meta, No longer in the Media
+- Picked images (`components/campaign-plans/PickImages.tsx`, `PickedImages` in `PlanDocument.tsx`): each group shows
+  them under "From the Media Library" in a carousel that scrolls sideways (arrows move it a screenful; an image with
+  its comments open widens; 4 a row in print) with the reason, and notes for the team only (From Google Ads, From Meta, No longer in the Media
   Library);
   its editor removes one or asks Claude to pick again (back to null); Flow counts them. `GET
   /api/campaign-plans/images?id=` (any team member) says where the browser finds each: an upload's signed thumbnail

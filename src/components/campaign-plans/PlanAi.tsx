@@ -301,7 +301,7 @@ export function useClaudePlanForm(enabled: boolean, plans: PlanListItem[]) {
       const r = await fetch(api(AI_PATH), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
       if (!r.ok || !r.body) {
         const d = (await r.json().catch(() => ({}))) as Record<string, unknown>;
-        return { ok: false, error: typeof d.error === "string" ? d.error : "Claude couldn't start the plan. Try again." };
+        return { ok: false, error: typeof d.error === "string" ? d.error : "VizionIQ couldn't start the plan. Try again." };
       }
       let result = null as Outcome | null;
       await readJsonLines(r.body, (o) => {
@@ -312,7 +312,7 @@ export function useClaudePlanForm(enabled: boolean, plans: PlanListItem[]) {
           onUsage(o.usage);
           result = { ok: true, id: o.plan.id };
         } else if (o.type === "error") {
-          result = { ok: false, error: typeof o.error === "string" && o.error ? o.error : "Claude couldn't write the plan. Try again." };
+          result = { ok: false, error: typeof o.error === "string" && o.error ? o.error : "VizionIQ couldn't write the plan. Try again." };
         }
       });
       return result ?? { ok: false, error: "The plan stopped part way. Check the plans list in a minute: it may still have saved." };
@@ -403,12 +403,12 @@ export function BriefFields({ form, plans }: { form: ClaudePlanForm; plans: Plan
             </label>
           ))}
         </div>
-        <p className="mt-1 text-xs text-zinc-500">None ticked: Claude suggests the ones that fit.</p>
+        <p className="mt-1 text-xs text-zinc-500">None ticked: VizionIQ suggests the ones that fit.</p>
       </fieldset>
       <Field id="brief-areas" label="Areas to target (optional)">
         <textarea id="brief-areas" value={b.areas} maxLength={L.areas} onChange={(e) => set({ areas: e.target.value })} rows={2} placeholder="30 miles around each showroom" className={textareaClass} />
       </Field>
-      <Field id="brief-pages" label="Landing pages (optional)" hint="One a line. Claude links only to pages you give it.">
+      <Field id="brief-pages" label="Landing pages (optional)" hint="One a line. VizionIQ links only to pages you give it.">
         <textarea id="brief-pages" value={b.pages} maxLength={L.pages} onChange={(e) => set({ pages: e.target.value })} rows={3} placeholder="https://" className={textareaClass} />
       </Field>
       <Field id="brief-notes" label="Anything else (optional)">
@@ -424,7 +424,7 @@ export function BriefFields({ form, plans }: { form: ClaudePlanForm; plans: Plan
         <CustomerQuestions topic={b.about} onAdd={(q, s) => set({ notes: questionsBlock(b.notes, q, s, L.notes) })} />
       </Field>
       {plans.length > 0 && (
-        <Field id="brief-example" label="Format to follow" hint="Claude follows its layout: how campaigns and ad groups are split and named, and how many ads and lines each gets. Never its facts.">
+        <Field id="brief-example" label="Format to follow" hint="VizionIQ follows its layout: how campaigns and ad groups are split and named, and how many ads and lines each gets. Never its facts.">
           <select id="brief-example" value={form.exampleId} onChange={(e) => form.setExampleId(e.target.value)} className={`${selectClass} w-full py-2`}>
             {plans.map((p) => (
               <option key={p.id} value={p.id}>
@@ -432,18 +432,18 @@ export function BriefFields({ form, plans }: { form: ClaudePlanForm; plans: Plan
                 {p.startDate || p.endDate ? ` (${dateRangeText(p.startDate, p.endDate)})` : ""}
               </option>
             ))}
-            <option value="">{"None: Claude's own layout"}</option>
+            <option value="">{"None: VizionIQ's own layout"}</option>
           </select>
         </Field>
       )}
-      <Field id="brief-title" label="Working title (optional)" hint="Empty: Claude names the plan.">
+      <Field id="brief-title" label="Working title (optional)" hint="Empty: VizionIQ names the plan.">
         <input id="brief-title" value={b.title} maxLength={TITLE_CHARS} onChange={(e) => set({ title: e.target.value })} placeholder="Tax Free Weekend 2027" className={inputClass} autoComplete="off" />
       </Field>
       {form.facts.state === "ready" && (
         <Field
           id="brief-facts"
           label="Facts about the business"
-          hint="Claude uses only these facts and the brief, and writes a [placeholder] where it needs one it wasn't given. Saved for this client: Content uses them too."
+          hint="VizionIQ uses only these facts and the brief, and writes a [placeholder] where it needs one it wasn't given. Saved for this client: Content uses them too."
         >
           <textarea
             id="brief-facts"
@@ -505,7 +505,7 @@ export function ImportFields({ form }: { form: ClaudePlanForm }) {
             {form.fileError}
           </p>
         )}
-        {form.doc.fileName && !form.reading && !form.fileError && <p className="mt-1 text-xs text-zinc-600">{`Read ${form.doc.fileName}. Check its text below: Claude imports what it says.`}</p>}
+        {form.doc.fileName && !form.reading && !form.fileError && <p className="mt-1 text-xs text-zinc-600">{`Read ${form.doc.fileName}. Check its text below: VizionIQ imports what it says.`}</p>}
       </Field>
       <Field id="import-text" label={form.doc.fileName ? "The document's text" : "Or paste the plan's text"}>
         <textarea
@@ -522,7 +522,7 @@ export function ImportFields({ form }: { form: ClaudePlanForm }) {
       </Field>
       <p className="text-xs text-zinc-500">
         {
-          "Claude copies the plan in as written: its campaigns and ad groups first, then each ad group's keywords and ads. It doesn't rewrite them; the checks flag anything over the platforms' limits. The file stays on this computer: only its text is sent."
+          "VizionIQ copies the plan in as written: its campaigns and ad groups first, then each ad group's keywords and ads. It doesn't rewrite them; the checks flag anything over the platforms' limits. The file stays on this computer: only its text is sent."
         }
       </p>
     </div>
@@ -534,7 +534,7 @@ export function OutlineProgress({ names, mode }: { names: string[]; mode: "claud
     <div className="rounded-lg border border-green-200 bg-green-50 px-3 py-2.5 text-sm text-zinc-800" role="status">
       <p className="flex items-center gap-2 font-medium">
         <Loader2 size={15} className="animate-spin text-green-700" aria-hidden />
-        {mode === "claude" ? "Claude is outlining the plan." : "Claude is reading the plan."} This takes up to a minute.
+        {mode === "claude" ? "VizionIQ is outlining the plan." : "VizionIQ is reading the plan."} This takes up to a minute.
       </p>
       {names.length > 0 && <p className="mt-1 text-xs text-zinc-600 wrap-anywhere">{`Campaigns so far: ${names.join(", ")}`}</p>}
     </div>
@@ -579,7 +579,7 @@ function pickOutcome(plan: Plan | null, job: PickJob): Partial<Run> {
   if (!plan) return { state: "failed", note: "Something went wrong. Try again." };
   const g = plan.campaigns.find((c) => c.id === job.campaignId)?.groups.find((x) => x.id === job.groupId);
   if (!g) return { state: "failed", note: "Someone removed it." };
-  if (g.picks === null) return { state: "empty", note: "Claude didn't answer for it this time. Pick again to try once more." };
+  if (g.picks === null) return { state: "empty", note: "VizionIQ didn't answer for it this time. Pick again to try once more." };
   if (!g.picks.length) return { state: "empty", note: "No image in the Media Library fits it." };
   return { state: "done", note: plural(g.picks.length, "image") };
 }
@@ -659,19 +659,19 @@ function GoogleImages({
     return (
       <p className="text-xs text-zinc-500">
         <button type="button" onClick={() => void change(false)} disabled={busy} className={link}>
-          {busy ? "Stopping…" : `Stop Claude seeing the ${platforms} images`}
+          {busy ? "Stopping…" : `Stop VizionIQ seeing the ${platforms} images`}
         </button>
         {failure}
       </p>
     );
   }
-  if (!isAdmin) return <p className="text-xs text-zinc-500">{`An admin can let Claude see the images in the client's ${platforms} ad accounts too.`}</p>;
+  if (!isAdmin) return <p className="text-xs text-zinc-500">{`An admin can let VizionIQ see the images in the client's ${platforms} ad accounts too.`}</p>;
   if (!asking) {
     return (
       <p className="text-xs text-zinc-500">
         {alone
-          ? `No images are uploaded to the Media Library yet. Claude can pick from the images in the client's ${platforms} ad accounts once you let it see them. `
-          : `Claude can also look at the images in the client's ${platforms} ad accounts. `}
+          ? `No images are uploaded to the Media Library yet. VizionIQ can pick from the images in the client's ${platforms} ad accounts once you let it see them. `
+          : `VizionIQ can also look at the images in the client's ${platforms} ad accounts. `}
         <button type="button" onClick={() => setAsking(true)} className={link}>
           {`Use ${platforms} images`}
         </button>
@@ -681,17 +681,17 @@ function GoogleImages({
   return (
     <div className="mt-2 space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950" role="group" aria-labelledby="google-images-ask">
       <p id="google-images-ask" className="font-medium">
-        {`Let Claude see this client's ${platforms} images?`}
+        {`Let VizionIQ see this client's ${platforms} images?`}
       </p>
       <p className="text-xs">
         {
-          `When it picks images for this client's plans, Claude gets small copies of the images in its linked ${platforms} ad accounts, with their names and sizes and whether each one runs in an ad now (for Google Ads, the campaign and ad group, or whether it ran lately), never their results. They go to Anthropic, which makes Claude; its terms don't let it train on them. Any admin can stop it here at any time.`
+          `When it picks images for this client's plans, VizionIQ gets small copies of the images in its linked ${platforms} ad accounts, with their names and sizes and whether each one runs in an ad now (for Google Ads, the campaign and ad group, or whether it ran lately), never their results. They go to Anthropic, which makes VizionIQ; its terms don't let it train on them. Any admin can stop it here at any time.`
         }
       </p>
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={() => void change(true)} disabled={busy} className={smallButton}>
           {busy ? <Loader2 size={13} className="animate-spin" aria-hidden /> : null}
-          Let Claude see them
+          Let VizionIQ see them
         </button>
         <button type="button" onClick={() => setAsking(false)} disabled={busy} className={smallButton}>
           Cancel
@@ -832,7 +832,7 @@ export function ClaudePanel({
           }
           if (isRecord(r.data.plan)) onPlan(r.data.plan);
           onUsage(r.data.usage);
-          mark(key, r.data.filled === true ? { state: "done" } : { state: "empty", note: "It already had its copy, or Claude found none for it." });
+          mark(key, r.data.filled === true ? { state: "done" } : { state: "empty", note: "It already had its copy, or VizionIQ found none for it." });
         }
       );
     }
@@ -902,7 +902,7 @@ export function ClaudePanel({
         onUsage(r.data.usage);
         const fixed = typeof r.data.fixed === "number" ? r.data.fixed : 0;
         const left = typeof r.data.left === "number" ? r.data.left : 0;
-        if (fixed === 0) return mark(s.key, { state: "empty", note: "Claude couldn't shorten these lines: shorten them by hand." });
+        if (fixed === 0) return mark(s.key, { state: "empty", note: "VizionIQ couldn't shorten these lines: shorten them by hand." });
         const op: PlanOp = g
           ? { op: "group.set", campaignId: c.id, id: g.id, value: r.data.value as PlanGroup, expected: g }
           : { op: "campaign.set", id: c.id, value: r.data.value as CampaignSettings, expected: campaignSettings(c) };
@@ -933,10 +933,10 @@ export function ClaudePanel({
     pickCount ? `${plural(pickCount, pickNoun)} ${pickCount === 1 ? "has" : "have"} no images from the Media Library yet` : "",
   ]);
   const from = session?.document
-    ? `From ${session.fileName ?? "the pasted text"}: Claude copies each one's text from it as written.`
+    ? `From ${session.fileName ?? "the pasted text"}: VizionIQ copies each one's text from it as written.`
     : plan.brief
       ? "From the plan's brief, the client's facts and brand voice."
-      : "From the plan as it is, the client's facts and brand voice. A brief in Edit details gives Claude more to go on.";
+      : "From the plan as it is, the client's facts and brand voice. A brief in Edit details gives VizionIQ more to go on.";
 
   return (
     <section className="rounded-xl border border-green-200 bg-green-50/40 p-4 shadow-sm print:hidden" aria-labelledby="claude-panel-title">
@@ -944,15 +944,15 @@ export function ClaudePanel({
         <Sparkles size={18} className="mt-0.5 shrink-0 text-green-700" aria-hidden />
         <div className="min-w-0 flex-1 space-y-1">
           <h2 id="claude-panel-title" className="text-sm font-semibold text-zinc-900">
-            Write with Claude
+            Write with VizionIQ
           </h2>
           {session?.cut && (
-            <p className="text-sm text-amber-800">{"Claude stopped before the end of the outline. Check for missing campaigns and add them before writing the copy."}</p>
+            <p className="text-sm text-amber-800">{"VizionIQ stopped before the end of the outline. Check for missing campaigns and add them before writing the copy."}</p>
           )}
           {needs && working === null && (
             <p className="text-sm text-zinc-700">
               {`${needs[0].toUpperCase()}${needs.slice(1)}.`}
-              {jobs.length > 0 && " Check the campaigns, ad groups and budgets first: Claude writes the copy for them as they are."}
+              {jobs.length > 0 && " Check the campaigns, ad groups and budgets first: VizionIQ writes the copy for them as they are."}
             </p>
           )}
           {jobs.length > 0 && working === null && (
@@ -977,7 +977,7 @@ export function ClaudePanel({
                   <button type="button" onClick={() => setPasting(true)} className="font-medium text-green-700 hover:underline">
                     paste its text
                   </button>
-                  {", so Claude copies its text instead."}
+                  {", so VizionIQ copies its text instead."}
                   {reading && <Loader2 size={12} className="ml-1 inline animate-spin" aria-hidden />}
                 </p>
               )}
@@ -986,7 +986,7 @@ export function ClaudePanel({
           {picks.length > 0 && working === null && (
             <>
               <p className="text-xs text-zinc-500">
-                {`${jobs.length ? "After the copy, " : ""}Claude picks up to ${MAX_PICKS} images for each ${pickNoun} that fit when it runs (the season, the weather, any holidays) and what it promotes, or none. ${sourcesText(images, googleOn)}`}
+                {`${jobs.length ? "After the copy, " : ""}VizionIQ picks as many images for each ${pickNoun} as its campaign type takes (up to ${MAX_PICKS}) that fit when it runs (the season, the weather, any holidays) and what it promotes, or none. ${sourcesText(images, googleOn)}`}
               </p>
               <GoogleImages images={images} isAdmin={isAdmin} onImages={onImages} />
             </>
@@ -1000,7 +1000,7 @@ export function ClaudePanel({
           )}
         </div>
         {working === null && (
-          <button type="button" onClick={() => setHidden(true)} className={iconButton} aria-label="Hide Write with Claude" title="Hide">
+          <button type="button" onClick={() => setHidden(true)} className={iconButton} aria-label="Hide Write with VizionIQ" title="Hide">
             <X size={16} aria-hidden />
           </button>
         )}
@@ -1053,7 +1053,7 @@ export function ClaudePanel({
           )}
           {over.length > 0 && (
             <button type="button" onClick={() => void shortenLines()} className={jobs.length > 0 || picks.length > 0 ? secondaryButton : primaryButton}>
-              {`Shorten ${overLines === 1 ? "it" : "them"} with Claude`}
+              {`Shorten ${overLines === 1 ? "it" : "them"} with VizionIQ`}
             </button>
           )}
         </div>
@@ -1064,10 +1064,10 @@ export function ClaudePanel({
           <Loader2 size={15} className="animate-spin text-green-700" aria-hidden />
           <span>
             {working === "copy"
-              ? "Claude is writing the copy, three at a time. Each takes up to a minute."
+              ? "VizionIQ is writing the copy, three at a time. Each takes up to a minute."
               : working === "pick"
-                ? `Claude is picking images from the Media Library, for up to ${PICK_GROUPS_PER_CALL} ${pickNoun}s at a time. Each batch takes up to a minute.`
-                : "Claude is shortening the lines."}
+                ? `VizionIQ is picking images from the Media Library, for up to ${PICK_GROUPS_PER_CALL} ${pickNoun}s at a time. Each batch takes up to a minute.`
+                : "VizionIQ is shortening the lines."}
           </span>
           <button
             type="button"
@@ -1173,12 +1173,12 @@ export function ClaudeTools({
     if (kind === "fix") {
       const fixed = typeof r.data.fixed === "number" ? r.data.fixed : 0;
       const left = typeof r.data.left === "number" ? r.data.left : 0;
-      if (fixed === 0) return setNote("Claude couldn't shorten these lines. Shorten them by hand.");
-      setNote(`Claude shortened ${plural(fixed, "line")}.${left ? ` ${plural(left, "line")} still over: shorten ${left === 1 ? "it" : "them"} by hand.` : ""} Check, then save.`);
+      if (fixed === 0) return setNote("VizionIQ couldn't shorten these lines. Shorten them by hand.");
+      setNote(`VizionIQ shortened ${plural(fixed, "line")}.${left ? ` ${plural(left, "line")} still over: shorten ${left === 1 ? "it" : "them"} by hand.` : ""} Check, then save.`);
     } else {
       setOpen(false);
       setInstruction("");
-      setNote("Claude rewrote it. Check it, then save.");
+      setNote("VizionIQ rewrote it. Check it, then save.");
     }
     onResult(r.data.value);
     setBefore({ value });
@@ -1188,7 +1188,7 @@ export function ClaudeTools({
     <div className="rounded-lg border border-green-200 bg-green-50/50 p-3">
       <div className="flex flex-wrap items-center gap-2">
         <Sparkles size={15} className="shrink-0 text-green-700" aria-hidden />
-        <span className="mr-auto text-sm font-medium text-zinc-800">Claude</span>
+        <span className="mr-auto text-sm font-medium text-zinc-800">VizionIQ</span>
         <button type="button" onClick={() => setOpen((o) => !o)} disabled={busy !== null} aria-expanded={open} aria-controls={inputId} className={smallButton}>
           Rewrite
         </button>
@@ -1204,18 +1204,18 @@ export function ClaudeTools({
             onClick={() => {
               onResult(before.value);
               setBefore(null);
-              setNote("Put back as it was before Claude's change.");
+              setNote("Put back as it was before VizionIQ's change.");
             }}
             className={smallButton}
           >
-            <RotateCcw size={13} aria-hidden /> {"Undo Claude's change"}
+            <RotateCcw size={13} aria-hidden /> {"Undo VizionIQ's change"}
           </button>
         )}
       </div>
       {open && (
         <div className="mt-2 space-y-2">
           <label htmlFor={inputId} className={labelClass}>
-            {`What should Claude change in ${what}?`}
+            {`What should VizionIQ change in ${what}?`}
           </label>
           <textarea
             id={inputId}
@@ -1239,7 +1239,7 @@ export function ClaudeTools({
       {busy && (
         <p className="mt-2 flex items-center gap-1.5 text-xs text-zinc-600" role="status">
           <Loader2 size={13} className="animate-spin" aria-hidden />
-          {busy === "rewrite" ? "Claude is rewriting it. This can take up to a minute." : "Claude is shortening the lines."}
+          {busy === "rewrite" ? "VizionIQ is rewriting it. This can take up to a minute." : "VizionIQ is shortening the lines."}
         </p>
       )}
       {note && !busy && (

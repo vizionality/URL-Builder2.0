@@ -395,8 +395,8 @@ const SENTENCES: { [A in ActivityAction]: (d: Details, ctx: Ctx) => string } = {
   "clients.created": (_d, c) => (c.client ? `Added the client ${c.client}` : "Added a client"),
   "clients.locked": () => "Locked the dashboards, so only admins can change their layout",
   "clients.unlocked": () => "Unlocked the dashboards",
-  "clients.ads_images_on": () => "Let Claude see the ad account images (Google Ads and Meta) when it picks images for campaign plans",
-  "clients.ads_images_off": () => "Stopped Claude seeing the ad account images (Google Ads and Meta) when it picks images for campaign plans",
+  "clients.ads_images_on": () => "Let VizionIQ see the ad account images (Google Ads and Meta) when it picks images for campaign plans",
+  "clients.ads_images_off": () => "Stopped VizionIQ seeing the ad account images (Google Ads and Meta) when it picks images for campaign plans",
   "clients.profile": (d) => {
     const types = Array.isArray(d.types) ? d.types.filter((t): t is string => typeof t === "string") : [];
     return `Set the organization type to ${types.length ? types.join(", ") : "none"}${str(d.sector) ? `, sector ${str(d.sector)}` : ""}`;
@@ -427,11 +427,11 @@ const SENTENCES: { [A in ActivityAction]: (d: Details, ctx: Ctx) => string } = {
     const month = monthText(d.month);
     return parts.length ? `Set the monthly goals from ${month}: ${parts.join(", ")}` : `Cleared the monthly goals from ${month}`;
   },
-  "reports.summary_written": (d) => `Had Claude write the ${monthText(d.month)} report summary`,
+  "reports.summary_written": (d) => `Had VizionIQ write the ${monthText(d.month)} report summary`,
   "reports.summary_edited": (d) => `${d.first === true ? "Wrote" : "Edited"} the ${monthText(d.month)} report summary`,
   "reports.summary_removed": (d) => `Removed the ${monthText(d.month)} report summary`,
   "content.voice_saved": () => "Saved the brand voice for Content",
-  "content.facts_saved": () => "Saved the facts about the business that Claude may use",
+  "content.facts_saved": () => "Saved the facts about the business that VizionIQ may use",
   "content.images_uploaded": (d) => {
     const names = strs(d.names);
     const n = count(d.count, names.length);
@@ -453,11 +453,11 @@ const SENTENCES: { [A in ActivityAction]: (d: Details, ctx: Ctx) => string } = {
   "plans.created": (d) => {
     if (d.source === "claude") {
       const example = str(d.example);
-      return `Had Claude draft ${planRef(d.title)}${example ? ` in the format of ${quote(example)}` : ""}`;
+      return `Had VizionIQ draft ${planRef(d.title)}${example ? ` in the format of ${quote(example)}` : ""}`;
     }
     if (d.source === "import") {
       const file = str(d.file);
-      return `Imported ${planRef(d.title)}${file ? ` from ${quote(file)}` : ""} with Claude`;
+      return `Imported ${planRef(d.title)}${file ? ` from ${quote(file)}` : ""} with VizionIQ`;
     }
     const from = str(d.copiedFrom);
     const copy = from ? ` from a copy of ${quote(from)}${d.datesMoved === true ? ", its dates moved a year later" : ""}` : "";

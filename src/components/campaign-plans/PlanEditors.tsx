@@ -410,11 +410,11 @@ export function DetailsSheet({ plan, claude = null, save, onClose }: { plan: Pla
       {(claude || draft.brief) && (
         <TextList
           id="d-brief"
-          label="Brief for Claude"
+          label="Brief for VizionIQ"
           value={draft.brief}
           onChange={(v) => set({ brief: v })}
           maxLength={BRIEF_CHARS}
-          hint="What Claude writes the copy and rewrites from: what's promoted, the offer, budget, areas and landing pages. For your team only: never printed, and never shown to the client."
+          hint="What VizionIQ writes the copy and rewrites from: what's promoted, the offer, budget, areas and landing pages. For your team only: never printed, and never shown to the client."
           rows={6}
         />
       )}
@@ -802,7 +802,7 @@ function PicksEditor({ picks, canAsk, onChange }: { picks: ImagePick[] | null; c
     <div>
       <p className={labelClass}>{`From the Media Library${picks?.length ? ` (${picks.length})` : ""}`}</p>
       {picks === null ? (
-        <p className="text-xs text-zinc-500">Write with Claude, above the plan, picks images for it from the Media Library.</p>
+        <p className="text-xs text-zinc-500">Write with VizionIQ, above the plan, picks images for it from the Media Library.</p>
       ) : picks.length === 0 ? (
         <p className="text-xs text-zinc-500">No images picked.</p>
       ) : (
@@ -831,7 +831,7 @@ function PicksEditor({ picks, canAsk, onChange }: { picks: ImagePick[] | null; c
       )}
       {picks !== null && canAsk && (
         <button type="button" onClick={() => onChange(null)} className="mt-2 text-xs font-medium text-green-700 hover:underline">
-          Ask Claude to pick again
+          Ask VizionIQ to pick again
         </button>
       )}
     </div>

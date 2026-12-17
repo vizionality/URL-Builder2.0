@@ -145,7 +145,7 @@ export function savedNote(o: {
       : o.edits
         ? `Every change saves as you make it. The client sees ${o.edits === 1 ? "the change" : `the ${o.edits} changes`} since version ${o.sentVersion} once you send ${next}.`
         : "Every change saves as you make it.";
-  return `${head} ${rest}${o.claudeWriting ? " Claude is still writing: each part saves as it finishes." : ""}`;
+  return `${head} ${rest}${o.claudeWriting ? " VizionIQ is still writing: each part saves as it finishes." : ""}`;
 }
 
 // "garage-door-plan.csv"

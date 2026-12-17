@@ -477,7 +477,7 @@ describe("draftsCsv", () => {
     expect(row.Platform).toBe("LinkedIn");
     expect(row.Post).toBe(`Hi\n${tagged}`);
     expect(row["Tagged link"]).toBe(tagged);
-    expect(row["Pillars (Claude's read)"]).toBe("Outcome-led | No jargon");
+    expect(row["Pillars (VizionIQ's read)"]).toBe("Outcome-led | No jargon");
     expect(row).toMatchObject({
       "Sent for approval by": "a@example.com",
       "Reviewed by": "b@example.com",

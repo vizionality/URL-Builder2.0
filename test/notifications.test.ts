@@ -475,7 +475,7 @@ describe("digestText and digestHtml", () => {
 
   it("writes a plain-text version with a link for each item", () => {
     const text = digestText(d, links);
-    expect(text).toContain("UTMBuilder daily email for Sunday, December 13");
+    expect(text).toContain("VizionIQ daily email for Sunday, December 13");
     expect(text).toContain("Waiting for your approval (8)");
     expect(text).toContain("- LinkedIn: Topic 0\n  Sent by writer@example.com on Dec 10\n  https://app.example.com/c/acme/content?draft=w0");
     expect(text).toContain("and 3 more: https://app.example.com/c/acme/content");

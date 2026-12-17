@@ -236,7 +236,7 @@ export function VoiceSheet({
         <ReadOnly voice={voice} />
       ) : (
         <div className="space-y-4">
-          <p className="text-sm text-zinc-600">Claude writes every draft in this voice, and the checklist checks drafts against it.</p>
+          <p className="text-sm text-zinc-600">VizionIQ writes every draft in this voice, and the checklist checks drafts against it.</p>
           <Field label={`Messaging pillars (up to ${L.pillars})`} htmlFor="voice-pillars" hint="The themes the brand always comes back to, e.g. Outcome-led, Pipeline-first, No jargon.">
             <ChipInput id="voice-pillars" values={form.pillars} onChange={(v) => set("pillars", v)} max={L.pillars} maxChars={L.pillarChars} placeholder="Add a pillar" />
           </Field>
@@ -251,10 +251,10 @@ export function VoiceSheet({
               placeholder="e.g. Confident and plain-spoken. Short sentences. Talks about results, not features."
             />
           </Field>
-          <Field label={`Words to avoid (up to ${L.avoid})`} htmlFor="voice-avoid" hint="Claude won't use them, and the checklist flags any that get into a draft.">
+          <Field label={`Words to avoid (up to ${L.avoid})`} htmlFor="voice-avoid" hint="VizionIQ won't use them, and the checklist flags any that get into a draft.">
             <ChipInput id="voice-avoid" values={form.avoid} onChange={(v) => set("avoid", v)} max={L.avoid} maxChars={L.avoidChars} placeholder="e.g. synergy" />
           </Field>
-          <Field label={`Hashtags (up to ${L.hashtags})`} htmlFor="voice-hashtags" hint="Claude picks the ones that fit each post.">
+          <Field label={`Hashtags (up to ${L.hashtags})`} htmlFor="voice-hashtags" hint="VizionIQ picks the ones that fit each post.">
             <ChipInput
               id="voice-hashtags"
               values={form.hashtags}
@@ -273,13 +273,13 @@ export function VoiceSheet({
               <input id="voice-headline" maxLength={L.authorHeadline} value={form.authorHeadline} onChange={(e) => set("authorHeadline", e.target.value)} className={inputClass} placeholder={`e.g. Founder at ${clientName}`} />
             </Field>
           </div>
-          <Field label="Sample post" htmlFor="voice-sample" hint={`A post the brand likes. Claude matches its voice, not its topic. ${form.samplePost.length.toLocaleString("en-US")} of ${L.samplePost.toLocaleString("en-US")} characters.`}>
+          <Field label="Sample post" htmlFor="voice-sample" hint={`A post the brand likes. VizionIQ matches its voice, not its topic. ${form.samplePost.length.toLocaleString("en-US")} of ${L.samplePost.toLocaleString("en-US")} characters.`}>
             <textarea id="voice-sample" rows={7} maxLength={L.samplePost} value={form.samplePost} onChange={(e) => set("samplePost", e.target.value)} className={inputClass} />
           </Field>
           <Field
             label="Facts about the business"
             htmlFor="voice-facts"
-            hint={`The only facts Claude may use, in posts and in campaign plans: anything else becomes a [placeholder] for you to fill in. ${form.facts.length.toLocaleString("en-US")} of ${L.facts.toLocaleString("en-US")} characters.`}
+            hint={`The only facts VizionIQ may use, in posts and in campaign plans: anything else becomes a [placeholder] for you to fill in. ${form.facts.length.toLocaleString("en-US")} of ${L.facts.toLocaleString("en-US")} characters.`}
           >
             <textarea
               id="voice-facts"

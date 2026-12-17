@@ -36,7 +36,7 @@ export function WelcomeStep({ method, userId }: { method: string; userId: string
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-lg bg-green-600 text-lg font-bold text-white">
           U
         </div>
-        <h1 className="mt-4 text-xl font-semibold text-zinc-900">Welcome to UTMBuilder</h1>
+        <h1 className="mt-4 text-xl font-semibold text-zinc-900">Welcome to VizionIQ</h1>
         <p className="mt-1 text-sm text-zinc-500">Your account is ready. Opening the app…</p>
       </div>
       <Loader2 className="mx-auto h-6 w-6 animate-spin text-green-600" aria-hidden="true" />
