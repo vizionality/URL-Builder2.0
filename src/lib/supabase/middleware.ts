@@ -3,6 +3,7 @@ import { createServerClient } from "@supabase/ssr";
 import { isCrossSiteWrite, isPortalRead } from "@/lib/request-guard";
 import { lockedGate, BILLING_PATH, LOCKED_MESSAGE } from "@/lib/billing";
 import { accessForSessionUser } from "@/lib/billing-store";
+import { homeRedirect } from "@/lib/home-redirect";
 import { needsWelcome, WELCOME_DONE_COOKIE, WELCOME_NEXT_COOKIE, WELCOME_NEXT_SECONDS } from "@/lib/welcome";
 import { trialGate } from "@/lib/trial-gate";
 import { trialExcludedLabel } from "@/lib/trial";
@@ -113,8 +114,8 @@ export async function updateSession(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Logged-out visitor trying to reach a protected app page -> send to
-  // sign-in, preserving where they were headed. (The public landing at "/"
-  // is reached directly, with no redirect, so ad params stay intact.)
+  // sign-in, preserving where they were headed. ("/" has its own
+  // rule below.)
   // Data reads from a client portal carry the link's token; the API route
   // checks it (only read-only routes accept it).
   const portalApiCall = isPortalRead(request.method, pathname, request.nextUrl.searchParams.has("share"));
@@ -144,6 +145,10 @@ export async function updateSession(request: NextRequest) {
     url.search = "";
     return redirectKeepingSession(url);
   }
+
+  // Signed out, the home address goes to VizionIQ's page on the agency site. Temporary (307), never permanent: a
+  // browser would remember a permanent one and keep sending a signed-in person there too.
+  if (!user && pathname === "/") return NextResponse.redirect(homeRedirect(request.nextUrl.searchParams));
 
   // A new account's first page load in the app goes to the welcome page once, which sends the sign-up
   // conversion from a public page (lib/welcome.ts). The page they were opening waits in a cookie, so it never

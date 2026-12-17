@@ -20,6 +20,9 @@ paths:
 <!-- Spec for Marketing site, tags and the onboarding tour, moved word for word from CLAUDE.md; loads when this code is read or edited. -->
 
 ## Marketing site (public)
+- The home address sends signed-out visitors to VizionIQ's page on the agency site (`homeRedirect`,
+  `lib/home-redirect.ts`, from the proxy; 307, with utm_ parameters and ad click IDs only) and signed-in ones to the
+  Dashboard, so nobody sees the home page below; its code is kept in case it comes back. It isn't in the sitemap.
 - Home (`app/page.tsx`: the live `HeroBuilder`, features in `components/marketing/FeatureSections.tsx`), landing
   pages for ad campaigns (`app/lp/*`: every claim must be true of the app today; `lp/nonprofit-reporting-dashboard`
   offers the free trial (`lib/trial.ts`) and a demo (`DEMO_URL`), with the agency site's screenshots in
