@@ -21,7 +21,7 @@ export const FORM_KIND_LABELS: Record<FormKind, string> = {
 };
 
 // The CRMs submissions come from.
-export const FORM_SOURCES = ["engagingnetworks"] as const;
+export const FORM_SOURCES = ["engagingnetworks", "everyaction"] as const;
 export type FormSource = (typeof FORM_SOURCES)[number];
 
 // One submission as a CRM reader hands it over (never a name, email or address).

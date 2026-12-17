@@ -44,6 +44,8 @@ const DESCRIPTIONS: Record<Platform, string> = {
     "Reads the client's Bloomerang gifts every night (donations, recurring and pledge payments). Bloomerang doesn't keep UTM fields, so gifts are grouped by their appeal, campaign or fund name.",
   engagingnetworks:
     "Reads the client's form submissions every night (petitions, messages and calls to officials, surveys, data capture forms, email sign-ups and e-cards), with the UTM fields Engaging Networks saves on each, for the Form submissions page. Engaging Networks keeps 31 days for this, so the first read reaches that far back.",
+  everyaction:
+    "Reads the client's online form submissions every night (petitions, advocacy, sign-ups, surveys and other forms; not contributions) for the Form submissions page. EveryAction prepares each export in the background, so new submissions can take until the next sync to show. The first read reaches back 90 days. The API key needs access to EveryAction's Changed Entity Export.",
 };
 
 function PlatformCard({ platform, status, isAdmin, reload }: { platform: Platform; status: Status; isAdmin: boolean; reload: () => void }) {
@@ -67,9 +69,34 @@ function PlatformCard({ platform, status, isAdmin, reload }: { platform: Platfor
         body: JSON.stringify(kind === "connect" ? { platform, apiKey: key, ...(info.needsLogin ? { login } : {}) } : { platform, action: "sync" }),
       }).then(readJson);
       setKey("");
-      const r = d.read as { seen: number; count: number; withUtm: number; truncated: boolean; utmColumns?: boolean };
+      const r = d.read as {
+        seen: number;
+        count: number;
+        withUtm: number;
+        truncated: boolean;
+        utmColumns?: boolean;
+        waiting?: boolean;
+        columns?: { found: Record<string, string>; utm: boolean; missing: string[] };
+      };
       const n = (v: number) => v.toLocaleString("en-US");
       const what = info.kind === "forms" ? "form submissions" : "donations";
+      const cols = r.columns;
+      const colText = cols
+        ? ` ${info.name}'s export: ${[
+            cols.found.formName ? `form names from ${cols.found.formName}` : "",
+            cols.found.date ? `dates from ${cols.found.date}` : "",
+            cols.found.formType ? `form types from ${cols.found.formType}` : "",
+          ]
+            .filter(Boolean)
+            .join(", ")}${cols.utm ? ", with UTM columns" : ", no UTM columns (submissions can't be matched to campaigns by UTM)"}.${
+            cols.missing.length ? ` It has no ${cols.missing.join(" or ")} column, so its submissions may not be read.` : ""
+          }`
+        : "";
+      if (r.waiting) {
+        setNote({ ok: true, text: `Connected. ${info.name} is preparing the export: it's collected at the next sync (tonight), or press Sync now in a few minutes.${colText}` });
+        reload();
+        return;
+      }
       setNote({
         ok: true,
         text: `Read ${n(r.seen)} records: ${n(r.count)} ${what} in the window${info.utms ? `, ${n(r.withUtm)} with UTM fields` : ""}.${
@@ -78,7 +105,7 @@ function PlatformCard({ platform, status, isAdmin, reload }: { platform: Platfor
             : info.utms && r.withUtm === 0 && r.count > 0
               ? ` None carry UTMs yet, so they can't be matched to campaigns: tag the ${info.kind === "forms" ? "page" : "donation page"} links.`
               : ""
-        }${r.truncated ? " There are more than the read takes at once; the rest come in the nightly syncs." : ""}`,
+        }${r.truncated ? " There are more than the read takes at once; the rest come in the nightly syncs." : ""}${colText}`,
       });
       reload();
     } catch (e) {
@@ -136,7 +163,7 @@ function PlatformCard({ platform, status, isAdmin, reload }: { platform: Platfor
   }
 
   const needsKey = !conn || conn.status === "reconnect";
-  const keyWord = info.kind === "forms" ? "private token" : "API key";
+  const keyWord = info.keyLabel ?? "API key";
   const linkOpen = link?.state === "active" || Boolean(newLink);
   return (
     <Card title={info.name}>
@@ -192,12 +219,12 @@ function PlatformCard({ platform, status, isAdmin, reload }: { platform: Platfor
               >
                 {info.needsLogin && (
                   <input
-                    type="email"
+                    type={info.loginKind === "name" ? "text" : "email"}
                     autoComplete="off"
                     value={login}
                     onChange={(e) => setLogin(e.target.value)}
-                    placeholder={`${info.name} login email`}
-                    aria-label={`${info.name} login email`}
+                    placeholder={info.loginKind === "name" ? `${info.name} application name` : `${info.name} login email`}
+                    aria-label={info.loginKind === "name" ? `${info.name} application name` : `${info.name} login email`}
                     className={input}
                   />
                 )}

@@ -2,6 +2,7 @@
 paths:
   - "src/lib/form-submissions*.ts"
   - "src/lib/engaging-networks.ts"
+  - "src/lib/everyaction.ts"
   - "src/components/forms/**"
   - "src/app/**/form-submissions/**"
   - "src/app/api/form-submissions/**"
@@ -38,6 +39,23 @@ paths:
   says to turn them on under API Options). A row's ID is its supporter, page, code and time. Names, emails and
   addresses in the file are dropped as it's read. The service reaches back 31 days: the first read takes them all
   in one request, then each night the last 7 (`lib/donations-sync.ts`, the donations cron).
+- EveryAction (`lib/everyaction.ts`, read-only, from its API docs; migration `20270107_everyaction.sql` widens the
+  platform and source checks and adds `donation_connections.pending_job`): the application name (as the login,
+  `loginKind` name) and the API key (`<GUID>|1`), HTTP Basic to `https://api.securevan.com/v4`; the key needs
+  Changed Entity Export access, which EveryAction grants. Test and connect lists the export's fields (GET
+  `/changedEntityExportJobs/fields/ContactsOnlineForms`). A sync collects the job an earlier one started (`pending_job`:
+  its ID and window start, `pendingJob` / `setPendingJob`, read apart from the other columns so connections still load
+  before the migration), else starts one (POST `/changedEntityExportJobs`, resource ContactsOnlineForms, changed
+  since the last read less a day, at most 89 days back; `requestedFields` are the account's fields this reader knows,
+  `wantedFields`) and checks it up to 3 times, 5 seconds apart; a job not ready by then is collected at the next sync
+  (the first time, the status stays pending and Test and connect says so). Complete: the CSV files are downloaded from
+  the links it gives (https, without the key) and read by column name (`EA_COLUMNS`, compared without case or
+  punctuation: the export's names come from each account's API and aren't documented, so Test and connect reports
+  which columns it read for form name, date and form type, whether it has UTM columns and which it lacks,
+  `columnReport`). The form type (or name) gives the kind (`eaKind`; contribution, ticket, membership and payment
+  forms are left out); the supporter code is from the email, else the VAN ID; new when a new-contact column says so;
+  the source code is kept as the appeal code; times with no offset are read as UTC. Synced through the job's
+  `dateChangedTo`.
 - The page (`GET /api/form-submissions`, any team member, not share links, up to 5 years; days in UTC): tiles
   (submissions, supporters, new supporters) against the period before, cost per sign-up (when Google Ads or Meta
   is linked: `summarizeRoi` on `asRoiRows`, so the same matching as cost per donor; spend in the currency most of
@@ -52,4 +70,4 @@ paths:
   turns the email into a supporter code. Activity `sources.forms_imported`.
 - Monthly goals (`goals.md`): form submissions and new supporters from forms, for nonprofits.
 - Monthly Report (`reports.md`): a Form submissions section for nonprofits.
-- Not yet (backlog): Engaging Networks donations, and more CRMs.
+- Not yet (backlog): Engaging Networks donations, more CRMs (Action Network, Salesforce, Neon).

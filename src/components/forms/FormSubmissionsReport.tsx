@@ -113,13 +113,13 @@ export function FormSubmissionsReport() {
     body = (
       <Card title="No form submissions here yet">
         <p className="mb-3 text-sm text-zinc-600">
-          Connect the client&apos;s Engaging Networks account to see its petitions, sign-ups and other forms. No names, emails or addresses are kept.
+          Connect the client&apos;s Engaging Networks or EveryAction account to see its petitions, sign-ups and other forms. No names, emails or addresses are kept.
         </p>
         <Link
           href={to("/integrations/donations")}
           className="inline-flex items-center gap-2 rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700"
         >
-          Connect Engaging Networks
+          Connect a CRM
         </Link>
       </Card>
     );

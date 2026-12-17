@@ -82,7 +82,10 @@ stored, how it splits into PRs):
    forms, sign-ups, e-cards) read nightly with the client's private token, the Form submissions page and cost per
    sign-up; built for more CRMs (a shared form kind). Untested against a live account. Part 2 (Dec 18): monthly
    goals (form submissions, new supporters), the monthly Report section and importing older history from an
-   export file. Next: Engaging Networks donations, more CRMs (EveryAction, Action Network, Salesforce, Neon).
+   export file. EveryAction (Dec 18): online form submissions from its Changed Entity Export,
+   collected across syncs; its export column names are matched by name and reported at Test and connect, as
+   they're not documented. Untested against a live account. Next: Engaging Networks donations, more CRMs
+   (Action Network, Salesforce, Neon).
    Givebutter or Donorbox can send donations into Bloomerang: count each once.
 4. Meta paid spend, read-only like Google Ads (LinkedIn later), so paid social shows beside the results. Part 1
    built (December 2026): connect Meta (Facebook Login for Business with ads_read and ads_management, used read-only, token encrypted) and pick each

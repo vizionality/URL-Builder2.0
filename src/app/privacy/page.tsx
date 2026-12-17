@@ -180,6 +180,15 @@ export default function PrivacyPage() {
         summary&rsquo;s text sent to the AI.
       </p>
 
+      <p>
+        The same goes for a client&rsquo;s EveryAction account: with the API key and application name the
+        client gets from EveryAction (stored encrypted), we read its online form submissions (not
+        contributions) from EveryAction&rsquo;s export, keep the same details for each, and drop names, emails
+        and addresses as the file is read. Each supporter&rsquo;s email, or without one EveryAction&rsquo;s
+        supporter ID, becomes the one-way code. We only read; an admin can disconnect it at any time, which
+        deletes the key.
+      </p>
+
       <h3>Visitors to your clients&rsquo; websites</h3>
       <p>
         If you add our attribution snippet to a website, it records visits and conversions for that

@@ -374,3 +374,31 @@ export async function claimKeyRequest(id: string): Promise<boolean> {
 export async function releaseKeyRequest(id: string): Promise<void> {
   checkLinks((await createAdminClient().from("donation_key_requests").update({ used_at: null }).eq("id", id)).error);
 }
+
+// ---------- An export job a connection is waiting on (EveryAction) ----------
+
+// "<job id>|<window start, ISO>", or null. Null too before the migration that
+// adds the column (20270107_everyaction.sql) runs.
+export async function pendingJob(ownerId: string, clientId: string, platform: Platform): Promise<{ id: string; from: string } | null> {
+  const { data, error } = await createAdminClient()
+    .from("donation_connections")
+    .select("pending_job")
+    .eq("owner_id", ownerId)
+    .eq("client_id", clientId)
+    .eq("platform", platform)
+    .maybeSingle();
+  if (error) return null;
+  const v = (data as { pending_job?: string | null } | null)?.pending_job ?? null;
+  const i = v ? v.indexOf("|") : -1;
+  return v && i > 0 ? { id: v.slice(0, i), from: v.slice(i + 1) } : null;
+}
+
+export async function setPendingJob(ownerId: string, clientId: string, platform: Platform, job: { id: string; from: string } | null): Promise<void> {
+  const { error } = await createAdminClient()
+    .from("donation_connections")
+    .update({ pending_job: job ? `${job.id}|${job.from}`.slice(0, 100) : null })
+    .eq("owner_id", ownerId)
+    .eq("client_id", clientId)
+    .eq("platform", platform);
+  check(error);
+}
