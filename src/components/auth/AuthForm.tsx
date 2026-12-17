@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { safeNextPath } from "@/lib/safe-redirect";
+import { TRIAL_DAYS } from "@/lib/trial";
 
 const inputClass =
   "w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500";
@@ -40,6 +41,18 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
   // Only a path on this app, so a crafted ?redirectedFrom can't send someone
   // who just signed in to another site.
   const redirectedFrom = safeNextPath(searchParams.get("redirectedFrom"));
+  // Someone opening a team invite joins that team, so they aren't offered a trial, and the link between the two pages
+  // keeps where they were going.
+  const isInvite = redirectedFrom.startsWith("/invite/");
+  const keepNext = searchParams.has("redirectedFrom") ? `?redirectedFrom=${encodeURIComponent(redirectedFrom)}` : "";
+  const heading = isSignUp ? (isInvite ? "Create your account" : "Start your free trial") : "Welcome back";
+  const intro = isSignUp
+    ? isInvite
+      ? "Sign up to join your team on VizionIQ."
+      : `All the reporting free for ${TRIAL_DAYS} days, no credit card. After that, the GA4 dashboard and the UTM Builder stay free.`
+    : isInvite
+      ? "Sign in to join your team on VizionIQ."
+      : "Sign in to your VizionIQ dashboard.";
 
   // Strip a one-time `error` param from the URL after capturing it into state,
   // so a stale error (e.g. from a replayed OAuth code) doesn't reappear on
@@ -121,15 +134,13 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
     <div className="w-full max-w-sm space-y-6">
       <div className="text-center">
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-lg bg-green-600 text-lg font-bold text-white">
-          U
+          V
         </div>
         <h1 className="mt-4 text-xl font-semibold text-zinc-900">
-          {isSignUp ? "Create your account" : "Welcome back"}
+          {heading}
         </h1>
         <p className="mt-1 text-sm text-zinc-500">
-          {isSignUp
-            ? "Sign up to start building UTM campaigns."
-            : "Sign in to your UTM Builder dashboard."}
+          {intro}
         </p>
       </div>
 
@@ -230,7 +241,9 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
           {loading
             ? "Please wait…"
             : isSignUp
-              ? "Sign up"
+              ? isInvite
+                ? "Create account"
+                : "Start free trial"
               : "Sign in"}
         </button>
       </form>
@@ -239,15 +252,15 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
         {isSignUp ? (
           <>
             Already have an account?{" "}
-            <Link href="/sign-in" className="font-medium text-green-700 hover:underline">
+            <Link href={`/sign-in${keepNext}`} className="font-medium text-green-700 hover:underline">
               Sign in
             </Link>
           </>
         ) : (
           <>
-            Don&apos;t have an account?{" "}
-            <Link href="/sign-up" className="font-medium text-green-700 hover:underline">
-              Sign up
+            New here?{" "}
+            <Link href={`/sign-up${keepNext}`} className="font-medium text-green-700 hover:underline">
+              {isInvite ? "Create your account" : "Start a free trial"}
             </Link>
           </>
         )}
