@@ -421,9 +421,9 @@ body {
   }
 }
 
-/* The sign-in panel's rotating features (components/auth/OfferingShowcase.tsx): the bar that fills over the current
-   one. Its end shows the next, so this length is how long each stays; none with reduced motion, so nothing rotates. In a
-   layer, so the showcase's pause classes win over it. */
+/* The sign-in panel's rotating cards (components/auth/OfferingCards.tsx): the bar that fills for the current
+   pair. Its end shows the next, so this length is how long each stays; none with reduced motion, so nothing rotates. In a
+   layer, so the cards' pause classes win over it. */
 @keyframes offering-timer {
   from {
     transform: scaleX(0);

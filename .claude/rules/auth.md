@@ -30,10 +30,10 @@ paths:
   that page; if the save fails, the `welcome_done` cookie (30 days) keeps the account from coming back to it. Email
   sign-in ends with a full page load (`window.location.assign`) so the proxy sees it; Google sign-in arrives through
   the OAuth callback's redirect. The proxy's redirects keep its refreshed session cookies (`redirectKeepingSession`).
-- Beside the sign-in, sign-up and welcome pages on large screens, `AuthBrandPanel` rotates through the app's most
-  valuable features (`components/auth/OfferingShowcase.tsx`: Cost per donor, Donations, Ad Grants, Dashboard, Reports),
-  7 seconds each, with the landing pages' sample screenshots. It holds while the pointer or keyboard focus is on it, has
-  a Pause button, and doesn't rotate with reduced motion. Every claim must be true of the app today.
+- Beside the sign-in, sign-up and welcome pages on large screens, `AuthBrandPanel` rotates through feature cards two at
+  a time (`components/auth/OfferingCards.tsx`: Reporting Dashboard and Campaign Audit, Cost per Donor and Donations, Ad
+  Grants Health and Monthly Reports), 7 seconds a pair. It holds while the pointer or keyboard focus is on them, has a
+  Pause button, and doesn't rotate with reduced motion. Every claim must be true of the app today.
 - Env: NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY.
 - Bot protection: Cloudflare Turnstile (@marsidev/react-turnstile) on the email sign-up and sign-in form
   (`components/auth/AuthForm.tsx`), token passed as `options.captchaToken`; submit stays disabled until a
