@@ -6,30 +6,46 @@ import { addDays, daysBetween, weekdayOf } from "@/lib/dates";
 import { formatMoney } from "@/lib/google-ads-report";
 import { bucketLabel } from "@/lib/report";
 
-export const GOAL_METRICS = ["leads", "sessions", "adsSpend", "adsCpl"] as const;
+export const GOAL_METRICS = ["leads", "sessions", "adsSpend", "adsCpl", "raised", "newDonors"] as const;
 export type GoalMetric = (typeof GOAL_METRICS)[number];
-export type GoalValues = Record<GoalMetric, number | null>;
+// The donation goals are optional: goals saved before them have none.
+export type DonationGoal = "raised" | "newDonors";
+export type GoalValues = Record<Exclude<GoalMetric, DonationGoal>, number | null> & Partial<Record<DonationGoal, number | null>>;
 
-export const NO_GOALS: GoalValues = { leads: null, sessions: null, adsSpend: null, adsCpl: null };
+export const NO_GOALS: GoalValues = { leads: null, sessions: null, adsSpend: null, adsCpl: null, raised: null, newDonors: null };
 
 // A saved row: the goals from `month` ("YYYY-MM") on.
 export type GoalRow = GoalValues & {
   month: string;
   // The currency of the money goals (the client's Google Ads accounts' when saved).
   currency: string | null;
+  // The raised goal's currency (most of the client's donations' when saved).
+  donationsCurrency?: string | null;
   updatedBy: string | null;
   updatedAt: string | null;
 };
 
-export const GOAL_INFO: Record<GoalMetric, { label: string; short: string; money: boolean; hint: string }> = {
-  leads: { label: "Leads", short: "Leads", money: false, hint: "GA4 key events in the month." },
-  sessions: { label: "Sessions", short: "Sessions", money: false, hint: "GA4 sessions in the month." },
-  adsSpend: { label: "Google Ads spend", short: "Ads spend", money: true, hint: "Spend in the client's Google Ads accounts in the month." },
+// Where each goal's numbers come from. Donation goals are for nonprofit clients.
+export type GoalSource = "ga4" | "ads" | "donations";
+
+export const GOAL_INFO: Record<GoalMetric, { label: string; short: string; money: boolean; hint: string; source: GoalSource }> = {
+  leads: { label: "Leads", short: "Leads", money: false, hint: "GA4 key events in the month.", source: "ga4" },
+  sessions: { label: "Sessions", short: "Sessions", money: false, hint: "GA4 sessions in the month.", source: "ga4" },
+  adsSpend: { label: "Google Ads spend", short: "Ads spend", money: true, hint: "Spend in the client's Google Ads accounts in the month.", source: "ads" },
   adsCpl: {
     label: "Google Ads cost per lead",
     short: "Cost per lead",
     money: true,
     hint: "Google Ads spend divided by Google Ads conversions. Lower is better.",
+    source: "ads",
+  },
+  raised: { label: "Donations raised", short: "Raised", money: true, hint: "What donors gave in the month (Donations, days in UTC).", source: "donations" },
+  newDonors: {
+    label: "New donors",
+    short: "New donors",
+    money: false,
+    hint: "Donors whose first donation to the organization came in the month.",
+    source: "donations",
   },
 };
 
@@ -107,7 +123,9 @@ export function goalsFor(rows: GoalRow[], month: string): GoalRow | null {
 }
 
 export function valuesOf(row: GoalRow | null): GoalValues {
-  return row ? { leads: row.leads, sessions: row.sessions, adsSpend: row.adsSpend, adsCpl: row.adsCpl } : { ...NO_GOALS };
+  return row
+    ? { leads: row.leads, sessions: row.sessions, adsSpend: row.adsSpend, adsCpl: row.adsCpl, raised: row.raised ?? null, newDonors: row.newDonors ?? null }
+    : { ...NO_GOALS };
 }
 
 // The goals that may be in effect "this month" when it's `month` in UTC:
@@ -332,6 +350,8 @@ export type GoalLine = {
   // Cost per lead's parts.
   spend?: number;
   conversions?: number;
+  // A money goal's own currency when it isn't the Google Ads one (raised).
+  currency?: string | null;
 };
 
 const TONE: Record<GoalStatus, Tone> = {
@@ -437,8 +457,10 @@ export function unavailableLine(metric: GoalMetric, target: number, note: string
 
 // What the client reads when a goal can't be measured (a portal link or a
 // printed report): a plain line in place of the team's setup steps.
+const SOURCE_DATA: Record<GoalSource, string> = { ga4: "Website traffic data", ads: "Google Ads data", donations: "Donation data" };
+
 export function clientGoalNote(l: Pick<GoalLine, "metric" | "reason">): string {
-  const what = GOAL_INFO[l.metric].money ? "Google Ads data" : "Website traffic data";
+  const what = SOURCE_DATA[GOAL_INFO[l.metric].source];
   switch (l.reason) {
     case "waiting":
       return `${what} isn't ready yet.`;
@@ -480,6 +502,21 @@ export type AdsDays = {
   conversions: Map<string, number>;
 };
 
+// Donations come in bursts (a campaign email, a giving day), so they pace at
+// the month's own rate against the weeks before, every day counting the same.
+export type DonationDays = {
+  // Days in UTC, complete through yesterday.
+  through: string;
+  // The first day with any donation: before it the client had none recorded.
+  historyFrom: string | null;
+  raised: Map<string, number>;
+  newDonors: Map<string, number>;
+  // The currency `raised` counts.
+  currency: string | null;
+};
+
+export const DONATION_PACE: Omit<PaceOptions, "historyFrom"> = { prior: 0, minWeekdayTotal: Number.POSITIVE_INFINITY };
+
 export const COUNT_PACE: Omit<PaceOptions, "historyFrom"> = { prior: 10, minWeekdayTotal: 280 };
 export const SPEND_PACE: Omit<PaceOptions, "historyFrom"> = { prior: 0, minWeekdayTotal: 0 };
 
@@ -490,7 +527,8 @@ export function goalLines(
   month: string,
   today: string,
   ga4: Ga4Days | Unavailable | null,
-  ads: AdsDays | Unavailable | null
+  ads: AdsDays | Unavailable | null,
+  donations: DonationDays | Unavailable | null = null
 ): GoalLine[] {
   const lines: GoalLine[] = [];
   const upcoming = firstDay(month) > today;
@@ -507,6 +545,16 @@ export function goalLines(
       else {
         const p = paceSeries(ga4[metric], month, ga4.through, { ...COUNT_PACE, historyFrom: ga4.historyFrom });
         lines.push(countLine(metric, target, p, ga4.through));
+      }
+      continue;
+    }
+    if (metric === "raised" || metric === "newDonors") {
+      if (!donations) lines.push(unavailableLine(metric, target, "Donations couldn't load.", "error"));
+      else if ("note" in donations) lines.push(unavailableLine(metric, target, donations.note, donations.reason));
+      else {
+        const p = paceSeries(donations[metric], month, donations.through, { ...DONATION_PACE, historyFrom: donations.historyFrom });
+        const line = countLine(metric, target, p, donations.through);
+        lines.push(metric === "raised" ? { ...line, currency: donations.currency } : line);
       }
       continue;
     }
@@ -570,7 +618,7 @@ export function goalText(
   month: string,
   currency: string | null
 ): { value: string; sub: string; detail: string; short: string } {
-  const fmt = (v: number) => formatGoal(l.metric, v, currency);
+  const fmt = (v: number) => formatGoal(l.metric, v, l.currency !== undefined ? l.currency : currency);
   const target = fmt(l.target);
   const goalWord = l.metric === "adsSpend" ? "budget" : l.metric === "adsCpl" ? "target per lead" : "goal";
   if (l.status === "upcoming") {
@@ -630,6 +678,8 @@ export type GoalsView = {
   // The money goals' currency.
   currency: string | null;
   lines: GoalLine[];
+  // A nonprofit client: the donation goals can be set.
+  nonprofit?: boolean;
 };
 
 // What the editor needs for a month: the goals in effect and the currency
@@ -642,4 +692,8 @@ export type GoalsEdit = {
   updatedBy: string | null;
   updatedAt: string | null;
   saveCurrency: string | null;
+  // The currency the raised goal saves in, and whether the client is a
+  // nonprofit (only nonprofits get the donation goals).
+  donationsCurrency?: string | null;
+  nonprofit?: boolean;
 };

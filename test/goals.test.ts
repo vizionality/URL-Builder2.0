@@ -113,8 +113,8 @@ describe("goalsFor", () => {
 
 describe("parseGoalInput", () => {
   it("keeps whole counts and rounds money to cents", () => {
-    const r = parseGoalInput({ month: DEC, leads: 120, sessions: null, adsSpend: 5000.456, adsCpl: 50 }, DEC);
-    expect(r).toEqual({ month: DEC, values: { leads: 120, sessions: null, adsSpend: 5000.46, adsCpl: 50 } });
+    const r = parseGoalInput({ month: DEC, leads: 120, sessions: null, adsSpend: 5000.456, adsCpl: 50, raised: 2500.456, newDonors: 40 }, DEC);
+    expect(r).toEqual({ month: DEC, values: { leads: 120, sessions: null, adsSpend: 5000.46, adsCpl: 50, raised: 2500.46, newDonors: 40 } });
   });
 
   it("treats missing goals as none", () => {
@@ -423,5 +423,40 @@ describe("words", () => {
     expect(statusLabel(countLine("leads", 100, pace({ projected: 50, early: true }), null))).toBe("Early estimate");
     expect(statusLabel(countLine("leads", 100, pace({ projected: 50 }), null))).toBe("Behind");
     expect(statusLabel(cplLine(50, pace({ actual: 80, early: true }), pace({ actual: 0 }), null))).toBe("No conversions yet");
+  });
+});
+
+describe("donation goals", () => {
+  const days = (entries: [string, number][]) => new Map(entries);
+  const donations = {
+    through: "2026-12-14",
+    historyFrom: "2026-10-01",
+    raised: days([["2026-12-01", 1000], ["2026-12-10", 2500]]),
+    newDonors: days([["2026-12-01", 4], ["2026-12-10", 6]]),
+    currency: "EUR",
+  };
+
+  it("paces raised and new donors from the stored donations, raised in its own currency", () => {
+    const lines = goalLines({ ...NO_GOALS, raised: 10000, newDonors: 30 }, "2026-12", "2026-12-15", null, null, donations);
+    expect(lines.map((l) => [l.metric, l.actual])).toEqual([
+      ["raised", 3500],
+      ["newDonors", 10],
+    ]);
+    expect(lines[0].currency).toBe("EUR");
+    expect(goalText(lines[0], "2026-12", "USD").value).toContain("3,500");
+    expect(goalText(lines[0], "2026-12", "USD").value).not.toContain("$");
+    expect(lines[1].currency).toBeUndefined();
+  });
+
+  it("says why a donation goal can't be tracked, in the client's words too", () => {
+    const [line] = goalLines({ ...NO_GOALS, newDonors: 30 }, "2026-12", "2026-12-15", null, null, { note: "Connect a donation platform.", reason: "setup" });
+    expect(line).toMatchObject({ status: "unavailable", note: "Connect a donation platform.", reason: "setup" });
+    expect(clientGoalNote(line)).toBe("Donation data isn't part of this report, so this goal isn't tracked here.");
+  });
+
+  it("keeps goals saved before donation goals working", () => {
+    const old = { leads: 10, sessions: null, adsSpend: null, adsCpl: null };
+    expect(hasGoals(old)).toBe(true);
+    expect(goalLines(old, "2027-02", "2026-12-15", null, null)).toHaveLength(1);
   });
 });

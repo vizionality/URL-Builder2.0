@@ -76,8 +76,8 @@ stored, how it splits into PRs):
    (no UTMs). Both untested against a live account: check the first Test and connect of each (Bloomerang's field
    names are from third-party clients). Cost per donor (Dec 18): Google Ads, Ad Grants and Meta spend against
    donations from their tagged ads, by channel and ad campaign, on the Donations page. On the monthly
-   Report (Dec 18) with cost per donor, nonprofit clients only. Next: match Bloomerang appeals to campaigns by
-   name, the webhook, Monthly goals and Ad Grants Health.
+   Report (Dec 18) with cost per donor, nonprofit clients only. Monthly goals for raised and new donors (Dec 18). Next:
+   match Bloomerang appeals to campaigns by name, the webhook and Ad Grants Health.
    Givebutter or Donorbox can send donations into Bloomerang: count each once.
 4. Meta paid spend, read-only like Google Ads (LinkedIn later), so paid social shows beside the results. Part 1
    built (December 2026): connect Meta (Facebook Login for Business with ads_read and ads_management, used read-only, token encrypted) and pick each

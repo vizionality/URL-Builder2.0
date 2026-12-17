@@ -97,5 +97,5 @@ paths:
 - Nightly: `/api/cron/donations` (vercel.json 10:45 UTC) reads each connection, least recently synced first, for
   about 45 seconds.
 - Not yet (backlog): matching Bloomerang appeals to campaigns by name, counting a gift once when a platform also
-  sends it into Bloomerang, the webhook, cost per donor in the page's Export,
-  Donations in Monthly goals and Ad Grants Health. On the monthly Report: see `reports.md`.
+  sends it into Bloomerang, the webhook, cost per donor in the page's Export and Ad
+  Grants Health. Monthly goals for raised and new donors: see `goals.md`. On the monthly Report: see `reports.md`.
