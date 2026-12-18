@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { cleanPlan } from "@/lib/campaign-plans";
-import { campaignRequests, createErrors, createdCampaignId, type MutateOperation } from "@/lib/campaign-plan-google-ads";
+import {
+  FIX_STRATEGIES,
+  biddingFixText,
+  campaignRequests,
+  createErrors,
+  createdCampaignId,
+  locationsFixText,
+  type MutateOperation,
+} from "@/lib/campaign-plan-google-ads";
+import { COUNTRY_NAMES, readBidding, readTargeting } from "@/lib/campaign-plan-settings";
 
 const plan = cleanPlan({
   title: "VizionIQ Search Q1",
@@ -180,6 +189,30 @@ describe("Create in Google Ads: what blocks a campaign", () => {
     expect(one({}, { ...opts, language: "xx" }).blockers).toEqual(["Pick its language."]);
   });
 
+  it("says which blockers the panel can fix on the spot", () => {
+    expect(one({}).fixes).toEqual([]);
+    expect(one({ locations: "Boston" }).fixes).toEqual(["locations"]);
+    expect(one({ bidding: "Target ROAS 400%", budget: null }).fixes).toEqual(["budget", "bidding"]);
+    expect(one({ bidding: "Target CPA" }).fixes).toEqual(["bidding"]);
+    expect(one({ name: "" }).fixes).toEqual([]);
+  });
+
+  it("writes fixes the plan reads back, and they unblock the campaign", () => {
+    expect(readBidding(biddingFixText("Maximize clicks", 4, "USD"))).toEqual({ strategy: "Maximize clicks", maxCpc: 4, target: null });
+    expect(readBidding(biddingFixText("Maximize clicks", 2.5, "EUR"))).toEqual({ strategy: "Maximize clicks", maxCpc: 2.5, target: null });
+    expect(readBidding(biddingFixText("Maximize clicks", null, "USD"))).toEqual({ strategy: "Maximize clicks", maxCpc: null, target: null });
+    expect(readBidding(biddingFixText("Maximize conversions", 9, "USD"))?.strategy).toBe("Maximize conversions");
+    expect(readBidding(biddingFixText("Target CPA", 35, "USD"))).toEqual({ strategy: "Target CPA", maxCpc: null, target: 35 });
+    expect(readBidding(biddingFixText("Target CPA", 35, "GBP"))).toEqual({ strategy: "Target CPA", maxCpc: null, target: 35 });
+    expect(FIX_STRATEGIES).toHaveLength(3);
+    // Every country the picker offers is one the plan reads, alone or together.
+    for (const name of COUNTRY_NAMES) expect(readTargeting(locationsFixText([name]))?.countries.map((c) => c.name)).toEqual([name]);
+    expect(readTargeting(locationsFixText(COUNTRY_NAMES))?.countries).toHaveLength(COUNTRY_NAMES.length);
+    const fixed = one({ locations: locationsFixText(["United States", "Canada"]), bidding: biddingFixText("Target CPA", 30, "USD"), budget: 15 });
+    expect(fixed.blockers).toEqual([]);
+    expect(fixed.body).not.toBeNull();
+  });
+
   it("sets Maximize conversions and Target CPA", () => {
     const conv = one({ bidding: "Maximize conversions" }).body?.mutateOperations ?? [];
     expect(created(conv, "campaignOperation")[0]).toMatchObject({ maximizeConversions: {} });
@@ -225,7 +258,47 @@ describe("Create in Google Ads: Google's answer", () => {
         ],
       },
     };
-    expect(createErrors(body, ["The budget", "Dashboards: RSA"])).toEqual(['Dashboards: RSA: Too long. ("A very long headline over the limit")', "Something else."]);
+    expect(createErrors(body, ["The budget", "Dashboards: RSA"])).toEqual(['Dashboards: RSA: Too long: "A very long headline over the limit".', "Something else."]);
     expect(createErrors({}, [])).toEqual([]);
+  });
+
+  it("says it in plain words", () => {
+    const at = (index: number, ...rest: { fieldName: string; index?: number }[]) => ({
+      fieldPathElements: [{ fieldName: "mutate_operations", index }, ...rest],
+    });
+    const body = {
+      error: {
+        details: [
+          {
+            errors: [
+              {
+                errorCode: { stringLengthError: "TOO_LONG" },
+                message: "Too long.",
+                trigger: { stringValue: "Nonprofit Dashboards Made Simple" },
+                location: at(2, { fieldName: "ad_group_ad" }, { fieldName: "ad" }, { fieldName: "responsive_search_ad" }, { fieldName: "headlines", index: 3 }, { fieldName: "text" }),
+              },
+              {
+                errorCode: { policyFindingError: "POLICY_FINDING" },
+                message: "A policy was violated.",
+                trigger: { stringValue: "Guaranteed Results" },
+                location: at(2, { fieldName: "ad_group_ad" }, { fieldName: "ad" }, { fieldName: "responsive_search_ad" }, { fieldName: "descriptions", index: 0 }),
+                details: { policyFindingDetails: { policyTopicEntries: [{ topic: "UNSUBSTANTIATED_CLAIMS" }] } },
+              },
+              { errorCode: { campaignError: "DUPLICATE_CAMPAIGN_NAME" }, message: "Duplicate.", location: at(1) },
+              { errorCode: { criterionError: "KEYWORD_HAS_INVALID_CHARS" }, message: "Bad.", trigger: { stringValue: "dash|board" }, location: at(3) },
+              { errorCode: { stringLengthError: "TOO_LONG" }, message: "Too long.", location: at(4, { fieldName: "sitelink_asset" }, { fieldName: "link_text" }) },
+              { errorCode: { stringLengthError: "TOO_LONG" }, message: "Too long.", location: at(4, { fieldName: "sitelink_asset" }, { fieldName: "link_text" }) },
+            ],
+          },
+        ],
+      },
+    };
+    expect(createErrors(body, ["The budget", "The campaign", "Dashboards: RSA", "Dashboards: keyword", "Sitelink Pricing"])).toEqual([
+      'Dashboards: RSA: Headline 4 is longer than Google allows (30 characters): "Nonprofit Dashboards Made Simple".',
+      'Dashboards: RSA: Google\'s ad policy flagged description 1 (unsubstantiated claims): "Guaranteed Results": reword it.',
+      "The campaign: A campaign with this name is already in this Google Ads account: rename it in the plan.",
+      'Dashboards: keyword: Google doesn\'t accept this keyword: "dash|board" (it has a character Google doesn\'t allow).',
+      "Sitelink Pricing: Link text is longer than Google allows (25 characters).",
+    ]);
   });
 });

@@ -99,6 +99,7 @@ export function PlanLaunch({
   canEdit,
   today,
   onShowCampaign,
+  onPlan,
 }: {
   rec: PlanRecord;
   launch: Launch;
@@ -106,13 +107,14 @@ export function PlanLaunch({
   canEdit: boolean;
   today: string;
   onShowCampaign: (campaignId: string) => void;
+  onPlan: (rec: PlanRecord) => void;
 }) {
   const plan = rec.plan;
   const links = useMemo(() => taggedLinks(plan), [plan]);
   return (
     <div className="space-y-4">
       <LaunchSteps rec={rec} launch={launch} items={items} canEdit={canEdit} today={today} onShowCampaign={onShowCampaign} />
-      {editorCampaigns(plan).length > 0 && <GoogleAdsCreateCard rec={rec} today={today} onCreated={launch.reload} />}
+      {editorCampaigns(plan).length > 0 && <GoogleAdsCreateCard rec={rec} today={today} onCreated={launch.reload} onPlan={onPlan} />}
       {editorCampaigns(plan).length > 0 && <EditorFileCard plan={plan} today={today} />}
       {links.length > 0 && <TaggedLinksCard rec={rec} links={links} canEdit={canEdit} />}
     </div>

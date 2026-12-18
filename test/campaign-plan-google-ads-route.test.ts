@@ -3,8 +3,9 @@ import { NextResponse } from "next/server";
 import { cleanPlan } from "@/lib/campaign-plans";
 
 // Create in Google Ads (api/campaign-plans/google-ads): admins only, never EU
-// political ads, never a campaign twice, and nothing sent for a campaign the
-// plan blocks. Google is mocked: no request leaves the test.
+// political ads, never a campaign twice, nothing sent for a campaign the plan
+// blocks, and nothing made unless Google's check passes for every campaign.
+// Google is mocked: no request leaves the test.
 let role = "admin";
 let created: { planCampaignId: string; customerId: string; googleCampaignId: string; name: string; createdBy: null; createdAt: string }[] = [];
 const sends: unknown[] = [];
@@ -36,6 +37,10 @@ const plan = cleanPlan({
   ],
 });
 
+// The first campaign alone: nothing in it is blocked.
+const ready = cleanPlan({ ...plan, campaigns: [plan.campaigns[0]] });
+let planNow = plan;
+
 vi.mock("@/lib/content-api", () => ({
   contentContext: async (req: Request, access: string) => ({
     me: { id: "owner1", sessionUserId: "u1", email: "admin@example.com", role },
@@ -50,7 +55,7 @@ vi.mock("@/lib/team", () => ({
 vi.mock("@/lib/activity-store", () => ({ recordActivity: (...args: unknown[]) => activity(...args) }));
 vi.mock("@/lib/campaign-plan-store", () => ({
   CampaignPlansSetupError: class extends Error {},
-  getPlan: async () => ({ id: "00000000-0000-0000-0000-000000000001", title: "Search Q1", status: "draft", plan }),
+  getPlan: async () => ({ id: "00000000-0000-0000-0000-000000000001", title: "Search Q1", status: "draft", plan: planNow }),
 }));
 vi.mock("@/lib/campaign-plan-google-ads-store", () => ({
   createdCampaigns: async () => created,
@@ -81,12 +86,16 @@ async function post(body: object) {
       body: JSON.stringify({ id: "00000000-0000-0000-0000-000000000001", customerId: "1234567890", language: "en", euPolitical: false, ...body }),
     }),
   );
-  return { status: res.status, body: (await res.json()) as { results?: { campaignId: string; status: string; errors: string[] }[]; error?: string } };
+  return {
+    status: res.status,
+    body: (await res.json()) as { results?: { campaignId: string; status: string; errors: string[] }[]; passed?: boolean; error?: string },
+  };
 }
 
 describe("Create in Google Ads: the route", () => {
   beforeEach(() => {
     role = "admin";
+    planNow = plan;
     created = [];
     sends.length = 0;
     activity.mockClear();
@@ -119,10 +128,23 @@ describe("Create in Google Ads: the route", () => {
     expect(activity).not.toHaveBeenCalled();
   });
 
-  it("creates, keeps, ticks the step and logs it; never twice", async () => {
+  it("makes nothing while a campaign in the plan is blocked", async () => {
     const r = await post({ action: "create" });
+    expect(r.body.passed).toBe(false);
+    expect(r.body.results?.map((x) => x.status)).toEqual(["ok", "blocked"]);
+    // Only the check went out.
+    expect(sends).toHaveLength(1);
+    expect(sends[0]).toMatchObject({ validateOnly: true });
+    expect(created).toEqual([]);
+    expect(activity).not.toHaveBeenCalled();
+  });
+
+  it("checks first, then creates, keeps, ticks the step and logs it; never twice", async () => {
+    planNow = ready;
+    const r = await post({ action: "create" });
+    expect(r.body.passed).toBe(true);
     expect(r.body.results?.[0]).toMatchObject({ campaignId: "c1", status: "ok", googleCampaignId: "777" });
-    expect(sends[0]).toMatchObject({ validateOnly: false });
+    expect(sends.map((b) => (b as { validateOnly: boolean }).validateOnly)).toEqual([true, false]);
     expect(created.map((c) => c.googleCampaignId)).toEqual(["777"]);
     expect(ticks).toHaveBeenCalledWith("owner1", "00000000-0000-0000-0000-000000000001", "setup:c1", true, { id: "u1", email: "admin@example.com" });
     expect(activity).toHaveBeenCalledWith(
@@ -133,10 +155,12 @@ describe("Create in Google Ads: the route", () => {
     );
     const again = await post({ action: "create" });
     expect(again.body.results?.[0]).toMatchObject({ campaignId: "c1", status: "made" });
-    expect(sends).toHaveLength(1);
+    expect(sends).toHaveLength(2);
+    expect(activity).toHaveBeenCalledTimes(1);
   });
 
-  it("says what Google turned down", async () => {
+  it("says what Google turned down in its check, and makes nothing", async () => {
+    planNow = ready;
     answer = {
       ok: false,
       problem: "other",
@@ -145,6 +169,9 @@ describe("Create in Google Ads: the route", () => {
     };
     const r = await post({ action: "create" });
     expect(r.body.results?.[0]).toEqual({ campaignId: "c1", name: "Dashboard_US_Search", status: "error", errors: ["The campaign: Duplicate name."] });
+    expect(r.body.passed).toBe(false);
+    expect(sends).toHaveLength(1);
+    expect(sends[0]).toMatchObject({ validateOnly: true });
     expect(created).toEqual([]);
   });
 
