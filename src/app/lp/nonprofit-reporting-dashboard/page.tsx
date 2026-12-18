@@ -7,6 +7,7 @@ import { SiteHeader } from "@/components/marketing/SiteHeader";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
 import { Integrations } from "@/components/marketing/Integrations";
 import { ProductShot, type ShotStop } from "@/components/marketing/ProductShot";
+import { AiChartDemo } from "@/components/marketing/AiChartDemo";
 
 const TITLE = "Nonprofit reporting dashboard";
 const DESCRIPTION =
@@ -280,6 +281,24 @@ export default function NonprofitReportingDashboardLanding() {
             </div>
           </div>
         ))}
+        <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-2 lg:gap-16">
+          <div className={FEATURES.length % 2 === 1 ? "lg:order-2" : ""}>
+            <p className="text-sm font-medium text-green-700">Charts on request</p>
+            <h3 className="mt-2 text-2xl font-bold tracking-tight text-zinc-900">Ask for the chart you need</h3>
+            <p className="mt-3 text-zinc-600">
+              Make room on the dashboard and describe the chart in plain words, like &ldquo;a line chart showing the
+              conversion rate&rdquo;. VizionIQ picks the chart and the metric, and the numbers come straight from your
+              GA4.
+            </p>
+            <p className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-600">
+              <Check size={12} aria-hidden />
+              In your 30-day trial
+            </p>
+          </div>
+          <div className={FEATURES.length % 2 === 1 ? "lg:order-1" : ""}>
+            <AiChartDemo />
+          </div>
+        </div>
       </section>
 
       <Integrations />
