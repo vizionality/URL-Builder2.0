@@ -467,3 +467,65 @@ function plainError(e: GoogleError, labels: string[]): string {
   }
   return `${lead}${say.charAt(0).toUpperCase()}${say.slice(1)}.`;
 }
+
+// ---------- Turning campaigns on and off ----------
+
+// A campaign made from the plan, as Google Ads has it now.
+export type LiveStatus = {
+  googleCampaignId: string;
+  // ENABLED, PAUSED or REMOVED; null when Google no longer has it.
+  status: "ENABLED" | "PAUSED" | "REMOVED" | null;
+  // Whether it can serve, in plain words ("Running", "Starts on its start date").
+  serving: string;
+  budget: number | null;
+};
+
+const CAMPAIGN_ID = /^\d{1,20}$/;
+
+// The status, serving state and budget of the given campaigns (one read).
+export function statusQuery(googleCampaignIds: string[]): string | null {
+  const ids = googleCampaignIds.filter((id) => CAMPAIGN_ID.test(id));
+  if (!ids.length) return null;
+  return `SELECT campaign.id, campaign.status, campaign.primary_status, campaign_budget.amount_micros FROM campaign WHERE campaign.id IN (${ids.join(", ")})`;
+}
+
+const SERVING: Record<string, string> = {
+  ELIGIBLE: "Running",
+  LEARNING: "Running (Google's bidding is learning)",
+  LIMITED: "Running, but limited: see why in Google Ads",
+  PENDING: "Turned on: starts on its start date",
+  PAUSED: "Paused",
+  ENDED: "Ended",
+  REMOVED: "Deleted in Google Ads",
+  MISCONFIGURED: "Not running: Google Ads says it needs a fix",
+  NOT_ELIGIBLE: "Not running: see why in Google Ads",
+};
+
+// Google's answer to statusQuery, for each campaign asked about; a campaign
+// Google didn't return reads as gone.
+export function liveStatuses(rows: unknown[], googleCampaignIds: string[]): LiveStatus[] {
+  const byId = new Map<string, LiveStatus>();
+  for (const row of rows) {
+    const c = (row as { campaign?: { id?: unknown; status?: unknown; primaryStatus?: unknown } })?.campaign;
+    const b = (row as { campaignBudget?: { amountMicros?: unknown } })?.campaignBudget;
+    const id = c?.id === undefined ? "" : String(c.id);
+    if (!CAMPAIGN_ID.test(id)) continue;
+    const status = c?.status === "ENABLED" || c?.status === "PAUSED" || c?.status === "REMOVED" ? c.status : null;
+    const primary = typeof c?.primaryStatus === "string" ? c.primaryStatus : "";
+    const micros = Number(b?.amountMicros);
+    byId.set(id, {
+      googleCampaignId: id,
+      status,
+      serving: status === "REMOVED" ? SERVING.REMOVED : SERVING[primary] ?? (status === "PAUSED" ? SERVING.PAUSED : "Turned on"),
+      budget: Number.isFinite(micros) && micros > 0 ? Math.round(micros / 10_000) / 100 : null,
+    });
+  }
+  return googleCampaignIds.map((id) => byId.get(id) ?? { googleCampaignId: id, status: null, serving: "Not in this Google Ads account anymore", budget: null });
+}
+
+// Turns one campaign on (ENABLED) or pauses it; nothing else about it changes.
+export function statusUpdate(customerId: string, googleCampaignId: string, on: boolean) {
+  return {
+    operations: [{ update: { resourceName: `customers/${customerId}/campaigns/${googleCampaignId}`, status: on ? "ENABLED" : "PAUSED" }, updateMask: "status" }],
+  };
+}

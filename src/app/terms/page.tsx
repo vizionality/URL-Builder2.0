@@ -66,8 +66,10 @@ export default function TermsPage() {
         a key event in Google Analytics, Pause or Undo on the Search Terms page
         adds or removes a negative keyword in Google Ads after you confirm it, Fix on the Campaign
         Audit changes a campaign&apos;s location option or tracking template in Google Ads after you confirm it,
-        and Create in Google Ads on a campaign plan&apos;s Launch tab makes the plan&apos;s new campaigns, paused,
-        in the Google Ads account you pick after you confirm it (it never changes existing campaigns).
+        Create in Google Ads on a campaign plan&apos;s Launch tab makes the plan&apos;s new campaigns, paused,
+        in the Google Ads account you pick after you confirm it (it never changes existing campaigns), and Turn
+        on or Pause there changes only the status of a campaign Create made. Turned-on campaigns spend in your
+        Google Ads account under your own billing with Google.
         You are responsible for the changes your team makes.
       </p>
 

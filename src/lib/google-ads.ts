@@ -3,6 +3,8 @@
 // limits and outages), account discovery, and the daily campaign, search term
 // and image sync. Read-only, except the one change a person can make on the
 // Search Terms page: Pause / Undo adds or removes one negative keyword.
+// (Campaign Audit fixes and a campaign plan's Create in Google Ads, Turn on
+// and Pause are the other changes: see mutateCampaignCriteria below.)
 // Server-only. No developer token: Google retired them on 2026-09-09, and API
 // access now comes from the Cloud project that owns the OAuth client.
 import { addDays } from "@/lib/dates";
@@ -84,6 +86,7 @@ import {
 import { ADS_SCOPE, TokenRefreshError, getAccessTokenInfo } from "@/lib/google-oauth";
 import { STRUCTURE_QUERIES, structureSnapshot, type StructurePart } from "@/lib/ad-grants-structure";
 import { AREAS_QUERY, areaTargets, campaignAreas, geoNamesQuery, type CampaignArea } from "@/lib/competitor-suggest";
+import { liveStatuses, statusQuery, statusUpdate, type LiveStatus } from "@/lib/campaign-plan-google-ads";
 import { AUDIT_FALLBACKS, AUDIT_PART_LABEL, AUDIT_QUERIES, auditSnapshot, campaignUpdate, type AuditPart, type FixKind } from "@/lib/campaign-audit";
 import { AUDIENCE_PARTS, USER_LIST_QUERY, audienceQuery, toAudienceRows, toUserLists } from "@/lib/ads-audiences";
 import { getGoogleAccount, listGoogleAccounts, markNeedsReconnect, rememberScopes, type GoogleAccount } from "@/lib/google-accounts";
@@ -657,10 +660,12 @@ export type NegativeChange = { ok: true; resourceName: string | null } | { ok: f
 // and confirms: Pause or Undo on the Search Terms page (one negative keyword
 // added to, or removed from, one campaign: campaignCriteria:mutate), Fix or
 // Undo on the Campaign Audit (one campaign's location option or tracking
-// template: campaigns:mutate, admins), and Create in Google Ads on a campaign
+// template: campaigns:mutate, admins), Create in Google Ads on a campaign
 // plan's Launch tab (a new paused campaign and everything in it, all or
-// nothing: googleAds:mutate, admins; createWithGoogleAds). With the account's
-// own login. Not retried after an outage, which may have let it through.
+// nothing: googleAds:mutate, admins; createWithGoogleAds), and Turn on or Pause
+// there for a campaign Create made (its status only: campaigns:mutate, admins;
+// setPlanCampaignStatus). With the account's own login. Not retried after an
+// outage, which may have let it through.
 async function mutateCampaignCriteria(account: AdsAccountRow, body: unknown) {
   return mutateAds(account, "campaignCriteria", body);
 }
@@ -699,6 +704,33 @@ async function mutateAds(
     if (!(e instanceof AdsApiError)) throw e;
     if (e.kind === "auth") await markNeedsReconnect(account.owner_id, login.id, "Google Ads rejected the saved access.").catch(() => {});
     return fail(changeProblem(e), login.email);
+  }
+}
+
+// Turn on or Pause for a campaign a plan's Create made: its status only.
+export async function setPlanCampaignStatus(
+  account: AdsAccountRow,
+  googleCampaignId: string,
+  on: boolean
+): Promise<{ ok: true } | Extract<NegativeChange, { ok: false }>> {
+  const r = await mutateAds(account, "campaigns", statusUpdate(account.customer_id, googleCampaignId, on));
+  return r.ok ? { ok: true } : r;
+}
+
+// The status, serving state and budget of campaigns a plan's Create made, read
+// with the account's own login (one SELECT, interactive budget).
+export async function readPlanCampaignStatuses(account: AdsAccountRow, googleCampaignIds: string[]): Promise<{ statuses: LiveStatus[]; error?: string }> {
+  const q = statusQuery(googleCampaignIds);
+  if (!q) return { statuses: [] };
+  const login = await getGoogleAccount(account.owner_id, account.google_account_id).catch(() => null);
+  if (!login) return { statuses: [], error: "The Google login for this account was removed. Reconnect it on Integrations > Google Ads." };
+  const access = await adsAccess(account.owner_id, login);
+  if ("problem" in access || !access.hasAds) return { statuses: [], error: "Couldn't reach Google Ads with this account's login." };
+  const call: Call = { kind: "audit", purpose: "interactive", ownerId: account.owner_id, customerId: account.customer_id };
+  try {
+    return { statuses: liveStatuses(await searchStream(account.customer_id, q, access.token, account.login_customer_id, call), googleCampaignIds) };
+  } catch (e) {
+    return { statuses: [], error: e instanceof AdsApiError ? errorDetail(e) : "Couldn't read the campaigns from Google Ads." };
   }
 }
 

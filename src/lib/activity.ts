@@ -142,6 +142,8 @@ export type ActivityDetails = {
   // this account; or one forgotten (deleted in Google Ads), so it can be made again.
   "plans.ads_created": { title: string; account: RefWithName; campaigns: string[] };
   "plans.ads_forgotten": { title: string; campaign: string };
+  "plans.ads_turned_on": { title: string; account: RefWithName; campaigns: string[] };
+  "plans.ads_paused": { title: string; account: RefWithName; campaigns: string[] };
 };
 export type ActivityAction = keyof ActivityDetails;
 
@@ -532,6 +534,8 @@ const SENTENCES: { [A in ActivityAction]: (d: Details, ctx: Ctx) => string } = {
   "plans.ads_created": (d) =>
     `Created ${campaignsText(strs(d.campaigns))}, paused, in ${adsAccounts([obj(d.account) ?? {}])} from ${planRef(d.title)}`,
   "plans.ads_forgotten": (d) => `Let ${str(d.campaign) ? quote(str(d.campaign)) : "a campaign"} be created in Google Ads again from ${planRef(d.title)}`,
+  "plans.ads_turned_on": (d) => `Turned on ${campaignsText(strs(d.campaigns))} in ${adsAccounts([obj(d.account) ?? {}])} from ${planRef(d.title)}`,
+  "plans.ads_paused": (d) => `Paused ${campaignsText(strs(d.campaigns))} in ${adsAccounts([obj(d.account) ?? {}])} from ${planRef(d.title)}`,
   "plans.launch_step": (d) => {
     const plan = planRef(d.title);
     const step = str(d.step) ? quote(str(d.step)) : "a launch step";

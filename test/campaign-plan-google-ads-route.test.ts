@@ -70,11 +70,20 @@ vi.mock("@/lib/google-ads-store", () => ({
   AdsSetupError: class extends Error {},
   linkedAccounts: async () => [{ customer_id: "1234567890", name: "Vizionality", time_zone: "America/Los_Angeles", ad_grants: false }],
 }));
+const switches: { googleCampaignId: string; on: boolean }[] = [];
+let switchAnswer: { ok: true } | { ok: false; problem: string; message: string } = { ok: true };
 vi.mock("@/lib/google-ads", () => ({
   createWithGoogleAds: async (_a: unknown, body: unknown) => {
     sends.push(body);
     return answer;
   },
+  setPlanCampaignStatus: async (_a: unknown, googleCampaignId: string, on: boolean) => {
+    switches.push({ googleCampaignId, on });
+    return switchAnswer;
+  },
+  readPlanCampaignStatuses: async (_a: unknown, ids: string[]) => ({
+    statuses: ids.map((id) => ({ googleCampaignId: id, status: switches.at(-1)?.on ? "ENABLED" : "PAUSED", serving: "x", budget: 20 })),
+  }),
 }));
 
 async function post(body: object) {
@@ -98,6 +107,8 @@ describe("Create in Google Ads: the route", () => {
     planNow = plan;
     created = [];
     sends.length = 0;
+    switches.length = 0;
+    switchAnswer = { ok: true };
     activity.mockClear();
     ticks.mockClear();
     answer = { ok: true, json: { mutateOperationResponses: [{ campaignResult: { resourceName: "customers/1234567890/campaigns/777" } }] } };
@@ -178,5 +189,41 @@ describe("Create in Google Ads: the route", () => {
   it("refuses an account the client doesn't have", async () => {
     expect((await post({ action: "create", customerId: "9999999999" })).status).toBe(404);
     expect(sends).toEqual([]);
+  });
+
+  it("turns on and pauses only campaigns Create made, and logs it", async () => {
+    created = [{ planCampaignId: "c1", customerId: "1234567890", googleCampaignId: "777", name: "Dashboard_US_Search", createdBy: null, createdAt: "2026-12-17T00:00:00Z" }];
+    const on = await post({ action: "status", campaignIds: ["c1", "c2"], on: true });
+    expect(on.status).toBe(200);
+    expect(switches).toEqual([{ googleCampaignId: "777", on: true }]);
+    const body = on.body as unknown as { results: { campaignId: string; ok: boolean }[]; statuses: { status: string }[] };
+    expect(body.results.map((r) => [r.campaignId, r.ok])).toEqual([
+      ["c1", true],
+      ["c2", false],
+    ]);
+    expect(body.statuses[0].status).toBe("ENABLED");
+    expect(activity).toHaveBeenCalledWith(
+      expect.anything(),
+      "plans.ads_turned_on",
+      { title: "Search Q1", account: { id: "1234567890", name: "Vizionality" }, campaigns: ["Dashboard_US_Search"] },
+      expect.anything(),
+    );
+    await post({ action: "status", campaignIds: ["c1"], on: false });
+    expect(switches.at(-1)).toEqual({ googleCampaignId: "777", on: false });
+    expect(activity).toHaveBeenLastCalledWith(expect.anything(), "plans.ads_paused", expect.anything(), expect.anything());
+    // Never creates or checks anything.
+    expect(sends).toEqual([]);
+  });
+
+  it("says what Google refused, logs nothing, and is for admins only", async () => {
+    created = [{ planCampaignId: "c1", customerId: "1234567890", googleCampaignId: "777", name: "Dashboard_US_Search", createdBy: null, createdAt: "2026-12-17T00:00:00Z" }];
+    switchAnswer = { ok: false, problem: "read_only", message: "Google Ads didn't allow the change." };
+    const r = await post({ action: "status", campaignIds: ["c1"], on: true });
+    expect((r.body as unknown as { results: { ok: boolean; error: string }[] }).results[0]).toMatchObject({ ok: false, error: "Google Ads didn't allow the change." });
+    expect(activity).not.toHaveBeenCalled();
+    expect((await post({ action: "status", campaignIds: [], on: true })).status).toBe(400);
+    expect((await post({ action: "status", campaignIds: ["c1"], on: "yes" })).status).toBe(400);
+    role = "analyst";
+    expect((await post({ action: "status", campaignIds: ["c1"], on: false })).status).toBe(403);
   });
 });
