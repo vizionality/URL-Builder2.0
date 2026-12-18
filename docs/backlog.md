@@ -43,6 +43,12 @@ language, negatives, sitelinks, callouts, snippets, ad groups, keywords and ads 
 the owner's "VizionIQ: Google Search, Q1 2027" in Vizionality's account. Check the Google Cloud project's Google
 Ads API access level (Explorer: 2,880 operations a day; a plan like the owner's is about 500 to check and 500 to
 create). Later: Target ROAS, Maximize conversion value and Manual CPC; states and cities; promotions; analysts.
+First real run Dec 17, 2026: both campaigns of the owner's plan made, paused, first try. Then (Dec 17): Create checks
+every campaign with Google first and makes none unless all pass (one button; "Only check with Google" stays); the panel
+fixes a blocked campaign's budget, bidding (Maximize clicks with an optional max CPC, Maximize conversions, Target CPA)
+or countries on the spot and saves it to the plan; Google's errors read in plain words ("Headline 4 is longer than
+Google allows (30 characters)"). Next: Turn on from VizionIQ (or on the start date) with a link to each campaign, and a
+warning when the account has no primary conversion.
 
 ### Campaign Plans: the Google Ads Editor file (Dec 17, 2026)
 

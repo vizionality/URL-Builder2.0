@@ -3,20 +3,31 @@
 // Create in Google Ads on the Launch tab: the plan's new Google Search
 // campaigns made in one of the client's linked Google Ads accounts, paused,
 // after an admin confirms in a panel that lists what each will be (its
-// settings, what it holds, what blocks it and what it leaves out). Check with
-// Google first has Google check everything without making anything; Create is
-// open once that check passed for the same account and language. The panel's
-// summary is worked out here from the plan; the route builds the request from
-// the saved plan itself (lib/campaign-plan-google-ads.ts).
+// settings, what it holds, what blocks it and what it leaves out). A budget,
+// bidding or locations Create can't use is fixed in the panel and saved to the
+// plan. Create has Google check every campaign first and makes none unless all
+// pass. The panel's summary is worked out here from the plan; the route builds
+// the request from the saved plan itself (lib/campaign-plan-google-ads.ts).
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import Link from "next/link";
-import { Check, CircleAlert, Loader2, Rocket, TriangleAlert } from "lucide-react";
-import { Sheet, primaryButton, secondaryButton, selectClass, sendJson } from "@/components/campaign-plans/ui";
+import { Check, CircleAlert, Loader2, Rocket, TriangleAlert, Wrench } from "lucide-react";
+import { Sheet, inputClass, primaryButton, secondaryButton, selectClass, sendJson } from "@/components/campaign-plans/ui";
 import { api, useClientPath } from "@/lib/client-scope";
 import { formatWhen } from "@/lib/dates";
 import { dayText } from "@/lib/campaign-plan-text";
 import { EDITOR_LANGUAGES } from "@/lib/campaign-plan-launch";
-import { LANGUAGE_IDS, campaignRequests, type CampaignRequest } from "@/lib/campaign-plan-google-ads";
+import {
+  FIX_STRATEGIES,
+  LANGUAGE_IDS,
+  biddingFixText,
+  campaignRequests,
+  locationsFixText,
+  type CampaignRequest,
+  type Fix,
+  type FixStrategy,
+} from "@/lib/campaign-plan-google-ads";
+import { COUNTRY_NAMES, readBidding, readTargeting } from "@/lib/campaign-plan-settings";
+import { campaignSettings, type PlanCampaign } from "@/lib/campaign-plans";
 import type { PlanRecord } from "@/lib/campaign-plan-store";
 
 const card = "rounded-xl border border-zinc-200 bg-white p-5 shadow-sm";
@@ -33,7 +44,17 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString
 const accountText = (a: { customerId: string; name: string | null }) =>
   `${a.name ? `${a.name} ` : ""}(${a.customerId.replace(/^(\d{3})(\d{3})(\d{4})$/, "$1-$2-$3")})`;
 
-export function GoogleAdsCreateCard({ rec, today, onCreated }: { rec: PlanRecord; today: string; onCreated: () => void }) {
+export function GoogleAdsCreateCard({
+  rec,
+  today,
+  onCreated,
+  onPlan,
+}: {
+  rec: PlanRecord;
+  today: string;
+  onCreated: () => void;
+  onPlan: (rec: PlanRecord) => void;
+}) {
   const to = useClientPath();
   const [load, setLoad] = useState<Load>(null);
   const [error, setError] = useState<string | null>(null);
@@ -132,7 +153,7 @@ export function GoogleAdsCreateCard({ rec, today, onCreated }: { rec: PlanRecord
           ))}
         </ul>
       )}
-      {open && load && <CreatePanel rec={rec} today={today} accounts={load.accounts} created={load.created} onClose={() => setOpen(false)} onDone={done} />}
+      {open && load && <CreatePanel rec={rec} today={today} accounts={load.accounts} created={load.created} onClose={() => setOpen(false)} onDone={done} onPlan={onPlan} />}
     </section>
   );
 }
@@ -144,6 +165,7 @@ function CreatePanel({
   created,
   onClose,
   onDone,
+  onPlan,
 }: {
   rec: PlanRecord;
   today: string;
@@ -151,6 +173,7 @@ function CreatePanel({
   created: Created[];
   onClose: () => void;
   onDone: (created: Created[]) => void;
+  onPlan: (rec: PlanRecord) => void;
 }) {
   const titleId = useId();
   const accountId = useId();
@@ -160,8 +183,10 @@ function CreatePanel({
   const [political, setPolitical] = useState(false);
   const [busy, setBusy] = useState<"check" | "create" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [results, setResults] = useState<{ action: "check" | "create"; key: string; list: Result[] } | null>(null);
-  const key = `${customerId}|${language}`;
+  // What Google said, for the account, language and plan version it was about.
+  const [results, setResults] = useState<{ action: "check" | "create"; key: string; passed: boolean; list: Result[] } | null>(null);
+  const key = `${customerId}|${language}|${rec.updatedAt}`;
+  const currency = rec.plan.currency || "USD";
 
   const requests = useMemo(
     () => campaignRequests(rec.plan, { customerId: customerId || "0000000000", language, today, validateOnly: true }),
@@ -170,9 +195,9 @@ function CreatePanel({
   const isMade = (r: CampaignRequest) => created.some((c) => c.planCampaignId === r.campaignId);
   const toMake = requests.filter((r) => !isMade(r));
   const blocked = toMake.filter((r) => r.blockers.length > 0);
-  const checked = results?.action === "check" && results.key === key && results.list.every((r) => r.status === "ok" || r.status === "made");
   const account = accounts.find((a) => a.customerId === customerId);
   const ready = !political && toMake.length > 0 && blocked.length === 0 && Boolean(account);
+  const current = results?.key === key ? results : null;
 
   async function send(action: "check" | "create") {
     setBusy(action);
@@ -181,18 +206,20 @@ function CreatePanel({
     setBusy(null);
     if (!r.ok) return setError(r.error);
     const list = Array.isArray(r.data.results) ? (r.data.results as Result[]) : [];
-    setResults({ action, key, list });
-    if (action === "create" && Array.isArray(r.data.created)) onDone(r.data.created as Created[]);
+    setResults({ action, key, passed: r.data.passed === true, list });
+    if (action === "create" && r.data.passed === true && Array.isArray(r.data.created)) onDone(r.data.created as Created[]);
   }
 
-  const resultFor = (r: CampaignRequest) => (results?.key === key ? results.list.find((x) => x.campaignId === r.campaignId) : undefined);
+  const resultFor = (r: CampaignRequest) => current?.list.find((x) => x.campaignId === r.campaignId);
+  const made = current?.action === "create" && current.passed ? current.list.filter((r) => r.status === "ok").length : 0;
   const footer = (
-    <div className="flex flex-wrap items-center justify-end gap-2">
-      <button type="button" className={secondaryButton} disabled={!ready || busy !== null} onClick={() => send("check")}>
-        {busy === "check" ? <Loader2 size={15} className="animate-spin" aria-hidden /> : null} Check with Google
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <button type="button" className={textButton} disabled={!ready || busy !== null} onClick={() => send("check")}>
+        {busy === "check" ? "Checking with Google…" : "Only check with Google"}
       </button>
-      <button type="button" className={primaryButton} disabled={!ready || !checked || busy !== null} onClick={() => send("create")}>
-        {busy === "create" ? <Loader2 size={15} className="animate-spin" aria-hidden /> : null} Create paused campaigns
+      <button type="button" className={primaryButton} disabled={!ready || busy !== null || made > 0} onClick={() => send("create")}>
+        {busy === "create" ? <Loader2 size={15} className="animate-spin" aria-hidden /> : null}
+        {busy === "create" ? "Checking, then creating…" : toMake.length === 1 ? "Create paused campaign" : `Create ${toMake.length} paused campaigns`}
       </button>
     </div>
   );
@@ -249,12 +276,28 @@ function CreatePanel({
           )}
         </fieldset>
         <p className="rounded-md bg-zinc-50 p-2 text-xs text-zinc-600">
-          Each campaign is made paused, on Google Search only (no Search partners, no Display), shown to people in its countries. Each one is made
-          whole or not at all. Nothing runs or spends until someone turns it on in Google Ads. Existing campaigns aren&rsquo;t changed.
+          Google checks every campaign first, and nothing is made unless it finds nothing wrong. Each campaign is made paused, on Google Search
+          only (no Search partners, no Display), shown to people in its countries. Nothing runs or spends until someone turns it on in Google
+          Ads. Existing campaigns aren&rsquo;t changed.
         </p>
+        {blocked.length > 0 && (
+          <p className="text-xs text-zinc-600">
+            {blocked.length === 1 ? "One campaign needs" : `${blocked.length} campaigns need`} a change before Create can make
+            {blocked.length === 1 ? " it" : " them"}: fix it below, and it saves to the plan.
+          </p>
+        )}
         <ul className="space-y-3">
           {requests.map((r) => (
-            <CampaignSummary key={r.campaignId} r={r} made={isMade(r)} result={resultFor(r)} currency={rec.plan.currency || "USD"} />
+            <CampaignSummary
+              key={r.campaignId}
+              r={r}
+              rec={rec}
+              campaign={rec.plan.campaigns.find((c) => c.id === r.campaignId)}
+              made={isMade(r)}
+              result={resultFor(r)}
+              currency={currency}
+              onPlan={onPlan}
+            />
           ))}
         </ul>
         {error && (
@@ -262,14 +305,21 @@ function CreatePanel({
             {error}
           </p>
         )}
-        {results?.action === "check" && results.key === key && (
-          <p className={`text-sm ${checked ? "text-green-700" : "text-red-700"}`} role="status">
-            {checked ? "Google checked them: nothing wrong. Create when you're ready." : "Google found problems: fix them in the plan and check again."}
+        {current && !current.passed && (
+          <p className="text-sm text-red-700" role="status">
+            {current.action === "create"
+              ? "Google found problems, so nothing was created. Fix what's listed in red, then create again."
+              : "Google found problems. Fix what's listed in red, then create."}
           </p>
         )}
-        {results?.action === "create" && (
-          <p className="text-sm text-zinc-700" role="status">
-            {`${plural(results.list.filter((r) => r.status === "ok").length, "campaign")} created, paused. Turn them on in Google Ads when you're ready.`}
+        {current?.action === "check" && current.passed && (
+          <p className="text-sm text-green-700" role="status">
+            Google checked them: nothing wrong. Create when you&rsquo;re ready.
+          </p>
+        )}
+        {made > 0 && (
+          <p className="text-sm text-green-700" role="status">
+            {`${plural(made, "campaign")} created, paused. Turn ${made === 1 ? "it" : "them"} on in Google Ads when you're ready.`}
           </p>
         )}
       </div>
@@ -277,7 +327,23 @@ function CreatePanel({
   );
 }
 
-function CampaignSummary({ r, made, result, currency }: { r: CampaignRequest; made: boolean; result?: Result; currency: string }) {
+function CampaignSummary({
+  r,
+  rec,
+  campaign,
+  made,
+  result,
+  currency,
+  onPlan,
+}: {
+  r: CampaignRequest;
+  rec: PlanRecord;
+  campaign?: PlanCampaign;
+  made: boolean;
+  result?: Result;
+  currency: string;
+  onPlan: (rec: PlanRecord) => void;
+}) {
   const c = r.counts;
   const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency, minimumFractionDigits: 2 });
   const settings = [
@@ -302,6 +368,9 @@ function CampaignSummary({ r, made, result, currency }: { r: CampaignRequest; ma
       : result?.status === "ok"
         ? { text: result.googleCampaignId ? `Created, paused (campaign ID ${result.googleCampaignId})` : "Checked: nothing wrong", tone: "text-green-700" }
         : null;
+  // Blockers the form below fixes aren't listed twice.
+  const fixable = !made && campaign && r.fixes.length > 0;
+  const shown = fixable ? r.blockers.filter((b) => !r.fixes.some((f) => FIXED_BY_FORM[f].test(b))) : r.blockers;
   return (
     <li className="rounded-lg border border-zinc-200 p-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -311,18 +380,19 @@ function CampaignSummary({ r, made, result, currency }: { r: CampaignRequest; ma
       {settings.length > 0 && <p className="mt-1 text-xs text-zinc-600">{settings.join(" · ")}</p>}
       {!made && r.blockers.length === 0 && <p className="mt-1 text-xs text-zinc-500">{holds.join(" · ")}</p>}
       {!made &&
-        r.blockers.map((b) => (
+        shown.map((b) => (
           <p key={b} className="mt-1 flex items-start gap-1.5 text-xs text-red-700">
             <CircleAlert size={13} className="mt-0.5 shrink-0" aria-hidden /> {b}
           </p>
         ))}
+      {fixable && <FixForm key={rec.updatedAt} r={r} rec={rec} campaign={campaign} currency={currency} onPlan={onPlan} />}
       {!made &&
         r.notes.map((n) => (
           <p key={n} className="mt-1 flex items-start gap-1.5 text-xs text-amber-800">
             <TriangleAlert size={13} className="mt-0.5 shrink-0" aria-hidden /> {n}
           </p>
         ))}
-      {result && (result.status === "error" || result.status === "skipped" || result.status === "blocked") && (
+      {result && (result.status === "error" || result.status === "skipped") && (
         <ul className="mt-2 space-y-1 rounded-md bg-red-50 p-2">
           {result.errors.map((e) => (
             <li key={e} className="text-xs text-red-800 wrap-anywhere">
@@ -332,5 +402,149 @@ function CampaignSummary({ r, made, result, currency }: { r: CampaignRequest; ma
         </ul>
       )}
     </li>
+  );
+}
+
+// The blockers FixForm covers, by what it fixes.
+const FIXED_BY_FORM: Record<Fix, RegExp> = { budget: /budget/i, bidding: /\bbid/i, locations: /locations/i };
+
+// Fixes a campaign's budget, bidding or locations on the spot: the choice is
+// written into the plan as text the plan reads back, and saved like any edit
+// (it fails when someone changed the campaign since).
+function FixForm({
+  r,
+  rec,
+  campaign,
+  currency,
+  onPlan,
+}: {
+  r: CampaignRequest;
+  rec: PlanRecord;
+  campaign: PlanCampaign;
+  currency: string;
+  onPlan: (rec: PlanRecord) => void;
+}) {
+  const id = useId();
+  const needs = new Set(r.fixes);
+  const read = readBidding(campaign.bidding);
+  const known = read && (FIX_STRATEGIES as readonly string[]).includes(read.strategy) ? (read.strategy as FixStrategy) : "Maximize clicks";
+  const [budget, setBudget] = useState(campaign.budget && campaign.budget > 0 && campaign.budgetPeriod === "daily" ? String(campaign.budget) : "");
+  const [strategy, setStrategy] = useState<FixStrategy>(known);
+  const [amount, setAmount] = useState(read?.strategy === known ? String((known === "Target CPA" ? read?.target : read?.maxCpc) ?? "") : "");
+  const [countries, setCountries] = useState<string[]>(() => readTargeting(campaign.locations)?.countries.map((c) => c.name) ?? []);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const budgetValue = Number(budget);
+  const amountValue = amount.trim() ? Number(amount) : null;
+  const problems = [
+    needs.has("budget") && !(budgetValue > 0) ? "Enter a budget a day above zero." : "",
+    needs.has("bidding") && strategy === "Target CPA" && !(amountValue && amountValue > 0) ? "Enter the target CPA." : "",
+    needs.has("bidding") && amountValue !== null && !(amountValue > 0) ? "Enter an amount above zero, or leave it empty." : "",
+    needs.has("locations") && countries.length === 0 ? "Pick at least one country." : "",
+  ].filter(Boolean);
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    const expected = campaignSettings(campaign);
+    const value = {
+      ...expected,
+      ...(needs.has("budget") ? { budget: budgetValue, budgetPeriod: "daily" } : {}),
+      ...(needs.has("bidding") ? { bidding: biddingFixText(strategy, amountValue, currency) } : {}),
+      ...(needs.has("locations") ? { locations: locationsFixText(countries) } : {}),
+    };
+    const res = await sendJson("PATCH", "/api/campaign-plans", { id: rec.id, op: { op: "campaign.set", id: campaign.id, value, expected } });
+    setBusy(false);
+    const saved = res.data.plan as PlanRecord | undefined;
+    if (saved && typeof saved === "object" && "plan" in saved) onPlan(saved);
+    if (!res.ok) setError(res.data.code === "conflict" ? "Someone changed this campaign since you opened it. Check it and save again." : res.error);
+  }
+
+  const toggle = (name: string) => setCountries((cs) => (cs.includes(name) ? cs.filter((c) => c !== name) : [...cs, name]));
+  return (
+    <div className="mt-2 space-y-3 rounded-md border border-zinc-200 bg-zinc-50 p-3">
+      <p className="flex items-center gap-1.5 text-xs font-semibold text-zinc-800">
+        <Wrench size={13} aria-hidden /> Fix it here
+      </p>
+      {needs.has("budget") && (
+        <div>
+          <label htmlFor={`${id}-budget`} className="mb-1 block text-xs font-medium text-zinc-600">
+            Budget a day ({currency})
+          </label>
+          <input
+            id={`${id}-budget`}
+            type="number"
+            min="0.01"
+            step="0.01"
+            inputMode="decimal"
+            value={budget}
+            onChange={(e) => setBudget(e.target.value)}
+            className={`${inputClass} w-40`}
+          />
+        </div>
+      )}
+      {needs.has("bidding") && (
+        <div>
+          <span className="mb-1 block text-xs font-medium text-zinc-600">Bidding</span>
+          {campaign.bidding.trim() && <p className="mb-1 text-xs text-zinc-500">The plan says: {campaign.bidding.trim().split("\n")[0]}</p>}
+          <div className="flex flex-wrap items-end gap-2">
+            <select
+              aria-label="Bid strategy"
+              value={strategy}
+              onChange={(e) => setStrategy(e.target.value as FixStrategy)}
+              className={selectClass}
+            >
+              {FIX_STRATEGIES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+            {strategy !== "Maximize conversions" && (
+              <label className="text-xs text-zinc-600">
+                <span className="mb-1 block">{strategy === "Target CPA" ? `Target CPA (${currency})` : `Max CPC, optional (${currency})`}</span>
+                <input
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  className={`${inputClass} w-32`}
+                />
+              </label>
+            )}
+          </div>
+        </div>
+      )}
+      {needs.has("locations") && (
+        <fieldset>
+          <legend className="mb-1 text-xs font-medium text-zinc-600">Countries (people in them)</legend>
+          {campaign.locations.trim() && (
+            <p className="mb-1 text-xs text-zinc-500">
+              The plan says: {campaign.locations.trim().split("\n")[0]}. For states, cities or a radius, set the locations in Google Ads after
+              it&rsquo;s created.
+            </p>
+          )}
+          <div className="grid max-h-40 grid-cols-2 gap-x-3 gap-y-1 overflow-y-auto rounded border border-zinc-200 bg-white p-2 sm:grid-cols-3">
+            {COUNTRY_NAMES.map((name) => (
+              <label key={name} className="inline-flex items-center gap-1.5 text-xs text-zinc-700">
+                <input type="checkbox" checked={countries.includes(name)} onChange={() => toggle(name)} /> {name}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      {problems.length > 0 && <p className="text-xs text-zinc-600">{problems[0]}</p>}
+      {error && (
+        <p className="text-xs text-red-700" role="alert">
+          {error}
+        </p>
+      )}
+      <button type="button" className={secondaryButton} disabled={busy || problems.length > 0} onClick={() => void save()}>
+        {busy ? <Loader2 size={15} className="animate-spin" aria-hidden /> : null} Save to plan
+      </button>
+    </div>
   );
 }

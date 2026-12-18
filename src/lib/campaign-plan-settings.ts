@@ -109,6 +109,9 @@ const COUNTRIES: [string, number, string[]][] = [
   ["Philippines", 2608, ["the philippines"]],
   ["Hong Kong", 2344, []],
 ];
+// The countries Create in Google Ads can target, by name, for a picker.
+export const COUNTRY_NAMES: readonly string[] = COUNTRIES.map(([name]) => name);
+
 const COUNTRY_BY_NAME = new Map<string, { name: string; id: number }>(
   COUNTRIES.flatMap(([name, id, aliases]) => [name.toLowerCase(), ...aliases].map((a) => [a, { name, id }] as const)),
 );

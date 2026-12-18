@@ -549,7 +549,7 @@ export function PlanPage({ id, initialTab = "plan" }: { id: string; initialTab?:
               )}
               {tab === "launch" && (
                 <div id="plan-panel-launch" role="tabpanel" aria-labelledby="plan-tab-launch" className="print:hidden">
-                  <PlanLaunch rec={rec} launch={launch} items={items} canEdit={canEdit} today={today} onShowCampaign={(cid) => goTo({ campaignId: cid })} />
+                  <PlanLaunch rec={rec} launch={launch} items={items} canEdit={canEdit} today={today} onShowCampaign={(cid) => goTo({ campaignId: cid })} onPlan={takePlan} />
                 </div>
               )}
               {tab === "results" && (

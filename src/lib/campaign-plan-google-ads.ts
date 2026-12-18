@@ -41,6 +41,8 @@ export type CampaignRequest = {
   name: string;
   // Why it can't be created; empty when it can.
   blockers: string[];
+  // The blockers the panel can fix on the spot, saving to the plan.
+  fixes: Fix[];
   // What it leaves out.
   notes: string[];
   // The request body, and what each operation is (for Google's errors).
@@ -63,6 +65,23 @@ export type CampaignRequest = {
   end: string | null;
   bidding: string | null;
 };
+
+export type Fix = "budget" | "bidding" | "locations";
+
+// The bidding the panel can set, and the plan text it writes for each, which
+// readBidding reads back (amounts in the plan's currency).
+export const FIX_STRATEGIES = ["Maximize clicks", "Maximize conversions", "Target CPA"] as const;
+export type FixStrategy = (typeof FIX_STRATEGIES)[number];
+
+const amountText = (n: number, currency: string) => (currency === "USD" ? `$${n.toFixed(2)}` : `${n.toFixed(2)} ${currency}`);
+
+export function biddingFixText(strategy: FixStrategy, amount: number | null, currency: string): string {
+  if (strategy === "Maximize clicks") return amount ? `Maximize clicks, max CPC ${amountText(amount, currency)}` : "Maximize clicks";
+  if (strategy === "Target CPA") return `Target CPA ${amountText(amount ?? 0, currency)}`;
+  return "Maximize conversions";
+}
+
+export const locationsFixText = (countries: readonly string[]) => countries.join(", ");
 
 export type CreateOptions = {
   customerId: string;
@@ -112,16 +131,20 @@ export function campaignRequest(plan: Plan, c: PlanCampaign, opts: CreateOptions
     labels.push(label);
   };
 
+  const fixes: Fix[] = [];
   if (!name) blockers.push("It has no name.");
   const budget = dailyBudget(c, plan);
   if (budget === null) blockers.push("It has no budget a day (a budget for the dates needs an end date).");
   else if (budget <= 0) blockers.push("Its budget is zero.");
+  if (budget === null || budget <= 0) fixes.push("budget");
   const bidding = readBidding(c.bidding);
   if (!bidding) blockers.push(`Its bidding isn't one Create can set${c.bidding.trim() ? ` ("${c.bidding.trim().split("\n")[0]}")` : ""}: write Maximize clicks, Maximize conversions or Target CPA in the plan.`);
   else if (!BIDDING_FIELDS[bidding.strategy]) blockers.push(`Create can't set ${bidding.strategy} yet: create this campaign in Google Ads, or bid with Maximize clicks, Maximize conversions or Target CPA.`);
   else if (bidding.strategy === "Target CPA" && !bidding.target) blockers.push("It bids to a target CPA the plan doesn't give.");
+  if (!bidding || !BIDDING_FIELDS[bidding.strategy] || (bidding.strategy === "Target CPA" && !bidding.target)) fixes.push("bidding");
   const targeting = readTargeting(c.locations);
   if (!targeting) {
+    fixes.push("locations");
     blockers.push(
       c.locations.trim()
         ? `Its locations ("${c.locations.trim().split("\n")[0]}") aren't only countries: Create only targets countries, so a campaign can't end up showing everywhere.`
@@ -152,7 +175,7 @@ export function campaignRequest(plan: Plan, c: PlanCampaign, opts: CreateOptions
     end: endCell,
     bidding: bidding ? biddingText(bidding, plan.currency || "USD") : null,
   };
-  if (blockers.length || !bidding || !targeting || budget === null) return { ...base, blockers, body: null };
+  if (blockers.length || !bidding || !targeting || budget === null) return { ...base, blockers, fixes, body: null };
 
   // ---- Budget and campaign ----
   const budgetName = tempName("campaignBudgets");
@@ -282,7 +305,7 @@ export function campaignRequest(plan: Plan, c: PlanCampaign, opts: CreateOptions
     });
   }
 
-  return { ...base, blockers, body: { mutateOperations: ops, partialFailure: false, validateOnly: opts.validateOnly } };
+  return { ...base, blockers, fixes, body: { mutateOperations: ops, partialFailure: false, validateOnly: opts.validateOnly } };
 }
 
 // A sitelink, callout or structured snippet as an Asset to create. Null (with
@@ -342,8 +365,9 @@ export function createdCampaignId(body: unknown, customerId: string): string | n
   return null;
 }
 
-// What Google said is wrong, each with the part of the campaign it's about
-// ("Dashboards: Ad 1: Too long."), at most `max`.
+// What Google said is wrong, in plain words, each with the part of the
+// campaign it's about ('Dashboards: RSA: headline 4 is longer than Google
+// allows (30 characters): "..."'), at most `max`, without repeats.
 export function createErrors(body: unknown, labels: string[], max = 20): string[] {
   const error = (body as { error?: { details?: unknown } })?.error;
   const details = Array.isArray(error?.details) ? error.details : [];
@@ -352,15 +376,94 @@ export function createErrors(body: unknown, labels: string[], max = 20): string[
     const errors = (d as { errors?: unknown })?.errors;
     if (!Array.isArray(errors)) continue;
     for (const e of errors) {
-      const message = typeof (e as { message?: unknown })?.message === "string" ? (e as { message: string }).message : "Google Ads didn't accept it.";
-      const path = (e as { location?: { fieldPathElements?: unknown } })?.location?.fieldPathElements;
-      const first = Array.isArray(path) ? (path[0] as { fieldName?: unknown; index?: unknown }) : null;
-      const index = first?.fieldName === "mutate_operations" && typeof first.index === "number" ? first.index : null;
-      const trigger = (e as { trigger?: { stringValue?: unknown } })?.trigger?.stringValue;
-      const what = index !== null && labels[index] ? `${labels[index]}: ` : "";
-      out.push(`${what}${message}${typeof trigger === "string" && trigger ? ` ("${trigger}")` : ""}`);
+      const text = plainError(e as GoogleError, labels);
+      if (!out.includes(text)) out.push(text);
       if (out.length >= max) return out;
     }
   }
   return out;
+}
+
+type GoogleError = {
+  errorCode?: Record<string, unknown>;
+  message?: unknown;
+  trigger?: { stringValue?: unknown };
+  location?: { fieldPathElements?: { fieldName?: unknown; index?: unknown }[] };
+  details?: { policyFindingDetails?: { policyTopicEntries?: { topic?: unknown }[] } };
+};
+
+// Google's limits for the text it says is too long.
+const LIMITS: Record<string, number> = {
+  headlines: 30,
+  descriptions: 90,
+  path1: 15,
+  path2: 15,
+  link_text: 25,
+  description1: 35,
+  description2: 35,
+  callout_text: 25,
+  values: 25,
+};
+const FIELD_NAMES: Record<string, string> = {
+  headlines: "headline",
+  descriptions: "description",
+  path1: "display path 1",
+  path2: "display path 2",
+  link_text: "link text",
+  description1: "description line 1",
+  description2: "description line 2",
+  callout_text: "callout text",
+  values: "value",
+  final_urls: "final URL",
+  name: "name",
+  text: "text",
+};
+
+function plainError(e: GoogleError, labels: string[]): string {
+  const path = Array.isArray(e.location?.fieldPathElements) ? e.location.fieldPathElements : [];
+  const first = path[0];
+  const index = first?.fieldName === "mutate_operations" && typeof first.index === "number" ? first.index : null;
+  const where = index !== null && labels[index] ? labels[index] : "";
+  // The field it's about: the last named one with a meaning ("headlines", index 3 = headline 4).
+  const named = [...path].reverse().find((p) => typeof p.fieldName === "string" && p.fieldName in FIELD_NAMES && p.fieldName !== "text");
+  const fieldKey = typeof named?.fieldName === "string" ? named.fieldName : "";
+  const field = fieldKey ? `${FIELD_NAMES[fieldKey]}${typeof named?.index === "number" ? ` ${named.index + 1}` : ""}` : "";
+  const trigger = typeof e.trigger?.stringValue === "string" && e.trigger.stringValue ? e.trigger.stringValue : "";
+  const quoted = trigger ? `: "${trigger}"` : "";
+  const code = Object.entries(e.errorCode ?? {}).find(([, v]) => typeof v === "string") ?? ["", ""];
+  const [kind, value] = [code[0], String(code[1])];
+  const google = typeof e.message === "string" ? e.message : "Google Ads didn't accept it.";
+  const lead = where ? `${where}: ` : "";
+
+  let say: string;
+  if (kind === "stringLengthError" && value === "TOO_LONG") {
+    const limit = LIMITS[fieldKey];
+    say = `${field || "the text"} is longer than Google allows${limit ? ` (${limit} characters)` : ""}${quoted}`;
+  } else if (kind === "stringLengthError" && value === "EMPTY") {
+    say = `${field || "a line"} is empty`;
+  } else if (kind === "policyFindingError" || kind === "policyViolationError") {
+    const topics = (e.details?.policyFindingDetails?.policyTopicEntries ?? [])
+      .map((t) => (typeof t.topic === "string" ? t.topic.toLowerCase().replace(/_/g, " ") : ""))
+      .filter(Boolean);
+    say = `Google's ad policy flagged ${field || "the text"}${topics.length ? ` (${topics.join(", ")})` : ""}${quoted}: reword it`;
+  } else if (kind === "campaignError" && value === "DUPLICATE_CAMPAIGN_NAME") {
+    say = "a campaign with this name is already in this Google Ads account: rename it in the plan";
+  } else if (kind === "campaignBudgetError" && /DUPLICATE_NAME/.test(value)) {
+    say = "a budget with this name is already in this Google Ads account: rename the campaign in the plan";
+  } else if (kind === "adGroupError" && value === "DUPLICATE_ADGROUP_NAME") {
+    say = "two ad groups have the same name: rename one in the plan";
+  } else if (kind === "criterionError" || kind === "keywordError" || kind === "adGroupCriterionError") {
+    say = `Google doesn't accept this keyword${quoted}${/INVALID_CHARS/.test(value) ? " (it has a character Google doesn't allow)" : /TOO_MANY_WORDS/.test(value) ? " (it has more than 10 words)" : /TOO_LONG/.test(value) ? " (it's over 80 characters)" : ""}`;
+  } else if (kind === "urlFieldError" || kind === "finalUrlError" || /URL/.test(value)) {
+    say = `the link isn't one Google accepts${quoted}: check it starts with https:// and opens`;
+  } else if (kind === "assetError" && /DUPLICATE/.test(value)) {
+    say = "two assets are the same: remove one in the plan";
+  } else if (kind === "adError" && /PINNED/.test(value)) {
+    say = `the pins in this ad don't work together (${google.replace(/\.$/, "")}): change the pin note in the plan`;
+  } else if (kind === "rangeError" || kind === "biddingError" || kind === "campaignBudgetError") {
+    say = `Google didn't accept the ${kind === "campaignBudgetError" ? "budget" : "bidding"}: ${google}`;
+  } else {
+    say = `${google.replace(/\.$/, "")}${quoted}`;
+  }
+  return `${lead}${say.charAt(0).toUpperCase()}${say.slice(1)}.`;
 }
