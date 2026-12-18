@@ -32,6 +32,18 @@ done or newly parked. Last updated Dec 17, 2026.
 
 ## Next
 
+### Campaign Plans: Create in Google Ads (built Dec 17, 2026)
+
+The Launch tab's Create in Google Ads makes a plan's new Search campaigns in a linked Google Ads account, paused,
+after an admin confirms: Check with Google first (validateOnly), then Create, one all-or-nothing googleAds:mutate
+request per campaign (`lib/campaign-plan-google-ads.ts`, API v26). It sets Google Search only, people in its
+countries, not EU political ads, bidding (Maximize clicks with its limit, Maximize conversions, Target CPA), the
+language, negatives, sitelinks, callouts, snippets, ad groups, keywords and ads with pins. The owner runs
+`supabase/migrations/20270111_campaign_plan_google_ads.sql`. Not yet run against a real account: the first run is
+the owner's "VizionIQ: Google Search, Q1 2027" in Vizionality's account. Check the Google Cloud project's Google
+Ads API access level (Explorer: 2,880 operations a day; a plan like the owner's is about 500 to check and 500 to
+create). Later: Target ROAS, Maximize conversion value and Manual CPC; states and cities; promotions; analysts.
+
 ### Campaign Plans: the Google Ads Editor file (Dec 17, 2026)
 
 The Launch tab's Editor file now carries each new Search campaign's settings (Google Search only, budget, dates,

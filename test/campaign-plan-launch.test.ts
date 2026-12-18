@@ -158,8 +158,8 @@ describe("launch steps", () => {
     const setup = planSteps(plan).find((s) => s.key === "setup:g1");
     expect(setup?.text).toBe("Set up Garage_TaxFreeWeek_MA_Search in Google Ads");
     expect(setup?.details).toEqual([
-      "The Editor file adds it, paused, with its settings, assets, ad groups, keywords and ads.",
-      "Before you turn it on: check its locations (people in them), answer Google's EU political ads question and set its conversion goals. The file's notes say what else it left out.",
+      "Create in Google Ads on this tab makes it, paused, with its settings, assets, ad groups, keywords and ads (or import the Editor file).",
+      "Before you turn it on, set its conversion goals. With the Editor file, also set people in its locations and answer Google's EU political ads question in Editor.",
       "Dates: Jul 20 to Aug 10, 2026",
       "Budget: $50 a day",
       "Bidding: Maximize conversions",

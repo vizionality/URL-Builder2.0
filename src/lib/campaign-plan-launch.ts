@@ -176,11 +176,11 @@ function setupStep(c: PlanCampaign, plan: Plan): PlanStep {
     text = `Set up ${name} in Google Ads`;
     details.push(
       n.groups > 0
-        ? "The Editor file adds it, paused, with its settings, assets, ad groups, keywords and ads."
-        : "The Editor file adds it, paused, with its settings and assets.",
+        ? "Create in Google Ads on this tab makes it, paused, with its settings, assets, ad groups, keywords and ads (or import the Editor file)."
+        : "Create in Google Ads on this tab makes it, paused, with its settings and assets (or import the Editor file).",
     );
     details.push(
-      "Before you turn it on: check its locations (people in them), answer Google's EU political ads question and set its conversion goals. The file's notes say what else it left out.",
+      "Before you turn it on, set its conversion goals. With the Editor file, also set people in its locations and answer Google's EU political ads question in Editor.",
     );
     details.push(...settingsLines(c, plan));
   } else {
@@ -502,7 +502,7 @@ export function dailyBudget(c: PlanCampaign, plan: Pick<Plan, "startDate" | "end
 // A keyword as the file writes it, without the old broad match modifier's "+"
 // signs (Google Ads no longer takes them); a negative typed the paste way
 // ("-free") loses its "-".
-const keywordText = (k: Keyword, negative: boolean) => {
+export const keywordText = (k: Keyword, negative: boolean) => {
   const text = k.text.replace(/(^|\s)\+(?=\S)/g, "$1").trim();
   return negative ? text.replace(/^-+\s*/, "") : text;
 };
