@@ -282,6 +282,9 @@ describe("campaign plan sentences", () => {
     expect(say("plans.status", { title: "Holiday PMax", from: "draft", to: "with_client" })).toBe('Moved the campaign plan "Holiday PMax" from Draft to With client');
     expect(say("plans.status", { title: "Holiday PMax", from: "nope", to: "approved" })).toBe('Moved the campaign plan "Holiday PMax" to Approved');
     expect(say("plans.deleted", { title: "Old plan", status: "ended" })).toBe('Deleted the campaign plan "Old plan" (Ended)');
+    const account = { id: "6232864939", name: "Vizionality" };
+    expect(say("plans.ads_turned_on", { title: "Search Q1", account, campaigns: ["Dashboard_US"] })).toMatch(/^Turned on .*Dashboard_US.* in .*Vizionality.* from the campaign plan "Search Q1"$/);
+    expect(say("plans.ads_paused", { title: "Search Q1", account, campaigns: ["A", "B"] })).toMatch(/^Paused .*A.*B.* in .*Vizionality.* from the campaign plan "Search Q1"$/);
     expect(say("plans.deleted", {})).toBe("Deleted a campaign plan");
   });
 

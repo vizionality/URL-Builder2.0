@@ -363,7 +363,10 @@ export default function PrivacyPage() {
           only): Create in Google Ads on a campaign plan&rsquo;s Launch tab sends Google the plan&rsquo;s new Search
           campaigns (their settings, ad groups, keywords, ads and assets) and Google makes them, paused, in the
           account picked; it never changes existing campaigns, and we keep which campaign it made, who and when.
-          Nothing is changed automatically. A campaign plan&rsquo;s Google Ads Editor file is a download that your
+          On the same card, Turn on and Pause (admins only, Turn on after a confirmation that names the
+          campaign&rsquo;s budget) change only the status of a campaign Create made; to show that status, we read
+          those campaigns&rsquo; status, serving state and budget from Google when the card opens, without keeping
+          them. Nothing is changed automatically. A campaign plan&rsquo;s Google Ads Editor file is a download that your
           team imports into Google Ads Editor and posts themselves: we don&rsquo;t send it to Google.
         </li>
         <li>

@@ -6,7 +6,10 @@ import {
   campaignRequests,
   createErrors,
   createdCampaignId,
+  liveStatuses,
   locationsFixText,
+  statusQuery,
+  statusUpdate,
   type MutateOperation,
 } from "@/lib/campaign-plan-google-ads";
 import { COUNTRY_NAMES, readBidding, readTargeting } from "@/lib/campaign-plan-settings";
@@ -300,5 +303,38 @@ describe("Create in Google Ads: Google's answer", () => {
       'Dashboards: keyword: Google doesn\'t accept this keyword: "dash|board" (it has a character Google doesn\'t allow).',
       "Sitelink Pricing: Link text is longer than Google allows (25 characters).",
     ]);
+  });
+});
+
+describe("Create in Google Ads: turning campaigns on", () => {
+  it("reads only the campaigns asked about", () => {
+    expect(statusQuery(["24638302950", "24642960383"])).toBe(
+      "SELECT campaign.id, campaign.status, campaign.primary_status, campaign_budget.amount_micros FROM campaign WHERE campaign.id IN (24638302950, 24642960383)",
+    );
+    expect(statusQuery(["1 OR 1=1"])).toBeNull();
+    expect(statusQuery([])).toBeNull();
+  });
+
+  it("says each one's status in plain words", () => {
+    const rows = [
+      { campaign: { id: "1", status: "PAUSED", primaryStatus: "PAUSED" }, campaignBudget: { amountMicros: "20000000" } },
+      { campaign: { id: "2", status: "ENABLED", primaryStatus: "PENDING" }, campaignBudget: { amountMicros: "15500000" } },
+      { campaign: { id: "3", status: "ENABLED", primaryStatus: "ELIGIBLE" } },
+      { campaign: { id: "4", status: "REMOVED", primaryStatus: "REMOVED" } },
+    ];
+    expect(liveStatuses(rows, ["1", "2", "3", "4", "5"])).toEqual([
+      { googleCampaignId: "1", status: "PAUSED", serving: "Paused", budget: 20 },
+      { googleCampaignId: "2", status: "ENABLED", serving: "Turned on: starts on its start date", budget: 15.5 },
+      { googleCampaignId: "3", status: "ENABLED", serving: "Running", budget: null },
+      { googleCampaignId: "4", status: "REMOVED", serving: "Deleted in Google Ads", budget: null },
+      { googleCampaignId: "5", status: null, serving: "Not in this Google Ads account anymore", budget: null },
+    ]);
+  });
+
+  it("changes the status only", () => {
+    expect(statusUpdate("6232864939", "24638302950", true)).toEqual({
+      operations: [{ update: { resourceName: "customers/6232864939/campaigns/24638302950", status: "ENABLED" }, updateMask: "status" }],
+    });
+    expect(statusUpdate("6232864939", "24638302950", false).operations[0].update.status).toBe("PAUSED");
   });
 });

@@ -47,8 +47,10 @@ First real run Dec 17, 2026: both campaigns of the owner's plan made, paused, fi
 every campaign with Google first and makes none unless all pass (one button; "Only check with Google" stays); the panel
 fixes a blocked campaign's budget, bidding (Maximize clicks with an optional max CPC, Maximize conversions, Target CPA)
 or countries on the spot and saves it to the plan; Google's errors read in plain words ("Headline 4 is longer than
-Google allows (30 characters)"). Next: Turn on from VizionIQ (or on the start date) with a link to each campaign, and a
-warning when the account has no primary conversion.
+Google allows (30 characters)"). Then (Dec 17): the card shows each created campaign's status as Google has it (read when the card
+opens) with Turn on (a confirm that names its budget a day), Pause and Turn on all; it changes the status only.
+Next: a warning before Turn on when the account has no primary conversion; turn on by itself on the start date;
+a deep link to each campaign in Google Ads (needs the account's ocid, which the app doesn't keep).
 
 ### Campaign Plans: the Google Ads Editor file (Dec 17, 2026)
 

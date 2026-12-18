@@ -6,11 +6,12 @@
 // settings, what it holds, what blocks it and what it leaves out). A budget,
 // bidding or locations Create can't use is fixed in the panel and saved to the
 // plan. Create has Google check every campaign first and makes none unless all
-// pass. The panel's summary is worked out here from the plan; the route builds
+// pass. Once made, the card shows each campaign's status as Google has it,
+// with Turn on (after a confirm that names its budget) and Pause. The panel's summary is worked out here from the plan; the route builds
 // the request from the saved plan itself (lib/campaign-plan-google-ads.ts).
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import Link from "next/link";
-import { Check, CircleAlert, Loader2, Rocket, TriangleAlert, Wrench } from "lucide-react";
+import { Check, CircleAlert, Loader2, Pause, Power, Rocket, TriangleAlert, Wrench } from "lucide-react";
 import { Sheet, inputClass, primaryButton, secondaryButton, selectClass, sendJson } from "@/components/campaign-plans/ui";
 import { api, useClientPath } from "@/lib/client-scope";
 import { formatWhen } from "@/lib/dates";
@@ -37,7 +38,8 @@ type Account = { customerId: string; name: string | null; adGrants: boolean };
 type Created = { planCampaignId: string; customerId: string; googleCampaignId: string; name: string; createdBy: string | null; createdAt: string };
 type Result = { campaignId: string; name: string; status: "ok" | "blocked" | "error" | "made" | "skipped"; googleCampaignId?: string; errors: string[] };
 
-type Load = { accounts: Account[]; created: Created[]; canCreate: boolean } | null;
+type Status = { googleCampaignId: string; status: "ENABLED" | "PAUSED" | "REMOVED" | null; serving: string; budget: number | null };
+type Load = { accounts: Account[]; created: Created[]; statuses: Status[]; statusErrors: string[]; canCreate: boolean } | null;
 
 const LANGUAGES = EDITOR_LANGUAGES.filter((l) => l.code in LANGUAGE_IDS);
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
@@ -61,6 +63,40 @@ export function GoogleAdsCreateCard({
   const [open, setOpen] = useState(false);
   const [reloads, setReloads] = useState(0);
   const [forgetting, setForgetting] = useState<string | null>(null);
+  const [switching, setSwitching] = useState<string | null>(null);
+  const currency = rec.plan.currency || "USD";
+  const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency, minimumFractionDigits: 2 });
+  const statusOf = (c: Created) => load?.statuses.find((x) => x.googleCampaignId === c.googleCampaignId);
+  const nameOf = (c: Created) => load?.accounts.find((a) => a.customerId === c.customerId)?.name ?? null;
+  const paused = load ? load.created.filter((c) => statusOf(c)?.status === "PAUSED") : [];
+
+  // Turns campaigns on (after a confirm that names what they can spend) or pauses them.
+  async function setOn(list: Created[], on: boolean, key: string) {
+    if (on) {
+      const lines = list.map((c) => {
+        const b = statusOf(c)?.budget;
+        return `${c.name}: ${b ? `up to ${money(b)} a day` : "its budget"}`;
+      });
+      const where = accountText({ customerId: list[0].customerId, name: nameOf(list[0]) });
+      if (!window.confirm(`Turn on ${list.length === 1 ? "this campaign" : `these ${list.length} campaigns`} in ${where}? They can start spending right away (or on their start date).\n\n${lines.join("\n")}`)) return;
+    }
+    setSwitching(key);
+    setError(null);
+    const r = await sendJson("POST", "/api/campaign-plans/google-ads", { id: rec.id, action: "status", campaignIds: list.map((c) => c.planCampaignId), on });
+    setSwitching(null);
+    if (!r.ok) return setError(r.error);
+    const failed = Array.isArray(r.data.results) ? (r.data.results as { name: string; ok: boolean; error?: string }[]).filter((x) => !x.ok) : [];
+    if (failed.length) setError(failed.map((f) => `${f.name || "A campaign"}: ${f.error ?? "Google Ads didn't take the change."}`).join(" "));
+    setLoad((l) =>
+      l
+        ? {
+            ...l,
+            statuses: Array.isArray(r.data.statuses) ? (r.data.statuses as Status[]) : l.statuses,
+            statusErrors: Array.isArray(r.data.statusErrors) ? (r.data.statusErrors as string[]) : l.statusErrors,
+          }
+        : l,
+    );
+  }
 
   useEffect(() => {
     let alive = true;
@@ -70,7 +106,13 @@ export function GoogleAdsCreateCard({
         if (!alive) return;
         if (r.ok && Array.isArray(d.accounts) && Array.isArray(d.created)) {
           setError(null);
-          return setLoad({ accounts: d.accounts as Account[], created: d.created as Created[], canCreate: d.canCreate === true });
+          return setLoad({
+            accounts: d.accounts as Account[],
+            created: d.created as Created[],
+            statuses: Array.isArray(d.statuses) ? (d.statuses as Status[]) : [],
+            statusErrors: Array.isArray(d.statusErrors) ? (d.statusErrors as string[]) : [],
+            canCreate: d.canCreate === true,
+          });
         }
         setError(typeof d.error === "string" ? d.error : "Couldn't load the Google Ads accounts. Try again.");
       })
@@ -106,7 +148,7 @@ export function GoogleAdsCreateCard({
           </h3>
           <p className="mt-1 text-sm text-zinc-600">
             Makes the plan&rsquo;s new Search campaigns in the client&rsquo;s Google Ads account, paused, with their settings, ad groups,
-            keywords, ads and assets. Nothing runs or spends until someone turns them on in Google Ads.
+            keywords, ads and assets. Nothing runs or spends until someone turns them on, here or in Google Ads.
           </p>
         </div>
         {load?.canCreate && load.accounts.length > 0 && (
@@ -134,24 +176,63 @@ export function GoogleAdsCreateCard({
       )}
       {load && !load.canCreate && load.accounts.length > 0 && <p className="mt-3 text-xs text-zinc-500">Only an admin can create campaigns in Google Ads.</p>}
       {load && load.created.length > 0 && (
-        <ul className="mt-3 space-y-1.5 border-t border-zinc-100 pt-3">
-          {load.created.map((c) => (
-            <li key={c.planCampaignId} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-zinc-700">
-              <Check size={14} className="text-green-600" aria-hidden />
-              <span className="font-medium text-zinc-900">{c.name}</span>
-              <span className="text-xs text-zinc-500">
-                created paused in {accountText({ customerId: c.customerId, name: load.accounts.find((a) => a.customerId === c.customerId)?.name ?? null })},
-                campaign ID {c.googleCampaignId}, {formatWhen(c.createdAt)}
-                {c.createdBy ? ` by ${c.createdBy}` : ""}
-              </span>
-              {load.canCreate && (
-                <button type="button" className={textButton} disabled={forgetting !== null} onClick={() => forget(c)}>
-                  {forgetting === c.planCampaignId ? "Forgetting…" : "Deleted in Google Ads? Forget it"}
+        <div className="mt-3 border-t border-zinc-100 pt-3">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-medium text-zinc-600">Created in Google Ads</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <a href="https://ads.google.com/aw/campaigns" target="_blank" rel="noopener noreferrer" className={textButton}>
+                Open Google Ads
+              </a>
+              {load.canCreate && paused.length > 1 && new Set(paused.map((c) => c.customerId)).size === 1 && (
+                <button type="button" className={secondaryButton} disabled={switching !== null} onClick={() => void setOn(paused, true, "all")}>
+                  {switching === "all" ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Power size={15} aria-hidden />} Turn on all{" "}
+                  {paused.length}
                 </button>
               )}
-            </li>
-          ))}
-        </ul>
+            </div>
+          </div>
+          <ul className="space-y-2">
+            {load.created.map((c) => {
+              const live = statusOf(c);
+              const gone = live && (live.status === "REMOVED" || live.status === null);
+              const tone = !live ? "text-zinc-500" : live.status === "ENABLED" ? "text-green-700" : gone ? "text-red-700" : "text-zinc-600";
+              return (
+                <li key={c.planCampaignId} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-zinc-700">
+                  {live?.status === "ENABLED" ? (
+                    <Power size={14} className="text-green-600" aria-hidden />
+                  ) : (
+                    <Check size={14} className="text-zinc-400" aria-hidden />
+                  )}
+                  <span className="font-medium text-zinc-900">{c.name}</span>
+                  <span className={`text-xs font-medium ${tone}`}>
+                    {live ? live.serving : "Status not read"}
+                    {live?.budget ? ` · ${money(live.budget)} a day` : ""}
+                  </span>
+                  <span className="text-xs text-zinc-500">
+                    in {accountText({ customerId: c.customerId, name: nameOf(c) })}, campaign ID {c.googleCampaignId}, created {formatWhen(c.createdAt)}
+                    {c.createdBy ? ` by ${c.createdBy}` : ""}
+                  </span>
+                  {load.canCreate && live?.status === "PAUSED" && (
+                    <button type="button" className={secondaryButton} disabled={switching !== null} onClick={() => void setOn([c], true, c.planCampaignId)}>
+                      {switching === c.planCampaignId ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Power size={15} aria-hidden />} Turn on
+                    </button>
+                  )}
+                  {load.canCreate && live?.status === "ENABLED" && (
+                    <button type="button" className={secondaryButton} disabled={switching !== null} onClick={() => void setOn([c], false, c.planCampaignId)}>
+                      {switching === c.planCampaignId ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Pause size={15} aria-hidden />} Pause
+                    </button>
+                  )}
+                  {load.canCreate && (!live || gone) && (
+                    <button type="button" className={textButton} disabled={forgetting !== null} onClick={() => forget(c)}>
+                      {forgetting === c.planCampaignId ? "Forgetting…" : "Deleted in Google Ads? Forget it"}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {load.statusErrors.length > 0 && <p className="mt-2 text-xs text-amber-800">Couldn&rsquo;t read the status from Google: {load.statusErrors[0]}</p>}
+        </div>
       )}
       {open && load && <CreatePanel rec={rec} today={today} accounts={load.accounts} created={load.created} onClose={() => setOpen(false)} onDone={done} onPlan={onPlan} />}
     </section>
@@ -277,8 +358,8 @@ function CreatePanel({
         </fieldset>
         <p className="rounded-md bg-zinc-50 p-2 text-xs text-zinc-600">
           Google checks every campaign first, and nothing is made unless it finds nothing wrong. Each campaign is made paused, on Google Search
-          only (no Search partners, no Display), shown to people in its countries. Nothing runs or spends until someone turns it on in Google
-          Ads. Existing campaigns aren&rsquo;t changed.
+          only (no Search partners, no Display), shown to people in its countries. Nothing runs or spends until someone turns it on, from
+          this card or in Google Ads. Existing campaigns aren&rsquo;t changed.
         </p>
         {blocked.length > 0 && (
           <p className="text-xs text-zinc-600">
@@ -319,7 +400,7 @@ function CreatePanel({
         )}
         {made > 0 && (
           <p className="text-sm text-green-700" role="status">
-            {`${plural(made, "campaign")} created, paused. Turn ${made === 1 ? "it" : "them"} on in Google Ads when you're ready.`}
+            {`${plural(made, "campaign")} created, paused. Turn ${made === 1 ? "it" : "them"} on from this card, once you've checked conversion tracking in Google Ads.`}
           </p>
         )}
       </div>

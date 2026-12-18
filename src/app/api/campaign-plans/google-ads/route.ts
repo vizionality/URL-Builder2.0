@@ -6,8 +6,8 @@ import { todayIn } from "@/lib/dates";
 import { recordActivity } from "@/lib/activity-store";
 import { normalizeCustomerId, type ChangeProblem } from "@/lib/google-ads-core";
 import { AdsSetupError, linkedAccounts, type AdsAccountRow } from "@/lib/google-ads-store";
-import { createWithGoogleAds } from "@/lib/google-ads";
-import { LANGUAGE_IDS, campaignRequests, createErrors, createdCampaignId, type CampaignRequest } from "@/lib/campaign-plan-google-ads";
+import { createWithGoogleAds, readPlanCampaignStatuses, setPlanCampaignStatus } from "@/lib/google-ads";
+import { LANGUAGE_IDS, campaignRequests, createErrors, createdCampaignId, type CampaignRequest, type LiveStatus } from "@/lib/campaign-plan-google-ads";
 import { CampaignPlansSetupError, getPlan } from "@/lib/campaign-plan-store";
 import { createdCampaigns, forgetCreated, saveCreated, type CreatedCampaign } from "@/lib/campaign-plan-google-ads-store";
 import { tickStep } from "@/lib/campaign-plan-launch-store";
@@ -18,7 +18,9 @@ import { tickStep } from "@/lib/campaign-plan-launch-store";
 // campaigns without making anything (validateOnly); `create` makes them,
 // paused, one all-or-nothing request each, and keeps which campaign became
 // which; `forget` drops one kept campaign (deleted in Google Ads) so it can be
-// made again. The request is built here from the saved plan, never from the
+// made again; `status` turns campaigns Create made on, or pauses them (their
+// status only, never any other campaign). GET reads those campaigns' status
+// from Google. The request is built here from the saved plan, never from the
 // browser. A campaign already made from the plan isn't made again. Nothing is
 // retried after an outage, which may have let it through.
 export const maxDuration = 60;
@@ -49,10 +51,13 @@ export async function GET(req: Request) {
     const rec = await getPlan(me.id, client.id, new URL(req.url).searchParams.get("id") ?? "");
     if (!rec) return gone();
     const [accounts, created] = await Promise.all([linkedAccounts(me.id, client.id), createdCampaigns(me.id, rec.id)]);
+    const { statuses, errors } = await liveStatusesFor(accounts, created);
     return NextResponse.json(
       {
         accounts: accounts.map((a) => ({ customerId: a.customer_id, name: a.name, adGrants: Boolean(a.ad_grants) })),
         created,
+        statuses,
+        statusErrors: errors,
         canCreate: atLeast(me.role, "admin"),
       },
       noStore,
@@ -69,7 +74,7 @@ export async function POST(req: Request) {
   const denied = forbidUnless(me, "admin");
   if (denied) return denied;
   const action = body.action;
-  if (typeof body.id !== "string" || (action !== "check" && action !== "create" && action !== "forget")) return invalid();
+  if (typeof body.id !== "string" || (action !== "check" && action !== "create" && action !== "forget" && action !== "status")) return invalid();
   const by = { id: me.sessionUserId, email: me.email || null };
   try {
     const rec = await getPlan(me.id, client.id, body.id);
@@ -81,6 +86,39 @@ export async function POST(req: Request) {
       if (!kept || !(await forgetCreated(me.id, rec.id, kept.planCampaignId))) return NextResponse.json({ created: await createdCampaigns(me.id, rec.id) }, noStore);
       recordActivity(me, "plans.ads_forgotten", { title: rec.title, campaign: kept.name }, client);
       return NextResponse.json({ created: await createdCampaigns(me.id, rec.id) }, noStore);
+    }
+
+    if (action === "status") {
+      const ids = Array.isArray(body.campaignIds) ? body.campaignIds.filter((x): x is string => typeof x === "string") : [];
+      if (!ids.length || ids.length > MAX_CAMPAIGNS || typeof body.on !== "boolean") return invalid();
+      const on = body.on;
+      const [accounts, created] = await Promise.all([linkedAccounts(me.id, client.id), createdCampaigns(me.id, rec.id)]);
+      const results: { campaignId: string; name: string; ok: boolean; error?: string }[] = [];
+      const changed: Record<string, { account: AdsAccountRow; names: string[] }> = {};
+      for (const id of ids) {
+        const kept = created.find((c) => c.planCampaignId === id);
+        if (!kept) {
+          results.push({ campaignId: id, name: "", ok: false, error: "This campaign wasn't created from the plan." });
+          continue;
+        }
+        const account = accounts.find((a) => a.customer_id === kept.customerId);
+        if (!account) {
+          results.push({ campaignId: id, name: kept.name, ok: false, error: "Its Google Ads account isn't linked to this client anymore." });
+          continue;
+        }
+        const r = await setPlanCampaignStatus(account, kept.googleCampaignId, on);
+        if (!r.ok) {
+          results.push({ campaignId: id, name: kept.name, ok: false, error: r.problem === "not_found" ? "Google Ads doesn't have this campaign anymore." : r.message });
+          continue;
+        }
+        results.push({ campaignId: id, name: kept.name, ok: true });
+        (changed[account.customer_id] ??= { account, names: [] }).names.push(kept.name);
+      }
+      for (const { account, names } of Object.values(changed)) {
+        recordActivity(me, on ? "plans.ads_turned_on" : "plans.ads_paused", { title: rec.title, account: ref(account), campaigns: names }, client);
+      }
+      const { statuses, errors } = await liveStatusesFor(accounts, created);
+      return NextResponse.json({ results, created, statuses, statusErrors: errors }, noStore);
     }
 
     if (body.euPolitical !== false) {
@@ -165,6 +203,20 @@ async function sendAll(
     results.push({ ...base, status: "ok", googleCampaignId: googleCampaignId ?? undefined, errors: [] });
   }
   return results;
+}
+
+// Each kept campaign's status as Google has it now: one read per account.
+async function liveStatusesFor(accounts: AdsAccountRow[], created: CreatedCampaign[]): Promise<{ statuses: LiveStatus[]; errors: string[] }> {
+  const statuses: LiveStatus[] = [];
+  const errors: string[] = [];
+  for (const account of accounts) {
+    const ids = created.filter((c) => c.customerId === account.customer_id).map((c) => c.googleCampaignId);
+    if (!ids.length) continue;
+    const r = await readPlanCampaignStatuses(account, ids);
+    statuses.push(...r.statuses);
+    if (r.error) errors.push(r.error);
+  }
+  return { statuses, errors };
 }
 
 const invalid = () => NextResponse.json({ error: "Invalid request." }, { status: 400 });
