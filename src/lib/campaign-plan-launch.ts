@@ -11,7 +11,8 @@ import { addDays, daysBetween, isIsoDate } from "@/lib/dates";
 import { buildUtmUrl } from "@/lib/utm";
 import { plainLink } from "@/lib/content-bulk";
 import { regularProjects, withNewProject } from "@/lib/social-posts";
-import { ASSET_KINDS, ASSET_LABELS, PLATFORMS, adFormatOf, typeSpec, type AssetKind, type Platform } from "@/lib/campaign-plan-specs";
+import { ASSET_KINDS, ASSET_LABELS, PLATFORMS, SNIPPET_VALUES, adFormatOf, typeSpec, type AssetKind, type Platform } from "@/lib/campaign-plan-specs";
+import { readBidding, readPins, readTargeting } from "@/lib/campaign-plan-settings";
 import {
   DAYS_PER_MONTH,
   campaignBudget,
@@ -21,6 +22,7 @@ import {
   newId,
   type Keyword,
   type Plan,
+  type PlanAsset,
   type PlanCampaign,
   type PlanStatus,
 } from "@/lib/campaign-plans";
@@ -172,8 +174,14 @@ function setupStep(c: PlanCampaign, plan: Plan): PlanStep {
     if (c.budget !== null) details.push(`Its budget for the plan: ${budgetText(c, plan.currency)}`);
   } else if (inEditorFile(c)) {
     text = `Set up ${name} in Google Ads`;
-    details.push(n.groups > 0 ? "The Editor file adds it, paused, with the plan's ad groups, keywords and ads." : "The Editor file adds it, paused.");
-    details.push("The file leaves out locations, languages, networks, bidding and conversion goals: set them before you turn it on.");
+    details.push(
+      n.groups > 0
+        ? "The Editor file adds it, paused, with its settings, assets, ad groups, keywords and ads."
+        : "The Editor file adds it, paused, with its settings and assets.",
+    );
+    details.push(
+      "Before you turn it on: check its locations (people in them), answer Google's EU political ads question and set its conversion goals. The file's notes say what else it left out.",
+    );
     details.push(...settingsLines(c, plan));
   } else {
     text = c.platform === "other" ? `Set up ${name}` : `Set up ${name} in ${PLATFORMS[c.platform].label}`;
@@ -389,28 +397,76 @@ export function dueReminders(entries: ReminderEntry[], done: ReadonlySet<string>
 const HEADLINES = 15;
 const DESCRIPTIONS = 4;
 
-// Google Ads Editor's own column names (it reads headers in English, ignoring
-// case and spaces).
+// Google Ads Editor's own column names, from its help pages' column list (it
+// reads headers in English, ignoring case and spaces). One row per campaign,
+// location, asset, ad group, keyword and ad, each filling only its own
+// columns.
 export const EDITOR_COLUMNS = [
   "Campaign",
   "Campaign type",
   "Campaign status",
-  "Campaign daily budget",
+  "Networks",
+  "Budget",
+  "Bid strategy type",
+  "Maximum CPC bid limit",
+  "Target CPA",
+  "Language targeting",
   "Start date",
   "End date",
+  "Location",
+  "Location ID",
+  "Link text",
+  "Description line 1",
+  "Description line 2",
+  "Callout text",
+  "Header",
+  "Snippet Values",
   "Ad group",
   "Ad group status",
   "Keyword",
   "Criterion Type",
   "Ad type",
   ...Array.from({ length: HEADLINES }, (_, i) => `Headline ${i + 1}`),
+  ...Array.from({ length: HEADLINES }, (_, i) => `Headline ${i + 1} position`),
   ...Array.from({ length: DESCRIPTIONS }, (_, i) => `Description ${i + 1}`),
+  ...Array.from({ length: DESCRIPTIONS }, (_, i) => `Description ${i + 1} position`),
   "Path 1",
   "Path 2",
   "Final URL",
   "Status",
 ] as const;
 type EditorColumn = (typeof EDITOR_COLUMNS)[number];
+
+// Google's structured snippet headers, as Editor names them.
+export const SNIPPET_HEADERS = [
+  "Amenities",
+  "Brands",
+  "Courses",
+  "Degree programs",
+  "Destinations",
+  "Featured hotels",
+  "Insurance coverage",
+  "Models",
+  "Neighborhoods",
+  "Service catalog",
+  "Shows",
+  "Styles",
+  "Types",
+] as const;
+
+// The campaigns' language, which the Launch tab asks before the download (a
+// plan has none): Google's language code, or null to set it in Editor.
+export type EditorOptions = { language: string | null };
+
+export const EDITOR_LANGUAGES: { code: string; name: string }[] = [
+  { code: "en", name: "English" },
+  { code: "es", name: "Spanish" },
+  { code: "fr", name: "French" },
+  { code: "de", name: "German" },
+  { code: "pt", name: "Portuguese" },
+  { code: "it", name: "Italian" },
+  { code: "nl", name: "Dutch" },
+];
 
 const MATCH_NAMES = { exact: "Exact", phrase: "Phrase", broad: "Broad" } as const;
 
@@ -421,6 +477,11 @@ export type EditorFile = {
   keywords: number;
   negatives: number;
   ads: number;
+  locations: number;
+  sitelinks: number;
+  callouts: number;
+  snippets: number;
+  pins: number;
   // What the file leaves out, and why.
   notes: string[];
 };
@@ -455,16 +516,68 @@ const formulaNote = (what: string, text: string, where: string, fix: string) =>
   `${what} "${text}"${where ? ` in ${where}` : ""} starts with "${text[0]}", which a spreadsheet would run as a formula, so the file leaves it out: ${fix}.`;
 
 // The plan's new Google Ads Search campaigns as a Google Ads Editor import:
-// each campaign paused (so nothing runs until it's turned on) with its budget a
-// day and dates, its negative keywords, ad groups, keywords and responsive
-// search ads. Locations, bidding, conversion goals and assets are left to the
-// person setting it up. `today`: a start date before it is left out (a new
-// campaign can't start in the past). Text that would run as a formula in a
-// spreadsheet is left out too (`formulaLike`), each with a note.
-export function editorFile(plan: Plan, today: string): EditorFile {
-  const out: EditorFile = { rows: [], campaigns: 0, groups: 0, keywords: 0, negatives: 0, ads: 0, notes: [] };
+// each campaign paused (so nothing runs until it's turned on) on Google Search
+// only, with its budget a day, dates, bidding, language, its countries, its
+// negative keywords,
+// sitelinks, callouts and structured snippets, then its ad groups, keywords
+// and responsive search ads with the pins their notes ask for. What the plan
+// words in a way the file can't read for sure (bidding, locations that aren't
+// countries, a snippet header Google doesn't have) is left out with a note, as
+// are conversion goals and promotions. Editor's column list has no column for
+// the location option (people in, or interested in) or for the EU political
+// ads question, so the Launch tab says to set those in Editor. `today`: a start date before it is left
+// out (a new campaign can't start in the past). Text that would run as a
+// formula in a spreadsheet is left out too (`formulaLike`), each with a note.
+export function editorFile(plan: Plan, today: string, opts: EditorOptions = { language: "en" }): EditorFile {
+  const out: EditorFile = {
+    rows: [],
+    campaigns: 0,
+    groups: 0,
+    keywords: 0,
+    negatives: 0,
+    ads: 0,
+    locations: 0,
+    sitelinks: 0,
+    callouts: 0,
+    snippets: 0,
+    pins: 0,
+    notes: [],
+  };
   const row = (cells: Partial<Record<EditorColumn, string>>) => {
     out.rows.push(Object.fromEntries(EDITOR_COLUMNS.map((k) => [k, cells[k] ?? ""])));
+  };
+  // A campaign's sitelink, callout or structured snippet, as its own row.
+  // Promotions and other assets are left to set by hand.
+  const assetRow = (a: PlanAsset, name: string) => {
+    const text = a.text.trim();
+    const label = `${ASSET_LABELS[a.kind]}${text ? ` "${text}"` : ""} in ${name}`;
+    if (!text) return;
+    const risky = [text, a.detail, a.url].find((v) => v.split("\n").some((l) => formulaLike(l.trim())));
+    if (risky !== undefined) {
+      out.notes.push(`${label} has text a spreadsheet would run as a formula, so the file leaves it out: reword it.`);
+      return;
+    }
+    if (a.kind === "sitelink") {
+      const lines = a.detail.split("\n").map((l) => l.trim()).filter(Boolean);
+      if (!a.url) return void out.notes.push(`${label} has no link, so the file leaves it out: add one.`);
+      if (lines.length === 1 || lines.length > 2) return void out.notes.push(`${label} needs 2 description lines or none, so the file leaves it out.`);
+      row({ Campaign: name, "Link text": text, "Description line 1": lines[0] ?? "", "Description line 2": lines[1] ?? "", "Final URL": a.url });
+      out.sitelinks += 1;
+    } else if (a.kind === "callout") {
+      row({ Campaign: name, "Callout text": text });
+      out.callouts += 1;
+    } else if (a.kind === "snippet") {
+      const header = SNIPPET_HEADERS.find((h) => h.toLowerCase() === text.toLowerCase());
+      const values = a.detail.split(/[\n,]/).map((v) => v.trim()).filter(Boolean);
+      if (!header) return void out.notes.push(`${label}: "${text}" isn't one of Google's snippet headers, so the file leaves it out: pick one in Editor.`);
+      if (values.length < SNIPPET_VALUES.min || values.length > SNIPPET_VALUES.max) {
+        return void out.notes.push(`${label} needs ${SNIPPET_VALUES.min} to ${SNIPPET_VALUES.max} values, so the file leaves it out.`);
+      }
+      row({ Campaign: name, Header: header, "Snippet Values": values.join(";") });
+      out.snippets += 1;
+    } else {
+      out.notes.push(`${label}: the file leaves ${a.kind === "promotion" ? "promotions" : "other assets"} out, so add it in Editor.`);
+    }
   };
   for (const c of plan.campaigns) {
     if (c.platform === "google" && c.type === "search" && c.existing) {
@@ -490,15 +603,37 @@ export function editorFile(plan: Plan, today: string): EditorFile {
     let endCell = "";
     if (end && end >= today && (!start || end >= start)) endCell = end;
     else if (end && end < today) out.notes.push(`${name}'s end date (${dayText(end)}) has passed, so the file leaves it out.`);
+    const bidding = readBidding(c.bidding);
+    if (!bidding) out.notes.push(`${name}'s bidding isn't one the file can set${c.bidding.trim() ? ` ("${firstLine(c.bidding)}")` : ""}: set it in Editor.`);
+    else if (bidding.strategy === "Target CPA" && bidding.target === null) out.notes.push(`${name} bids to a target CPA the plan doesn't give: set it in Editor.`);
+    else if (bidding.strategy === "Target ROAS") out.notes.push(`${name} bids to a target ROAS: set the target in Editor.`);
+    const targeting = readTargeting(c.locations);
+    if (!targeting) {
+      out.notes.push(
+        `${name}'s locations ${c.locations.trim() ? `("${firstLine(c.locations)}") aren't only countries` : "aren't in the plan"}, so the file leaves them out: set them in Editor before it runs, or it can show anywhere.`,
+      );
+    }
+    if (!opts.language) out.notes.push(`${name} has no language in the file: set it in Editor.`);
     row({
       Campaign: name,
       "Campaign type": "Search",
       "Campaign status": "Paused",
-      "Campaign daily budget": budget === null ? "" : String(budget),
+      // Google Search only: no Search Partners, no Display.
+      Networks: "Google Search",
+      Budget: budget === null ? "" : String(budget),
+      "Bid strategy type": bidding?.strategy ?? "",
+      "Maximum CPC bid limit": bidding?.maxCpc ? String(bidding.maxCpc) : "",
+      "Target CPA": bidding?.strategy === "Target CPA" && bidding.target ? String(bidding.target) : "",
+      "Language targeting": opts.language ?? "",
       "Start date": startCell,
       "End date": endCell,
     });
     out.campaigns += 1;
+    for (const place of targeting?.countries ?? []) {
+      row({ Campaign: name, Location: place.name, "Location ID": String(place.id) });
+      out.locations += 1;
+    }
+    for (const a of c.assets) assetRow(a, name);
     for (const k of c.negatives) {
       const text = keywordText(k, true);
       if (!text) continue;
@@ -578,6 +713,18 @@ export function editorFile(plan: Plan, today: string): EditorFile {
         };
         headlines.forEach((h, i) => (cells[`Headline ${i + 1}` as EditorColumn] = h));
         descriptions.forEach((d, i) => (cells[`Description ${i + 1}` as EditorColumn] = d));
+        // Pins the ad's notes ask for, by each line's number in the ad.
+        const pins = readPins(ad.notes);
+        for (const [n, position] of pins.headlines) {
+          if (n > headlines.length) continue;
+          cells[`Headline ${n} position` as EditorColumn] = String(position);
+          out.pins += 1;
+        }
+        for (const [n, position] of pins.descriptions) {
+          if (n > descriptions.length) continue;
+          cells[`Description ${n} position` as EditorColumn] = String(position);
+          out.pins += 1;
+        }
         row(cells);
         out.ads += 1;
       });
