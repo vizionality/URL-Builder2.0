@@ -51,7 +51,9 @@ Google allows (30 characters)"). Then (Dec 17): the card shows each created camp
 opens) with Turn on (a confirm that names its budget a day), Pause and Turn on all; it changes the status only.
 Then (Dec 17): before Turn on, the card reads the account's conversion actions (live, while a campaign is paused)
 and warns when none is primary, more strongly when the campaigns bid to conversions; the Turn on confirm repeats it.
-Next: turn on by itself on the start date;
+Turning on before the start date is how a campaign starts on its own: Create sends the start date, and Google holds a
+turned-on campaign until then, so the card reads it and says so ("Turn on (starts Dec 21, 2026)"); no scheduler in
+VizionIQ (decided Dec 17: it would repeat Google's and add ways to fail). Next:
 a deep link to each campaign in Google Ads (needs the account's ocid, which the app doesn't keep).
 
 ### Campaign Plans: the Google Ads Editor file (Dec 17, 2026)

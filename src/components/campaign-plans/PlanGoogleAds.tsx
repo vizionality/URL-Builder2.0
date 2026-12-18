@@ -42,7 +42,7 @@ type Account = { customerId: string; name: string | null; adGrants: boolean };
 type Created = { planCampaignId: string; customerId: string; googleCampaignId: string; name: string; createdBy: string | null; createdAt: string };
 type Result = { campaignId: string; name: string; status: "ok" | "blocked" | "error" | "made" | "skipped"; googleCampaignId?: string; errors: string[] };
 
-type Status = { googleCampaignId: string; status: "ENABLED" | "PAUSED" | "REMOVED" | null; serving: string; budget: number | null };
+type Status = { googleCampaignId: string; status: "ENABLED" | "PAUSED" | "REMOVED" | null; serving: string; budget: number | null; start: string | null };
 type Conversions = { customerId: string; actions: LiveConversion[] };
 type Load = { accounts: Account[]; created: Created[]; statuses: Status[]; conversions: Conversions[]; statusErrors: string[]; canCreate: boolean } | null;
 
@@ -94,16 +94,29 @@ export function GoogleAdsCreateCard({
   }, [load, paused, rec.plan]);
   const warningFor = (customerId: string) => tracking.find((t) => t.customerId === customerId)?.warning ?? null;
 
-  // Turns campaigns on (after a confirm that names what they can spend) or pauses them.
+  // A start date still ahead: turned on before it, Google holds the campaign until then.
+  const startsLater = (c: Created) => {
+    const start = statusOf(c)?.start;
+    return start && start > today ? start : null;
+  };
+
+  // Turns campaigns on (after a confirm that names what they can spend, and when) or pauses them.
   async function setOn(list: Created[], on: boolean, key: string) {
     if (on) {
       const lines = list.map((c) => {
         const b = statusOf(c)?.budget;
-        return `${c.name}: ${b ? `up to ${money(b)} a day` : "its budget"}`;
+        const later = startsLater(c);
+        return `${c.name}: ${b ? `up to ${money(b)} a day` : "its budget"}, ${later ? `starting ${dayText(later)}` : "starting now"}`;
       });
+      const allLater = list.every((c) => startsLater(c));
+      const when = allLater
+        ? list.length === 1
+          ? "Google holds it until its start date: nothing spends before then, and you can pause it any time."
+          : "Google holds each one until its start date: nothing spends before then, and you can pause them any time."
+        : "They can start spending right away.";
       const where = accountText({ customerId: list[0].customerId, name: nameOf(list[0]) });
       const warning = warningFor(list[0].customerId);
-      const ask = `Turn on ${list.length === 1 ? "this campaign" : `these ${list.length} campaigns`} in ${where}? They can start spending right away (or on their start date).\n\n${lines.join("\n")}`;
+      const ask = `Turn on ${list.length === 1 ? "this campaign" : `these ${list.length} campaigns`} in ${where}? ${when}\n\n${lines.join("\n")}`;
       if (!window.confirm(warning ? `Warning: ${warning}\n\n${ask}` : ask)) return;
     }
     setSwitching(key);
@@ -252,7 +265,13 @@ export function GoogleAdsCreateCard({
                   )}
                   <span className="font-medium text-zinc-900">{c.name}</span>
                   <span className={`text-xs font-medium ${tone}`}>
-                    {live ? live.serving : "Status not read"}
+                    {!live
+                      ? "Status not read"
+                      : live.status === "ENABLED" && startsLater(c)
+                        ? `Turned on: starts ${dayText(startsLater(c) ?? "")}`
+                        : live.status === "PAUSED" && startsLater(c)
+                          ? `Paused · starts ${dayText(startsLater(c) ?? "")} once turned on`
+                          : live.serving}
                     {live?.budget ? ` · ${money(live.budget)} a day` : ""}
                   </span>
                   <span className="text-xs text-zinc-500">
@@ -261,7 +280,8 @@ export function GoogleAdsCreateCard({
                   </span>
                   {load.canCreate && live?.status === "PAUSED" && (
                     <button type="button" className={secondaryButton} disabled={switching !== null} onClick={() => void setOn([c], true, c.planCampaignId)}>
-                      {switching === c.planCampaignId ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Power size={15} aria-hidden />} Turn on
+                      {switching === c.planCampaignId ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Power size={15} aria-hidden />}{" "}
+                      {startsLater(c) ? `Turn on (starts ${dayText(startsLater(c) ?? "")})` : "Turn on"}
                     </button>
                   )}
                   {load.canCreate && live?.status === "ENABLED" && (

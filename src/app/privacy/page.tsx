@@ -365,7 +365,7 @@ export default function PrivacyPage() {
           account picked; it never changes existing campaigns, and we keep which campaign it made, who and when.
           On the same card, Turn on and Pause (admins only, Turn on after a confirmation that names the
           campaign&rsquo;s budget) change only the status of a campaign Create made; to show that status, we read
-          those campaigns&rsquo; status, serving state and budget from Google when the card opens, and while one is
+          those campaigns&rsquo; status, serving state, start date and budget from Google when the card opens, and while one is
           paused, the account&rsquo;s conversion actions that are on (name, whether primary, category) to warn before
           Turn on when none is primary, without keeping any of it. Nothing is changed automatically. A campaign plan&rsquo;s Google Ads Editor file is a download that your
           team imports into Google Ads Editor and posts themselves: we don&rsquo;t send it to Google.
