@@ -83,6 +83,7 @@ vi.mock("@/lib/google-ads", () => ({
   },
   readPlanCampaignStatuses: async (_a: unknown, ids: string[]) => ({
     statuses: ids.map((id) => ({ googleCampaignId: id, status: switches.at(-1)?.on ? "ENABLED" : "PAUSED", serving: "x", budget: 20 })),
+    conversions: switches.at(-1)?.on ? null : [{ name: "account_created", primary: true, category: "SIGNUP" }],
   }),
 }));
 
@@ -202,6 +203,12 @@ describe("Create in Google Ads: the route", () => {
       ["c2", false],
     ]);
     expect(body.statuses[0].status).toBe("ENABLED");
+    // Conversions are read only while a campaign can still be turned on.
+    expect((on.body as unknown as { conversions: unknown[] }).conversions).toEqual([]);
+    const paused = await post({ action: "status", campaignIds: ["c1"], on: false });
+    expect((paused.body as unknown as { conversions: unknown[] }).conversions).toEqual([
+      { customerId: "1234567890", actions: [{ name: "account_created", primary: true, category: "SIGNUP" }] },
+    ]);
     expect(activity).toHaveBeenCalledWith(
       expect.anything(),
       "plans.ads_turned_on",

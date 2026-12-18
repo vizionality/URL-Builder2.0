@@ -7,7 +7,8 @@
 // bidding or locations Create can't use is fixed in the panel and saved to the
 // plan. Create has Google check every campaign first and makes none unless all
 // pass. Once made, the card shows each campaign's status as Google has it,
-// with Turn on (after a confirm that names its budget) and Pause. The panel's summary is worked out here from the plan; the route builds
+// with Turn on (after a confirm that names its budget) and Pause. Before Turn
+// on it warns when the account has no primary conversion action on. The panel's summary is worked out here from the plan; the route builds
 // the request from the saved plan itself (lib/campaign-plan-google-ads.ts).
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import Link from "next/link";
@@ -23,7 +24,10 @@ import {
   biddingFixText,
   campaignRequests,
   locationsFixText,
+  bidsOnConversions,
+  conversionWarning,
   type CampaignRequest,
+  type LiveConversion,
   type Fix,
   type FixStrategy,
 } from "@/lib/campaign-plan-google-ads";
@@ -39,7 +43,8 @@ type Created = { planCampaignId: string; customerId: string; googleCampaignId: s
 type Result = { campaignId: string; name: string; status: "ok" | "blocked" | "error" | "made" | "skipped"; googleCampaignId?: string; errors: string[] };
 
 type Status = { googleCampaignId: string; status: "ENABLED" | "PAUSED" | "REMOVED" | null; serving: string; budget: number | null };
-type Load = { accounts: Account[]; created: Created[]; statuses: Status[]; statusErrors: string[]; canCreate: boolean } | null;
+type Conversions = { customerId: string; actions: LiveConversion[] };
+type Load = { accounts: Account[]; created: Created[]; statuses: Status[]; conversions: Conversions[]; statusErrors: string[]; canCreate: boolean } | null;
 
 const LANGUAGES = EDITOR_LANGUAGES.filter((l) => l.code in LANGUAGE_IDS);
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
@@ -68,7 +73,26 @@ export function GoogleAdsCreateCard({
   const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency, minimumFractionDigits: 2 });
   const statusOf = (c: Created) => load?.statuses.find((x) => x.googleCampaignId === c.googleCampaignId);
   const nameOf = (c: Created) => load?.accounts.find((a) => a.customerId === c.customerId)?.name ?? null;
-  const paused = load ? load.created.filter((c) => statusOf(c)?.status === "PAUSED") : [];
+  const paused = useMemo(
+    () => (load ? load.created.filter((c) => load.statuses.find((x) => x.googleCampaignId === c.googleCampaignId)?.status === "PAUSED") : []),
+    [load],
+  );
+  // Per account with a paused campaign: what's tracked, and the warning when nothing primary is.
+  const tracking = useMemo(() => {
+    if (!load) return [];
+    const ids = [...new Set(paused.map((c) => c.customerId))];
+    return ids.flatMap((customerId) => {
+      const actions = load.conversions.find((x) => x.customerId === customerId)?.actions;
+      if (!actions) return [];
+      const bids = paused.some((c) => {
+        if (c.customerId !== customerId) return false;
+        const pc = rec.plan.campaigns.find((p) => p.id === c.planCampaignId);
+        return bidsOnConversions(pc ? readBidding(pc.bidding)?.strategy : null);
+      });
+      return [{ customerId, warning: conversionWarning(actions, bids), primaries: actions.filter((a) => a.primary).map((a) => a.name) }];
+    });
+  }, [load, paused, rec.plan]);
+  const warningFor = (customerId: string) => tracking.find((t) => t.customerId === customerId)?.warning ?? null;
 
   // Turns campaigns on (after a confirm that names what they can spend) or pauses them.
   async function setOn(list: Created[], on: boolean, key: string) {
@@ -78,7 +102,9 @@ export function GoogleAdsCreateCard({
         return `${c.name}: ${b ? `up to ${money(b)} a day` : "its budget"}`;
       });
       const where = accountText({ customerId: list[0].customerId, name: nameOf(list[0]) });
-      if (!window.confirm(`Turn on ${list.length === 1 ? "this campaign" : `these ${list.length} campaigns`} in ${where}? They can start spending right away (or on their start date).\n\n${lines.join("\n")}`)) return;
+      const warning = warningFor(list[0].customerId);
+      const ask = `Turn on ${list.length === 1 ? "this campaign" : `these ${list.length} campaigns`} in ${where}? They can start spending right away (or on their start date).\n\n${lines.join("\n")}`;
+      if (!window.confirm(warning ? `Warning: ${warning}\n\n${ask}` : ask)) return;
     }
     setSwitching(key);
     setError(null);
@@ -92,6 +118,7 @@ export function GoogleAdsCreateCard({
         ? {
             ...l,
             statuses: Array.isArray(r.data.statuses) ? (r.data.statuses as Status[]) : l.statuses,
+            conversions: Array.isArray(r.data.conversions) ? (r.data.conversions as Conversions[]) : l.conversions,
             statusErrors: Array.isArray(r.data.statusErrors) ? (r.data.statusErrors as string[]) : l.statusErrors,
           }
         : l,
@@ -110,6 +137,7 @@ export function GoogleAdsCreateCard({
             accounts: d.accounts as Account[],
             created: d.created as Created[],
             statuses: Array.isArray(d.statuses) ? (d.statuses as Status[]) : [],
+            conversions: Array.isArray(d.conversions) ? (d.conversions as Conversions[]) : [],
             statusErrors: Array.isArray(d.statusErrors) ? (d.statusErrors as string[]) : [],
             canCreate: d.canCreate === true,
           });
@@ -191,6 +219,25 @@ export function GoogleAdsCreateCard({
               )}
             </div>
           </div>
+          {tracking.map((t) =>
+            t.warning ? (
+              <p key={t.customerId} className="mb-2 flex items-start gap-1.5 rounded-md bg-amber-50 p-2 text-xs text-amber-900" role="note">
+                <TriangleAlert size={14} className="mt-0.5 shrink-0" aria-hidden />
+                <span>
+                  {tracking.length > 1 ? `${accountText({ customerId: t.customerId, name: load.accounts.find((a) => a.customerId === t.customerId)?.name ?? null })}: ` : ""}
+                  {t.warning}{" "}
+                  <a href="https://ads.google.com/aw/conversions" target="_blank" rel="noopener noreferrer" className="font-medium underline">
+                    Open Conversions in Google Ads
+                  </a>
+                </span>
+              </p>
+            ) : (
+              <p key={t.customerId} className="mb-2 flex items-start gap-1.5 text-xs text-zinc-600">
+                <Check size={14} className="mt-0.5 shrink-0 text-green-600" aria-hidden />
+                <span>{`Counts conversions with ${t.primaries.map((n) => `"${n}"`).join(", ")} (primary in Google Ads).`}</span>
+              </p>
+            ),
+          )}
           <ul className="space-y-2">
             {load.created.map((c) => {
               const live = statusOf(c);
