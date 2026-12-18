@@ -478,6 +478,8 @@ export type LiveStatus = {
   // Whether it can serve, in plain words ("Running", "Starts on its start date").
   serving: string;
   budget: number | null;
+  // Its start date (YYYY-MM-DD): turned on before it, Google holds it until then.
+  start: string | null;
 };
 
 const CAMPAIGN_ID = /^\d{1,20}$/;
@@ -486,7 +488,7 @@ const CAMPAIGN_ID = /^\d{1,20}$/;
 export function statusQuery(googleCampaignIds: string[]): string | null {
   const ids = googleCampaignIds.filter((id) => CAMPAIGN_ID.test(id));
   if (!ids.length) return null;
-  return `SELECT campaign.id, campaign.status, campaign.primary_status, campaign_budget.amount_micros FROM campaign WHERE campaign.id IN (${ids.join(", ")})`;
+  return `SELECT campaign.id, campaign.status, campaign.primary_status, campaign.start_date_time, campaign_budget.amount_micros FROM campaign WHERE campaign.id IN (${ids.join(", ")})`;
 }
 
 const SERVING: Record<string, string> = {
@@ -506,7 +508,7 @@ const SERVING: Record<string, string> = {
 export function liveStatuses(rows: unknown[], googleCampaignIds: string[]): LiveStatus[] {
   const byId = new Map<string, LiveStatus>();
   for (const row of rows) {
-    const c = (row as { campaign?: { id?: unknown; status?: unknown; primaryStatus?: unknown } })?.campaign;
+    const c = (row as { campaign?: { id?: unknown; status?: unknown; primaryStatus?: unknown; startDateTime?: unknown } })?.campaign;
     const b = (row as { campaignBudget?: { amountMicros?: unknown } })?.campaignBudget;
     const id = c?.id === undefined ? "" : String(c.id);
     if (!CAMPAIGN_ID.test(id)) continue;
@@ -518,9 +520,10 @@ export function liveStatuses(rows: unknown[], googleCampaignIds: string[]): Live
       status,
       serving: status === "REMOVED" ? SERVING.REMOVED : SERVING[primary] ?? (status === "PAUSED" ? SERVING.PAUSED : "Turned on"),
       budget: Number.isFinite(micros) && micros > 0 ? Math.round(micros / 10_000) / 100 : null,
+      start: typeof c?.startDateTime === "string" && /^\d{4}-\d{2}-\d{2}/.test(c.startDateTime) ? c.startDateTime.slice(0, 10) : null,
     });
   }
-  return googleCampaignIds.map((id) => byId.get(id) ?? { googleCampaignId: id, status: null, serving: "Not in this Google Ads account anymore", budget: null });
+  return googleCampaignIds.map((id) => byId.get(id) ?? { googleCampaignId: id, status: null, serving: "Not in this Google Ads account anymore", budget: null, start: null });
 }
 
 // Turns one campaign on (ENABLED) or pauses it; nothing else about it changes.

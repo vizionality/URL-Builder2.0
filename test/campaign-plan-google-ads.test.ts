@@ -312,7 +312,7 @@ describe("Create in Google Ads: Google's answer", () => {
 describe("Create in Google Ads: turning campaigns on", () => {
   it("reads only the campaigns asked about", () => {
     expect(statusQuery(["24638302950", "24642960383"])).toBe(
-      "SELECT campaign.id, campaign.status, campaign.primary_status, campaign_budget.amount_micros FROM campaign WHERE campaign.id IN (24638302950, 24642960383)",
+      "SELECT campaign.id, campaign.status, campaign.primary_status, campaign.start_date_time, campaign_budget.amount_micros FROM campaign WHERE campaign.id IN (24638302950, 24642960383)",
     );
     expect(statusQuery(["1 OR 1=1"])).toBeNull();
     expect(statusQuery([])).toBeNull();
@@ -320,17 +320,17 @@ describe("Create in Google Ads: turning campaigns on", () => {
 
   it("says each one's status in plain words", () => {
     const rows = [
-      { campaign: { id: "1", status: "PAUSED", primaryStatus: "PAUSED" }, campaignBudget: { amountMicros: "20000000" } },
+      { campaign: { id: "1", status: "PAUSED", primaryStatus: "PAUSED", startDateTime: "2026-12-21 00:00:00" }, campaignBudget: { amountMicros: "20000000" } },
       { campaign: { id: "2", status: "ENABLED", primaryStatus: "PENDING" }, campaignBudget: { amountMicros: "15500000" } },
       { campaign: { id: "3", status: "ENABLED", primaryStatus: "ELIGIBLE" } },
       { campaign: { id: "4", status: "REMOVED", primaryStatus: "REMOVED" } },
     ];
     expect(liveStatuses(rows, ["1", "2", "3", "4", "5"])).toEqual([
-      { googleCampaignId: "1", status: "PAUSED", serving: "Paused", budget: 20 },
-      { googleCampaignId: "2", status: "ENABLED", serving: "Turned on: starts on its start date", budget: 15.5 },
-      { googleCampaignId: "3", status: "ENABLED", serving: "Running", budget: null },
-      { googleCampaignId: "4", status: "REMOVED", serving: "Deleted in Google Ads", budget: null },
-      { googleCampaignId: "5", status: null, serving: "Not in this Google Ads account anymore", budget: null },
+      { googleCampaignId: "1", status: "PAUSED", serving: "Paused", budget: 20, start: "2026-12-21" },
+      { googleCampaignId: "2", status: "ENABLED", serving: "Turned on: starts on its start date", budget: 15.5, start: null },
+      { googleCampaignId: "3", status: "ENABLED", serving: "Running", budget: null, start: null },
+      { googleCampaignId: "4", status: "REMOVED", serving: "Deleted in Google Ads", budget: null, start: null },
+      { googleCampaignId: "5", status: null, serving: "Not in this Google Ads account anymore", budget: null, start: null },
     ]);
   });
 
