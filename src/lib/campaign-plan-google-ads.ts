@@ -529,3 +529,38 @@ export function statusUpdate(customerId: string, googleCampaignId: string, on: b
     operations: [{ update: { resourceName: `customers/${customerId}/campaigns/${googleCampaignId}`, status: on ? "ENABLED" : "PAUSED" }, updateMask: "status" }],
   };
 }
+
+// ---------- Conversion tracking before Turn on ----------
+
+// The account's conversion actions that are turned on (Google's hidden ones
+// left out): what the campaigns can count and bid to.
+export const CONVERSIONS_QUERY =
+  "SELECT conversion_action.name, conversion_action.primary_for_goal, conversion_action.category FROM conversion_action WHERE conversion_action.status = 'ENABLED'";
+
+export type LiveConversion = { name: string; primary: boolean; category: string | null };
+
+export function liveConversions(rows: unknown[]): LiveConversion[] {
+  const out: LiveConversion[] = [];
+  for (const row of rows) {
+    const a = (row as { conversionAction?: { name?: unknown; primaryForGoal?: unknown; category?: unknown } })?.conversionAction;
+    if (!a || typeof a.name !== "string" || !a.name) continue;
+    out.push({ name: a.name, primary: a.primaryForGoal === true, category: typeof a.category === "string" ? a.category : null });
+  }
+  return out;
+}
+
+const BIDS_ON_CONVERSIONS = new Set(["Maximize conversions", "Target CPA", "Target ROAS", "Maximize conversion value"]);
+export const bidsOnConversions = (strategy: string | null | undefined) => Boolean(strategy && BIDS_ON_CONVERSIONS.has(strategy));
+
+// What to say before turning campaigns on, from the account's conversion
+// actions: null when a primary one is on. `conversionBidding`: one of the
+// campaigns bids to conversions, which then has nothing to aim at.
+export function conversionWarning(conversions: LiveConversion[], conversionBidding: boolean): string | null {
+  if (conversions.some((c) => c.primary)) return null;
+  const secondary = conversions.length
+    ? ` It has ${conversions.length === 1 ? `"${conversions[0].name}"` : `${conversions.length} conversion actions`}, but none is primary, and Google only counts primary ones in the campaigns' Conversions.`
+    : "";
+  return `This Google Ads account has no primary conversion action turned on, so Google can't tell which clicks led to a sign-up or sale.${secondary}${
+    conversionBidding ? " These campaigns bid to conversions, so without one Google has nothing to aim at and spends on guesses." : ""
+  } Set one up in Google Ads (Goals > Conversions) before turning them on.`;
+}

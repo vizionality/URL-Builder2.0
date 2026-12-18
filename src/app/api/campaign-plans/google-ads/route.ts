@@ -7,7 +7,7 @@ import { recordActivity } from "@/lib/activity-store";
 import { normalizeCustomerId, type ChangeProblem } from "@/lib/google-ads-core";
 import { AdsSetupError, linkedAccounts, type AdsAccountRow } from "@/lib/google-ads-store";
 import { createWithGoogleAds, readPlanCampaignStatuses, setPlanCampaignStatus } from "@/lib/google-ads";
-import { LANGUAGE_IDS, campaignRequests, createErrors, createdCampaignId, type CampaignRequest, type LiveStatus } from "@/lib/campaign-plan-google-ads";
+import { LANGUAGE_IDS, campaignRequests, createErrors, createdCampaignId, type CampaignRequest, type LiveConversion, type LiveStatus } from "@/lib/campaign-plan-google-ads";
 import { CampaignPlansSetupError, getPlan } from "@/lib/campaign-plan-store";
 import { createdCampaigns, forgetCreated, saveCreated, type CreatedCampaign } from "@/lib/campaign-plan-google-ads-store";
 import { tickStep } from "@/lib/campaign-plan-launch-store";
@@ -51,9 +51,10 @@ export async function GET(req: Request) {
     const rec = await getPlan(me.id, client.id, new URL(req.url).searchParams.get("id") ?? "");
     if (!rec) return gone();
     const [accounts, created] = await Promise.all([linkedAccounts(me.id, client.id), createdCampaigns(me.id, rec.id)]);
-    const { statuses, errors } = await liveStatusesFor(accounts, created);
+    const { statuses, conversions, errors } = await liveStatusesFor(accounts, created);
     return NextResponse.json(
       {
+        conversions,
         accounts: accounts.map((a) => ({ customerId: a.customer_id, name: a.name, adGrants: Boolean(a.ad_grants) })),
         created,
         statuses,
@@ -117,8 +118,8 @@ export async function POST(req: Request) {
       for (const { account, names } of Object.values(changed)) {
         recordActivity(me, on ? "plans.ads_turned_on" : "plans.ads_paused", { title: rec.title, account: ref(account), campaigns: names }, client);
       }
-      const { statuses, errors } = await liveStatusesFor(accounts, created);
-      return NextResponse.json({ results, created, statuses, statusErrors: errors }, noStore);
+      const { statuses, conversions, errors } = await liveStatusesFor(accounts, created);
+      return NextResponse.json({ results, created, statuses, conversions, statusErrors: errors }, noStore);
     }
 
     if (body.euPolitical !== false) {
@@ -205,18 +206,24 @@ async function sendAll(
   return results;
 }
 
-// Each kept campaign's status as Google has it now: one read per account.
-async function liveStatusesFor(accounts: AdsAccountRow[], created: CreatedCampaign[]): Promise<{ statuses: LiveStatus[]; errors: string[] }> {
+// Each kept campaign's status as Google has it now, and each account's
+// conversion actions while a campaign there is paused: reads per account.
+async function liveStatusesFor(
+  accounts: AdsAccountRow[],
+  created: CreatedCampaign[],
+): Promise<{ statuses: LiveStatus[]; conversions: { customerId: string; actions: LiveConversion[] }[]; errors: string[] }> {
   const statuses: LiveStatus[] = [];
+  const conversions: { customerId: string; actions: LiveConversion[] }[] = [];
   const errors: string[] = [];
   for (const account of accounts) {
     const ids = created.filter((c) => c.customerId === account.customer_id).map((c) => c.googleCampaignId);
     if (!ids.length) continue;
     const r = await readPlanCampaignStatuses(account, ids);
     statuses.push(...r.statuses);
+    if (r.conversions) conversions.push({ customerId: account.customer_id, actions: r.conversions });
     if (r.error) errors.push(r.error);
   }
-  return { statuses, errors };
+  return { statuses, conversions, errors };
 }
 
 const invalid = () => NextResponse.json({ error: "Invalid request." }, { status: 400 });

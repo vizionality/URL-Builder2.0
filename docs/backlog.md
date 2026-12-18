@@ -49,7 +49,9 @@ fixes a blocked campaign's budget, bidding (Maximize clicks with an optional max
 or countries on the spot and saves it to the plan; Google's errors read in plain words ("Headline 4 is longer than
 Google allows (30 characters)"). Then (Dec 17): the card shows each created campaign's status as Google has it (read when the card
 opens) with Turn on (a confirm that names its budget a day), Pause and Turn on all; it changes the status only.
-Next: a warning before Turn on when the account has no primary conversion; turn on by itself on the start date;
+Then (Dec 17): before Turn on, the card reads the account's conversion actions (live, while a campaign is paused)
+and warns when none is primary, more strongly when the campaigns bid to conversions; the Turn on confirm repeats it.
+Next: turn on by itself on the start date;
 a deep link to each campaign in Google Ads (needs the account's ocid, which the app doesn't keep).
 
 ### Campaign Plans: the Google Ads Editor file (Dec 17, 2026)

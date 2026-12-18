@@ -86,7 +86,7 @@ import {
 import { ADS_SCOPE, TokenRefreshError, getAccessTokenInfo } from "@/lib/google-oauth";
 import { STRUCTURE_QUERIES, structureSnapshot, type StructurePart } from "@/lib/ad-grants-structure";
 import { AREAS_QUERY, areaTargets, campaignAreas, geoNamesQuery, type CampaignArea } from "@/lib/competitor-suggest";
-import { liveStatuses, statusQuery, statusUpdate, type LiveStatus } from "@/lib/campaign-plan-google-ads";
+import { CONVERSIONS_QUERY, liveConversions, liveStatuses, statusQuery, statusUpdate, type LiveConversion, type LiveStatus } from "@/lib/campaign-plan-google-ads";
 import { AUDIT_FALLBACKS, AUDIT_PART_LABEL, AUDIT_QUERIES, auditSnapshot, campaignUpdate, type AuditPart, type FixKind } from "@/lib/campaign-audit";
 import { AUDIENCE_PARTS, USER_LIST_QUERY, audienceQuery, toAudienceRows, toUserLists } from "@/lib/ads-audiences";
 import { getGoogleAccount, listGoogleAccounts, markNeedsReconnect, rememberScopes, type GoogleAccount } from "@/lib/google-accounts";
@@ -717,21 +717,33 @@ export async function setPlanCampaignStatus(
   return r.ok ? { ok: true } : r;
 }
 
-// The status, serving state and budget of campaigns a plan's Create made, read
-// with the account's own login (one SELECT, interactive budget).
-export async function readPlanCampaignStatuses(account: AdsAccountRow, googleCampaignIds: string[]): Promise<{ statuses: LiveStatus[]; error?: string }> {
+// The status, serving state and budget of campaigns a plan's Create made, and
+// the account's conversion actions that are on (for the warning before Turn
+// on; null when they couldn't be read), read with the account's own login (two
+// SELECTs, interactive budget).
+export async function readPlanCampaignStatuses(
+  account: AdsAccountRow,
+  googleCampaignIds: string[]
+): Promise<{ statuses: LiveStatus[]; conversions: LiveConversion[] | null; error?: string }> {
   const q = statusQuery(googleCampaignIds);
-  if (!q) return { statuses: [] };
+  if (!q) return { statuses: [], conversions: null };
   const login = await getGoogleAccount(account.owner_id, account.google_account_id).catch(() => null);
-  if (!login) return { statuses: [], error: "The Google login for this account was removed. Reconnect it on Integrations > Google Ads." };
+  if (!login) return { statuses: [], conversions: null, error: "The Google login for this account was removed. Reconnect it on Integrations > Google Ads." };
   const access = await adsAccess(account.owner_id, login);
-  if ("problem" in access || !access.hasAds) return { statuses: [], error: "Couldn't reach Google Ads with this account's login." };
+  if ("problem" in access || !access.hasAds) return { statuses: [], conversions: null, error: "Couldn't reach Google Ads with this account's login." };
   const call: Call = { kind: "audit", purpose: "interactive", ownerId: account.owner_id, customerId: account.customer_id };
+  let statuses: LiveStatus[];
   try {
-    return { statuses: liveStatuses(await searchStream(account.customer_id, q, access.token, account.login_customer_id, call), googleCampaignIds) };
+    statuses = liveStatuses(await searchStream(account.customer_id, q, access.token, account.login_customer_id, call), googleCampaignIds);
   } catch (e) {
-    return { statuses: [], error: e instanceof AdsApiError ? errorDetail(e) : "Couldn't read the campaigns from Google Ads." };
+    return { statuses: [], conversions: null, error: e instanceof AdsApiError ? errorDetail(e) : "Couldn't read the campaigns from Google Ads." };
   }
+  // Only worth reading while one of them can still be turned on.
+  if (!statuses.some((s) => s.status === "PAUSED")) return { statuses, conversions: null };
+  const conversions = await searchStream(account.customer_id, CONVERSIONS_QUERY, access.token, account.login_customer_id, call)
+    .then(liveConversions)
+    .catch(() => null);
+  return { statuses, conversions };
 }
 
 export type CreateResult =

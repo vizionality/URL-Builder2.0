@@ -7,6 +7,9 @@ import {
   createErrors,
   createdCampaignId,
   liveStatuses,
+  liveConversions,
+  conversionWarning,
+  bidsOnConversions,
   locationsFixText,
   statusQuery,
   statusUpdate,
@@ -336,5 +339,37 @@ describe("Create in Google Ads: turning campaigns on", () => {
       operations: [{ update: { resourceName: "customers/6232864939/campaigns/24638302950", status: "ENABLED" }, updateMask: "status" }],
     });
     expect(statusUpdate("6232864939", "24638302950", false).operations[0].update.status).toBe("PAUSED");
+  });
+});
+
+describe("Create in Google Ads: conversion tracking before Turn on", () => {
+  const rows = [
+    { conversionAction: { name: "account_created", primaryForGoal: true, category: "SIGNUP" } },
+    { conversionAction: { name: "demo_booked", primaryForGoal: false, category: "BOOK_APPOINTMENT" } },
+    { conversionAction: { name: "" } },
+  ];
+
+  it("reads the conversion actions that are on", () => {
+    expect(liveConversions(rows)).toEqual([
+      { name: "account_created", primary: true, category: "SIGNUP" },
+      { name: "demo_booked", primary: false, category: "BOOK_APPOINTMENT" },
+    ]);
+  });
+
+  it("says nothing when a primary one is on", () => {
+    expect(conversionWarning(liveConversions(rows), true)).toBeNull();
+  });
+
+  it("warns when none is primary, more when the campaigns bid to conversions", () => {
+    const none = conversionWarning([], false);
+    expect(none).toContain("no primary conversion action turned on");
+    expect(none).not.toContain("bid to conversions");
+    const secondary = conversionWarning([{ name: "demo_booked", primary: false, category: null }], true);
+    expect(secondary).toContain('It has "demo_booked", but none is primary');
+    expect(secondary).toContain("These campaigns bid to conversions");
+    expect(bidsOnConversions("Target CPA")).toBe(true);
+    expect(bidsOnConversions("Maximize conversions")).toBe(true);
+    expect(bidsOnConversions("Maximize clicks")).toBe(false);
+    expect(bidsOnConversions(null)).toBe(false);
   });
 });
