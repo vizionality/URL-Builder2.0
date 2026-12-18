@@ -258,7 +258,7 @@ export default function NonprofitReportingDashboardLanding() {
           </h2>
           <p className="mt-3 max-w-2xl text-zinc-600">
             All of it is open during your 30-day trial. Connect your donation platform, CRM and ad accounts and see
-            your own numbers. Schedule a demo to keep it after the trial.
+            your own numbers. Pick a plan in the app to keep it after the trial, or schedule a demo first.
           </p>
         </div>
         {FEATURES.map((f, i) => (

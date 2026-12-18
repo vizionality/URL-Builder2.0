@@ -206,6 +206,13 @@ export function lockedGate(method: string, pathname: string): "page" | "api" | n
 }
 
 export const BILLING_PATH = "/account/billing";
+
+// Who may start Checkout on their own: a trial, or an Essentials or Pro account (paying, or lapsed and coming back).
+// Free (comped) accounts and plans set up by hand after a demo (Managed, and the old Business and Agency) are not:
+// a subscription would replace the plan they have.
+export function canSelfServe(plan: string | null | undefined, comped: boolean): boolean {
+  return !comped && (plan === "trial" || plan === "essentials" || plan === "pro");
+}
 export const LOCKED_MESSAGE = "This account's VizionIQ subscription isn't active. The account owner can restart it on the Billing page.";
 
 // The subscription's status in plain words, for the Billing page.

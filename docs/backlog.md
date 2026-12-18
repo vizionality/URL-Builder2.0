@@ -5,13 +5,11 @@ done or newly parked. Last updated Dec 17, 2026.
 
 ## The owner's to-do (outside the code)
 
-- Plans (Dec 17): run `supabase/migrations/20270110_tiers.sql` in Supabase before this release (it lets
-  `user_plans` say essentials, pro or managed). Until Stripe is on, open each customer's plan by hand after the demo
-  and invoice them (`docs/billing-setup.md`, "Paying by invoice instead"). The agency site's `/book-a-demo` page must
-  be live first: the app's Book a demo buttons go there.
-- Billing (Stripe, later): create the two products (Essentials, Pro) with a monthly and a yearly price each, the
-  Customer Portal settings and the webhook, add the STRIPE_ env vars in Vercel and run
-  `supabase/migrations/20270109_billing.sql` (steps in `docs/billing-setup.md`).
+- Plans and billing: done and live (Dec 17). Migrations run, live Stripe products, prices, portal and webhook set
+  up, and a real $50 Essentials payment tested end to end, then refunded. Account owners on a trial, Essentials or
+  Pro can subscribe on their own from the plans page or Billing; Managed is still set up by hand after a demo and
+  invoiced (`docs/billing-setup.md`, "Paying by invoice instead"). Still open: the portal's terms and privacy links
+  (the portal settings are shared with Beauty Match) and which payment methods to allow.
 
 - Donations: DONATIONS_KEY is in Vercel (Dec 18). Next, on Integrations, Donations, paste a client's Givebutter API
   key or make a key request link for the client, and check what Test and connect reads.

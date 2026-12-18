@@ -2,15 +2,17 @@ import { NextResponse } from "next/server";
 import { getAppUser } from "@/lib/team";
 import { isJsonRequest } from "@/lib/request-guard";
 import { rateLimit } from "@/lib/rate-limit";
-import { isLiveStatus, openPlan, parsePlanChoice, priceFor, trialDaysFor, BILLING_PATH } from "@/lib/billing";
+import { canSelfServe, isLiveStatus, parsePlanChoice, priceFor, trialDaysFor, BILLING_PATH } from "@/lib/billing";
 import { parseInterval, planName } from "@/lib/plans";
 import { BillingSetupError, ensureCustomer, getBilling } from "@/lib/billing-store";
+import { getPlan } from "@/lib/google-accounts";
 import { billingConfigured, planPrices, stripe } from "@/lib/stripe";
 import { absoluteUrl } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
-// Starts Stripe Checkout for the plan opened for the account after a demo (the account owner only). JSON { plan }.
+// Starts Stripe Checkout for Essentials or Pro (the account owner only). JSON { plan, interval }. Managed is set up
+// after a demo, so it isn't sold here, and accounts on it (or free) can't start a subscription that would replace it.
 export async function POST(request: Request) {
   if (!isJsonRequest(request)) return NextResponse.json({ error: "Send JSON." }, { status: 415 });
   const me = await getAppUser();
@@ -27,12 +29,12 @@ export async function POST(request: Request) {
   const price = priceFor(plan, interval, planPrices());
   if (!price) return NextResponse.json({ error: `${planName(plan)}'s ${interval === "year" ? "yearly" : "monthly"} price isn't set up yet.` }, { status: 503 });
   try {
-    const account = await getBilling(me.id);
+    const [account, current] = await Promise.all([getBilling(me.id), getPlan(me.id)]);
     if (isLiveStatus(account?.status)) {
       return NextResponse.json({ error: "This account already has a subscription. Use Manage billing to change it.", code: "subscribed" }, { status: 409 });
     }
-    if (openPlan(account?.offeredPlan ?? null, account?.priceId ?? null, planPrices()) !== plan) {
-      return NextResponse.json({ error: "Book a demo first, and we'll open this plan for you.", code: "demo_first" }, { status: 403 });
+    if (!canSelfServe(current, Boolean(account?.comped))) {
+      return NextResponse.json({ error: "Your plan is set up by our team. Book a demo or reply to your invoice to change it.", code: "set_by_hand" }, { status: 409 });
     }
     const customer = await ensureCustomer(me.id);
     const trialDays = trialDaysFor(process.env.STRIPE_TRIAL_DAYS, Boolean(account?.subscriptionId));

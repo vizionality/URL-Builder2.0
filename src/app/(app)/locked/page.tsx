@@ -1,15 +1,18 @@
 import Link from "next/link";
 import { Lock } from "lucide-react";
 import { Header } from "@/components/Header";
-import { PlanCards } from "@/components/billing/PlanCards";
+import { PlanCheckoutCards, type CheckoutMode } from "@/components/billing/PlanCheckoutCards";
+import { canSelfServe, isLiveStatus } from "@/lib/billing";
+import { getBilling } from "@/lib/billing-store";
+import { billingConfigured, planPrices } from "@/lib/stripe";
 import { getAppUser } from "@/lib/team";
 import { getPlanInfo } from "@/lib/google-accounts";
 import { planName } from "@/lib/plans";
 import { tierOf } from "@/lib/tiers";
 
 // Where a locked page or feature leads (lib/tiers.ts): the greyed-out sidebar items and tabs link here, and the proxy
-// sends any other way in here too. It says why it's locked and shows the plans, each with Book a demo: a rep opens a
-// plan after the demo, so there's no way to pay from here. `f` names the feature, for the heading only.
+// sends any other way in here too. It says why it's locked and shows the plans: the account owner can subscribe to
+// Essentials or Pro here (Stripe Checkout), and Managed books a demo. `f` names the feature, for the heading only.
 export default async function LockedPage({ searchParams }: { searchParams: Promise<{ f?: string }> }) {
   const { f } = await searchParams;
   const feature = typeof f === "string" ? f.replace(/[^\p{L}\p{N} &'-]/gu, "").slice(0, 40).trim() : "";
@@ -18,6 +21,12 @@ export default async function LockedPage({ searchParams }: { searchParams: Promi
   const tier = info ? tierOf(info.plan, info.trial) : "full";
   const trial = info?.trial ?? null;
   const name = feature && feature !== "VizionIQ plans" ? feature : "";
+  const mode = me && info ? await checkoutMode(me.id, me.role, info.plan) : "demo";
+  const prices = planPrices();
+  const ready = {
+    essentials: { month: Boolean(prices.essentials_month), year: Boolean(prices.essentials_year) },
+    pro: { month: Boolean(prices.pro_month), year: Boolean(prices.pro_year) },
+  };
 
   const heading =
     tier === "ended"
@@ -56,7 +65,7 @@ export default async function LockedPage({ searchParams }: { searchParams: Promi
             <p className="mt-2 text-sm leading-relaxed text-zinc-600">{body}</p>
           </div>
           <div className="mt-8">
-            <PlanCards highlight={highlight} current={info?.plan ?? null} />
+            <PlanCheckoutCards mode={mode} ready={ready} highlight={highlight} current={info?.plan ?? null} />
           </div>
           {tier !== "ended" && (
             <p className="mt-6 text-center text-sm text-zinc-500">
@@ -69,4 +78,14 @@ export default async function LockedPage({ searchParams }: { searchParams: Promi
       </main>
     </>
   );
+}
+
+// What the Essentials and Pro cards offer this person. If billing can't be read, they book a demo, as before billing.
+async function checkoutMode(userId: string, role: string, plan: string): Promise<CheckoutMode> {
+  if (!billingConfigured()) return "demo";
+  const account = await getBilling(userId).catch(() => undefined);
+  if (account === undefined) return "demo";
+  if (!canSelfServe(plan, Boolean(account?.comped))) return "demo";
+  if (role !== "owner") return "owner";
+  return isLiveStatus(account?.status) ? "change" : "subscribe";
 }

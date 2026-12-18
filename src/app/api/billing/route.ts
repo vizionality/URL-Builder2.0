@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getAppUser } from "@/lib/team";
 import { getPlan } from "@/lib/google-accounts";
 import { accessOf, BillingSetupError, getBilling, syncSubscription } from "@/lib/billing-store";
-import { openPlan, priceInfo } from "@/lib/billing";
+import { canSelfServe, isLiveStatus, openPlan, priceInfo } from "@/lib/billing";
 import { billingConfigured, planPrices, stripe } from "@/lib/stripe";
 import { rateLimit } from "@/lib/rate-limit";
 
@@ -45,6 +45,8 @@ export async function GET(request: Request) {
         hasCustomer: Boolean(account.customerId),
       },
       openPlan: openPlan(account?.offeredPlan ?? null, account?.priceId ?? null, prices),
+      // Whether Checkout will take this account (the same rule as api/billing/checkout).
+      canSubscribe: canPay && !isLiveStatus(account?.status) && canSelfServe(plan, Boolean(account?.comped)),
       plansReady: {
         essentials: { month: Boolean(prices.essentials_month), year: Boolean(prices.essentials_year) },
         pro: { month: Boolean(prices.pro_month), year: Boolean(prices.pro_year) },

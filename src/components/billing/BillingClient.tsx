@@ -24,7 +24,8 @@ type Billing = {
     comped: boolean;
     hasCustomer: boolean;
   } | null;
-  openPlan?: PaidPlan | null; // the plan opened for this account after a demo
+  openPlan?: PaidPlan | null; // the plan suggested for this account (offered after a demo, or the one it had)
+  canSubscribe?: boolean; // Checkout will take it: Essentials or Pro, not free or set up by hand
   plansReady?: Partial<Record<PaidPlan, Record<Interval, boolean>>>;
   interval?: Interval | null; // how the current subscription is billed
   error?: string;
@@ -112,7 +113,7 @@ export function BillingClient() {
             <p className="font-medium">Your account is paused</p>
             <p className="mt-1">
               {data.canPay
-                ? `${open ? "Subscribe" : "Book a demo"} below to open VizionIQ again. Your clients, dashboards and settings are all kept.`
+                ? `${data.canSubscribe ? "Subscribe below" : "Book a demo or reply to your invoice"} to open VizionIQ again. Your clients, dashboards and settings are all kept.`
                 : "The account owner needs to restart the subscription. Your clients, dashboards and settings are all kept."}
             </p>
           </div>
@@ -179,7 +180,7 @@ export function BillingClient() {
             highlight={open}
             current={data?.plan ?? null}
             action={(plan, interval) =>
-              data?.configured && data.canPay && plan === open ? (
+              data?.configured && data.canSubscribe ? (
                 <>
                   <button
                     type="button"
