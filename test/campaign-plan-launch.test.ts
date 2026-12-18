@@ -158,8 +158,8 @@ describe("launch steps", () => {
     const setup = planSteps(plan).find((s) => s.key === "setup:g1");
     expect(setup?.text).toBe("Set up Garage_TaxFreeWeek_MA_Search in Google Ads");
     expect(setup?.details).toEqual([
-      "The Editor file adds it, paused, with the plan's ad groups, keywords and ads.",
-      "The file leaves out locations, languages, networks, bidding and conversion goals: set them before you turn it on.",
+      "The Editor file adds it, paused, with its settings, assets, ad groups, keywords and ads.",
+      "Before you turn it on: check its locations (people in them), answer Google's EU political ads question and set its conversion goals. The file's notes say what else it left out.",
       "Dates: Jul 20 to Aug 10, 2026",
       "Budget: $50 a day",
       "Bidding: Maximize conversions",
@@ -333,22 +333,27 @@ describe("the Google Ads Editor file", () => {
 
   it("writes the campaign paused, its negatives, ad groups, keywords and ads", () => {
     expect(file).toMatchObject({ campaigns: 1, groups: 1, keywords: 2, negatives: 3, ads: 1 });
-    expect(file.rows).toHaveLength(8);
+    expect(file.rows).toHaveLength(9);
     expect(file.rows[0]).toMatchObject({
       Campaign: "Garage_TaxFreeWeek_MA_Search",
       "Campaign type": "Search",
       "Campaign status": "Paused",
-      "Campaign daily budget": "50",
+      Networks: "Google Search",
+      Budget: "50",
+      "Bid strategy type": "Maximize conversions",
+      "Maximum CPC bid limit": "",
+      "Language targeting": "en",
       "Start date": "2026-07-20",
       "End date": "2026-08-10",
     });
-    expect([cell(1, "Keyword"), cell(1, "Criterion Type"), cell(1, "Ad group")]).toEqual(["free", "Campaign Negative Phrase", ""]);
-    expect([cell(2, "Keyword"), cell(2, "Criterion Type")]).toEqual(["diy", "Campaign Negative Broad"]);
-    expect([cell(3, "Ad group"), cell(3, "Ad group status")]).toEqual(["Garage doors", "Enabled"]);
-    expect([cell(4, "Keyword"), cell(4, "Criterion Type"), cell(4, "Status")]).toEqual(["garage doors", "Exact", "Enabled"]);
-    expect([cell(5, "Keyword"), cell(5, "Criterion Type")]).toEqual(["garage door installation", "Broad"]);
-    expect([cell(6, "Keyword"), cell(6, "Criterion Type")]).toEqual(["repair", "Negative Phrase"]);
-    expect(file.rows[7]).toMatchObject({
+    expect([cell(1, "Callout text"), cell(1, "Ad group")]).toEqual(["Tax free", ""]);
+    expect([cell(2, "Keyword"), cell(2, "Criterion Type"), cell(2, "Ad group")]).toEqual(["free", "Campaign Negative Phrase", ""]);
+    expect([cell(3, "Keyword"), cell(3, "Criterion Type")]).toEqual(["diy", "Campaign Negative Broad"]);
+    expect([cell(4, "Ad group"), cell(4, "Ad group status")]).toEqual(["Garage doors", "Enabled"]);
+    expect([cell(5, "Keyword"), cell(5, "Criterion Type"), cell(5, "Status")]).toEqual(["garage doors", "Exact", "Enabled"]);
+    expect([cell(6, "Keyword"), cell(6, "Criterion Type")]).toEqual(["garage door installation", "Broad"]);
+    expect([cell(7, "Keyword"), cell(7, "Criterion Type")]).toEqual(["repair", "Negative Phrase"]);
+    expect(file.rows[8]).toMatchObject({
       "Ad type": "Responsive search ad",
       "Headline 1": "Tax Free Garage Doors",
       "Headline 3": "+20% Off Openers",
@@ -364,6 +369,9 @@ describe("the Google Ads Editor file", () => {
   it("says what it leaves out", () => {
     expect(file.notes).toEqual([
       "Brand_Search is already running, so the file leaves it out: add its new ad groups by hand.",
+      'Garage_TaxFreeWeek_MA_Search\'s locations ("Massachusetts") aren\'t only countries, so the file leaves them out: set them in Editor before it runs, or it can show anywhere.',
+      'Sitelink "Garage doors" in Garage_TaxFreeWeek_MA_Search has no link, so the file leaves it out: add one.',
+      'Sitelink "Openers" in Garage_TaxFreeWeek_MA_Search has no link, so the file leaves it out: add one.',
       '"-free estimate" in Garage_TaxFreeWeek_MA_Search > Garage doors starts with "-", so it\'s left out: move it to the negative keywords.',
       "Ad 2 in Garage_TaxFreeWeek_MA_Search > Garage doors is left out: it needs 2 more headlines and 2 descriptions.",
     ]);
@@ -379,7 +387,8 @@ describe("the Google Ads Editor file", () => {
         },
       ],
     });
-    expect(editorFile(short, "2026-07-01").notes).toEqual([
+    // The campaign's own notes (locations, sitelinks) come first.
+    expect(editorFile(short, "2026-07-01").notes.slice(3)).toEqual([
       "Short RSA in Garage_TaxFreeWeek_MA_Search > Garage doors is left out: it needs 1 more headline, 1 more description and a final URL.",
     ]);
   });
@@ -396,13 +405,86 @@ describe("the Google Ads Editor file", () => {
   it("is tab-separated text with each cell as written", () => {
     const text = editorText(file);
     const lines = text.split("\r\n");
-    expect(lines[0].split("\t").slice(0, 4)).toEqual(["Campaign", "Campaign type", "Campaign status", "Campaign daily budget"]);
-    expect(lines).toHaveLength(9);
-    expect(lines[8]).toContain("\t+20% Off Openers\t");
+    expect(lines[0].split("\t").slice(0, 5)).toEqual(["Campaign", "Campaign type", "Campaign status", "Networks", "Budget"]);
+    expect(lines).toHaveLength(10);
+    expect(lines[9]).toContain("\t+20% Off Openers\t");
     expect(toCsv([{ a: "+1" }])).toBe("a\n'+1");
     expect(Array.from(utf16Le("Ab"))).toEqual([0xff, 0xfe, 0x41, 0x00, 0x62, 0x00]);
     expect(editorFileName("Tax Free Week 2026")).toBe("tax-free-week-2026-google-ads-editor.csv");
     expect(editorFileName("")).toBe("campaign-plan-google-ads-editor.csv");
+  });
+
+  it("writes a whole campaign: settings, countries, assets and pins", () => {
+    const full = cleanPlan({
+      title: "Search Q1",
+      startDate: "2026-12-21",
+      endDate: "2027-03-21",
+      currency: "USD",
+      campaigns: [
+        {
+          id: "s1",
+          platform: "google",
+          type: "search",
+          name: "Dashboard_US_Search",
+          budget: 20,
+          budgetPeriod: "daily",
+          bidding: "Maximize clicks with a $4.00 maximum CPC for the first 3 weeks, then Maximize conversions.",
+          locations: "United States (presence only)",
+          finalUrl: "https://example.com/lp",
+          assets: [
+            { kind: "sitelink", text: "Pricing", detail: "Plans from $50 a month\nAfter your free trial", url: "https://example.com/pricing" },
+            { kind: "sitelink", text: "Demo", detail: "Just one line", url: "https://example.com/demo" },
+            { kind: "callout", text: "No Credit Card Needed" },
+            { kind: "snippet", text: "service catalog", detail: "GA4 Dashboard, Donations, Google Ads" },
+            { kind: "snippet", text: "Features", detail: "One, Two, Three" },
+            { kind: "promotion", text: "Black Friday" },
+          ],
+          groups: [
+            {
+              id: "sg1",
+              name: "Dashboards",
+              keywords: ['"nonprofit dashboard"'],
+              ads: [
+                {
+                  id: "sa1",
+                  notes: "Pin: headline 2 to position 1. Pin description 4 to position 2.",
+                  fields: { headlines: ["One", "Two", "Three"], descriptions: ["Desc one.", "Desc two."] },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const out = editorFile(full, "2026-12-17", { language: null });
+    expect(out).toMatchObject({ campaigns: 1, locations: 1, sitelinks: 1, callouts: 1, snippets: 1, pins: 1, ads: 1 });
+    expect(out.rows[0]).toMatchObject({
+      Networks: "Google Search",
+      Budget: "20",
+      "Bid strategy type": "Maximize clicks",
+      "Maximum CPC bid limit": "4",
+      "Language targeting": "",
+      "Start date": "2026-12-21",
+      "End date": "2027-03-21",
+    });
+    expect(out.rows[1]).toMatchObject({ Campaign: "Dashboard_US_Search", Location: "United States", "Location ID": "2840" });
+    expect(out.rows[2]).toMatchObject({
+      "Link text": "Pricing",
+      "Description line 1": "Plans from $50 a month",
+      "Description line 2": "After your free trial",
+      "Final URL": "https://example.com/pricing",
+    });
+    expect(out.rows[3]["Callout text"]).toBe("No Credit Card Needed");
+    expect(out.rows[4]).toMatchObject({ Header: "Service catalog", "Snippet Values": "GA4 Dashboard;Donations;Google Ads" });
+    const ad = out.rows.at(-1) ?? {};
+    // The pin on a description the ad doesn't have is left out.
+    expect([ad["Headline 2 position"], ad["Headline 1 position"], ad["Description 2 position"]]).toEqual(["1", "", ""]);
+    expect(out.notes).toEqual([
+      "Dashboard_US_Search has no language in the file: set it in Editor.",
+      'Sitelink "Demo" in Dashboard_US_Search needs 2 description lines or none, so the file leaves it out.',
+      'Structured snippet "Features" in Dashboard_US_Search: "Features" isn\'t one of Google\'s snippet headers, so the file leaves it out: pick one in Editor.',
+      'Promotion "Black Friday" in Dashboard_US_Search: the file leaves promotions out, so add it in Editor.',
+    ]);
   });
 
   it("skips a Search campaign without a name", () => {
@@ -425,6 +507,7 @@ describe("the Google Ads Editor file", () => {
           budgetPeriod: "daily",
           finalUrl: "https://example.com/doors",
           negatives: ["=cmd", "@sum", "cheap"],
+          assets: [{ kind: "callout", text: "=x" }],
           groups: [
             { id: "xg1", name: "=Group", keywords: ["[doors]"] },
             {
@@ -451,6 +534,9 @@ describe("the Google Ads Editor file", () => {
       `${what} "${text}"${where ? ` in ${where}` : ""} starts with "${text[0]}", which a spreadsheet would run as a formula, so the file leaves it out: ${fix}.`;
     expect(out.notes).toEqual([
       formula("The campaign", "=1+2", "", "rename it"),
+      "Doors_Search's bidding isn't one the file can set: set it in Editor.",
+      "Doors_Search's locations aren't in the plan, so the file leaves them out: set them in Editor before it runs, or it can show anywhere.",
+      'Callout "=x" in Doors_Search has text a spreadsheet would run as a formula, so the file leaves it out: reword it.',
       formula("The negative keyword", "=cmd", "Doors_Search"),
       formula("The negative keyword", "@sum", "Doors_Search"),
       formula("The ad group", "=Group", "Doors_Search", "rename it"),

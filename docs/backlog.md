@@ -32,6 +32,16 @@ done or newly parked. Last updated Dec 17, 2026.
 
 ## Next
 
+### Campaign Plans: the Google Ads Editor file (Dec 17, 2026)
+
+The Launch tab's Editor file now carries each new Search campaign's settings (Google Search only, budget, dates,
+bidding read from the plan's words, a language picked on the tab, countries), its sitelinks, callouts and structured
+snippets, and the pins an ad's notes ask for. Still to do in Editor by hand: the location option (people in), the EU
+political ads question, conversion goals, promotions, and locations that aren't countries. Not yet tried in Google
+Ads Editor itself: import one plan and check every column lands (the column names come from Editor's help pages;
+the snippet values' separator and the campaign negative's "Campaign Negative Phrase" type aren't documented there).
+Google's web bulk upload reads a different format and is not supported.
+
 ### Audiences page (started Dec 15, 2026)
 
 "Who gives, and how do we find more people like them?" Part 1 built: GA4 audiences, age, gender and interests

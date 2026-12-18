@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import Link from "next/link";
 import { CalendarClock, Check, Download, FileSpreadsheet, FolderPlus, Link2, ListChecks, Loader2, Plus, TriangleAlert } from "lucide-react";
-import { CopyButton, PlatformChip, inputClass, labelClass, primaryButton, secondaryButton, sendJson, smallButton, textareaClass } from "@/components/campaign-plans/ui";
+import { CopyButton, PlatformChip, inputClass, labelClass, primaryButton, secondaryButton, selectClass, sendJson, smallButton, textareaClass } from "@/components/campaign-plans/ui";
 import { api, useClientPath } from "@/lib/client-scope";
 import { downloadFile, utf16Le } from "@/lib/csv";
 import { formatWhen } from "@/lib/dates";
@@ -23,6 +23,7 @@ import { regularProjects } from "@/lib/social-posts";
 import { refreshPlanAttention } from "@/lib/use-plan-attention";
 import { dayText } from "@/lib/campaign-plan-text";
 import {
+  EDITOR_LANGUAGES,
   REMINDER_LATE_DAYS,
   STEP_NOTE_CHARS,
   STEP_TEXT_CHARS,
@@ -560,7 +561,10 @@ function StepForm({
 // ---------- The Google Ads Editor file ----------
 
 function EditorFileCard({ plan, today }: { plan: Plan; today: string }) {
-  const file = useMemo(() => editorFile(plan, today), [plan, today]);
+  const languageId = useId();
+  // A plan has no language: English unless someone picks another, or none.
+  const [language, setLanguage] = useState("en");
+  const file = useMemo(() => editorFile(plan, today, { language: language || null }), [plan, today, language]);
   const notes = [...new Set(file.notes)];
   const parts = [
     plural(file.campaigns, "campaign"),
@@ -568,7 +572,12 @@ function EditorFileCard({ plan, today }: { plan: Plan; today: string }) {
     plural(file.keywords, "keyword"),
     plural(file.negatives, "negative keyword"),
     plural(file.ads, "responsive search ad"),
-  ];
+    file.locations ? plural(file.locations, "location") : "",
+    file.sitelinks ? plural(file.sitelinks, "sitelink") : "",
+    file.callouts ? plural(file.callouts, "callout") : "",
+    file.snippets ? plural(file.snippets, "structured snippet") : "",
+    file.pins ? plural(file.pins, "pin") : "",
+  ].filter(Boolean);
   function download() {
     // UTF-16 "Unicode text", tab-separated, as Google Ads Editor reads it.
     downloadFile(editorFileName(plan.title), utf16Le(editorText(file)), "text/csv;charset=utf-16le");
@@ -582,10 +591,23 @@ function EditorFileCard({ plan, today }: { plan: Plan; today: string }) {
           </h3>
           <p className="mt-1 text-sm text-zinc-600">
             {
-              "The plan's new Search campaigns, paused, with their ad groups, keywords, negative keywords and responsive search ads. In Google Ads Editor, open the client's account, choose Import, then From file, check the changes and post them. Nothing runs until someone turns the campaigns on."
+              "The plan's new Search campaigns, paused and on Google Search only, with their budgets, dates, bidding, language, countries, sitelinks, callouts, structured snippets, ad groups, keywords, negative keywords and responsive search ads with their pins. In Google Ads Editor, open the client's account, choose Import, then From file, and check the changes. Before you post them, set each campaign's location option (people in your locations) and answer Google's EU political ads question. Nothing runs until someone turns the campaigns on."
             }
           </p>
           <p className="mt-2 text-xs text-zinc-500">{parts.join(" · ")}</p>
+          <div className="mt-3 flex items-center gap-2">
+            <label htmlFor={languageId} className="text-xs font-medium text-zinc-600">
+              Language
+            </label>
+            <select id={languageId} value={language} onChange={(e) => setLanguage(e.target.value)} className={selectClass}>
+              {EDITOR_LANGUAGES.map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.name}
+                </option>
+              ))}
+              <option value="">Set it in Editor</option>
+            </select>
+          </div>
         </div>
         <button type="button" onClick={download} disabled={file.campaigns === 0} className={primaryButton}>
           <Download size={15} aria-hidden /> Download
