@@ -61,7 +61,7 @@ paths:
   (`?ga4=plan_limit`). The Stripe webhook sets the plan from the subscription's price (see `billing.md`);
   a comped account's plan is still set by hand in Supabase. `getPlanInfo` (`lib/google-accounts.ts`) reads it:
   a row decides; with no row, an account made on or after `TRIAL_START` is a trial and an older one is business.
-- Free trial (`lib/trial.ts`, pure, unit-tested in `test/trial.test.ts`; migration `20270109_trial_plan.sql` lets a
+- Free trial (`lib/trial.ts`, pure, unit-tested in `test/trial.test.ts`; migration `20270109000000_trial_plan.sql` lets a
   row say 'trial' with an optional `trial_ends_at`, read with "*" so nothing needs it first): 30 days from sign-up
   (`TRIAL_DAYS`, `trialEndFrom`) within the plan's limits (1 client, 1 Google login) and a smaller AI budget
   (`AI_TRIAL_BUDGET_USD`, default $5, in `lib/ai-budget.ts`). Nothing is free after it: the account locks until it has
