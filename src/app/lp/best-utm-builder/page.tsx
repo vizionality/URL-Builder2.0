@@ -12,9 +12,9 @@ import {
 } from "@/components/marketing/ComparisonTable";
 import { BulkBuilderMock } from "@/components/marketing/FeatureSections";
 
-const TITLE = "What a free UTM builder should actually include";
+const TITLE = "What a UTM builder should actually include";
 const DESCRIPTION =
-  "Most UTM builders stop at one link. See what VizionIQ's free tier adds: bulk building, saved projects, shared naming, templates and CSV export.";
+  "Most UTM builders stop at one link. See what VizionIQ adds: bulk building, saved projects, shared naming, templates and CSV export. Free for 30 days.";
 
 export const metadata: Metadata = pageMetadata({
   title: TITLE,
@@ -22,7 +22,6 @@ export const metadata: Metadata = pageMetadata({
   path: "/lp/best-utm-builder",
   keywords: [
     "best utm builder",
-    "best free utm builder",
     "utm builder comparison",
     "best campaign url builder",
     "utm builder vs spreadsheet",
@@ -52,8 +51,8 @@ export default function BestUtmBuilderLanding() {
       <CampaignHero
         eyebrow="Compare"
         icon={Scale}
-        title="What a free UTM builder should actually include"
-        subtitle="Most single-link builders stop at generating one URL. If you tag more than the occasional link, here is what to look for, and what you get with VizionIQ at the free tier."
+        title="What a UTM builder should actually include"
+        subtitle="Most single-link builders stop at generating one URL. If you tag more than the occasional link, here is what to look for, and what you get with VizionIQ, free for 30 days."
         bullets={[
           "Bulk building, not one link at a time",
           "Saved projects so links never get lost",
@@ -66,7 +65,7 @@ export default function BestUtmBuilderLanding() {
         <div className="mx-auto max-w-4xl px-4 py-16 sm:px-6 sm:py-20">
           <div className="max-w-2xl">
             <h2 className="text-2xl font-bold tracking-tight text-zinc-900 sm:text-3xl">
-              Free tier, side by side
+              VizionIQ, side by side
             </h2>
             <p className="mt-3 text-zinc-600">
               How VizionIQ compares with a basic single-link builder on the
@@ -77,7 +76,7 @@ export default function BestUtmBuilderLanding() {
             <ComparisonTable rows={ROWS} />
           </div>
           <p className="mt-4 text-xs text-zinc-400">
-            Comparison reflects VizionIQ&apos;s free tier and typical
+            Comparison reflects VizionIQ&apos;s Essentials plan and typical
             single-link builders. Features and pricing of other tools vary.
           </p>
         </div>
@@ -87,7 +86,7 @@ export default function BestUtmBuilderLanding() {
         eyebrow="Bulk Builder"
         icon={Table2}
         title="The difference shows up at volume"
-        body="A single-link builder is fine for one URL. The moment you are tagging a launch across channels, you want bulk rows, saved projects, and a copy-all export. That is the free tier here."
+        body="A single-link builder is fine for one URL. The moment you are tagging a launch across channels, you want bulk rows, saved projects, and a copy-all export. That comes with every VizionIQ plan."
         benefits={[
           "Build dozens of links at once, then copy all",
           "Organize campaigns into projects (up to 5)",
