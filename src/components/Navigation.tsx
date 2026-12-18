@@ -56,6 +56,7 @@ function navLink(item: NavItem, pathname: string): { href: string; active: boole
   return { href, active: isNavActive(item, item.scoped ? rest : pathname) };
 }
 import { SignOutButton } from "@/components/auth/SignOutButton";
+import { LogoMark } from "@/components/brand/LogoMark";
 
 // The nav items in their sections: the page groups under a small heading, the
 // account's own pages and setup under a grey line (the same line as above the
@@ -135,9 +136,7 @@ function TrialNote({ trial }: { trial: TrialState | null }) {
 function Logo() {
   return (
     <div className="flex items-center gap-3 px-5 py-4">
-      <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-green-600 font-bold text-white">
-        V
-      </div>
+      <LogoMark className="h-9 w-9" />
       <p className="text-sm font-semibold leading-tight text-zinc-900">VizionIQ</p>
     </div>
   );
@@ -262,9 +261,7 @@ export function MobileTabBar() {
     <div className="md:hidden print:hidden">
       <div className="flex items-center justify-between border-b border-zinc-200 bg-white px-3 py-2">
         <div className="flex items-center gap-2">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-green-600 text-sm font-bold text-white">
-            V
-          </div>
+          <LogoMark className="h-8 w-8" />
           <p className="text-sm font-semibold leading-tight text-zinc-900">VizionIQ</p>
         </div>
         <button
@@ -293,9 +290,7 @@ export function MobileTabBar() {
           <nav aria-modal="true" role="dialog" aria-label="Main menu" className="fixed inset-x-0 top-0 z-40 max-h-[85vh] overflow-y-auto rounded-b-xl border-b border-zinc-200 bg-white shadow-lg">
             <div className="flex items-center justify-between border-b border-zinc-100 px-3 py-2">
               <div className="flex items-center gap-2">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-green-600 text-sm font-bold text-white">
-                  V
-                </div>
+                <LogoMark className="h-8 w-8" />
                 <p className="text-sm font-semibold text-zinc-900">VizionIQ</p>
               </div>
               <button

@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { inputClass, labelClass } from "@/components/auth/AuthForm";
 import { needsCaptcha, SecurityCheck } from "@/components/auth/SecurityCheck";
+import { LogoMark } from "@/components/brand/LogoMark";
 
 const buttonClass =
   "block w-full rounded-md bg-green-600 px-4 py-2 text-center text-sm font-medium text-white hover:bg-green-700 disabled:opacity-60";
@@ -15,7 +16,7 @@ function Shell({ title, intro, children }: { title: string; intro: string; child
   return (
     <div className="w-full max-w-sm space-y-6">
       <div className="text-center">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-lg bg-green-600 text-lg font-bold text-white">V</div>
+        <LogoMark className="mx-auto h-12 w-12" />
         <h1 className="mt-4 text-xl font-semibold text-zinc-900">{title}</h1>
         <p className="mt-1 text-sm text-zinc-500">{intro}</p>
       </div>

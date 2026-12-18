@@ -4,6 +4,7 @@ import { useState } from "react";
 import { CheckCircle2, KeyRound, Loader2, ShieldCheck } from "lucide-react";
 import { SITE_NAME } from "@/lib/site";
 import { PLATFORM_INFO, credentialsProblem, type Platform } from "@/lib/donations";
+import { LogoMark } from "@/components/brand/LogoMark";
 
 // The page a key request link opens: short steps to create the platform's API
 // key and a box to paste it (with the login email for Donorbox). The key goes to the server once and isn't shown
@@ -49,7 +50,7 @@ export function ConnectDonations({ token, clientName, expiresAt, platform }: { t
     <main className="flex min-h-screen items-center justify-center bg-zinc-50 px-4 py-10">
       <div className="w-full max-w-lg rounded-xl border border-zinc-200 bg-white p-6 shadow-sm">
         <div className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-green-600 text-sm font-bold text-white">V</span>
+          <LogoMark className="h-8 w-8" />
           <span className="font-semibold text-zinc-900">{SITE_NAME}</span>
         </div>
         {done ? (
