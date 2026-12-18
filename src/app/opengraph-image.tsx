@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 import { SITE_NAME } from "@/lib/site";
+import { MARK_MINT, MARK_PATHS, MARK_RADIUS, MARK_STROKE, MARK_VIEWBOX } from "@/components/brand/LogoMark";
 
 // The link preview for every public page (the home page, landing pages, blog, privacy and terms): before it,
 // a shared link showed no picture. Generated, so the name stays in step with SITE_NAME. lib/page-metadata.ts
@@ -25,21 +26,14 @@ export default function OpengraphImage() {
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 24 }}>
-          <div
-            style={{
-              width: 88,
-              height: 88,
-              borderRadius: 20,
-              background: "#12b795",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              fontSize: 56,
-              fontWeight: 700,
-            }}
-          >
-            V
-          </div>
+          <svg width={88} height={88} viewBox={MARK_VIEWBOX}>
+            <rect width="1932" height="1932" rx={MARK_RADIUS} fill={MARK_MINT} />
+            <g fill="#fff" stroke="#fff" strokeWidth={MARK_STROKE} strokeLinejoin="round">
+              {MARK_PATHS.map((d) => (
+                <path key={d} d={d} />
+              ))}
+            </g>
+          </svg>
           <div style={{ fontSize: 52, fontWeight: 700 }}>{SITE_NAME}</div>
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>

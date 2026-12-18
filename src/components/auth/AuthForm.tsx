@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import { safeNextPath } from "@/lib/safe-redirect";
 import { TRIAL_DAYS } from "@/lib/trial";
 import { needsCaptcha, SecurityCheck } from "@/components/auth/SecurityCheck";
+import { LogoMark } from "@/components/brand/LogoMark";
 
 export const inputClass =
   "w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500";
@@ -128,9 +129,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
   return (
     <div className="w-full max-w-sm space-y-6">
       <div className="text-center">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-lg bg-green-600 text-lg font-bold text-white">
-          V
-        </div>
+        <LogoMark className="mx-auto h-12 w-12" />
         <h1 className="mt-4 text-xl font-semibold text-zinc-900">
           {heading}
         </h1>

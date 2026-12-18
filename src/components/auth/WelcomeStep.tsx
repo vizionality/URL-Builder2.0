@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { Loader2 } from "lucide-react";
 import { trackAccountCreated } from "@/lib/analytics";
+import { LogoMark } from "@/components/brand/LogoMark";
 
 // Saves that the account was welcomed, then opens the page the person was going to (app/auth/continue).
 const CONTINUE = "/auth/continue";
@@ -33,9 +34,7 @@ export function WelcomeStep({ method, userId }: { method: string; userId: string
   return (
     <div className="w-full max-w-sm space-y-6 text-center">
       <div>
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-lg bg-green-600 text-lg font-bold text-white">
-          U
-        </div>
+        <LogoMark className="mx-auto h-12 w-12" />
         <h1 className="mt-4 text-xl font-semibold text-zinc-900">Welcome to VizionIQ</h1>
         <p className="mt-1 text-sm text-zinc-500">Your account is ready. Opening the app…</p>
       </div>
