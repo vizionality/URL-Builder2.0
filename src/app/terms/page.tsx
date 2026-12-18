@@ -64,8 +64,10 @@ export default function TermsPage() {
         The Service changes a connected Google account only when someone on
         your team asks it to: &ldquo;Mark as key event&rdquo; marks an event as
         a key event in Google Analytics, Pause or Undo on the Search Terms page
-        adds or removes a negative keyword in Google Ads after you confirm it, and Fix on the Campaign
-        Audit changes a campaign&apos;s location option or tracking template in Google Ads after you confirm it.
+        adds or removes a negative keyword in Google Ads after you confirm it, Fix on the Campaign
+        Audit changes a campaign&apos;s location option or tracking template in Google Ads after you confirm it,
+        and Create in Google Ads on a campaign plan&apos;s Launch tab makes the plan&apos;s new campaigns, paused,
+        in the Google Ads account you pick after you confirm it (it never changes existing campaigns).
         You are responsible for the changes your team makes.
       </p>
 

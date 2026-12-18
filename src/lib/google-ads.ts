@@ -95,7 +95,9 @@ export class AdsApiError extends Error {
     readonly kind: AdsErrorKind,
     message: string,
     readonly code: string | null = null,
-    readonly requestId: string | null = null
+    readonly requestId: string | null = null,
+    // Google's error body, for a change that lists what it turned down.
+    readonly body: unknown = null
   ) {
     super(message);
     this.name = "AdsApiError";
@@ -167,7 +169,7 @@ async function adsRequest(
       attempt < MAX_RETRIES &&
       (err.retryAfterMs ?? 0) <= MAX_RETRY_WAIT_MS;
     if (!retryable) {
-      throw new AdsApiError(err.kind === "rate_limited" ? "quota" : err.kind, err.message, err.code, requestId ?? err.requestId);
+      throw new AdsApiError(err.kind === "rate_limited" ? "quota" : err.kind, err.message, err.code, requestId ?? err.requestId, json);
     }
     await new Promise((r) => setTimeout(r, backoffMs(attempt, err.retryAfterMs)));
   }
@@ -653,11 +655,12 @@ export type NegativeChange = { ok: true; resourceName: string | null } | { ok: f
 
 // The only changes the app makes in Google Ads, and only when a person clicks
 // and confirms: Pause or Undo on the Search Terms page (one negative keyword
-// added to, or removed from, one campaign: campaignCriteria:mutate), and Fix
-// or Undo on the Campaign Audit (one campaign's location option or tracking
-// template: campaigns:mutate, admins). One operation a request, with the
-// account's own login. Not retried after an outage, which may have let it
-// through.
+// added to, or removed from, one campaign: campaignCriteria:mutate), Fix or
+// Undo on the Campaign Audit (one campaign's location option or tracking
+// template: campaigns:mutate, admins), and Create in Google Ads on a campaign
+// plan's Launch tab (a new paused campaign and everything in it, all or
+// nothing: googleAds:mutate, admins; createWithGoogleAds). With the account's
+// own login. Not retried after an outage, which may have let it through.
 async function mutateCampaignCriteria(account: AdsAccountRow, body: unknown) {
   return mutateAds(account, "campaignCriteria", body);
 }
@@ -696,6 +699,43 @@ async function mutateAds(
     if (!(e instanceof AdsApiError)) throw e;
     if (e.kind === "auth") await markNeedsReconnect(account.owner_id, login.id, "Google Ads rejected the saved access.").catch(() => {});
     return fail(changeProblem(e), login.email);
+  }
+}
+
+export type CreateResult =
+  | { ok: true; json: unknown }
+  | { ok: false; problem: ChangeProblem; message: string; body: unknown };
+
+// Create in Google Ads: one googleAds:mutate request that makes one plan
+// campaign (built by lib/campaign-plan-google-ads.ts), or with validateOnly
+// only checks it. Google's error body comes back for the route to say which
+// part Google turned down.
+export async function createWithGoogleAds(account: AdsAccountRow, body: unknown): Promise<CreateResult> {
+  const login = await getGoogleAccount(account.owner_id, account.google_account_id).catch(() => null);
+  const fail = (problem: ChangeProblem, email?: string | null, errorBody: unknown = null) => ({
+    ok: false as const,
+    problem,
+    message: problem === "other" ? "Google Ads didn't accept the campaign." : changeProblemMessage(problem, email),
+    body: errorBody,
+  });
+  if (!login) return fail("needs_reconnect");
+  const access = await adsAccess(account.owner_id, login);
+  if ("problem" in access) return fail(access.problem === "needs_reconnect" ? "needs_reconnect" : "other", login.email);
+  if (!access.hasAds) return fail("missing_scope", login.email);
+  try {
+    const json = await adsRequest(
+      `/customers/${account.customer_id}/googleAds:mutate`,
+      access.token,
+      { loginCustomerId: account.login_customer_id, body, retryTransient: false },
+      { kind: "mutate", purpose: "interactive", ownerId: account.owner_id, customerId: account.customer_id }
+    );
+    return { ok: true, json };
+  } catch (e) {
+    if (!(e instanceof AdsApiError)) throw e;
+    if (e.kind === "auth") await markNeedsReconnect(account.owner_id, login.id, "Google Ads rejected the saved access.").catch(() => {});
+    const problem = changeProblem(e);
+    // A campaign or ad Google turned down reads as "other": the route lists why.
+    return fail(problem === "exists" || problem === "not_found" || problem === "invalid_keyword" ? "other" : problem, login.email, e.body);
   }
 }
 

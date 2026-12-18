@@ -354,14 +354,17 @@ export default function PrivacyPage() {
           keywords (match type and Quality Score), ads (how many headlines and descriptions, ad strength and
           approval), which kinds of assets it uses, and the account&rsquo;s conversion actions (name, status,
           category and windows). Each of these copies is replaced at each sync. Google offers no read-only permission for Google Ads. We change something in
-          an Ads account in two cases only, each after someone on your team clicks and confirms it: Pause
+          an Ads account in these cases only, each after someone on your team clicks and confirms it: Pause
           or Undo on the Search Terms page adds or removes that negative keyword in the campaigns the
           confirmation lists; and Fix on the Campaign Audit (admins only) changes one setting on the
           campaigns it lists (the location option to &ldquo;Presence&rdquo;, or a missing tracking template to
           the one your team expects). We keep a record of each such change (the campaign, the old and new
-          value, who and when). Nothing is changed automatically. A campaign plan&rsquo;s Google Ads Editor file is a
-          download that your team imports into Google Ads Editor and posts themselves: we don&rsquo;t send it
-          to Google.
+          value, who and when). Since December 2026 there is a third case, also after someone confirms it (admins
+          only): Create in Google Ads on a campaign plan&rsquo;s Launch tab sends Google the plan&rsquo;s new Search
+          campaigns (their settings, ad groups, keywords, ads and assets) and Google makes them, paused, in the
+          account picked; it never changes existing campaigns, and we keep which campaign it made, who and when.
+          Nothing is changed automatically. A campaign plan&rsquo;s Google Ads Editor file is a download that your
+          team imports into Google Ads Editor and posts themselves: we don&rsquo;t send it to Google.
         </li>
         <li>
           <strong>Your Google email address</strong> (<code>openid</code>, <code>email</code>): to show

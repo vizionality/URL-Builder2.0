@@ -138,6 +138,10 @@ export type ActivityDetails = {
   // A step on the plan's Launch tab: ticked or unticked, its note changed, or
   // one of the team's own added, changed or removed.
   "plans.launch_step": { title: string; step: string; change: "done" | "undone" | "note" | "added" | "edited" | "removed" };
+  // Create in Google Ads on the Launch tab: these campaigns made, paused, in
+  // this account; or one forgotten (deleted in Google Ads), so it can be made again.
+  "plans.ads_created": { title: string; account: RefWithName; campaigns: string[] };
+  "plans.ads_forgotten": { title: string; campaign: string };
 };
 export type ActivityAction = keyof ActivityDetails;
 
@@ -525,6 +529,9 @@ const SENTENCES: { [A in ActivityAction]: (d: Details, ctx: Ctx) => string } = {
     const withReplies = replies === 1 ? " and its reply" : replies > 1 ? ` and its ${plural(replies, "reply", "replies")}` : "";
     return `Deleted ${d.reply === true ? "a reply" : "a comment"}${by}${withReplies} on ${planRef(d.title)}`;
   },
+  "plans.ads_created": (d) =>
+    `Created ${campaignsText(strs(d.campaigns))}, paused, in ${adsAccounts([obj(d.account) ?? {}])} from ${planRef(d.title)}`,
+  "plans.ads_forgotten": (d) => `Let ${str(d.campaign) ? quote(str(d.campaign)) : "a campaign"} be created in Google Ads again from ${planRef(d.title)}`,
   "plans.launch_step": (d) => {
     const plan = planRef(d.title);
     const step = str(d.step) ? quote(str(d.step)) : "a launch step";

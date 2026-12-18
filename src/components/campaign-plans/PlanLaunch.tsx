@@ -17,6 +17,7 @@ import { api, useClientPath } from "@/lib/client-scope";
 import { downloadFile, utf16Le } from "@/lib/csv";
 import { formatWhen } from "@/lib/dates";
 import { SaveStatusLine } from "@/components/bulk/SaveStatusLine";
+import { GoogleAdsCreateCard } from "@/components/campaign-plans/PlanGoogleAds";
 import { MAX_PROJECTS, STORAGE_KEYS, useBulkProjects, useSaveStatus, useUtmOptions } from "@/lib/storage";
 import { optionsAfterImport, saveRoom } from "@/lib/bulk-import";
 import { regularProjects } from "@/lib/social-posts";
@@ -111,6 +112,7 @@ export function PlanLaunch({
   return (
     <div className="space-y-4">
       <LaunchSteps rec={rec} launch={launch} items={items} canEdit={canEdit} today={today} onShowCampaign={onShowCampaign} />
+      {editorCampaigns(plan).length > 0 && <GoogleAdsCreateCard rec={rec} today={today} onCreated={launch.reload} />}
       {editorCampaigns(plan).length > 0 && <EditorFileCard plan={plan} today={today} />}
       {links.length > 0 && <TaggedLinksCard rec={rec} links={links} canEdit={canEdit} />}
     </div>

@@ -16,11 +16,13 @@ import type { Decision, VersionKind } from "@/lib/campaign-plan-review";
 export const PLANS_MIGRATION = "20261020_campaign_plans.sql";
 export const REVIEW_MIGRATION = "20261022_campaign_plan_review.sql";
 export const LAUNCH_MIGRATION = "20261023_campaign_plan_launch.sql";
+export const GOOGLE_ADS_MIGRATION = "20270111_campaign_plan_google_ads.sql";
 
 const NEEDS: Record<string, string> = {
   [PLANS_MIGRATION]: "their tables",
   [REVIEW_MIGRATION]: "the client review's tables",
   [LAUNCH_MIGRATION]: "the launch steps' table",
+  [GOOGLE_ADS_MIGRATION]: "the table for campaigns created in Google Ads",
 };
 
 // Thrown while the tables or the review's columns don't exist (a migration
