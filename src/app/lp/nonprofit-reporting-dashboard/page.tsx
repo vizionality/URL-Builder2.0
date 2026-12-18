@@ -59,7 +59,7 @@ const IN_TRIAL = [
     text: "Every card has a button to ask what changed and why, answered in plain words from your own numbers.",
   },
   {
-    title: "The UTM Builder, free for good",
+    title: "The UTM Builder, built in",
     text: "Tagged links one at a time or in bulk, with your campaign names kept consistent, so every donation link reports to the right campaign.",
   },
 ];
