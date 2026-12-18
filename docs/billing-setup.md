@@ -45,9 +45,15 @@ Run `supabase/migrations/20270109_billing.sql`, then `20270110_tiers.sql`, in th
 accounts from before the free trial (December 17, 2026), and any you gave a plan by hand, as free (comped), so nobody
 is locked out. Trial accounts aren't marked: like new sign-ups, they lock after their 30 days until they have a plan.
 
-## After a demo: let a customer subscribe
-Until you do this, their Billing page only offers Book a demo. Run this in Supabase's SQL editor with their sign-in
-email and the plan you agreed (`essentials` or `pro`; they pick monthly or yearly when they subscribe), then send them `https://app.vizionality.com/account/billing`:
+## Subscribing
+The account owner can subscribe to Essentials or Pro on their own, from the plans page (the sidebar's trial box, or
+any locked page) or from Billing. Managed isn't sold in the app: set it up by hand after a demo (below). Free (comped)
+accounts and accounts on Managed (or the old Business and Agency plans) can't start a subscription, since it would
+replace the plan they have.
+
+### Optional: suggest a plan after a demo
+This only marks the plan you agreed on their Billing page; it isn't needed to subscribe. Run it in Supabase's SQL
+editor with their sign-in email and the plan (`essentials` or `pro`), then send them `https://app.vizionality.com/account/billing`:
 
 ```sql
 insert into public.billing_accounts (user_id, offered_plan)
@@ -63,8 +69,8 @@ before it can subscribe.
 1. Put the test secret key and test price IDs in `.env.local`.
 2. Install the Stripe CLI and run `stripe listen --forward-to localhost:3000/api/billing/webhook`; put the
    `whsec_...` it prints in `.env.local` as `STRIPE_WEBHOOK_SECRET`.
-3. `npm run dev`, sign in with an account that isn't comped, open a plan for it (the SQL above, on the
-   test database), open Billing, subscribe with card `4242 4242 4242 4242`.
+3. `npm run dev`, sign in with a trial account that isn't comped, open the plans page or Billing, and subscribe
+   with card `4242 4242 4242 4242`.
 
 ## Paying by invoice instead
 For Managed, and for anyone you invoice: open the plan by hand (with their sign-in email), and mark them free in

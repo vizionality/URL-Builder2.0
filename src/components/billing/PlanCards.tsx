@@ -6,8 +6,8 @@ import { PLAN_PRICES, TIERS, type Interval, type PaidPlan } from "@/lib/plans";
 import { DEMO_URL } from "@/lib/trial";
 
 // The three plans side by side, with a monthly or yearly switch: on the locked page and on Billing before the account
-// has a plan. `highlight` marks the plan that opens what the person was trying to reach. Each card books a demo
-// (plans are opened after a demo); `action` replaces that for a plan the account may subscribe to now.
+// has a plan. `highlight` marks the plan that opens what the person was trying to reach. Each card books a demo;
+// `action` replaces that for Essentials and Pro (a Subscribe button, or a note), and Managed always books a demo.
 export function PlanCards({
   highlight,
   action,

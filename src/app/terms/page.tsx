@@ -92,8 +92,9 @@ export default function TermsPage() {
         VizionIQ has three plans: Essentials and Pro, each billed monthly or
         yearly (a yearly plan costs ten months), and Managed, priced for each
         customer. What each plan includes is shown in the app and on our
-        pricing page. We open a plan after a demo, and you pay either through
-        the app or by invoice.
+        pricing page. The account owner can subscribe to Essentials or Pro in
+        the app. Managed is set up after a demo and paid through the app or by
+        invoice.
       </p>
       <p>
         VizionIQ is a paid service, billed in advance for each month or year,

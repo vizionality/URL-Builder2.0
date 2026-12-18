@@ -7,6 +7,7 @@ import {
   lockedGate,
   nextPastDueSince,
   openPlan,
+  canSelfServe,
   parsePlanChoice,
   planForPrice,
   priceFor,
@@ -222,5 +223,15 @@ describe("openPlan", () => {
   it("lets a lapsed customer start the same plan again, either interval", () => {
     expect(openPlan(null, "price_ey", prices)).toBe("essentials");
     expect(openPlan(null, "price_old", prices)).toBeNull();
+  });
+});
+
+describe("canSelfServe", () => {
+  it("lets a trial, Essentials or Pro account subscribe", () => {
+    for (const p of ["trial", "essentials", "pro"]) expect(canSelfServe(p, false)).toBe(true);
+  });
+  it("keeps free accounts and plans set up by hand out", () => {
+    expect(canSelfServe("trial", true)).toBe(false);
+    for (const p of ["managed", "business", "agency", null, undefined]) expect(canSelfServe(p, false)).toBe(false);
   });
 });
