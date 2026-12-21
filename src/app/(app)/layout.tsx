@@ -57,7 +57,6 @@ export default async function AppLayout({
       <OnboardingTour
         userId={user.id}
         introCompleted={Boolean(meta.intro_completed_v1)}
-        completed={Boolean(meta.tour_completed_v1)}
       />
     </div>
   );
