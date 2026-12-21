@@ -19,8 +19,9 @@ export const TOUR_REPLAY_FLAG = "utm.tour.replay";
 export const INTRO_REPLAY_FLAG = "vizioniq.intro.replay";
 
 // The UTM Builder's own walkthrough, shown the first time a person opens it: its
-// features, then its tabs in order, ending on UTM Options. Completing or skipping
-// records the flag (localStorage + Supabase) so it never auto-runs again.
+// features, then its tabs in order, ending on UTM Options. Starting it records
+// the flag (localStorage + Supabase), so it auto-runs once even when it's left
+// unfinished.
 const UTM_STEPS: TourStep[] = [
   {
     path: "/app",
@@ -128,8 +129,20 @@ function takeFlag(key: string): boolean {
   }
 }
 
-// Saves a finished tour to the account, so it doesn't come back on another
-// device. Fire-and-forget: a failed write just means it may show again there.
+// Marks a walkthrough seen, in this browser and on the account, so it never
+// starts by itself again: as soon as it starts, not when it's finished, so
+// closing the tab, reloading or clicking away mid-way doesn't bring it back.
+// Fire-and-forget: a failed account write just means it may show once more on
+// another device.
+function markSeen(localKey: string, flag: "tour_completed_v1" | "intro_completed_v1") {
+  try {
+    localStorage.setItem(localKey, "1");
+  } catch {
+    // ignore storage failures: the account flag still stops it.
+  }
+  saveDone(flag);
+}
+
 function saveDone(flag: "tour_completed_v1" | "intro_completed_v1") {
   createClient()
     .auth.updateUser({ data: { [flag]: true } })
@@ -155,7 +168,8 @@ export function OnboardingTour({
 }
 
 // The intro to the whole app, once per person, the first time they reach the
-// Dashboard (where signing in lands). It waits for their role and plan, which
+// Dashboard (where signing in lands), and never again by itself (it can be
+// replayed from the Account page). It waits for their role and plan, which
 // decide the pages it names.
 function IntroTour({ userId, completed }: { userId: string; completed: boolean }) {
   const { slug, rest: pathname } = splitClientPath(usePathname());
@@ -175,6 +189,7 @@ function IntroTour({ userId, completed }: { userId: string; completed: boolean }
         return;
       }
     }
+    markSeen(doneKey, "intro_completed_v1");
     void Promise.resolve().then(() => setActive(true));
   }, [ready, completed, doneKey]);
 
@@ -212,6 +227,7 @@ function UtmTour({ completed }: { completed: boolean }) {
         return;
       }
     }
+    markSeen(TOUR_FLAG, "tour_completed_v1");
     void Promise.resolve().then(() => setActive(true));
   }, [pathname, completed]);
 
