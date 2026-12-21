@@ -11,17 +11,16 @@ import { currentClient, useClientList } from "@/lib/use-client-list";
 import { trialOf, useMe, tierOfMe } from "@/lib/use-me";
 
 export const TOUR_FLAG = "utm.tour.v1";
-// Set by the "Replay tour" button on the Account page. When present, the tour
-// starts on the next visit to /app regardless of the completed flags.
+// Set by the "UTM Builder tour" button on the Account page: the tour starts on
+// the next visit to /app (the only way it starts).
 export const TOUR_REPLAY_FLAG = "utm.tour.replay";
 
 // The same for the intro, which starts on the next visit to the Dashboard.
 export const INTRO_REPLAY_FLAG = "vizioniq.intro.replay";
 
-// The UTM Builder's own walkthrough, shown the first time a person opens it: its
-// features, then its tabs in order, ending on UTM Options. Starting it records
-// the flag (localStorage + Supabase), so it auto-runs once even when it's left
-// unfinished.
+// The UTM Builder's own walkthrough: its features, then its tabs in order,
+// ending on UTM Options. It never starts by itself (the Dashboard intro is the
+// only tour that does): only "UTM Builder tour" on the Account page starts it.
 const UTM_STEPS: TourStep[] = [
   {
     path: "/app",
@@ -150,19 +149,11 @@ function saveDone(flag: "tour_completed_v1" | "intro_completed_v1") {
 }
 
 // Both walkthroughs: the app's intro on the Dashboard and the UTM Builder's own.
-export function OnboardingTour({
-  userId,
-  introCompleted = false,
-  completed = false,
-}: {
-  userId: string;
-  introCompleted?: boolean;
-  completed?: boolean;
-}) {
+export function OnboardingTour({ userId, introCompleted = false }: { userId: string; introCompleted?: boolean }) {
   return (
     <>
       <IntroTour userId={userId} completed={introCompleted} />
-      <UtmTour completed={completed} />
+      <UtmTour />
     </>
   );
 }
@@ -207,29 +198,18 @@ function IntroTour({ userId, completed }: { userId: string; completed: boolean }
   return active && steps.length > 0 ? <Tour steps={steps} onFinish={finish} /> : null;
 }
 
-function UtmTour({ completed }: { completed: boolean }) {
+function UtmTour() {
   const pathname = splitClientPath(usePathname()).rest;
   const [active, setActive] = useState(false);
 
-  // Auto-start once, only on the UTM Builder home page. The state update is
-  // deferred to a microtask so it doesn't run synchronously in the effect.
-  // The account-level flag (from Supabase user_metadata) wins across devices;
-  // localStorage is a fast local guard for the same browser.
+  // Starts on the UTM Builder home page only after the Account page's replay
+  // button asked for it. The state update is deferred to a microtask so it
+  // doesn't run synchronously in the effect.
   useEffect(() => {
-    if (pathname !== "/app") return;
-
-    // An explicit replay request overrides the completed flags.
-    if (!takeFlag(TOUR_REPLAY_FLAG)) {
-      if (completed) return;
-      try {
-        if (localStorage.getItem(TOUR_FLAG) === "1") return;
-      } catch {
-        return;
-      }
-    }
+    if (pathname !== "/app" || !takeFlag(TOUR_REPLAY_FLAG)) return;
     markSeen(TOUR_FLAG, "tour_completed_v1");
     void Promise.resolve().then(() => setActive(true));
-  }, [pathname, completed]);
+  }, [pathname]);
 
   const finish = useCallback(() => {
     try {
