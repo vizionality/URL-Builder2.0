@@ -51,8 +51,9 @@ paths:
   (`lib/analytics.ts`, dropped off those pages; Pixel calls made before it loads are queued): account_created (from the
   welcome page, with `method`, `user_id`, `product` and `trial`, and the Pixel's CompleteRegistration; see Auth), builder_used_no_signup and copy_utm (the home page's builder)
   trial_click and demo_click (the paid search pages' buttons, with `page` and `placement`; GTM only, not the Pixel)
-  and ui_click (each click on a tagged page, for GTM triggers). The privacy policy names those pages and events: change
-  them together.
+  and ui_click (each click on a tagged page, for GTM triggers). The privacy policy names those pages, events and
+  the tools the GTM container runs (Google Analytics, Google Ads, Microsoft Clarity, the OpenAI ads pixel): change
+  them together, including when a tag is added or removed in GTM.
 - Testimonials (`lib/marketing/testimonials.ts`) show only once real ones are added. Never invent quotes.
 - Walkthroughs (`components/OnboardingTour.tsx`), each shown once per person and replayed from Account. Finishing or
   skipping saves a flag in their user metadata and the browser:

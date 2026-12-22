@@ -233,8 +233,8 @@ export default function PrivacyPage() {
 
       <h3>Analytics and advertising tags</h3>
       <p>
-        When we turn them on, Google Tag Manager (with Google Analytics) and the Meta Pixel load on our
-        public pages only: the home page, the blog, our landing pages, this privacy policy and the terms,
+        When we turn them on, Google Tag Manager (which runs Google Analytics, Google Ads, Microsoft Clarity
+        and the OpenAI ads pixel) and the Meta Pixel load on our public pages only: the home page, the blog, our landing pages, this privacy policy and the terms,
         and the welcome page you see once, after creating an account. They never load in the app, on the
         sign-up and sign-in pages, in client portal links, in campaign plan review links, in team invites or
         on the unsubscribe page, so they never see your password, your clients, data from your Google
@@ -247,8 +247,26 @@ export default function PrivacyPage() {
         events: using the home page&rsquo;s try-it builder (with the link, when you copy one), and,
         on the welcome page, that an account was created, whether with email or Google, with a random ID
         that stands for the account, which product&rsquo;s page you signed up from and whether you started
-        a free trial. Google Tag Manager also receives which links and buttons are clicked
+        a free trial. Google also receives which links and buttons are clicked
         on those pages. The tags set their own cookies.
+      </p>
+      <p>
+        <strong>Microsoft Clarity</strong>{" "}
+        shows us how people use those pages, through heatmaps and
+        recordings of visits: the pages you see, your mouse movements, clicks and scrolling. What you type
+        into a form is hidden before anything is sent. We use this to improve our pages. Microsoft may also
+        use it for security and advertising, as its{" "}
+        <a href="https://privacy.microsoft.com/privacystatement" target="_blank" rel="noopener noreferrer">
+          privacy statement
+        </a>{" "}
+        explains.
+      </p>
+      <p>
+        <strong>The OpenAI ads pixel</strong>{" "}
+        tells us whether our ads in ChatGPT lead to new accounts. It runs
+        only on the welcome page, where it tells OpenAI that an account was created on our site. If you
+        came from one of those ads, it can also send the ad&rsquo;s click reference. We don&rsquo;t send
+        OpenAI your name, your email address or the random ID that stands for your account.
       </p>
 
       <p>
@@ -553,7 +571,7 @@ export default function PrivacyPage() {
           </ul>
         </li>
         <li>
-          <strong>Google and Meta</strong>, when the analytics and advertising tags are on, from our public
+          <strong>Google, Meta, Microsoft and OpenAI</strong>, when the analytics and advertising tags are on, from our public
           pages only, as described above.
         </li>
         <li>
