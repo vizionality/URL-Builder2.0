@@ -14,6 +14,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "best-utm-builder",
     "nonprofit-reporting-dashboard",
     "google-ad-grant-health",
+    "small-business-marketing-software",
+    "dental-marketing-dashboard",
   ]) {
     entries.push({
       url: absoluteUrl(`/lp/${slug}`),

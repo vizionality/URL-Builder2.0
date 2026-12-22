@@ -124,6 +124,16 @@ export function trackAccountCreated(
   });
 }
 
+/**
+ * A click on a landing page's trial or demo button, with the page's name and which button it was. For GTM only: the
+ * Meta Pixel doesn't get it (the privacy policy lists what each one receives).
+ */
+export function trackLandingClick(event: "trial_click" | "demo_click", page: string, placement: string): void {
+  if (!onTaggedPage()) return;
+  window.dataLayer = window.dataLayer || [];
+  window.dataLayer.push({ event, page, placement });
+}
+
 /** Secondary: the homepage try-it widget produced a valid URL (anonymous). */
 export function trackBuilderUsedNoSignup(): void {
   trackEvent("builder_used_no_signup");
