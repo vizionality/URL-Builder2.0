@@ -224,6 +224,10 @@ stored, how it splits into PRs):
 
 ### Screener rebuild (on hold since Dec 15)
 
+Hidden on the owner's request (Dec 21): off the sidebar and plan cards, and old links open the Dashboard. To bring it
+back: `components/screener/ScreenerReport.tsx` in the page, the item in `lib/nav.ts` with its line in
+`lib/intro-tour.ts`, and its page in `lib/tiers.ts`.
+
 The review found today's Screener mostly noise. On a client's daily Google Ads clicks per campaign, judged for each
 day from Nov 7 to Dec 12, it flagged 173 of 288 campaign-days. In a simulation of campaigns where nothing changed it
 flagged 74 to 92% of them (73 to 100% for a monthly email): its moving-average crossovers fire 64 to 70% of the time

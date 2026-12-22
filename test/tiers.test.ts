@@ -103,7 +103,6 @@ describe("Essentials", () => {
     for (const path of [
       "/c/a/audiences",
       "/c/a/measurement/signals",
-      "/c/a/screener",
       "/c/a/campaign-audit",
       "/c/a/content",
       "/c/a/media",
@@ -146,7 +145,7 @@ describe("Essentials", () => {
   it("greys out Pro's sidebar items and dashboard tabs only", () => {
     const locked = NAV_ITEMS.filter((i) => !navOpen(i.href, "essentials")).map((i) => i.label);
     expect(locked).toEqual(
-      expect.arrayContaining(["Audiences", "Signals", "Screener", "Content", "Media Library", "Impact Test", "Competitor Ads", "Campaign Audit", "Team"])
+      expect.arrayContaining(["Audiences", "Signals", "Content", "Media Library", "Impact Test", "Competitor Ads", "Campaign Audit", "Team"])
     );
     for (const open of ["Dashboard", "Reports", "Donations", "Form submissions", "Campaign Plans", "Search Terms", "Ad Grants Health", "Clients", "Integrations"]) {
       expect(locked).not.toContain(open);

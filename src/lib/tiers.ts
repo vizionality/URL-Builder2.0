@@ -34,7 +34,8 @@ const TRIAL_EXCLUDED: Feature[] = [
 const PRO_ONLY: Feature[] = [
   { label: "Audiences", pages: ["/audiences"], api: ["/api/audiences"] },
   { label: "Signals", pages: ["/measurement"], api: ["/api/anomalies"] },
-  { label: "Screener", pages: ["/screener"], api: ["/api/screener"] },
+  // Parked: its page opens the Dashboard, so only its saved scans are locked.
+  { label: "Screener", pages: [], api: ["/api/screener"] },
   { label: "Campaign Audit", pages: ["/campaign-audit"], api: ["/api/google-ads/audit"] },
   { label: "Content", pages: ["/content"], api: ["/api/content"] },
   { label: "Media Library", pages: ["/media"], api: ["/api/media"] },

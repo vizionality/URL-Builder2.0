@@ -71,7 +71,7 @@ paths:
   everything but what spends the shared SearchApi searches (`TRIAL_EXCLUDED`: Competitor Ads, the SEO tab's competitor
   and Google Maps checks, customer questions). Essentials opens the nonprofit core (Dashboard's GA4, Google Ads and Ask
   AI tabs and custom pages, UTM Builder, Ad Grants Health, Campaign Plans, Search Terms, Donations, Form submissions,
-  Reports, Clients, Integrations' Google pages) and locks `PRO_ONLY` (Audiences, Signals, Screener, Campaign Audit,
+  Reports, Clients, Integrations' Google pages) and locks `PRO_ONLY` (Audiences, Signals, Campaign Audit,
   Content, Media Library, Impact Test, Competitor Ads, the SEO, Social, Meta and Attribution tabs and their
   integrations, Team, Campaign Performance), each with its pages and API routes; `ESSENTIALS_API_OPEN` keeps the few
   Pro-area routes an Essentials page calls (brand voice for Campaign Plans, link lists for Reports and Bulk, accepting

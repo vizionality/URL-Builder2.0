@@ -107,7 +107,7 @@ export const TIERS: TierCard[] = [
     blurb: "Everything in VizionIQ, for a small team.",
     features: [
       "Everything in Essentials",
-      "Audiences, Signals and Screener",
+      "Audiences and Signals",
       "Campaign Audit and Meta Ads",
       "Content, Media Library and Impact Test",
       "Competitor Ads and SEO checks",
