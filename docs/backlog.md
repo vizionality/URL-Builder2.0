@@ -11,6 +11,10 @@ done or newly parked. Last updated Dec 17, 2026.
   invoiced (`docs/billing-setup.md`, "Paying by invoice instead"). Still open: the portal's terms and privacy links
   (the portal settings are shared with Beauty Match) and which payment methods to allow.
 
+- Trial reminder emails (Dec 21): run `supabase/migrations/20270112_trial_reminders.sql` in Supabase, and check that
+  RESEND_API_KEY and EMAIL_FROM are in Vercel: no daily email has ever been recorded as sent. The first trials end
+  around January 16, so the first reminder is due about January 9.
+
 - Donations: DONATIONS_KEY is in Vercel (Dec 18). Next, on Integrations, Donations, paste a client's Givebutter API
   key or make a key request link for the client, and check what Test and connect reads.
 - VizionIQ rename (Dec 17): in Google Cloud, Google Auth Platform, Branding, set the app name to VizionIQ (Google's
