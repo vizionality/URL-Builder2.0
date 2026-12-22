@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import { ArrowRight, Check } from "lucide-react";
 import { HeroBuilder } from "./HeroBuilder";
+import { UTM_BUILDER_SIGN_UP } from "@/lib/signup-product";
 
 export function CampaignHero({
   eyebrow,
@@ -42,7 +43,7 @@ export function CampaignHero({
           )}
           <div className="mt-8">
             <Link
-              href="/sign-up"
+              href={UTM_BUILDER_SIGN_UP}
               className="inline-flex items-center gap-2 rounded-md bg-green-600 px-6 py-3 text-sm font-medium text-white hover:bg-green-700"
             >
               Start your free trial

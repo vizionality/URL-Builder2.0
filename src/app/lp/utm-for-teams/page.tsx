@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/page-metadata";
+import { UTM_BUILDER_SIGN_UP } from "@/lib/signup-product";
 import { Users, Table2, SlidersHorizontal, Sparkles } from "lucide-react";
 import { SiteHeader } from "@/components/marketing/SiteHeader";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
@@ -25,7 +26,7 @@ export const metadata: Metadata = pageMetadata({
 export default function UtmForTeamsLanding() {
   return (
     <div className="min-h-screen bg-zinc-50 text-zinc-900">
-      <SiteHeader />
+      <SiteHeader signUpHref={UTM_BUILDER_SIGN_UP} />
 
       <CampaignHero
         eyebrow="For teams & agencies"
@@ -89,7 +90,7 @@ export default function UtmForTeamsLanding() {
         subtitle="Give every marketer one place to build and one way to name. 30-day free trial, no credit card."
       />
 
-      <SiteFooter />
+      <SiteFooter signUpHref={UTM_BUILDER_SIGN_UP} />
     </div>
   );
 }

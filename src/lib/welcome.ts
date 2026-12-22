@@ -36,6 +36,11 @@ export type WelcomeCheck = {
   now: number;
 };
 
+export function newAccount(createdAt: string | null | undefined, now: number): boolean {
+  const created = createdAt ? Date.parse(createdAt) : NaN;
+  return Number.isFinite(created) && now - created <= WELCOME_WINDOW_DAYS * DAY_MS;
+}
+
 export function isPageLoad(method: string, fetchDest: string | null, accept: string | null, rsc: boolean): boolean {
   if (method.toUpperCase() !== "GET" || rsc) return false;
   if (fetchDest) return fetchDest === "document";
@@ -47,7 +52,5 @@ export function needsWelcome(c: WelcomeCheck): boolean {
   if (c.signupTracked || c.welcomeDone || c.publicPath) return false;
   if (NOT_PAGES.some((p) => c.pathname === p || c.pathname.startsWith(`${p}/`))) return false;
   if (!isPageLoad(c.method, c.fetchDest, c.accept, c.rsc)) return false;
-  const created = c.createdAt ? Date.parse(c.createdAt) : NaN;
-  if (!Number.isFinite(created)) return false;
-  return c.now - created <= WELCOME_WINDOW_DAYS * DAY_MS;
+  return newAccount(c.createdAt, c.now);
 }

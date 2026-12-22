@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import { ArrowRight, Check } from "lucide-react";
+import { UTM_BUILDER_SIGN_UP } from "@/lib/signup-product";
 
 export type FeatureSectionProps = {
   eyebrow: string;
@@ -61,7 +62,7 @@ export function FeatureSection({
             ))}
           </ul>
           <Link
-            href="/sign-up"
+            href={UTM_BUILDER_SIGN_UP}
             className="mt-8 inline-flex items-center gap-2 rounded-md bg-green-600 px-5 py-3 text-sm font-medium text-white hover:bg-green-700"
           >
             Start your free trial

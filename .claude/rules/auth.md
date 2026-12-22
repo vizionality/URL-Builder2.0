@@ -8,6 +8,7 @@ paths:
   - "src/proxy.ts"
   - "src/lib/safe-redirect.ts"
   - "src/lib/welcome.ts"
+  - "src/lib/signup-*.ts"
   - "src/lib/request-guard.ts"
   - "src/app/**/account/**"
   - "next.config.ts"
@@ -30,7 +31,12 @@ paths:
   WelcomeStep.tsx`) reports account_created (see Marketing site), then `/auth/continue` saves `signup_tracked` and opens
   that page; if the save fails, the `welcome_done` cookie (30 days) keeps the account from coming back to it. Email
   sign-in ends with a full page load (`window.location.assign`) so the proxy sees it; Google sign-in arrives through
-  the OAuth callback's redirect. The proxy's redirects keep its refreshed session cookies (`redirectKeepingSession`).
+  the OAuth callback's redirect. What it reports is decided on the server (`lib/signup-event.ts`, unit-tested): nothing
+  for an account already reported, older than 30 days, or invited to a team before it was made; otherwise the method,
+  the account's id, `product` ("utm_builder" when they came from `/sign-up?product=utm_builder`, else "vizioniq";
+  `lib/signup-product.ts`, kept in `user_metadata.signup_product` for email and a 1-hour `signup_product` cookie for
+  Google) and `trial`. Never a name or email. Once GTM answers, the browser remembers it (`signup_sent:<id>`), so a
+  refresh doesn't send it again, and Continue waits for it (4 seconds at most). The proxy's redirects keep its refreshed session cookies (`redirectKeepingSession`).
 - Sign-up offers the free trial and says what it costs after it (`TRIAL_DAYS`); sign-in welcomes people back and
   links to it. Someone sent here by a team invite (`redirectedFrom` under /invite/) sees "join your team" instead of the
   trial on both, and the links between the two pages keep `redirectedFrom`. "Free to start" on the cards beside the form

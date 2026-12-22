@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/page-metadata";
+import { UTM_BUILDER_SIGN_UP } from "@/lib/signup-product";
 import { SlidersHorizontal, Sparkles } from "lucide-react";
 import { SiteHeader } from "@/components/marketing/SiteHeader";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
@@ -31,7 +32,7 @@ export const metadata: Metadata = pageMetadata({
 export default function UtmNamingConventionLanding() {
   return (
     <div className="min-h-screen bg-zinc-50 text-zinc-900">
-      <SiteHeader />
+      <SiteHeader signUpHref={UTM_BUILDER_SIGN_UP} />
 
       <CampaignHero
         eyebrow="UTM naming"
@@ -183,7 +184,7 @@ export default function UtmNamingConventionLanding() {
         subtitle="Set your sources, mediums, and naming format once, and let everyone build from it. 30-day free trial, no credit card."
       />
 
-      <SiteFooter />
+      <SiteFooter signUpHref={UTM_BUILDER_SIGN_UP} />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { UTM_BUILDER_SIGN_UP } from "@/lib/signup-product";
 
 export function CampaignCTA({
   title,
@@ -17,7 +18,7 @@ export function CampaignCTA({
           </h2>
           <p className="mt-2 text-sm text-zinc-600">{subtitle}</p>
           <Link
-            href="/sign-up"
+            href={UTM_BUILDER_SIGN_UP}
             className="mt-6 inline-flex items-center gap-2 rounded-md bg-green-600 px-6 py-3 text-sm font-medium text-white hover:bg-green-700"
           >
             Start your free trial

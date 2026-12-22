@@ -6,6 +6,7 @@ import { ArrowRight, Check, Copy } from "lucide-react";
 import { buildUtmUrl } from "@/lib/utm";
 import { trackEvent, trackBuilderUsedNoSignup } from "@/lib/analytics";
 import { copyText } from "@/lib/clipboard";
+import { UTM_BUILDER_SIGN_UP } from "@/lib/signup-product";
 
 const inputClass =
   "w-full rounded-md border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500";
@@ -141,7 +142,7 @@ export function HeroBuilder() {
 
       <div className="mt-4 border-t border-zinc-100 pt-4">
         <Link
-          href="/sign-up"
+          href={UTM_BUILDER_SIGN_UP}
           className="flex items-center justify-center gap-1.5 text-sm font-medium text-green-700 hover:underline"
         >
           Start a free trial to save &amp; build in bulk

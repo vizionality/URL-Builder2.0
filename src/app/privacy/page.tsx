@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/page-metadata";
 import { LegalPage } from "@/components/marketing/LegalPage";
 
-const UPDATED = "December 18, 2026";
+const UPDATED = "December 21, 2026";
 const USER_DATA_POLICY = "https://developers.google.com/terms/api-services-user-data-policy";
 
 export const metadata: Metadata = pageMetadata({
@@ -245,7 +245,8 @@ export default function PrivacyPage() {
         our site&rsquo;s name, never the page), information about your browser and device, and these
         events: using the home page&rsquo;s try-it builder (with the link, when you copy one), and,
         on the welcome page, that an account was created, whether with email or Google, with a random ID
-        that stands for the account. Google Tag Manager also receives which links and buttons are clicked
+        that stands for the account, which product&rsquo;s page you signed up from and whether you started
+        a free trial. Google Tag Manager also receives which links and buttons are clicked
         on those pages. The tags set their own cookies.
       </p>
 
@@ -586,10 +587,14 @@ export default function PrivacyPage() {
           after creating an account (10 minutes), and <code>welcome_done</code>, set only if we
           couldn&rsquo;t save that you&rsquo;ve seen it, so it doesn&rsquo;t show again (30 days).
         </li>
+        <li>
+          <code>signup_product</code>, which remembers which product&rsquo;s page you came from while you
+          continue with Google (1 hour).
+        </li>
       </ul>
       <p>
         Your browser also stores a copy of your builder data and a few settings, such as chart choices,
-        whether you&rsquo;ve taken the tour and whether you chose the light or dark look, and, while the tab is open, the text of a document you imported
+        whether you&rsquo;ve taken the tour, that a new account was reported once and whether you chose the light or dark look, and, while the tab is open, the text of a document you imported
         into a campaign plan. The copy of your builder data is marked with a one-way code made from your
         account&rsquo;s ID: if someone else signs in on that browser, it&rsquo;s removed as soon as the app
         answers for them, and none of it is saved to their account. Changes that haven&rsquo;t saved to your
