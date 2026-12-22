@@ -4,13 +4,13 @@ import { isJsonRequest } from "@/lib/request-guard";
 import { rateLimit } from "@/lib/rate-limit";
 import { BILLING_PATH } from "@/lib/billing";
 import { BillingSetupError, getBilling } from "@/lib/billing-store";
-import { billingConfigured, stripe } from "@/lib/stripe";
+import { billingConfigured, portalConfiguration, stripe } from "@/lib/stripe";
 import { absoluteUrl } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
 // Opens Stripe's Customer Portal (card, invoices, plan, cancel) for the
-// account owner.
+// account owner, with VizionIQ's own portal settings when they're set.
 export async function POST(request: Request) {
   if (!isJsonRequest(request)) return NextResponse.json({ error: "Send JSON." }, { status: 415 });
   const me = await getAppUser();
@@ -23,8 +23,10 @@ export async function POST(request: Request) {
   try {
     const account = await getBilling(me.id);
     if (!account?.customerId) return NextResponse.json({ error: "Subscribe first: there's nothing to manage yet." }, { status: 409 });
+    const configuration = portalConfiguration();
     const session = await stripe().billingPortal.sessions.create({
       customer: account.customerId,
+      ...(configuration ? { configuration } : {}),
       return_url: absoluteUrl(BILLING_PATH),
     });
     return NextResponse.json({ url: session.url });

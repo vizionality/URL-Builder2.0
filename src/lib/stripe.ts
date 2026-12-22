@@ -19,6 +19,12 @@ export function stripe(): Stripe {
   return client;
 }
 
+// VizionIQ's own Customer Portal settings (bpc_...). The Stripe account is shared with other products, so its default
+// portal isn't ours alone; blank uses that default.
+export function portalConfiguration(): string | undefined {
+  return process.env.STRIPE_PORTAL_CONFIGURATION?.trim() || undefined;
+}
+
 export function planPrices(): PlanPrices {
   return {
     essentials_month: process.env.STRIPE_PRICE_ESSENTIALS_MONTHLY || undefined,
