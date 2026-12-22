@@ -136,7 +136,7 @@ true to the code in the same change, as this file was:
   RESEND_API_KEY and EMAIL_FROM (e.g. `VizionIQ <digest@yourdomain.com>`, on a domain verified in Resend): the daily
   email; without both, nothing is sent.
   STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_ESSENTIALS_MONTHLY, STRIPE_PRICE_ESSENTIALS_YEARLY,
-  STRIPE_PRICE_PRO_MONTHLY and STRIPE_PRICE_PRO_YEARLY (STRIPE_TRIAL_DAYS optional):
+  STRIPE_PRICE_PRO_MONTHLY and STRIPE_PRICE_PRO_YEARLY (STRIPE_TRIAL_DAYS and STRIPE_PORTAL_CONFIGURATION optional):
   billing (see `billing.md`); without the secret key, billing is off and nothing is gated.
 
 ## Rules

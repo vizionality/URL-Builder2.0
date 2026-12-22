@@ -56,7 +56,9 @@ paths:
   account's customer (made on first use with only `metadata.account_id`; Checkout asks for the email and card),
   `client_reference_id` the account, promotion codes allowed, STRIPE_TRIAL_DAYS of trial for an account that never
   had a subscription; 409 while one is running.
-- `POST /api/billing/portal` (owner, JSON): the Customer Portal for card, invoices, plan changes and cancelling.
+- `POST /api/billing/portal` (owner, JSON): the Customer Portal for card, invoices, plan changes and cancelling, with
+  VizionIQ's own portal settings (STRIPE_PORTAL_CONFIGURATION, `portalConfiguration`), since the Stripe account is shared
+  with Beauty Match; blank uses the account's default portal. A plan change is charged or credited at once.
 - `POST /api/billing/webhook` (public in the proxy; signature checked with STRIPE_WEBHOOK_SECRET on the raw body):
   `BILLING_EVENTS` (checkout.session.completed, customer.subscription.created / updated / deleted, invoice.paid,
   invoice.payment_failed). Each event is claimed once in `billing_events` (released when handling fails, so Stripe's

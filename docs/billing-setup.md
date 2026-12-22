@@ -13,7 +13,11 @@ code or commits.
 ## 2. Customer Portal (Settings, Billing, Customer portal)
 - Turn on: update payment methods, view invoice history, cancel subscriptions (at the end of the billing period).
 - Subscriptions, switch plans: on, with both products' four prices listed.
+- When customers change plans: prorate and invoice right away, so an upgrade is paid for when it happens.
 - Business information: add the terms and privacy links (`https://app.vizionality.com/terms`, `/privacy`).
+- The Stripe account is shared with Beauty Match, so VizionIQ has its own portal settings, named VizionIQ (live:
+  `bpc_1UpJoQLAsaTxCPJzJwERtpoJ`). Put that ID in Vercel as `STRIPE_PORTAL_CONFIGURATION`. The default portal is used
+  while it's blank.
 
 ## 3. Failed payments (Settings, Billing, Subscriptions and emails)
 - Smart Retries on. If all retries fail: cancel the subscription (or mark it unpaid). VizionIQ pauses the account
@@ -35,6 +39,7 @@ code or commits.
 | `STRIPE_PRICE_ESSENTIALS_YEARLY` | Essentials yearly price ID |
 | `STRIPE_PRICE_PRO_MONTHLY` | Pro monthly price ID |
 | `STRIPE_PRICE_PRO_YEARLY` | Pro yearly price ID |
+| `STRIPE_PORTAL_CONFIGURATION` | optional: VizionIQ's portal settings, `bpc_...` (blank = the default portal) |
 | `STRIPE_TRIAL_DAYS` | optional: days of free trial (blank = none) |
 
 Then redeploy.
