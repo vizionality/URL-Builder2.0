@@ -21,6 +21,11 @@ paths:
   wizard asks it as its second step (required), with the same fields (`OrgProfileFields`). A client without a type
   (added before that) shows admins a notice above each of its pages linking here (`ProfileNudge` in `ClientScope`,
   `typed` on `GET /api/clients`), until a type is saved.
+- First visit (`/get-started`, `components/onboarding/GetStarted.tsx`; `needsGetStarted`, unit-tested): while none of
+  an owner's clients has a type, every client page sends them there (the client layout), to give the organization's
+  name, website (optional), type and sector. Saved with the same `PATCH /api/clients` (`name` and `domain` beside
+  `profile`), then on to this page's checklist. It has no sidebar, only Sign out; Account and Billing stay open. Never
+  a team member, nor before the migration runs.
 - The setup checklist (`setupSteps`, `GET /api/onboarding`, any team member; read each time from where each step is
   saved, nothing stored): the profile, GA4, Search Console, Google Ads, for a nonprofit marking the Ad Grants account
   (and Google Ads becomes required), then optional ones: the attribution snippet, inviting the team, monthly goals.

@@ -80,7 +80,9 @@ paths:
   the sidebar and the dashboard's tab row greyed out with a lock (`navOpen`, `PageTabs`' `isLocked`, `tierOfMe` in
   `lib/use-me.ts`), leading to `/locked?f=<feature>` (`app/(app)/locked/page.tsx`): why it's locked and the three plans
   (`components/billing/PlanCards.tsx`, monthly or yearly), each with Book a demo (`DEMO_URL`, the agency site's
-  book-a-demo form): a rep covers pricing, so it never links to Billing. The sidebar shows the trial's days left, or
+  book-a-demo form): a rep covers pricing, so it never links to Billing. The cards name
+  Ad Grants, donations and form submissions only for an account with a nonprofit client (`tiersFor`,
+  `hasNonprofitClient`; the locked page's text too), on Billing as well. The sidebar shows the trial's days left, or
   that it has ended, under the client switcher (`TrialNote`); with Content or Campaign Plans locked it asks for no
   counts. After the trial the nightly Google Ads, Meta and donations syncs skip the account (`withoutEndedTrials`,
   `lib/trial-syncs.ts`, unit-tested; a failed plan read keeps it syncing); opening it up starts them again the next

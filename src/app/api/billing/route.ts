@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAppUser } from "@/lib/team";
+import { hasNonprofitClient } from "@/lib/clients";
 import { getPlan } from "@/lib/google-accounts";
 import { accessOf, BillingSetupError, getBilling, syncSubscription } from "@/lib/billing-store";
 import { canSelfServe, isLiveStatus, openPlan, priceInfo } from "@/lib/billing";
@@ -17,8 +18,8 @@ export async function GET(request: Request) {
   const canPay = me.role === "owner";
   // Without Stripe, plans are set by hand after a demo and paid by invoice: the page shows the plan and the plans.
   if (!billingConfigured()) {
-    const plan = await getPlan(me.id).catch(() => "business" as const);
-    return NextResponse.json({ configured: false, canPay, role: me.role, plan });
+    const [plan, nonprofit] = await Promise.all([getPlan(me.id).catch(() => "business" as const), hasNonprofitClient(me.id)]);
+    return NextResponse.json({ configured: false, canPay, role: me.role, plan, nonprofit });
   }
   try {
     const sessionId = new URL(request.url).searchParams.get("session_id");
@@ -28,13 +29,18 @@ export async function GET(request: Request) {
       // Only a Checkout this account started.
       if (session.client_reference_id === me.id && subId) await syncSubscription(subId);
     }
-    const [account, plan] = await Promise.all([getBilling(me.id), getPlan(me.id).catch(() => "business" as const)]);
+    const [account, plan, nonprofit] = await Promise.all([
+      getBilling(me.id),
+      getPlan(me.id).catch(() => "business" as const),
+      hasNonprofitClient(me.id),
+    ]);
     const prices = planPrices();
     return NextResponse.json({
       configured: true,
       canPay,
       role: me.role,
       plan,
+      nonprofit,
       access: await accessOf(me.id, account),
       account: account && {
         status: account.status,

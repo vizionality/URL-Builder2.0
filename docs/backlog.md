@@ -1,16 +1,16 @@
 # Backlog
 
 Open items and parked plans, so a new session can pick up where the last one stopped. Update it when something is
-done or newly parked. Last updated Dec 17, 2026.
+done or newly parked. Last updated Dec 21, 2026.
 
 ## The owner's to-do (outside the code)
 
 - Plans and billing: done and live (Dec 17). Migrations run, live Stripe products, prices, portal and webhook set
   up, and a real $50 Essentials payment tested end to end, then refunded. Account owners on a trial, Essentials or
   Pro can subscribe on their own from the plans page or Billing; Managed is still set up by hand after a demo and
-  invoiced (`docs/billing-setup.md`, "Paying by invoice instead"). Still open: add
-  STRIPE_PORTAL_CONFIGURATION in Vercel (VizionIQ's own portal, `docs/billing-setup.md`), then take VizionIQ's plans
-  and links off the default portal Beauty Match uses; and which payment methods to allow.
+  invoiced (`docs/billing-setup.md`, "Paying by invoice instead"). VizionIQ has its own Stripe portal
+  (STRIPE_PORTAL_CONFIGURATION, in Vercel since Dec 21), and the default one Beauty Match uses no longer shows
+  VizionIQ's links or plan changes. Still open: which payment methods to allow.
 
 - Trial reminder emails (Dec 21): run `supabase/migrations/20270112_trial_reminders.sql` in Supabase, and check that
   RESEND_API_KEY and EMAIL_FROM are in Vercel: no daily email has ever been recorded as sent. The first trials end

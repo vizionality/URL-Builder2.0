@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isSlug, uniqueSlug } from "@/lib/client-slug";
 import { canSeeClient } from "@/lib/roles";
 import { getAppUser } from "@/lib/team";
+import { UNNAMED_CLIENT, isNonprofit, profileOf } from "@/lib/onboarding";
 
 // A team member limited to some clients only sees those (when the request is
 // theirs; portal links and background reads pass through). If the signed-in
@@ -90,7 +91,7 @@ export async function listClients(userId: string): Promise<ClientRecord[]> {
     .select("property_id, property_name, gsc_site_url")
     .eq("user_id", userId)
     .maybeSingle();
-  const name = (conn?.property_name as string | null) || "My client";
+  const name = (conn?.property_name as string | null) || UNNAMED_CLIENT;
   const { data: account } = await admin
     .from("google_accounts")
     .select("id")
@@ -121,6 +122,18 @@ export async function getClientBySlug(userId: string, slug: string | null | unde
   if (!data) return null;
   const allowed = await allowedFor(userId);
   return canSeeClient(allowed, slug) ? (data as ClientRecord) : null;
+}
+
+// Whether any of the account's clients is a nonprofit (Onboarding), for the plan cards. Only reads: an account
+// without clients gets none here. False when it can't be read.
+export async function hasNonprofitClient(userId: string): Promise<boolean> {
+  try {
+    const { data, error } = await createAdminClient().from("clients").select(COLUMNS).eq("user_id", userId);
+    if (error) return false;
+    return (data as ClientRecord[]).some((c) => isNonprofit(profileOf(c)));
+  } catch {
+    return false;
+  }
 }
 
 // A client by its id, for a link that already names it (a campaign plan's

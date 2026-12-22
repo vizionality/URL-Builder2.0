@@ -19,11 +19,13 @@ export function PlanCheckoutCards({
   ready,
   highlight,
   current,
+  nonprofit = false,
 }: {
   mode: CheckoutMode;
   ready: Partial<Record<PaidPlan, Record<Interval, boolean>>>;
   highlight?: PaidPlan | "managed" | null;
   current?: string | null;
+  nonprofit?: boolean;
 }) {
   const [busy, setBusy] = useState<PaidPlan | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -83,7 +85,7 @@ export function PlanCheckoutCards({
 
   return (
     <div>
-      <PlanCards highlight={highlight} current={current} action={action} />
+      <PlanCards highlight={highlight} current={current} nonprofit={nonprofit} action={action} />
       {error && (
         <p role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-center text-sm text-red-700">
           {error}

@@ -71,3 +71,22 @@ describe("tiers", () => {
     expect(priceLabel("essentials", "month")).toBe("$50 a month");
   });
 });
+
+describe("the plan cards", () => {
+  const words = /ad grant|donation|form submission|nonprofit/i;
+
+  it("name the nonprofit tools only for an account with a nonprofit", async () => {
+    const { tiersFor } = await import("@/lib/plans");
+    expect(JSON.stringify(tiersFor(false))).not.toMatch(words);
+    const essentials = tiersFor(true).find((t) => t.id === "essentials")!;
+    expect(essentials.blurb).toMatch(/nonprofit/);
+    expect(essentials.features).toContain("Ad Grants Health and Search Terms");
+    expect(essentials.features).toContain("Donations and form submissions");
+    expect(essentials.features).not.toContain("Search Terms");
+  });
+
+  it("are otherwise the same for everyone", async () => {
+    const { tiersFor } = await import("@/lib/plans");
+    expect(tiersFor(true).filter((t) => t.id !== "essentials")).toEqual(tiersFor(false).filter((t) => t.id !== "essentials"));
+  });
+});

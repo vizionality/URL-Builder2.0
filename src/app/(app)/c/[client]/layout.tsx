@@ -1,6 +1,7 @@
 import { getAppUser } from "@/lib/team";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getClientBySlug, listClients } from "@/lib/clients";
+import { GET_STARTED_PATH, needsGetStarted } from "@/lib/onboarding";
 import { ClientScope } from "@/components/clients/ClientScope";
 
 // Client-scoped pages (/c/<slug>/...): only the signed-in user's own clients.
@@ -16,7 +17,10 @@ export default async function ClientLayout({
   if (!user) notFound();
   const record = await getClientBySlug(user.id, client).catch(() => null);
   if (!record) notFound();
-  const [oldest] = await listClients(user.id).catch(() => []);
+  const clients = await listClients(user.id).catch(() => []);
+  // A new account says what kind of organization it is before any page opens.
+  if (needsGetStarted(user.role, clients)) redirect(GET_STARTED_PATH);
+  const [oldest] = clients;
   return (
     <ClientScope slug={record.slug} legacyOwner={oldest?.slug === record.slug}>
       {children}

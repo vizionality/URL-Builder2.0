@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_PROFILE, cleanProfile, profileOf, profileText, setupProgress, setupSteps, type SetupState } from "@/lib/onboarding";
+import { EMPTY_PROFILE, cleanProfile, needsGetStarted, profileOf, profileText, setupProgress, setupSteps, type SetupState } from "@/lib/onboarding";
 
 const state = (o: Partial<SetupState> = {}): SetupState => ({
   profile: EMPTY_PROFILE,
@@ -61,5 +61,28 @@ describe("profileText", () => {
     expect(t).toContain("Organization type: Nonprofit (main), E-commerce; sector: Environment and conservation.");
     expect(t).toContain("Google Ad Grants");
     expect(t).toContain("Shopping");
+  });
+});
+
+describe("the first visit", () => {
+  const untyped = { org_types: [] };
+  const typed = { org_types: ["b2c"] };
+
+  it("asks an owner none of whose clients has a type", () => {
+    expect(needsGetStarted("owner", [untyped])).toBe(true);
+    expect(needsGetStarted("owner", [untyped, untyped])).toBe(true);
+  });
+
+  it("asks nobody once one client has a type", () => {
+    expect(needsGetStarted("owner", [untyped, typed])).toBe(false);
+  });
+
+  it("never asks a team member", () => {
+    for (const role of ["admin", "editor", "viewer"]) expect(needsGetStarted(role, [untyped])).toBe(false);
+  });
+
+  it("asks nobody when the answer couldn't be saved, or the clients couldn't be read", () => {
+    expect(needsGetStarted("owner", [{}])).toBe(false);
+    expect(needsGetStarted("owner", [])).toBe(false);
   });
 });

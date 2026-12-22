@@ -83,17 +83,19 @@ export function priceLabel(plan: PaidPlan, interval: Interval): string {
   return interval === "year" ? `$${PLAN_PRICES[plan].year.toLocaleString("en-US")} a year` : `$${PLAN_PRICES[plan].month} a month`;
 }
 
-// What each tier offers, for the plan cards (the locked page and Billing).
-export const TIERS: { id: PaidPlan | "managed"; name: string; blurb: string; features: string[] }[] = [
+export type TierCard = { id: PaidPlan | "managed"; name: string; blurb: string; features: string[] };
+
+// What each tier offers, for the plan cards (the locked page and Billing). Nothing here names a nonprofit tool:
+// tiersFor adds those for an account that has a nonprofit.
+export const TIERS: TierCard[] = [
   {
     id: "essentials",
     name: "Essentials",
-    blurb: "The nonprofit core, for one organization.",
+    blurb: "The core reports and tools, for one organization.",
     features: [
       "Google Analytics dashboard and Google Ads tab",
-      "Ad Grants Health and Search Terms",
+      "Search Terms",
       "Campaign Plans",
-      "Donations and form submissions",
       "Monthly reports and the daily email",
       "UTM Builder and Ask VizionIQ",
       "1 client",
@@ -124,3 +126,20 @@ export const TIERS: { id: PaidPlan | "managed"; name: string; blurb: string; fea
     ],
   },
 ];
+
+// The cards for an account: one with a nonprofit client also sees the nonprofit tools Essentials opens, which the
+// sidebar shows for nonprofits only (lib/nav.ts, onlyFor).
+export function tiersFor(nonprofit: boolean): TierCard[] {
+  if (!nonprofit) return TIERS;
+  return TIERS.map((t) =>
+    t.id !== "essentials"
+      ? t
+      : {
+          ...t,
+          blurb: "The nonprofit core, for one organization.",
+          features: t.features.flatMap((f) =>
+            f === "Search Terms" ? ["Ad Grants Health and Search Terms"] : f === "Campaign Plans" ? [f, "Donations and form submissions"] : [f]
+          ),
+        }
+  );
+}

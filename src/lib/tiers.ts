@@ -4,7 +4,7 @@
 // - trial: everything apart from what spends the agency's shared SearchApi searches (TRIAL_EXCLUDED), for 30 days.
 // - ended: the trial is over and nothing is free. Only the account's own pages (Account, Billing, the locked page)
 //   stay open, so the owner can pick a plan; the data waits.
-// - essentials: the nonprofit core. Pro's features (PRO_ONLY) show greyed out and lead to the locked page.
+// - essentials: the core reports and tools, with the nonprofit ones for a nonprofit. Pro's features (PRO_ONLY) show greyed out and lead to the locked page.
 // - full: Pro, Managed, and the plans from before the tiers (business, agency).
 import type { Plan } from "@/lib/plans";
 import type { TrialState } from "@/lib/trial";
