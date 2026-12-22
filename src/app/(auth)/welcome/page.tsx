@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { signupEventFor } from "@/lib/signup-event";
+import { SIGNUP_PRODUCT_COOKIE } from "@/lib/signup-product";
+import { WELCOME_DONE_COOKIE, WELCOME_NEXT_COOKIE } from "@/lib/welcome";
 import { WelcomeStep } from "@/components/auth/WelcomeStep";
 
 export const metadata: Metadata = { title: "Welcome", robots: { index: false, follow: false } };
@@ -14,12 +18,15 @@ export default async function WelcomePage() {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/sign-in");
-  if (user.user_metadata?.signup_tracked) redirect("/auth/continue");
 
-  return (
-    <WelcomeStep
-      method={(user.app_metadata?.provider as string) || "email"}
-      userId={user.id}
-    />
-  );
+  // Nothing to report (already sent, an old account, or someone joining a team): straight on to the app.
+  const jar = await cookies();
+  const event = await signupEventFor(user, {
+    productCookie: jar.get(SIGNUP_PRODUCT_COOKIE)?.value,
+    welcomeNext: jar.get(WELCOME_NEXT_COOKIE)?.value,
+    welcomeDone: jar.has(WELCOME_DONE_COOKIE),
+  });
+  if (!event) redirect("/auth/continue");
+
+  return <WelcomeStep {...event} />;
 }

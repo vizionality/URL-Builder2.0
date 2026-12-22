@@ -45,7 +45,7 @@ paths:
   buttons carry Google data or tokens), and the referrer they read is only the origin (`Referrer-Policy:
   strict-origin`, see Auth); the Pixel doesn't follow page changes (`disablePushState`). Events
   (`lib/analytics.ts`, dropped off those pages; Pixel calls made before it loads are queued): account_created (from the
-  welcome page, with the Pixel's CompleteRegistration), builder_used_no_signup and copy_utm (the home page's builder)
+  welcome page, with `method`, `user_id`, `product` and `trial`, and the Pixel's CompleteRegistration; see Auth), builder_used_no_signup and copy_utm (the home page's builder)
   and ui_click (each click on a tagged page, for GTM triggers). The privacy policy names those pages and events: change
   them together.
 - Testimonials (`lib/marketing/testimonials.ts`) show only once real ones are added. Never invent quotes.

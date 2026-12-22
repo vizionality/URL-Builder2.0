@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/page-metadata";
+import { UTM_BUILDER_SIGN_UP } from "@/lib/signup-product";
 import { Scale, Table2 } from "lucide-react";
 import { SiteHeader } from "@/components/marketing/SiteHeader";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
@@ -46,7 +47,7 @@ const ROWS: ComparisonRow[] = [
 export default function BestUtmBuilderLanding() {
   return (
     <div className="min-h-screen bg-zinc-50 text-zinc-900">
-      <SiteHeader />
+      <SiteHeader signUpHref={UTM_BUILDER_SIGN_UP} />
 
       <CampaignHero
         eyebrow="Compare"
@@ -103,7 +104,7 @@ export default function BestUtmBuilderLanding() {
         subtitle="Try the builder with no signup, then start a 30-day free trial for bulk building and saved projects. No credit card."
       />
 
-      <SiteFooter />
+      <SiteFooter signUpHref={UTM_BUILDER_SIGN_UP} />
     </div>
   );
 }

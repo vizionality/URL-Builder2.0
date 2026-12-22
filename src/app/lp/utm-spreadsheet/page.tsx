@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/page-metadata";
+import { UTM_BUILDER_SIGN_UP } from "@/lib/signup-product";
 import { Table2, SlidersHorizontal } from "lucide-react";
 import { SiteHeader } from "@/components/marketing/SiteHeader";
 import { SiteFooter } from "@/components/marketing/SiteFooter";
@@ -24,7 +25,7 @@ export const metadata: Metadata = pageMetadata({
 export default function UtmSpreadsheetLanding() {
   return (
     <div className="min-h-screen bg-zinc-50 text-zinc-900">
-      <SiteHeader />
+      <SiteHeader signUpHref={UTM_BUILDER_SIGN_UP} />
 
       <CampaignHero
         eyebrow="For spreadsheet users"
@@ -74,7 +75,7 @@ export default function UtmSpreadsheetLanding() {
         subtitle="Build your first batch of clean, consistent UTM links in minutes. 30-day free trial, no credit card."
       />
 
-      <SiteFooter />
+      <SiteFooter signUpHref={UTM_BUILDER_SIGN_UP} />
     </div>
   );
 }

@@ -13,7 +13,8 @@ export function SiteLogo() {
   );
 }
 
-export function SiteHeader() {
+// `signUpHref` says which product the page is about (lib/signup-product.ts).
+export function SiteHeader({ signUpHref = "/sign-up" }: { signUpHref?: string }) {
   return (
     <header className="sticky top-0 z-10 border-b border-zinc-200 bg-white/80 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
@@ -32,7 +33,7 @@ export function SiteHeader() {
             Sign in
           </Link>
           <Link
-            href="/sign-up"
+            href={signUpHref}
             className="rounded-md bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700"
           >
             Get started

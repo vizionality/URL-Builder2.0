@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { safeNextPath } from "@/lib/safe-redirect";
+import { SIGNUP_PRODUCT_COOKIE } from "@/lib/signup-product";
 import { WELCOME_DONE_COOKIE, WELCOME_DONE_SECONDS, WELCOME_NEXT_COOKIE } from "@/lib/welcome";
 
 // After the welcome page: saves that the account has been welcomed, so the sign-up conversion is never sent
@@ -17,6 +18,7 @@ export async function GET(request: NextRequest) {
   const next = safeNextPath(request.cookies.get(WELCOME_NEXT_COOKIE)?.value);
   const res = NextResponse.redirect(`${origin}${next}`);
   res.cookies.delete(WELCOME_NEXT_COOKIE);
+  res.cookies.delete(SIGNUP_PRODUCT_COOKIE);
 
   if (!user.user_metadata?.signup_tracked) {
     const { error } = await supabase.auth.updateUser({ data: { signup_tracked: true } });

@@ -9,6 +9,7 @@
 //   NEXT_PUBLIC_GTM_ID        e.g. GTM-XXXXXXX   (Google Tag Manager)
 //   NEXT_PUBLIC_META_PIXEL_ID e.g. 123456789012345 (optional Meta Pixel)
 
+import type { SignupEvent } from "@/lib/signup-event";
 import { tagsAllowed } from "@/lib/tags";
 
 export const GTM_ID = process.env.NEXT_PUBLIC_GTM_ID ?? "";
@@ -54,19 +55,39 @@ export function trackEvent(
   pixel("trackCustom", event, params);
 }
 
+const sentKey = (userId: string) => `signup_sent:${userId}`;
+
+function alreadySent(userId: string): boolean {
+  try {
+    return window.localStorage.getItem(sentKey(userId)) !== null;
+  } catch {
+    return false;
+  }
+}
+
+function rememberSent(userId: string): void {
+  try {
+    window.localStorage.setItem(sentKey(userId), "1");
+  } catch {
+    // Storage is off: the account's own flag still stops later visits.
+  }
+}
+
 /**
  * Primary conversion: a new account, sent once from the welcome page (lib/welcome.ts). Mirrored into GA4 and used
  * to fire the Google Ads sign-up conversion (with Enhanced Conversions) via GTM. Resolves once GTM has run its tags
  * for it and the Pixel's script has loaded, plus a moment for their requests to leave, or after `maxWaitMs`, as a
  * blocker can stop either from loading.
+ *
+ * GTM's answer is remembered in this browser, so a refresh, or coming back after closing the tab before the account
+ * was marked as welcomed (/auth/continue), doesn't send it twice.
  */
 export function trackAccountCreated(
-  method: string,
-  userId: string,
+  { method, userId, product, trial }: SignupEvent,
   maxWaitMs = 4000
 ): Promise<void> {
   return new Promise((resolve) => {
-    if (!onTaggedPage() || !HAS_TAGS) {
+    if (!onTaggedPage() || !HAS_TAGS || alreadySent(userId)) {
       resolve();
       return;
     }
@@ -90,12 +111,15 @@ export function trackAccountCreated(
       event: "account_created",
       method,
       user_id: userId,
+      product,
+      trial,
       eventCallback: () => {
+        rememberSent(userId);
         gtmDone = true;
       },
       eventTimeout: maxWaitMs - 1000,
     });
-    pixel("trackCustom", "account_created", { method, user_id: userId });
+    pixel("trackCustom", "account_created", { method, user_id: userId, product, trial });
     pixel("track", "CompleteRegistration", { method });
   });
 }

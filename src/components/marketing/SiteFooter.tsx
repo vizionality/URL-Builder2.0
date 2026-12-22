@@ -2,7 +2,8 @@ import Link from "next/link";
 import { SiteLogo } from "@/components/marketing/SiteHeader";
 import { SITE_NAME } from "@/lib/site";
 
-export function SiteFooter() {
+// `signUpHref` says which product the page is about (lib/signup-product.ts).
+export function SiteFooter({ signUpHref = "/sign-up" }: { signUpHref?: string }) {
   return (
     <footer className="border-t border-zinc-200 bg-white">
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:px-6 md:flex-row md:items-center md:justify-between">
@@ -17,7 +18,7 @@ export function SiteFooter() {
           <Link href="/sign-in" className="text-zinc-600 hover:text-zinc-900">
             Sign in
           </Link>
-          <Link href="/sign-up" className="text-zinc-600 hover:text-zinc-900">
+          <Link href={signUpHref} className="text-zinc-600 hover:text-zinc-900">
             Get started
           </Link>
           <Link href="/privacy" className="text-zinc-600 hover:text-zinc-900">

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { safeNextPath } from "@/lib/safe-redirect";
+import { SIGNUP_PRODUCT_COOKIE, SIGNUP_PRODUCT_SECONDS, signupProduct } from "@/lib/signup-product";
 import { TRIAL_DAYS } from "@/lib/trial";
 import { needsCaptcha, SecurityCheck } from "@/components/auth/SecurityCheck";
 import { LogoMark } from "@/components/brand/LogoMark";
@@ -40,7 +41,12 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
   // Someone opening a team invite joins that team, so they aren't offered a trial, and the link between the two pages
   // keeps where they were going.
   const isInvite = redirectedFrom.startsWith("/invite/");
-  const keepNext = searchParams.has("redirectedFrom") ? `?redirectedFrom=${encodeURIComponent(redirectedFrom)}` : "";
+  // Which product's page they came from, for the sign-up conversion (lib/signup-product.ts).
+  const product = signupProduct(searchParams.get("product"));
+  const keep = new URLSearchParams();
+  if (searchParams.has("redirectedFrom")) keep.set("redirectedFrom", redirectedFrom);
+  if (product !== "vizioniq") keep.set("product", product);
+  const keepNext = keep.size ? `?${keep}` : "";
   const heading = isSignUp ? (isInvite ? "Create your account" : "Start your free trial") : "Welcome back";
   const intro = isSignUp
     ? isInvite
@@ -79,6 +85,7 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
         options: {
           emailRedirectTo: `${window.location.origin}/auth/callback`,
           captchaToken: token,
+          data: { signup_product: product },
         },
       });
       if (error) {
@@ -114,6 +121,8 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
     setLoading(true);
     setError(null);
     const next = encodeURIComponent(redirectedFrom);
+    // Read by the welcome page if this makes a new account. Always written, so an earlier visit's can't linger.
+    document.cookie = `${SIGNUP_PRODUCT_COOKIE}=${product}; path=/; max-age=${SIGNUP_PRODUCT_SECONDS}; samesite=lax; secure`;
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
