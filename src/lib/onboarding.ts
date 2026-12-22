@@ -58,6 +58,21 @@ export function profileOf(row: { org_types?: unknown; main_org_type?: unknown; s
 
 export const isNonprofit = (p: OrgProfile) => p.types.includes("nonprofit");
 
+// The first visit: an account owner answers "Tell us about your organization" (/get-started) before any client page
+// opens, until one of their clients has a type. Team members never do, nor does anyone while the columns are missing
+// (before the migration), since the answer couldn't be saved.
+export const GET_STARTED_PATH = "/get-started";
+export function needsGetStarted(role: string, clients: { org_types?: unknown }[]): boolean {
+  return (
+    role === "owner" &&
+    clients.length > 0 &&
+    clients.every((c) => Array.isArray(c.org_types) && profileOf(c).types.length === 0)
+  );
+}
+
+// The name an account's first client gets before anyone names it (lib/clients.ts).
+export const UNNAMED_CLIENT = "My client";
+
 export function orgLabel(id: OrgType): string {
   return ORG_TYPES.find((t) => t.id === id)!.label;
 }

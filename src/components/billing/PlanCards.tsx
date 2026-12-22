@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Check } from "lucide-react";
-import { PLAN_PRICES, TIERS, type Interval, type PaidPlan } from "@/lib/plans";
+import { PLAN_PRICES, tiersFor, type Interval, type PaidPlan } from "@/lib/plans";
 import { DEMO_URL } from "@/lib/trial";
 
 // The three plans side by side, with a monthly or yearly switch: on the locked page and on Billing before the account
@@ -12,10 +12,13 @@ export function PlanCards({
   highlight,
   action,
   current,
+  nonprofit = false,
 }: {
   highlight?: PaidPlan | "managed" | null;
   action?: (plan: PaidPlan, interval: Interval) => React.ReactNode | null;
   current?: string | null;
+  // The account has a nonprofit client: only then do the cards name the nonprofit tools.
+  nonprofit?: boolean;
 }) {
   const [interval, setPeriod] = useState<Interval>("month");
   return (
@@ -36,7 +39,7 @@ export function PlanCards({
         </div>
       </div>
       <div className="mt-5 grid gap-4 md:grid-cols-3">
-        {TIERS.map((t) => {
+        {tiersFor(nonprofit).map((t) => {
           const marked = highlight === t.id;
           const paid = t.id === "managed" ? null : t.id;
           const own = paid && action ? action(paid, interval) : null;

@@ -5,6 +5,7 @@ import { PlanCheckoutCards, type CheckoutMode } from "@/components/billing/PlanC
 import { canSelfServe, isLiveStatus } from "@/lib/billing";
 import { getBilling } from "@/lib/billing-store";
 import { billingConfigured, planPrices } from "@/lib/stripe";
+import { hasNonprofitClient } from "@/lib/clients";
 import { getAppUser } from "@/lib/team";
 import { getPlanInfo } from "@/lib/google-accounts";
 import { planName } from "@/lib/plans";
@@ -17,7 +18,7 @@ export default async function LockedPage({ searchParams }: { searchParams: Promi
   const { f } = await searchParams;
   const feature = typeof f === "string" ? f.replace(/[^\p{L}\p{N} &'-]/gu, "").slice(0, 40).trim() : "";
   const me = await getAppUser();
-  const info = me ? await getPlanInfo(me.id).catch(() => null) : null;
+  const [info, nonprofit] = me ? await Promise.all([getPlanInfo(me.id).catch(() => null), hasNonprofitClient(me.id)]) : [null, false];
   const tier = info ? tierOf(info.plan, info.trial) : "full";
   const trial = info?.trial ?? null;
   const name = feature && feature !== "VizionIQ plans" ? feature : "";
@@ -48,7 +49,7 @@ export default async function LockedPage({ searchParams }: { searchParams: Promi
           ? "It uses a paid search service, so it isn't part of the free trial. The rest of VizionIQ is yours to try until your trial ends."
           : "When it ends, pick a plan to keep going. Everything you set up stays."
         : tier === "essentials"
-          ? "Your Essentials plan covers the nonprofit core. Pro opens everything in VizionIQ for up to 3 clients and your team."
+          ? `Your Essentials plan covers the ${nonprofit ? "nonprofit core" : "core reports and tools"}. Pro opens everything in VizionIQ for up to 3 clients and your team.`
           : `You're on the ${info ? planName(info.plan) : "current"} plan. Book a demo and we'll find the right one.`;
   const highlight = tier === "essentials" || (tier === "trial" && name) ? "pro" : null;
 
@@ -65,7 +66,7 @@ export default async function LockedPage({ searchParams }: { searchParams: Promi
             <p className="mt-2 text-sm leading-relaxed text-zinc-600">{body}</p>
           </div>
           <div className="mt-8">
-            <PlanCheckoutCards mode={mode} ready={ready} highlight={highlight} current={info?.plan ?? null} />
+            <PlanCheckoutCards mode={mode} ready={ready} highlight={highlight} current={info?.plan ?? null} nonprofit={nonprofit} />
           </div>
           {tier !== "ended" && (
             <p className="mt-6 text-center text-sm text-zinc-500">

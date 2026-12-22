@@ -15,6 +15,7 @@ type Billing = {
   canPay: boolean;
   role: string;
   plan?: Plan;
+  nonprofit?: boolean; // the account has a nonprofit client: the plan cards name the nonprofit tools
   access?: Access;
   account?: {
     status: string | null;
@@ -179,6 +180,7 @@ export function BillingClient() {
           <PlanCards
             highlight={open}
             current={data?.plan ?? null}
+            nonprofit={data?.nonprofit === true}
             action={(plan, interval) =>
               data?.configured && data.canSubscribe ? (
                 <>

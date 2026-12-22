@@ -100,7 +100,7 @@ export async function PATCH(req: NextRequest) {
   const client = await getClientBySlug(me.id, typeof body.slug === "string" ? body.slug : null);
   if (!client) return NextResponse.json({ error: "Unknown client." }, { status: 404 });
   if (typeof body.claudeAdsImages === "boolean") return adsImages(me, client, body.claudeAdsImages);
-  if (body.profile !== undefined) return saveProfile(me, client, body.profile);
+  if (body.profile !== undefined) return saveProfile(me, client, body);
   if (typeof body.layoutLocked !== "boolean") return NextResponse.json({ error: "layoutLocked is required." }, { status: 400 });
   try {
     await updateClient(me.id, client.slug, { layout_locked: body.layoutLocked });
@@ -129,15 +129,25 @@ async function adsImages(me: AppUser, client: ClientRecord, on: boolean): Promis
   return NextResponse.json({ ok: true, claudeAdsImages: on });
 }
 
-async function saveProfile(me: AppUser, client: ClientRecord, v: unknown): Promise<NextResponse> {
-  const profile = cleanProfile(v);
+async function saveProfile(me: AppUser, client: ClientRecord, body: { profile?: unknown; name?: unknown; domain?: unknown }): Promise<NextResponse> {
+  const profile = cleanProfile(body.profile);
   if (!profile) return NextResponse.json({ error: "Pick the organization's type." }, { status: 400 });
   // The columns are missing until the migration runs.
   if (!Array.isArray(client.org_types)) {
     return NextResponse.json({ error: `Run supabase/migrations/${PROFILE_MIGRATION} in Supabase first.`, code: "setup" }, { status: 503 });
   }
+  // The first visit's page (/get-started) names the organization in the same save.
+  const text = (v: unknown, max: number) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
+  const name = text(body.name, 80);
+  const domain = text(body.domain, 200);
   try {
-    await updateClient(me.id, client.slug, { org_types: profile.types, main_org_type: profile.main, sector: profile.sector });
+    await updateClient(me.id, client.slug, {
+      org_types: profile.types,
+      main_org_type: profile.main,
+      sector: profile.sector,
+      ...(name ? { name } : {}),
+      ...(domain ? { domain } : {}),
+    });
   } catch (err) {
     console.error("clients: profile save failed:", err instanceof Error ? err.message.slice(0, 200) : "unknown");
     return NextResponse.json({ error: "Couldn't save it. Try again." }, { status: 500 });
