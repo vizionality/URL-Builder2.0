@@ -9,6 +9,7 @@ import { planAttentionKind, type Decision } from "@/lib/campaign-plan-review";
 import type { PlanStatus } from "@/lib/campaign-plans";
 import type { DueReminder } from "@/lib/campaign-plan-launch";
 import { addDays } from "@/lib/dates";
+import { a, BODY, button, emailPage, escapeHtml, INK, LINE, LINK, MUTED } from "@/lib/email-layout";
 
 // When the email goes out (vercel.json runs /api/cron/digest then): 12:00 UTC
 // is 7am in New York in winter and 8am in summer, after the 10:00 Google Ads sync.
@@ -631,25 +632,7 @@ export function digestText(digest: Digest, links: DigestLinks): string {
 
 // ---------- HTML ----------
 
-export function escapeHtml(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-}
-
-const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
-// The app's brand mint (globals.css green-600 / 700 / 800): the logo block as in the sidebar, then a deeper
-// shade for buttons and links so their text stays readable.
-const BRAND = "#12b795";
-const BUTTON = "#0f9a7f";
-const LINK = "#0c7a65";
-const INK = "#18181b";
-const MUTED = "#71717a";
-const BODY = "#52525b";
-const LINE = "#e4e4e7";
 const EDGE: Record<AnomalySeverity, string> = { critical: "#e11d48", warning: "#d97706", info: "#0284c7" };
-
-function a(href: string, label: string, style: string): string {
-  return `<a href="${escapeHtml(href)}" target="_blank" style="${style}">${escapeHtml(label)}</a>`;
-}
 
 function lineHtml(l: Line): string {
   const border = `border:1px solid ${LINE};${l.severity ? `border-left:4px solid ${EDGE[l.severity]};` : ""}`;
@@ -663,10 +646,6 @@ function lineHtml(l: Line): string {
     l.note ? `<div style="margin-top:4px;font-size:13px;line-height:19px;color:${BODY};">${escapeHtml(l.note)}</div>` : "",
     "</div>",
   ].join("");
-}
-
-function button(href: string, label: string): string {
-  return a(href, label, `display:inline-block;margin:2px 8px 0 0;padding:7px 12px;border-radius:8px;background:${BUTTON};color:#ffffff;font-size:13px;font-weight:600;text-decoration:none;`);
 }
 
 export function digestHtml(digest: Digest, links: DigestLinks, subject = digestSubject(digest)): string {
@@ -695,21 +674,11 @@ export function digestHtml(digest: Digest, links: DigestLinks, subject = digestS
     .filter(Boolean)
     .join(" &middot; ");
 
-  return [
-    "<!doctype html>",
-    '<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light only">',
-    `<title>${escapeHtml(subject)}</title></head>`,
-    `<body style="margin:0;padding:0;background:#f4f4f5;">`,
-    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f4f4f5;"><tr><td align="center" style="padding:24px 12px;">`,
-    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background:#ffffff;border:1px solid ${LINE};border-radius:12px;font-family:${FONT};color:${INK};">`,
-    `<tr><td style="padding:20px 24px;">`,
-    `<span style="display:inline-block;padding:5px 10px;border-radius:8px;background:${BRAND};color:#ffffff;font-size:14px;font-weight:700;">VizionIQ</span>`,
-    `<div style="margin-top:14px;font-size:13px;line-height:18px;color:${MUTED};">Daily email for ${escapeHtml(longDate(links.today))}</div>`,
-    `<div style="margin-top:4px;font-size:19px;line-height:26px;font-weight:600;color:${INK};">${escapeHtml(digestSummary(digest))}</div>`,
-    `</td></tr>`,
-    ...sections,
-    ...noteRows,
-    `<tr><td style="padding:16px 24px;border-top:1px solid ${LINE};font-size:12px;line-height:18px;color:${MUTED};">${escapeHtml(FOOTER)}<br>${footerLinks}</td></tr>`,
-    "</table></td></tr></table></body></html>",
-  ].join("\n");
+  return emailPage({
+    title: subject,
+    kicker: `Daily email for ${longDate(links.today)}`,
+    heading: digestSummary(digest),
+    rows: [...sections, ...noteRows],
+    footer: `${escapeHtml(FOOTER)}<br>${footerLinks}`,
+  });
 }

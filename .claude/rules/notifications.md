@@ -3,6 +3,9 @@ paths:
   - "src/lib/notifications*.ts"
   - "src/lib/digest-data.ts"
   - "src/lib/email.ts"
+  - "src/lib/email-layout.ts"
+  - "src/lib/trial-reminder*.ts"
+  - "src/app/api/cron/trial-reminders/**"
   - "src/components/notifications/**"
   - "src/app/api/notifications/**"
   - "src/app/api/cron/digest/**"
@@ -55,3 +58,16 @@ paths:
 - `GET/PUT /api/notifications/settings` (the person's switch, when the last one went out, whether email is set up),
   `GET /api/notifications/preview` (the person's email as of now, built the same way; 6 a minute), `POST
   /api/notifications/test` (sends that to them now; 3 an hour, nothing saved).
+
+## Trial reminders
+- Two emails to the owner of an account on the free trial: a week before it ends and on its last day (`reminderDue`,
+  `lib/trial-reminder.ts`, pure, unit-tested). Each is a window, so a missed run is made up the next day. They say when
+  the trial ends, that VizionIQ then locks and keeps everything, the prices (`PLAN_PRICES`), and link to Billing and the
+  demo form. About the account, so they ignore the daily email's switch.
+- Who (`dueReminders`, `lib/trial-reminder-store.ts`): confirmed emails on a running trial (`getPlanInfo`); not people on
+  someone else's team, comped accounts, or anyone who has ever subscribed.
+- Sent by Vercel Cron (`vercel.json`, 15:00 UTC): `/api/cron/trial-reminders` with `CRON_SECRET`, only when both email
+  (RESEND_API_KEY, EMAIL_FROM) and billing (STRIPE_SECRET_KEY) are set up. Each is claimed first in `trial_reminders`
+  (migration `20270112_trial_reminders.sql`, RLS-no-policies; key: person, trial end, kind); a failed one is tried again
+  while its window is open. Until the migration runs, the job answers 503 and sends nothing.
+- Every email shares one look: `lib/email-layout.ts`.

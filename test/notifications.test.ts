@@ -17,7 +17,6 @@ import {
   digestSubject,
   digestSummary,
   digestText,
-  escapeHtml,
   isUnsubscribeToken,
   longDate,
   mergeChecked,
@@ -32,6 +31,7 @@ import {
   type DigestReminder,
   type TeamRow,
 } from "@/lib/notifications";
+import { escapeHtml } from "@/lib/email-layout";
 
 const ACME = { id: "c1", slug: "acme", name: "Acme" };
 const BETA = { id: "c2", slug: "beta", name: "Beta Co" };

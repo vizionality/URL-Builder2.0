@@ -58,7 +58,8 @@ export default function PrivacyPage() {
         When an account owner subscribes, Stripe, our payment provider, collects the card and billing details
         on its own pages, and we never see the card number. We keep the account&rsquo;s Stripe customer and
         subscription IDs, the plan, its status and its renewal, trial and cancellation dates, so we know what
-        the account can use.
+        the account can use. If you start a free trial, we email you before it ends and keep a record of which
+        of those emails went out.
       </p>
 
       <h3>Your team</h3>
