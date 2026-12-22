@@ -34,7 +34,6 @@ export const PAGE_INTROS: Record<string, string> = {
   "/donations": "What you raised, by campaign.",
   "/form-submissions": "Petitions, sign-ups and actions, by campaign.",
   "/measurement/signals": "Trends and sudden changes in your numbers.",
-  "/screener": "Scans campaigns, sources and pages for what's moving.",
   "/app": "Tracking links, so you know which campaign sent each visit.",
   "/campaign-plans": "Plan ad campaigns, check them and get them approved.",
   "/content": "Draft LinkedIn and Facebook posts.",

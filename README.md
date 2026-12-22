@@ -7,8 +7,8 @@ perform with real data from Google Analytics 4, Search Console and Google Ads.
   links or CSV, templates, share links), Campaign Creator (naming format plus AI suggestions) and UTM Options, the
   team's shared list of sources, mediums and campaigns.
 - **Report**: a customizable GA4 dashboard (AI Overview, Bot Detection, Attribution, Google Ads, SEO, Social Media with
-  each post's results), Ask AI on each card, Signals and
-  Anomalies, and the Screener.
+  each post's results), Ask AI on each card, and Signals and
+  Anomalies.
 - **Google Ads**: nightly sync, a Search Terms page that finds wasted search terms (Pause adds a negative keyword, only
   after a click and a confirm), a Campaign Audit of each account's settings (Fix changes a location option or tracking
   template, admins only, after a confirm), the Media Library and Impact Tests for ad images.

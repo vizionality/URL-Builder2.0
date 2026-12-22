@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { tierAllows } from "@/lib/tiers";
 import { isNavActive, NAV_ITEMS, navSections, UTM_TABS } from "@/lib/nav";
 
 // The labels of the sidebar items highlighted on a (client-relative) page.
@@ -13,7 +14,6 @@ describe("sidebar items", () => {
       "Donations",
       "Form submissions",
       "Signals",
-      "Screener",
       "UTM Builder",
       "Campaign Plans",
       "Content",
@@ -35,7 +35,7 @@ describe("sidebar items", () => {
   it("groups the sidebar under headings, then the account's own pages and setup", () => {
     const groups = (items: typeof NAV_ITEMS) => navSections(items).map((g) => [g.title, g.items.map((i) => i.label)]);
     expect(groups(NAV_ITEMS)).toEqual([
-      ["Reporting", ["Dashboard", "Audiences", "Reports", "Donations", "Form submissions", "Signals", "Screener"]],
+      ["Reporting", ["Dashboard", "Audiences", "Reports", "Donations", "Form submissions", "Signals"]],
       ["Plan and build", ["UTM Builder", "Campaign Plans", "Content", "Media Library", "Impact Test", "Competitor Ads"]],
       ["Paid ads", ["Search Terms", "Ad Grants Health", "Campaign Audit"]],
       [null, ["Onboarding", "Activity", "Team", "Clients"]],
@@ -77,5 +77,12 @@ describe("sidebar items", () => {
     expect(active("/dashboard/ai")).toEqual(["Dashboard"]);
     expect(active("/integrations/google-ads")).toEqual(["Integrations"]);
     expect(active("/account")).toEqual([]);
+  });
+});
+
+describe("the Screener", () => {
+  it("is parked: off the sidebar, and its old links open on every plan, to reach the Dashboard", () => {
+    expect(NAV_ITEMS.some((i) => i.href === "/screener")).toBe(false);
+    for (const tier of ["trial", "essentials", "full"] as const) expect(tierAllows("/c/acme/screener", tier)).toBe(true);
   });
 });

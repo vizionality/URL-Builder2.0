@@ -6,7 +6,6 @@ import {
   UserSearch,
   Rocket,
   LineChart,
-  Radar,
   Users,
   UsersRound,
   Megaphone,
@@ -66,7 +65,6 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/donations", scoped: true, label: "Donations", icon: HandHeart, section: "reporting", onlyFor: "nonprofit" },
   { href: "/form-submissions", scoped: true, label: "Form submissions", icon: ClipboardSignature, section: "reporting", onlyFor: "nonprofit" },
   { href: "/measurement/signals", scoped: true, label: "Signals", icon: LineChart, section: "reporting" },
-  { href: "/screener", scoped: true, label: "Screener", icon: Radar, section: "reporting" },
   {
     href: "/app",
     scoped: true,

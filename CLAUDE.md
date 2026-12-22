@@ -32,8 +32,7 @@ Standing rules from the owner, for every session:
   the model. The privacy policy says "VizionIQ's AI, which runs on an AI model made by Anthropic". Code and specs may
   still say Claude.
   Nav items with lucide-react icons (`lib/nav.ts`) in sections (`NAV_SECTIONS`, `navSections`; unit-tested), in
-  order: under small headings, Reporting (Dashboard, Audiences, Reports, Donations and Form submissions only for nonprofits, Signals,
-  Screener), Plan
+  order: under small headings, Reporting (Dashboard, Audiences, Reports, Donations and Form submissions only for nonprofits, Signals), Plan
   and build (UTM Builder, Campaign Plans, Content, Media Library, Impact Test, Competitor Ads) and Paid ads (Search Terms, Ad Grants
   Health only for a client whose Onboarding types include Nonprofit, `onlyFor`, Campaign Audit; Search Terms and
   Campaign Audit have Google Ads / Meta tabs, `components/PlatformTabs.tsx`); then, each under the same grey line as the profile, Onboarding, Activity, Team, Clients; then
@@ -76,7 +75,7 @@ true to the code in the same change, as this file was:
   a paused account can do.
 - `activity.md`: Activity log (/activity).
 - `notifications.md`: Notifications (the daily email).
-- `signals.md`: Signals, the Anomalies tab and Screener.
+- `signals.md`: Signals, the Anomalies tab and the parked Screener.
 - `donations.md`: Donations (/donations, nonprofit clients): Givebutter, Donorbox, Bloomerang, CSV imports, donor codes.
 - `form-submissions.md`: Form submissions (/form-submissions, nonprofit clients): Engaging Networks, EveryAction, Action Network and other CRMs.
 - `marketing.md`: Marketing site, tags and the onboarding tour.

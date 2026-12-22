@@ -49,7 +49,10 @@ surfaced on `/c/<slug>/measurement/signals` under the `(app)` shell.
   marks its `indicator_signals` rows. Nothing is ever changed in an Ads account.
 
 ## Screener (indicator scan)
-`/c/<slug>/screener` runs the indicator engine across many GA4 dimension values (campaign,
+Parked since Dec 21, 2026 (`docs/backlog.md`): it's off the sidebar and the plan cards, and `/c/<slug>/screener` opens
+the Dashboard. The page (`components/screener/ScreenerReport.tsx`), its API and saved scans stay.
+
+The page runs the indicator engine across many GA4 dimension values (campaign,
 source, medium, landing page) and returns the ones triggering a condition (CUSUM
 break, percent off baseline, SMA crossover), ranked, with a volume floor.
 
