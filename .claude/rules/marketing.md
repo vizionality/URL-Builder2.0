@@ -30,7 +30,11 @@ paths:
   `public/images/vizioniq`; `lp/google-ad-grant-health` leads with the demo and offers the trial second (Ad Grants Health is in it),
   and its claims follow `lib/ad-grants*.ts`; both frame screenshots with `components/marketing/ProductShot.tsx`, which sweeps each screen in top to bottom and
   can glide a soft dot over it, and list every integration with `components/marketing/Integrations.tsx`, kept in step
-  with `PLATFORM_INFO`), the blog (`app/blog`, posts in
+  with `PLATFORM_INFO`; `lp/small-business-marketing-software` and `lp/dental-marketing-dashboard` are short pages for
+  paid search on one layout, `components/marketing/TrialLanding.tsx`: the trial leads, a demo is second, the header has
+  only the trial button, the screens are labelled Sample data, and the dental page's HIPAA answer is the agency site's
+  approved wording, word for word. Their buttons (`TrialActions.tsx`) carry the address's utm_ values and click IDs along,
+  `lib/campaign-params.ts`), the blog (`app/blog`, posts in
   `lib/blog/posts`), privacy and terms, `sitemap.ts` and `robots.ts` (the app, its API and client pages disallowed).
 - Metadata: every public page builds its title, description, canonical and share tags with `pageMetadata`
   (`lib/page-metadata.ts`, unit-tested), which adds the generated share image (`app/opengraph-image.tsx`, public in
@@ -46,6 +50,7 @@ paths:
   strict-origin`, see Auth); the Pixel doesn't follow page changes (`disablePushState`). Events
   (`lib/analytics.ts`, dropped off those pages; Pixel calls made before it loads are queued): account_created (from the
   welcome page, with `method`, `user_id`, `product` and `trial`, and the Pixel's CompleteRegistration; see Auth), builder_used_no_signup and copy_utm (the home page's builder)
+  trial_click and demo_click (the paid search pages' buttons, with `page` and `placement`; GTM only, not the Pixel)
   and ui_click (each click on a tagged page, for GTM triggers). The privacy policy names those pages and events: change
   them together.
 - Testimonials (`lib/marketing/testimonials.ts`) show only once real ones are added. Never invent quotes.

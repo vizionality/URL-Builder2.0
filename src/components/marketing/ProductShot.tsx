@@ -32,6 +32,7 @@ export function ProductShot({
   alt,
   priority = false,
   cursor,
+  label,
 }: {
   src: string;
   width: number;
@@ -39,6 +40,8 @@ export function ProductShot({
   alt: string;
   priority?: boolean;
   cursor?: ShotStop[];
+  /** A note in the window bar, e.g. "Sample data". */
+  label?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
 
@@ -154,6 +157,11 @@ export function ProductShot({
         <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" aria-hidden />
         <span className="h-2.5 w-2.5 rounded-full bg-zinc-700" aria-hidden />
         <span className="ml-2 truncate text-xs text-zinc-400">app.vizionality.com</span>
+        {label && (
+          <span className="ml-auto shrink-0 rounded-full bg-zinc-800 px-2.5 py-0.5 text-xs font-medium text-zinc-200">
+            {label}
+          </span>
+        )}
       </div>
       <div ref={box} className="relative overflow-hidden" style={{ aspectRatio: `${width} / ${height}` }}>
         {/* The screen underneath, and the same image (fetched once) on top, revealed by the sweep. The top layer
